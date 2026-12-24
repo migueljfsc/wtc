@@ -89,3 +89,59 @@ func TestBuildDemoEventsSingleDay(t *testing.T) {
 		t.Fatalf("days=1 produced %d events, sha %q", len(reqs), sha)
 	}
 }
+
+// The demo is the first thing people see, so it has to hold one of everything
+// the views treat specially.
+func TestBuildDemoEventsTellAStory(t *testing.T) {
+	now := time.Date(2026, 7, 15, 12, 0, 0, 0, time.UTC)
+	reqs, _ := buildDemoEvents(now, 7, "story")
+
+	var failedDeploy, resolvedAlert bool
+	var openAlert, lastProd time.Time
+	titles := map[string]bool{}
+	for _, r := range reqs {
+		ts, err := time.Parse(time.RFC3339, r.TS)
+		if err != nil {
+			t.Fatal(err)
+		}
+		switch model.Kind(r.Kind) {
+		case model.KindBuild:
+			if titles[r.Service+r.Title] {
+				t.Errorf("%s: two builds are titled %q", r.Service, r.Title)
+			}
+			titles[r.Service+r.Title] = true
+		case model.KindDeploy:
+			failedDeploy = failedDeploy || r.Status == string(model.StatusFailed)
+			if r.Service == "api" && r.Env == "prod" && ts.After(lastProd) {
+				lastProd = ts
+			}
+		case model.KindAlert:
+			if r.Status == string(model.StatusSucceeded) {
+				resolvedAlert = r.DurationMS != nil
+			} else {
+				openAlert = ts
+			}
+		}
+	}
+	if !failedDeploy {
+		t.Error("no failed deploy")
+	}
+	if !resolvedAlert {
+		t.Error("no resolved alert that says how long it lasted")
+	}
+	if d := openAlert.Sub(lastProd); d <= 0 || d > time.Hour {
+		t.Errorf("the open alert fires %s after api's last prod deploy, want within the hour", d)
+	}
+}
+
+func TestBuildDemoEventsNeverInTheFuture(t *testing.T) {
+	now := time.Date(2026, 7, 15, 12, 0, 0, 0, time.UTC)
+	for days := 1; days <= 45; days++ {
+		reqs, _ := buildDemoEvents(now, days, "future")
+		for _, r := range reqs {
+			if ts, err := time.Parse(time.RFC3339, r.TS); err != nil || ts.After(now) {
+				t.Errorf("--days %d: %q at %s", days, r.Title, r.TS)
+			}
+		}
+	}
+}

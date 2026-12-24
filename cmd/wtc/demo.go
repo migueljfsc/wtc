@@ -67,6 +67,46 @@ var demoServices = []string{"api", "web", "worker"}
 // demoActors rotate as the humans opening staging/prod promotion PRs.
 var demoActors = []string{"alice", "bob", "carol"}
 
+// demoCommits are the changes each service ships, oldest first. A longer history
+// goes round again, numbered, so titles stay unique.
+var demoCommits = map[string][]string{
+	"api": {
+		"feat: paginate the orders endpoint", "fix: close idle database connections",
+		"feat: accept gift card payments", "perf: cache product lookups",
+		"fix: retry webhook deliveries", "feat: rate limit by API key",
+		"fix: round tax per line item",
+	},
+	"web": {
+		"feat: remember the last delivery address", "fix: keep filters when going back",
+		"feat: show stock on product cards", "chore: upgrade the router",
+		"fix: focus the first invalid field", "feat: dark theme",
+		"perf: load product images lazily",
+	},
+	"worker": {
+		"feat: resize images in parallel", "fix: skip duplicate invoices",
+		"feat: send receipts as PDF", "fix: release locks on shutdown",
+		"perf: batch inventory updates", "fix: back off when the queue is full",
+		"feat: retry failed exports",
+	},
+	"catalog":  {"feat: sort products by rating"},
+	"checkout": {"feat: add express checkout"},
+}
+
+func demoCommit(svc string, n int) string {
+	list := demoCommits[svc]
+	if n < len(list) {
+		return list[n]
+	}
+	return fmt.Sprintf("%s (part %d)", list[n%len(list)], n/len(list)+1)
+}
+
+// demoLag spreads a delay over [lo, hi), the same way every time.
+func demoLag(svc string, n int, lo, hi time.Duration) time.Duration {
+	h := fnv.New32a()
+	_, _ = fmt.Fprintf(h, "%s|%d", svc, n)
+	return lo + time.Duration(h.Sum32()%1000)*(hi-lo)/1000
+}
+
 // buildDemoEvents returns a deterministic (given now/days/run) set of generic
 // ingest requests spanning the last `days`, plus one example sha that reached
 // prod (handy for a `wtc where` hint). run namespaces the dedup keys so repeat
@@ -81,13 +121,16 @@ func buildDemoEvents(now time.Time, days int, run string) ([]generic.Request, st
 	// emit appends a deploy only if it is already in the past — the newest
 	// release's later stages (prod) fall in the future and are naturally
 	// skipped, giving `wtc diff staging prod` real drift to show.
-	emit := func(svc, env, sha, short, artifact string, ts time.Time, actor string) bool {
+	emit := func(svc, env, sha, short, artifact string, ts time.Time, actor string, status model.Status) bool {
 		if ts.After(now) {
 			return false
 		}
-		reqs = append(reqs, demoDeploy(run, svc, env, sha, short, artifact, ts, actor))
+		d := demoDeploy(run, svc, env, sha, short, artifact, ts, actor)
+		d.Status = string(status)
+		reqs = append(reqs, d)
 		return true
 	}
+	lastProd := map[string]time.Time{} // newest prod deploy per service
 
 	for si, svc := range demoServices {
 		for r := 0; r < days; r++ {
@@ -116,7 +159,7 @@ func buildDemoEvents(now time.Time, days int, run string) ([]generic.Request, st
 				Actor:    "ci-bot",
 				Ref:      sha,
 				Artifact: artifact,
-				Title:    fmt.Sprintf("build %s (sha-%s)", svc, short),
+				Title:    demoCommit(svc, r),
 				URL:      fmt.Sprintf("https://ci.acme.dev/%s/runs/%d", svc, r+1),
 			}))
 			if failed {
@@ -124,11 +167,27 @@ func buildDemoEvents(now time.Time, days int, run string) ([]generic.Request, st
 			}
 
 			// dev auto-reconciles minutes after the build; staging a few hours
-			// later (human merge); prod lags ~a day.
-			emit(svc, "dev", sha, short, artifact, bt.Add(8*time.Minute), "flux-bot")
-			emit(svc, "staging", sha, short, artifact, bt.Add(4*time.Hour), demoActors[r%len(demoActors)])
-			if emit(svc, "prod", sha, short, artifact, bt.Add(20*time.Hour), demoActors[(r+1)%len(demoActors)]) && svc == "api" {
-				exampleSHA = sha // most-recent api release that reached prod
+			// later (human merge); prod lags most of a day.
+			emit(svc, "dev", sha, short, artifact, bt.Add(8*time.Minute), "flux-bot", model.StatusSucceeded)
+			staged := bt.Add(demoLag(svc, r, 90*time.Minute, 4*time.Hour))
+			by := demoActors[(r+si)%len(demoActors)]
+			if svc == "web" && ageDays == 3 {
+				// A rollout that failed, then went through on the second try.
+				emit(svc, "staging", sha, short, artifact, staged.Add(-40*time.Minute), by, model.StatusFailed)
+			}
+			emit(svc, "staging", sha, short, artifact, staged, by, model.StatusSucceeded)
+			prod := staged.Add(demoLag(svc, r+days, 7*time.Hour, 18*time.Hour))
+			by = demoActors[(r+si+1)%len(demoActors)]
+			if svc == "worker" && ageDays == 1 {
+				// One that is stuck: nothing newer has reached prod yet.
+				emit(svc, "prod", sha, short, artifact, prod, by, model.StatusFailed)
+				continue
+			}
+			if emit(svc, "prod", sha, short, artifact, prod, by, model.StatusSucceeded) {
+				lastProd[svc] = prod
+				if svc == "api" {
+					exampleSHA = sha // most-recent api release that reached prod
+				}
 			}
 		}
 	}
@@ -165,9 +224,31 @@ func buildDemoEvents(now time.Time, days int, run string) ([]generic.Request, st
 		}),
 	)
 
-	// An alert firing ~30m after an api prod deploy, for `wtc around` to correlate.
+	// An alert that came and went after a worker deploy.
+	lasted := 42 * time.Minute
+	resolved := lastProd["worker"].Add(15*time.Minute + lasted)
+	if _, ok := lastProd["worker"]; ok && resolved.Before(now) {
+		ms := lasted.Milliseconds()
+		reqs = append(reqs, demoReq(run, "alert", "worker", resolved, generic.Request{
+			Source:     string(model.SourceGeneric),
+			Kind:       string(model.KindAlert),
+			Status:     string(model.StatusSucceeded), // resolved
+			Env:        "prod",
+			Service:    "worker",
+			Title:      "QueueBacklog resolved on worker (prod)",
+			URL:        "https://alerts.acme.dev/QueueBacklog",
+			DurationMS: &ms,
+		}))
+	}
+
+	// An alert firing soon after api's last prod deploy, for `wtc around` and
+	// `wtc blast` to correlate.
 	if exampleSHA != "" {
-		reqs = append(reqs, demoReq(run, "alert", "prod", now.Add(-24*time.Hour+30*time.Minute), generic.Request{
+		firing := lastProd["api"].Add(12 * time.Minute)
+		if firing.After(now) {
+			firing = now
+		}
+		reqs = append(reqs, demoReq(run, "alert", "prod", firing, generic.Request{
 			Source:  string(model.SourceGeneric),
 			Kind:    string(model.KindAlert),
 			Status:  string(model.StatusStarted),
@@ -238,7 +319,7 @@ func demoMonorepoEvents(now time.Time, run string) []generic.Request {
 			Actor:    "ci-bot",
 			Ref:      sha,
 			Artifact: artifact,
-			Title:    fmt.Sprintf("build %s (sha-%s)", app, short),
+			Title:    demoCommit(app, 0),
 		}))
 		reqs = append(reqs,
 			demoDeploy(run, app, "dev", sha, short, artifact, bt.Add(8*time.Minute), "flux-bot"),

@@ -2,6 +2,7 @@ package store
 
 import (
 	"context"
+	"reflect"
 	"testing"
 	"time"
 
@@ -212,5 +213,37 @@ func TestDeployStats(t *testing.T) {
 	staging := got.Envs[1]
 	if staging.Env != "staging" || staging.Total != 1 || staging.Succeeded != 1 {
 		t.Errorf("staging = %+v", staging)
+	}
+}
+
+func TestFacetLinks(t *testing.T) {
+	s := openTestStore(t)
+	ctx := context.Background()
+	base := time.Date(2026, 6, 1, 0, 0, 0, 0, time.UTC)
+	owner := func(v string) func(*model.Event) { return func(e *model.Event) { e.Owner = v } }
+	for i, opts := range [][]func(*model.Event){
+		{service("web"), repo("acme/storefront"), owner("frontend")},
+		{service("web"), repo("acme/storefront"), owner("frontend")}, // same link twice
+		{service("api"), repo("acme/platform"), owner("core")},
+		{service("api"), repo(""), owner("core")}, // a reconcile that names no repo
+		{service(""), repo("acme/infra"), owner("core")},
+		{service(""), repo(""), owner("")}, // links nothing
+	} {
+		if _, _, err := s.Ingest(ctx, testEvent(string(rune('a'+i)), base, opts...)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	f, err := s.Facets(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := []FacetLink{
+		{Service: "", Repo: "acme/infra", Owner: "core"},
+		{Service: "api", Repo: "", Owner: "core"},
+		{Service: "api", Repo: "acme/platform", Owner: "core"},
+		{Service: "web", Repo: "acme/storefront", Owner: "frontend"},
+	}
+	if !reflect.DeepEqual(f.Links, want) {
+		t.Errorf("links = %+v, want %+v", f.Links, want)
 	}
 }

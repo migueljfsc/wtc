@@ -807,7 +807,18 @@
           "services": { "type": "array", "items": { "type": "string" } },
           "repos": { "type": "array", "items": { "type": "string" } },
           "owners": { "type": "array", "items": { "type": "string" } },
-          "actors": { "type": "array", "items": { "type": "string" } }
+          "actors": { "type": "array", "items": { "type": "string" } },
+          "links": { "type": "array", "items": { "$ref": "#/components/schemas/FacetLink" }, "description": "Service, repo and owner combinations seen on one event, for narrowing one filter by another. Servers up to v0.35.0 omit it." }
+        }
+      },
+      "FacetLink": {
+        "type": "object",
+        "required": ["service", "repo", "owner"],
+        "description": "Any of the three can be empty.",
+        "properties": {
+          "service": { "type": "string" },
+          "repo": { "type": "string" },
+          "owner": { "type": "string" }
         }
       },
       "MatrixCell": {

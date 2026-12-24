@@ -263,11 +263,24 @@ type Facets struct {
 	Repos    []string `json:"repos"`
 	Owners   []string `json:"owners"`
 	Actors   []string `json:"actors"`
+	// Links are the service/repo/owner combinations seen on one event, so a
+	// client can narrow one filter by another. Any of the three can be empty.
+	Links []FacetLink `json:"links"`
+}
+
+// FacetLink is one service, repo and owner that occur together.
+type FacetLink struct {
+	Service string `json:"service"`
+	Repo    string `json:"repo"`
+	Owner   string `json:"owner"`
 }
 
 // maxFacetValues caps each dimension so a high-cardinality column (many
 // actors/ephemeral envs) can't return an unbounded list.
 const maxFacetValues = 500
+
+// maxFacetLinks caps the combinations the same way.
+const maxFacetLinks = 5000
 
 // Facets returns the sorted distinct non-empty source/env/cluster/service/repo/owner/actor values.
 func (s *Store) Facets(ctx context.Context) (*Facets, error) {
@@ -314,5 +327,28 @@ func (s *Store) Facets(ctx context.Context) (*Facets, error) {
 	if f.Actors, err = distinct("actor"); err != nil {
 		return nil, err
 	}
+	if f.Links, err = s.facetLinks(ctx); err != nil {
+		return nil, err
+	}
 	return f, nil
+}
+
+func (s *Store) facetLinks(ctx context.Context) ([]FacetLink, error) {
+	rows, err := s.readDB.QueryContext(ctx,
+		`SELECT DISTINCT service, repo, owner FROM events
+		 WHERE service != '' OR (repo != '' AND owner != '')
+		 ORDER BY service, repo, owner LIMIT ?`, maxFacetLinks)
+	if err != nil {
+		return nil, fmt.Errorf("facet links: %w", err)
+	}
+	defer func() { _ = rows.Close() }()
+	out := []FacetLink{}
+	for rows.Next() {
+		var l FacetLink
+		if err := rows.Scan(&l.Service, &l.Repo, &l.Owner); err != nil {
+			return nil, fmt.Errorf("facet links scan: %w", err)
+		}
+		out = append(out, l)
+	}
+	return out, rows.Err()
 }
