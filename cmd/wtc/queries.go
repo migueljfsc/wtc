@@ -371,7 +371,8 @@ func newBlastCmd(flags *clientFlags) *cobra.Command {
 		Long: `Rank the changes most likely to have caused an alert ("blast radius").
 
 Anchor on an alert's event id (or a bare instant) to score the changes in the
-preceding window as suspects. Anchor on a deploy (any non-alert change) and
+preceding window as suspects; for a resolved alert that is the window before it
+began. Anchor on a deploy (any non-alert change) and
 the direction flips: it lists the alerts that fired after it — "did my change
 cause noise?".
 

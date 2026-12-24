@@ -51,10 +51,12 @@ const (
 	blastDefaultLimit  = 20
 	blastMaxLimit      = 100
 	blastCandidateCap  = 1000 // store maxLimit — one page of candidates
+	blastLaterPages    = 5    // pages of alerts resolved after the window
 )
 
 // BlastInput anchors a blast query. Anchor is the resolved anchor event (nil
-// when anchored on a bare timestamp); TS is the anchor instant either way.
+// when anchored on a bare timestamp); TS is the anchor instant either way — for
+// a resolved alert, when it began (Event.Began).
 // Env/Service override the anchor's scoring context — required for a bare-ts
 // anchor to enable the same-env signal.
 type BlastInput struct {
@@ -153,9 +155,25 @@ func Blast(ctx context.Context, st *store.Store, in BlastInput) (*BlastReport, e
 			"window holds more than %d candidates — scored one page; narrow --window", blastCandidateCap))
 	}
 
+	if r.Direction == DirectionEffects {
+		later, more, err := resolvedAfter(ctx, st, f.Until)
+		if err != nil {
+			return nil, fmt.Errorf("blast candidates: %w", err)
+		}
+		if more {
+			r.Notes = append(r.Notes,
+				"too many alerts resolved since the window — some long-running ones may be missing")
+		}
+		events = append(events, later...)
+	}
+
 	for _, ev := range events {
 		if in.Anchor != nil && ev.ID == in.Anchor.ID {
 			continue // the anchor is never its own suspect
+		}
+		began := ev.Began()
+		if r.Direction == DirectionEffects && (began.Before(in.TS) || began.After(f.Until)) {
+			continue // it was already firing, or began after the window
 		}
 		s := BlastSuspect{Event: ev}
 
@@ -164,7 +182,7 @@ func Blast(ctx context.Context, st *store.Store, in BlastInput) (*BlastReport, e
 		if r.Direction == DirectionCauses {
 			age, side = in.TS.Sub(ev.TS), "before"
 		} else {
-			age, side = ev.TS.Sub(in.TS), "after"
+			age, side = began.Sub(in.TS), "after"
 		}
 		rec := int(math.Round(blastRecencyMax * (1 - float64(age)/float64(window))))
 		if rec < 0 {
@@ -200,7 +218,7 @@ func Blast(ctx context.Context, st *store.Store, in BlastInput) (*BlastReport, e
 		if a.Score != b.Score {
 			return a.Score > b.Score
 		}
-		da, db := absDur(a.Event.TS.Sub(anchorTS)), absDur(b.Event.TS.Sub(anchorTS))
+		da, db := absDur(a.Event.Began().Sub(anchorTS)), absDur(b.Event.Began().Sub(anchorTS))
 		if da != db {
 			return da < db
 		}
@@ -217,6 +235,30 @@ func Blast(ctx context.Context, st *store.Store, in BlastInput) (*BlastReport, e
 		r.Notes = append(r.Notes, "no "+noun+" in the window")
 	}
 	return r, nil
+}
+
+// resolvedAfter lists the alerts that resolved after t: one that began inside
+// the window but outlasted it is stored under its end time. more is true when
+// there were too many to read.
+func resolvedAfter(ctx context.Context, st *store.Store, t time.Time) (out []model.Event, more bool, err error) {
+	f := store.Filter{
+		Kinds:    []string{string(model.KindAlert)},
+		Statuses: []string{string(model.StatusSucceeded)},
+		Since:    t.Add(time.Millisecond), // the window itself includes t
+		Limit:    blastCandidateCap,
+	}
+	for range blastLaterPages {
+		page, next, err := st.ListEvents(ctx, f)
+		if err != nil {
+			return nil, false, err
+		}
+		out = append(out, page...)
+		if next == "" {
+			return out, false, nil
+		}
+		f.Cursor = next
+	}
+	return out, true, nil
 }
 
 func absDur(d time.Duration) time.Duration {

@@ -223,3 +223,39 @@ func TestBlastWindowAndLimit(t *testing.T) {
 		t.Errorf("missing empty-window note: %v", r.Notes)
 	}
 }
+
+// A resolved alert's ts is when it ended; what counts as "after my deploy" is
+// when it began.
+func TestBlastEffectsUseWhenAlertsBegan(t *testing.T) {
+	s := seedBlast(t)
+	deploy := s.okProdDeploy // 90m before bt0; default window 2h
+	resolved := func(name string, began time.Time, lasted time.Duration) *model.Event {
+		ms := lasted.Milliseconds()
+		ev := &model.Event{
+			ID: model.NewID(), TS: began.Add(lasted), IngestedAt: began.Add(lasted),
+			Source: model.SourceAlertmanager, Kind: model.KindAlert, Status: model.StatusSucceeded,
+			Env: "prod", Service: "api", Title: name, DedupKey: name, DurationMS: &ms,
+		}
+		if _, _, err := s.st.Ingest(context.Background(), ev); err != nil {
+			t.Fatal(err)
+		}
+		return ev
+	}
+	resolved("already firing", deploy.TS.Add(-10*time.Minute), 30*time.Minute)
+	resolved("began too late", deploy.TS.Add(3*time.Hour), time.Hour)
+	short := resolved("short", deploy.TS.Add(20*time.Minute), 5*time.Minute)
+	long := resolved("long", deploy.TS.Add(10*time.Minute), 6*time.Hour)
+	edge := resolved("ends at the edge", deploy.TS.Add(100*time.Minute), 20*time.Minute)
+
+	r, err := Blast(context.Background(), s.st, BlastInput{Anchor: deploy, TS: deploy.TS})
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := []string{long.ID, short.ID, s.alert.ID, edge.ID}
+	if got := suspectIDs(r); strings.Join(got, ",") != strings.Join(want, ",") {
+		t.Fatalf("effects = %+v, want long, short, the open alert, edge", r.Suspects)
+	}
+	if got := r.Suspects[0].Reasons[0]; got != "10m0s after" {
+		t.Errorf("reason = %q, want the time until the alert began", got)
+	}
+}

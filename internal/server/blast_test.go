@@ -104,3 +104,54 @@ func TestBlastE2E(t *testing.T) {
 		t.Fatalf("no token = %d, want 401", resp.StatusCode)
 	}
 }
+
+// A resolved alert's ts is when it ended. Both /blast and /around must look
+// back from when it began: a deploy made while it was firing can't be a cause.
+func TestResolvedAlertAnchorsWhereItBegan(t *testing.T) {
+	ts := newTestServer(t)
+	ingest := func(body string) string {
+		t.Helper()
+		resp, data := doRequest(t, http.MethodPost, ts.URL+"/ingest/generic", testToken, []byte(body))
+		if resp.StatusCode != http.StatusCreated {
+			t.Fatalf("ingest = %d %s", resp.StatusCode, data)
+		}
+		var out IngestResponse
+		if err := json.Unmarshal(data, &out); err != nil {
+			t.Fatal(err)
+		}
+		return out.ID
+	}
+	cause := ingest(`{"kind":"deploy","status":"succeeded","env":"prod","service":"api",
+		"title":"the cause","ts":"2026-07-18T11:50:00Z","dedup_key":"res:cause"}`)
+	ingest(`{"kind":"deploy","status":"succeeded","env":"prod","service":"api",
+		"title":"the fix","ts":"2026-07-18T14:50:00Z","dedup_key":"res:fix"}`)
+	alert := ingest(`{"kind":"alert","status":"succeeded","env":"prod","service":"api",
+		"title":"HighErrorRate api","ts":"2026-07-18T15:00:00Z","duration_ms":10800000,"dedup_key":"res:alert"}`)
+
+	resp, data := doRequest(t, http.MethodGet, ts.URL+"/api/v1/blast?id="+alert, testToken, nil)
+	if resp.StatusCode != http.StatusOK {
+		t.Fatalf("blast = %d %s", resp.StatusCode, data)
+	}
+	var causes query.BlastReport
+	if err := json.Unmarshal(data, &causes); err != nil {
+		t.Fatal(err)
+	}
+	if len(causes.Suspects) != 1 || causes.Suspects[0].Event.ID != cause {
+		t.Errorf("suspects = %+v, want only the deploy before the alert began", causes.Suspects)
+	}
+	if got := causes.AnchorTS.Format("15:04"); got != "12:00" {
+		t.Errorf("anchor = %s, want 12:00, when the alert began", got)
+	}
+
+	resp, data = doRequest(t, http.MethodGet, ts.URL+"/api/v1/around?id="+alert, testToken, nil)
+	if resp.StatusCode != http.StatusOK {
+		t.Fatalf("around = %d %s", resp.StatusCode, data)
+	}
+	var around EventsResponse
+	if err := json.Unmarshal(data, &around); err != nil {
+		t.Fatal(err)
+	}
+	if len(around.Events) != 1 || around.Events[0].ID != cause {
+		t.Errorf("around = %+v, want only the deploy before the alert began", around.Events)
+	}
+}

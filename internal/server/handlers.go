@@ -197,7 +197,7 @@ func (s *Server) handleChangesets(w http.ResponseWriter, r *http.Request) {
 
 // resolveAnchor resolves the ?id=/?ts= anchor pair shared by /around and
 // /blast: the anchor instant, plus the anchor event when id-anchored (nil for
-// a bare ts). On failure it writes the error response and returns ok=false.
+// a bare ts). A resolved alert anchors where it began. On failure it writes the error response and returns ok=false.
 func (s *Server) resolveAnchor(w http.ResponseWriter, r *http.Request) (anchor time.Time, ev *model.Event, ok bool) {
 	q := r.URL.Query()
 	switch {
@@ -207,7 +207,7 @@ func (s *Server) resolveAnchor(w http.ResponseWriter, r *http.Request) (anchor t
 			s.writeError(w, http.StatusNotFound, "no event with id "+q.Get("id"))
 			return time.Time{}, nil, false
 		}
-		return ev.TS, ev, true
+		return ev.Began(), ev, true
 	case q.Get("ts") != "":
 		ts, err := model.ParseTS(q.Get("ts"))
 		if err != nil {

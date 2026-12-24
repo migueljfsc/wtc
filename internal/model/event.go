@@ -157,6 +157,16 @@ type Event struct {
 	Facts      string    `json:"facts,omitempty"`   // redacted ingest-time rule facts + pre-rules snapshot (for `wtc explain`); "" = not recorded
 }
 
+// Began is when the event started to matter for correlation. A resolved alert's
+// TS is when it ended (its row is updated in place), so this goes back by its
+// duration; for everything else it is TS.
+func (e *Event) Began() time.Time {
+	if e.Kind == KindAlert && e.Status == StatusSucceeded && e.DurationMS != nil && *e.DurationMS > 0 {
+		return e.TS.Add(-time.Duration(*e.DurationMS) * time.Millisecond)
+	}
+	return e.TS
+}
+
 // Validate checks the invariants every event must satisfy before storage.
 func (e *Event) Validate() error {
 	switch {

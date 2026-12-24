@@ -123,8 +123,11 @@ wtc where <suspect-sha-or-tag>
 wtc blast <deploy-event-id> --window 1h     # alerts that fired after it
 ```
 
+Both commands look back from when the alert began, also once it has resolved, so
+a deploy made while it was firing is never listed as a cause.
+
 An alert whose `env` was never inferred (check `wtc doctor`) disables the
 same-env signal — the output says so; pass `--env` to restore it. A bare
 RFC3339 instant works as the anchor too (`wtc blast 2026-07-18T12:00:00Z
---env prod`). The portal shows the same ranking in the alert drawer's
-"Likely causes" panel.
+--env prod`). The portal shows the same ranking on the
+Timeline when you investigate an alert.

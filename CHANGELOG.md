@@ -53,6 +53,10 @@ Notable changes to wtc. Format loosely follows [Keep a Changelog](https://keepac
 
 ### Fixed
 
+- **`wtc blast` and `wtc around` looked back from when a resolved alert ended.**
+  A deploy made while it was firing, even the fix, could be ranked as the cause.
+  They now look back from when it began. The other way round, `wtc blast` on a
+  deploy lists the alerts that began after it, however long they lasted.
 - **Portal filters were lost when switching pages.** Environment, service and
   time range now stay in place.
 - **New events never appeared in the timeline until a reload.** The live refresh
