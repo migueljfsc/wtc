@@ -218,7 +218,7 @@ func encodeCursor(ts, id string) string {
 func decodeCursor(c string) (ts, id string, err error) {
 	raw, err := base64.RawURLEncoding.DecodeString(c)
 	if err != nil {
-		return "", "", fmt.Errorf("%w: %v", ErrInvalidCursor, err)
+		return "", "", fmt.Errorf("%w: %w", ErrInvalidCursor, err)
 	}
 	ts, id, ok := strings.Cut(string(raw), "\x00")
 	if !ok || ts == "" || id == "" {

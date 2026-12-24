@@ -8,6 +8,7 @@ package catalog
 
 import (
 	"bufio"
+	"errors"
 	"fmt"
 	"io"
 	"os"
@@ -176,7 +177,7 @@ func parseBackstage(r io.Reader, c *Catalog) error {
 	for {
 		var d backstageDoc
 		if err := dec.Decode(&d); err != nil {
-			if err == io.EOF {
+			if errors.Is(err, io.EOF) {
 				return nil
 			}
 			return err
@@ -207,7 +208,7 @@ func parseDatadog(r io.Reader, c *Catalog) error {
 	for {
 		var d datadogDoc
 		if err := dec.Decode(&d); err != nil {
-			if err == io.EOF {
+			if errors.Is(err, io.EOF) {
 				return nil
 			}
 			return err
@@ -237,7 +238,7 @@ type servicesDoc struct {
 func parseServices(r io.Reader, c *Catalog) error {
 	var doc servicesDoc
 	if err := yaml.NewDecoder(r).Decode(&doc); err != nil {
-		if err == io.EOF {
+		if errors.Is(err, io.EOF) {
 			return nil
 		}
 		return err

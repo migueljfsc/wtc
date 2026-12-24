@@ -1,7 +1,7 @@
 # goreleaser v2 — cross-platform binary archives for wtc.
 # Fires from .github/workflows/release.yml on a v* tag (pushed by the CI
 # commitizen bump). The multi-arch container image is built separately in
-# ci.yml; this produces the standalone binaries operators download for VMs.
+# build-publish.yml; this produces the standalone binaries operators download for VMs.
 version: 2
 
 project_name: wtc

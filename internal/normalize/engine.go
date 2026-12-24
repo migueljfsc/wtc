@@ -3,6 +3,7 @@ package normalize
 import (
 	"fmt"
 	"regexp"
+	"slices"
 	"strings"
 	"text/template"
 
@@ -110,8 +111,8 @@ func WithOwnerResolver(fn OwnerResolver) EngineOption {
 }
 
 var tmplFuncs = template.FuncMap{
-	"trimPrefix": func(s, prefix string) string { return strings.TrimPrefix(s, prefix) },
-	"trimSuffix": func(s, suffix string) string { return strings.TrimSuffix(s, suffix) },
+	"trimPrefix": strings.TrimPrefix,
+	"trimSuffix": strings.TrimSuffix,
 	"lower":      strings.ToLower,
 	"regexReplace": func(s, pattern, repl string) (string, error) {
 		re, err := regexp.Compile(pattern)
@@ -247,21 +248,9 @@ func (r *compiledRule) matches(f Facts) bool {
 		if f.PathsTruncated {
 			return false // unknown file list: skip, don't misroute
 		}
-		any := false
-		for _, re := range r.globs.paths {
-			for _, p := range f.Paths {
-				if re.MatchString(p) {
-					any = true
-					break
-				}
-			}
-			if any {
-				break
-			}
-		}
-		if !any {
-			return false
-		}
+		return slices.ContainsFunc(r.globs.paths, func(re *regexp.Regexp) bool {
+			return slices.ContainsFunc(f.Paths, re.MatchString)
+		})
 	}
 	return true
 }

@@ -1,0 +1,16 @@
+version: "2"
+
+linters:
+  # On top of the standard set.
+  enable:
+    - errorlint # wrapped errors compared or formatted wrongly
+    - gocritic
+    - misspell
+    - nilerr # returns nil after checking err != nil
+    - rowserrcheck
+    - sqlclosecheck
+    - unconvert
+    - usestdlibvars
+  exclusions:
+    paths:
+      - ui/node_modules # an npm package ships Go code
