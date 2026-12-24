@@ -162,7 +162,7 @@ func newDoraCmd(flags *clientFlags) *cobra.Command {
 		Long: `Change-failure rate (deploys that failed or were followed by an alert or
 rollback in the same env within --window) and MTTR (mean alert firing→resolved),
 overall and grouped by env and owning team, plus lead time (build/merge →
-deploy) per env. Deploy frequency lives in the dashboard.`,
+deploy) per env. Deploy frequency is on the portal's Insights page.`,
 		Example: "  wtc dora --since 30d\n  wtc dora --since 90d --window 2h --json",
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			now := time.Now()

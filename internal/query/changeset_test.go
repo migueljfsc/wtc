@@ -154,6 +154,9 @@ func TestChangesetStages(t *testing.T) {
 		{"one of two clusters still failing", []*model.Event{
 			deploy("a", "prod", "eu", model.StatusFailed, 1), deploy("b", "prod", "us", model.StatusSucceeded, 5),
 		}, []stage{{"prod", model.StatusFailed, 1, "https://ci/a"}}},
+		{"one of two clusters still deploying", []*model.Event{
+			deploy("a", "prod", "eu", model.StatusStarted, 1), deploy("b", "prod", "us", model.StatusSucceeded, 5),
+		}, []stage{{"prod", model.StatusStarted, 1, "https://ci/a"}}},
 		{"in progress, several envs", []*model.Event{
 			deploy("a", "dev", "", model.StatusSucceeded, 1), deploy("b", "prod", "", model.StatusStarted, 5),
 		}, []stage{{"dev", model.StatusSucceeded, 1, "https://ci/a"}, {"prod", model.StatusStarted, 5, "https://ci/b"}}},
@@ -187,6 +190,70 @@ func TestChangesetStages(t *testing.T) {
 			}
 			if cs.Build == nil || cs.Build.Status != model.StatusSucceeded || !cs.Build.TS.Equal(base) || cs.Build.URL != "https://ci/build" {
 				t.Errorf("build = %+v, want the build event's state", cs.Build)
+			}
+		})
+	}
+}
+
+// A failed deploy still says which cluster it was for: Changeset.Clusters only
+// holds the ones it succeeded in.
+func TestChangesetStageClusters(t *testing.T) {
+	st := doraStore(t)
+	ts := time.Date(2026, 6, 1, 12, 0, 0, 0, time.UTC)
+	for _, d := range []struct {
+		cluster string
+		status  model.Status
+	}{{"us", model.StatusFailed}, {"eu", model.StatusSucceeded}} {
+		ingestEv(t, st, &model.Event{DedupKey: d.cluster, Source: model.SourceFlux, Kind: model.KindDeploy, Env: "prod",
+			Cluster: d.cluster, Service: "api", Status: d.status, Artifact: "registry/api:sha-abcdef1", TS: ts})
+	}
+	r, err := Changesets(context.Background(), st, resolver(t), ts.Add(-time.Hour), ts.Add(time.Hour), store.AggScope{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := r.Changesets[0].Stages[0].Clusters; !reflect.DeepEqual(got, []string{"eu", "us"}) {
+		t.Errorf("clusters = %v, want both that were attempted", got)
+	}
+}
+
+// One commit runs several workflows, and each can run more than once.
+func TestChangesetBuild(t *testing.T) {
+	base := time.Date(2026, 6, 1, 12, 0, 0, 0, time.UTC)
+	build := func(key, title, service string, status model.Status, min int) *model.Event {
+		return &model.Event{DedupKey: key, Source: model.SourceGitHub, Kind: model.KindBuild, Repo: "acme/api", Service: service,
+			Title: title, Status: status, Ref: "abcdef1234567890abcdef1234567890abcdef12", URL: key,
+			TS: base.Add(time.Duration(min) * time.Minute)}
+	}
+	tests := []struct {
+		name   string
+		events []*model.Event
+		want   string
+	}{
+		{"a failed image build outranks a later lint", []*model.Event{
+			build("image", "Build #7 failure (main)", "", model.StatusFailed, 1),
+			build("lint", "Lint #9 success (main)", "", model.StatusSucceeded, 5)}, "image"},
+		{"a new run of the same workflow settles it", []*model.Event{
+			build("first", "Build #7 failure (main)", "", model.StatusFailed, 1),
+			build("second", "Build #8 success (main)", "", model.StatusSucceeded, 5)}, "second"},
+		{"services build separately", []*model.Event{
+			build("api", "build", "api", model.StatusFailed, 1),
+			build("web", "build", "web", model.StatusSucceeded, 5)}, "api"},
+		{"free-form titles count as one build", []*model.Event{
+			build("a", "build 12 broke", "api", model.StatusFailed, 1),
+			build("b", "build 13", "api", model.StatusSucceeded, 5)}, "b"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			st := doraStore(t)
+			for _, e := range tt.events {
+				ingestEv(t, st, e)
+			}
+			r, err := Changesets(context.Background(), st, resolver(t), base.Add(-time.Hour), base.Add(time.Hour), store.AggScope{})
+			if err != nil {
+				t.Fatal(err)
+			}
+			if b := r.Changesets[0].Build; b == nil || b.URL != tt.want {
+				t.Errorf("build = %+v, want %s", b, tt.want)
 			}
 		})
 	}

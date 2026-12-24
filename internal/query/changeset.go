@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"sort"
+	"strings"
 	"time"
 
 	"github.com/migueljfsc/wtc/internal/model"
@@ -31,7 +32,7 @@ type Changeset struct {
 	Failed   bool      `json:"failed"`   // any failed/degraded event
 	Deployed bool      `json:"deployed"` // any succeeded deploy
 
-	Build  *ChangeStage  `json:"build,omitempty"` // latest build of this sha, nil when none was ingested
+	Build  *ChangeStage  `json:"build,omitempty"` // state of this sha's builds, nil when none was ingested
 	Stages []ChangeStage `json:"stages"`          // where the change stands per env, sorted by env
 }
 
@@ -41,11 +42,28 @@ type ChangeStage struct {
 	Status model.Status `json:"status"`
 	TS     time.Time    `json:"ts"`
 	URL    string       `json:"url,omitempty"`
+	// Clusters deployed to in this env, whatever the outcome; empty on the build.
+	Clusters []string `json:"clusters,omitempty"`
 }
 
 // target is what one deploy acts on. An env can hold several clusters, and one
 // commit can ship several services; each has its own latest state.
 type target struct{ env, cluster, service string }
+
+// workflow is one of the builds a commit gets. Its runs replace each other; a
+// lint run says nothing about the image build.
+type workflow struct{ repo, service, name string }
+
+// workflowName reads "Build" out of "Build #7 success (main)", the title CI runs
+// are ingested with. Other titles are free text, which can differ per run, so
+// they give no name.
+func workflowName(title string) string {
+	name, _, numbered := strings.Cut(title, " #")
+	if !numbered {
+		return ""
+	}
+	return name
+}
 
 // ChangesetsReport lists the changesets active in a window, newest-first by
 // their most recent event. Events with no resolvable app sha (flux reconciles
@@ -73,8 +91,8 @@ type csAccum struct {
 	events    int
 	failed    bool
 	deployed  bool
-	build     *model.Event
-	latest    map[target]model.Event // latest deploy per target
+	builds    map[workflow]model.Event // latest run per workflow
+	latest    map[target]model.Event   // latest deploy per target
 }
 
 // titleRank prefers a merge's PR title, then a build's, over anything else —
@@ -122,8 +140,11 @@ func (a *csAccum) add(e model.Event, envReached bool) {
 	if e.Kind == model.KindDeploy && e.Status == model.StatusSucceeded {
 		a.deployed = true
 	}
-	if e.Kind == model.KindBuild && (a.build == nil || !e.TS.Before(a.build.TS)) {
-		a.build = &e
+	if e.Kind == model.KindBuild {
+		k := workflow{e.Repo, e.Service, workflowName(e.Title)}
+		if prev, ok := a.builds[k]; !ok || !e.TS.Before(prev.TS) {
+			a.builds[k] = e
+		}
 	}
 	if e.Kind == model.KindDeploy && e.Env != "" {
 		k := target{e.Env, e.Cluster, e.Service}
@@ -137,11 +158,53 @@ func stageOf(e model.Event) ChangeStage {
 	return ChangeStage{Env: e.Env, Status: e.Status, TS: e.TS, URL: e.URL}
 }
 
-// stages folds the latest state of every target into one stage per env. A
-// target that is still broken outranks a healthy one, then the latest wins.
+// outranks decides which of two parallel states stands for both: broken over
+// running over done, then the latest.
+func (s ChangeStage) outranks(o ChangeStage) bool {
+	rank := func(s model.Status) int {
+		switch s {
+		case model.StatusFailed, model.StatusDegraded:
+			return 2
+		case model.StatusStarted:
+			return 1
+		default:
+			return 0
+		}
+	}
+	if a, b := rank(s.Status), rank(o.Status); a != b {
+		return a > b
+	}
+	return s.TS.After(o.TS)
+}
+
+// buildStage folds the latest run of every workflow into one state.
+func (a *csAccum) buildStage() *ChangeStage {
+	keys := make([]workflow, 0, len(a.builds))
+	for k := range a.builds {
+		keys = append(keys, k)
+	}
+	sort.Slice(keys, func(i, j int) bool {
+		x, y := keys[i], keys[j]
+		if x.repo != y.repo {
+			return x.repo < y.repo
+		}
+		return x.service < y.service || x.service == y.service && x.name < y.name
+	})
+	var out *ChangeStage
+	for _, k := range keys {
+		s := stageOf(a.builds[k])
+		s.Env = "" // a build isn't in an env, even if a rule gave it one
+		if out == nil || s.outranks(*out) {
+			out = &s
+		}
+	}
+	return out
+}
+
+// stages folds the latest state of every target into one stage per env.
 func (a *csAccum) stages() []ChangeStage {
-	broken := func(s model.Status) bool { return s == model.StatusFailed || s == model.StatusDegraded }
 	byEnv := map[string]ChangeStage{}
+	clusters := map[string]set{}
 	targets := make([]target, 0, len(a.latest))
 	for k := range a.latest {
 		targets = append(targets, k)
@@ -154,13 +217,17 @@ func (a *csAccum) stages() []ChangeStage {
 	for _, k := range targets {
 		s := stageOf(a.latest[k])
 		cur, ok := byEnv[k.env]
-		if !ok || broken(s.Status) && !broken(cur.Status) ||
-			broken(s.Status) == broken(cur.Status) && s.TS.After(cur.TS) {
+		if !ok {
+			clusters[k.env] = set{}
+		}
+		clusters[k.env].add(k.cluster)
+		if !ok || s.outranks(cur) {
 			byEnv[k.env] = s
 		}
 	}
 	out := make([]ChangeStage, 0, len(byEnv))
 	for _, s := range byEnv {
+		s.Clusters = clusters[s.Env].sorted()
 		out = append(out, s)
 	}
 	sort.Slice(out, func(i, j int) bool { return out[i].Env < out[j].Env })
@@ -181,7 +248,7 @@ func Changesets(ctx context.Context, st *store.Store, tags *normalize.TagResolve
 	get := func(key, full string) *csAccum {
 		g := groups[key]
 		if g == nil {
-			g = &csAccum{sha: full, services: set{}, envs: set{}, clusters: set{}, owners: set{}, repos: set{}, actors: set{}, kinds: set{}, refs: set{}, latest: map[target]model.Event{}}
+			g = &csAccum{sha: full, services: set{}, envs: set{}, clusters: set{}, owners: set{}, repos: set{}, actors: set{}, kinds: set{}, refs: set{}, builds: map[workflow]model.Event{}, latest: map[target]model.Event{}}
 			groups[key] = g
 		}
 		return g
@@ -235,12 +302,6 @@ func Changesets(ctx context.Context, st *store.Store, tags *normalize.TagResolve
 
 	out := make([]Changeset, 0, len(groups))
 	for _, g := range groups {
-		var build *ChangeStage
-		if g.build != nil {
-			b := stageOf(*g.build)
-			b.Env = "" // a build isn't in an env, even if a rule gave it one
-			build = &b
-		}
 		out = append(out, Changeset{
 			Sha:      g.sha,
 			Title:    g.title,
@@ -257,7 +318,7 @@ func Changesets(ctx context.Context, st *store.Store, tags *normalize.TagResolve
 			Events:   g.events,
 			Failed:   g.failed,
 			Deployed: g.deployed,
-			Build:    build,
+			Build:    g.buildStage(),
 			Stages:   g.stages(),
 		})
 	}
