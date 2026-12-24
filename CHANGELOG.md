@@ -57,6 +57,10 @@ Notable changes to wtc. Format loosely follows [Keep a Changelog](https://keepac
   A deploy made while it was firing, even the fix, could be ranked as the cause.
   They now look back from when it began. The other way round, `wtc blast` on a
   deploy lists the alerts that began after it, however long they lasted.
+- **Change failure rate counted alerts from when they ended.** A deploy made
+  while an alert was already firing could count as failed, and one followed by a
+  long alert could count as fine. Alerts now count from when they began, so past
+  figures can change in either direction. Time to recover is unaffected.
 - **Portal filters were lost when switching pages.** Environment, service and
   time range now stay in place.
 - **New events never appeared in the timeline until a reload.** The live refresh

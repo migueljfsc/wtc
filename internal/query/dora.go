@@ -45,6 +45,9 @@ type DORAReport struct {
 	LeadTime      []LeadTimeGroup `json:"lead_time"` // build/merge → deploy, per env: median + p90
 }
 
+// farFuture is an open end for time-range queries.
+var farFuture = time.Date(9999, 1, 1, 0, 0, 0, 0, time.UTC)
+
 type doraAccum struct {
 	deploys, failures, incidents int
 	mttrSum                      float64 // seconds
@@ -64,7 +67,8 @@ func (a *doraAccum) metrics() DORAMetrics {
 
 // DORA computes change-failure rate and MTTR over [since, until]. A deployment
 // (terminal deploy) counts as a failure if it failed outright, or an alert or
-// rollback followed it in the same env within window. MTTR averages the
+// rollback followed it in the same env within window; an alert counts from when
+// it began, not from when it resolved. MTTR averages the
 // firing→resolved duration of resolved alerts. window <= 0 uses the default.
 func DORA(ctx context.Context, st *store.Store, tags *normalize.TagResolver, since, until time.Time, window time.Duration, scope store.AggScope) (*DORAReport, error) {
 	if window <= 0 {
@@ -72,6 +76,13 @@ func DORA(ctx context.Context, st *store.Store, tags *normalize.TagResolver, sin
 	}
 	evs, err := st.EventsInWindow(ctx, since, until,
 		[]model.Kind{model.KindDeploy, model.KindAlert, model.KindRollback})
+	if err != nil {
+		return nil, err
+	}
+
+	// An alert that began in the period but resolved after it is stored under its
+	// end time. It still marks the deploy before it as failed.
+	later, err := st.EventsInWindow(ctx, until.Add(time.Millisecond), farFuture, []model.Kind{model.KindAlert})
 	if err != nil {
 		return nil, err
 	}
@@ -93,9 +104,15 @@ func DORA(ctx context.Context, st *store.Store, tags *normalize.TagResolver, sin
 			}
 		case model.KindAlert:
 			alerts = append(alerts, e)
-			signals = append(signals, signal{e.TS, e.Env})
+			signals = append(signals, signal{e.Began(), e.Env})
 		case model.KindRollback:
 			signals = append(signals, signal{e.TS, e.Env})
+		}
+	}
+
+	for _, e := range later {
+		if began := e.Began(); !began.After(until) && scope.Match(e.Env, e.Cluster, e.Service, e.Owner) {
+			signals = append(signals, signal{began, e.Env})
 		}
 	}
 

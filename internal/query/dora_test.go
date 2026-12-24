@@ -59,8 +59,9 @@ func TestDORA(t *testing.T) {
 	ingestEv(t, st, &model.Event{DedupKey: "d3", Source: dep, Kind: model.KindDeploy, Env: "prod", Owner: "platform", Service: "api", TS: base.Add(2 * time.Hour)})
 	ingestEv(t, st, &model.Event{DedupKey: "s1", Source: dep, Kind: model.KindDeploy, Env: "staging", Owner: "data", Service: "worker", TS: base.Add(3 * time.Hour)})
 
-	// A resolved alert 10m after d3 in prod → makes d3 a failure; 30-min MTTR.
-	ingestEv(t, st, &model.Event{DedupKey: "a1", Source: model.SourceAlertmanager, Kind: model.KindAlert, Env: "prod", Owner: "platform", TS: base.Add(2*time.Hour + 10*time.Minute), DurationMS: ms(30 * 60 * 1000)})
+	// An alert that began 10m after d3 in prod and lasted 30m (its ts is when it
+	// ended) → makes d3 a failure; 30-min MTTR.
+	ingestEv(t, st, &model.Event{DedupKey: "a1", Source: model.SourceAlertmanager, Kind: model.KindAlert, Env: "prod", Owner: "platform", TS: base.Add(2*time.Hour + 40*time.Minute), DurationMS: ms(30 * 60 * 1000)})
 
 	r, err := DORA(context.Background(), st, resolver(t), base.Add(-time.Hour), base.Add(4*time.Hour), time.Hour, store.AggScope{})
 	if err != nil {
@@ -114,5 +115,41 @@ func TestDORAWindowBoundary(t *testing.T) {
 	}
 	if prod := doraGroup(r.ByEnv, "prod"); prod == nil || prod.Failures != 0 {
 		t.Errorf("prod = %+v, want 0 failures (alert outside window)", prod)
+	}
+}
+
+// A resolved alert's ts is when it ended; what makes a deploy a failure is an
+// alert that began after it.
+func TestDORACountsAlertsFromWhenTheyBegan(t *testing.T) {
+	base := time.Date(2026, 6, 1, 12, 0, 0, 0, time.UTC)
+	cases := []struct {
+		name          string
+		began         time.Duration // relative to the deploy
+		lasted        time.Duration
+		until         time.Duration
+		wantFailures  int
+		wantIncidents int
+	}{
+		{"already firing before the deploy", -20 * time.Minute, 30 * time.Minute, 12 * time.Hour, 0, 1},
+		{"outlasts the attribution window", 10 * time.Minute, 5 * time.Hour, 12 * time.Hour, 1, 1},
+		{"resolves after the period ends", 10 * time.Minute, 5 * time.Hour, 2 * time.Hour, 1, 0},
+		{"begins after the period ends", 40 * time.Minute, time.Hour, 30 * time.Minute, 0, 0},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			st := doraStore(t)
+			ms := tc.lasted.Milliseconds()
+			ingestEv(t, st, &model.Event{DedupKey: "d", Source: model.SourceGeneric, Kind: model.KindDeploy, Env: "prod", TS: base})
+			ingestEv(t, st, &model.Event{DedupKey: "a", Source: model.SourceAlertmanager, Kind: model.KindAlert, Env: "prod", TS: base.Add(tc.began + tc.lasted), DurationMS: &ms})
+
+			r, err := DORA(context.Background(), st, resolver(t), base.Add(-time.Hour), base.Add(tc.until), time.Hour, store.AggScope{})
+			if err != nil {
+				t.Fatal(err)
+			}
+			if r.Overall.Failures != tc.wantFailures || r.Overall.Incidents != tc.wantIncidents {
+				t.Errorf("failures = %d, incidents = %d; want %d and %d",
+					r.Overall.Failures, r.Overall.Incidents, tc.wantFailures, tc.wantIncidents)
+			}
+		})
 	}
 }

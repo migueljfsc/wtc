@@ -13,8 +13,9 @@ wtc dora --since 90d --window 2h --json
 
 **Change-failure rate** — of the terminal deploys (succeeded + failed) in the
 window, the fraction that "failed": the deploy failed outright, **or** an
-`alert` or `rollback` landed in the **same env** within `--window` after it
-(default `1h`). Env is the correlation key — alerts often carry no clean
+`alert` began or a `rollback` landed in the **same env** within `--window` after
+it (default `1h`). An alert that was already firing before the deploy doesn't
+count. Env is the correlation key — alerts often carry no clean
 service, so matching on env keeps the signal robust. Tune the window to your
 alerting latency.
 
