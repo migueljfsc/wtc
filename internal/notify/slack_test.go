@@ -6,6 +6,7 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 )
 
@@ -38,5 +39,23 @@ func TestSlackReportsRejection(t *testing.T) {
 	err := Slack(context.Background(), srv.URL, "x")
 	if err == nil {
 		t.Fatal("want error on non-200 from slack")
+	}
+}
+
+// Sink URLs are secrets and send errors are logged.
+func TestSendErrorsHideTheURL(t *testing.T) {
+	for _, dead := range []string{
+		"http://127.0.0.1:1/services/T000/B000/hunter2", // refuses connections
+		"http://127.0.0.1:1/%zz/hunter2",                // doesn't parse
+	} {
+		err := Slack(context.Background(), dead, "x")
+		if err == nil || strings.Contains(err.Error(), "hunter2") {
+			t.Errorf("slack error = %v, want one without the URL", err)
+		}
+		d := &Dispatcher{client: http.DefaultClient}
+		err = d.sendWebhook(context.Background(), delivery{sub: &compiledSub{sink: Sink{URL: dead}}})
+		if err == nil || strings.Contains(err.Error(), "hunter2") {
+			t.Errorf("webhook error = %v, want one without the URL", err)
+		}
 	}
 }

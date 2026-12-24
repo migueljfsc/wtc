@@ -32,7 +32,7 @@ func (d *Dispatcher) sendWebhook(ctx context.Context, dl delivery) error {
 	}
 	req, err := http.NewRequestWithContext(ctx, http.MethodPost, dl.sub.sink.URL, bytes.NewReader(body))
 	if err != nil {
-		return fmt.Errorf("build webhook request: %w", err)
+		return fmt.Errorf("build webhook request: %w", withoutURL(err))
 	}
 	req.Header.Set("Content-Type", "application/json")
 	if dl.sub.sink.Token != "" {
@@ -78,7 +78,7 @@ func (d *Dispatcher) sendGrafanaAnnotation(ctx context.Context, dl delivery) err
 	url := strings.TrimSuffix(dl.sub.sink.URL, "/") + "/api/annotations"
 	req, err := http.NewRequestWithContext(ctx, http.MethodPost, url, bytes.NewReader(body))
 	if err != nil {
-		return fmt.Errorf("build grafana request: %w", err)
+		return fmt.Errorf("build grafana request: %w", withoutURL(err))
 	}
 	req.Header.Set("Content-Type", "application/json")
 	req.Header.Set("Authorization", "Bearer "+dl.sub.sink.Token)
@@ -91,7 +91,7 @@ func (d *Dispatcher) sendGrafanaAnnotation(ctx context.Context, dl delivery) err
 func (d *Dispatcher) do(req *http.Request, sink string) error {
 	resp, err := d.client.Do(req)
 	if err != nil {
-		return fmt.Errorf("post to %s: %w", sink, err)
+		return fmt.Errorf("post to %s: %w", sink, withoutURL(err))
 	}
 	defer func() { _ = resp.Body.Close() }()
 	if resp.StatusCode < 200 || resp.StatusCode > 299 {
