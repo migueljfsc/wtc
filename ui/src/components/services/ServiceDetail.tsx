@@ -60,12 +60,12 @@ export function ServiceDetail({ service, scope }: { service: string; scope: Serv
 
       <section>
         <SectionTitle>
-          {events.length === 1 ? "Last deploy" : `Last ${events.length} deploys`}
+          {!deploys.data ? "Deploys" : events.length === 1 ? "Last deploy" : `Last ${events.length} deploys`}
         </SectionTitle>
         <Figures
           items={[
             { label: "Deploys a week", value: m.perWeek != null ? m.perWeek.toFixed(1) : "—" },
-            { label: "Failed", value: String(m.failed), failed: m.failed > 0 },
+            { label: "Failed", value: deploys.data ? String(m.failed) : "—", failed: m.failed > 0 },
             { label: "Failure rate", value: m.failureRate != null ? `${Math.round(m.failureRate * 100)}%` : "—" },
             { label: "Time between failures", value: m.mtbfMs != null ? duration(m.mtbfMs) : "—" },
           ]}

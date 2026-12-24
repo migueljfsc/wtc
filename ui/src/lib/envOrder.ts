@@ -18,6 +18,20 @@ export function orderEnvs(envs: string[]): string[] {
   });
 }
 
+/** Does this env have a known place in the promotion order? */
+export function isStage(env: string): boolean {
+  return PREF.includes(env.toLowerCase());
+}
+
+/**
+ * The env changes are heading for, given envs in promotion order: prod by name,
+ * else the last known stage. Unknown envs sort last, so "the last one" is wrong.
+ */
+export function targetEnv(envs: string[]): string | undefined {
+  const last = (test: (env: string) => boolean) => envs.filter(test).pop();
+  return last((e) => /^prod(uction)?$/i.test(e)) ?? last((e) => /^prod/i.test(e)) ?? last(isStage) ?? last(() => true);
+}
+
 export function isEphemeral(env: string): boolean {
   return /^pr-/.test(env);
 }

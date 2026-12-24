@@ -60,8 +60,7 @@ export function Where() {
       {where.isLoading && <Notice>Tracing {ref}…</Notice>}
       {where.error && (
         <Notice tone="failed">
-          wtc couldn’t trace “{ref}”. Check it for typos, use at least 7 characters of the sha, or copy it from an event in
-          the timeline.
+          “{ref}” couldn’t be traced. Check that the wtc server is reachable, then reload the page.
         </Notice>
       )}
       {where.data && <WherePipeline report={where.data} />}

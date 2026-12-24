@@ -1,5 +1,6 @@
 // What runs where: turning matrix cells into labels and joined bars. No "@/"
 // imports: Node's test runner loads this file directly.
+import { isStage, targetEnv } from "./envOrder.ts";
 
 export interface Cell {
   id?: string;
@@ -23,7 +24,9 @@ export function versionId(cell: Cell): string {
 }
 
 const GIT_SHA = /^[0-9a-f]{7,40}$/;
-const TAG_SHA = /^(?:sha-|.+-)([0-9a-f]{7,40})$/;
+// A sha in a tag, perhaps with a build number after it. Digits alone are a date
+// or a build number unless the tag says "sha-".
+const TAG_SHA = /^(?:sha-([0-9a-f]{7,40})|(?:.+-)?(?=\d*[a-f])([0-9a-f]{7,40})(?:-\d+)?)$/;
 
 /** Short form for display: the sha when the tag carries one, else the tag. */
 export function versionLabel(cell: Cell): string {
@@ -38,8 +41,8 @@ export function versionLabel(cell: Cell): string {
     return name.replace(/(@sha256:[0-9a-f]{7})[0-9a-f]+$/, "$1");
   }
   const tag = name.includes(":") ? name.slice(name.indexOf(":") + 1) : name;
-  const sha = TAG_SHA.exec(tag)?.[1] ?? (GIT_SHA.test(tag) ? tag : undefined);
-  return sha ? sha.slice(0, 7) : tag;
+  const match = TAG_SHA.exec(tag);
+  return (match?.[1] ?? match?.[2])?.slice(0, 7) ?? tag;
 }
 
 /** The ref Where should trace for this cell (ref wins over artifact). */
@@ -49,25 +52,33 @@ export function whereRef(cell: Cell): string {
 
 /**
  * Can Where resolve this cell? It follows git lineage only, so OCI digests and
- * chart versions (`name@revision`) must not link: they dead-end on a 400.
+ * chart versions (`name@revision`) must not link: Where never finds them.
  */
 export function traceable(cell: Cell): boolean {
   if (cell.ref) return GIT_SHA.test(cell.ref);
   return !!cell.artifact && !cell.artifact.includes("@");
 }
 
-/** The version deployed most recently across the row; others are behind it. */
-function newestVersion(envs: string[], cells: Cells): string | undefined {
-  let newest: Cell | undefined;
-  for (const env of envs) {
-    const cell = cells[env];
-    if (cell && (!newest || Date.parse(cell.ts) > Date.parse(newest.ts))) newest = cell;
-  }
-  return newest && versionId(newest);
+/**
+ * The env the others are compared with: the first stage that has the service,
+ * since changes start there. Deploy time alone can't tell, because promoting an
+ * older version to prod is the newest deploy. Without stages, the newest deploy.
+ */
+function leaderEnv(envs: string[], cells: Cells): string | undefined {
+  const deployed = envs.filter((e) => cells[e]);
+  return (
+    deployed.find(isStage) ??
+    deployed.sort((a, b) => Date.parse(cells[b].ts) - Date.parse(cells[a].ts))[0]
+  );
+}
+
+function isBehind(env: string, leader: string, cells: Cells): boolean {
+  if (versionId(cells[env]) === versionId(cells[leader])) return false;
+  return isStage(env) || Date.parse(cells[env].ts) < Date.parse(cells[leader].ts);
 }
 
 export function versionSegments(envs: string[], cells: Cells): Segment[] {
-  const newest = newestVersion(envs, cells);
+  const leader = leaderEnv(envs, cells);
   const segments: Segment[] = [];
   for (const env of envs) {
     const cell = cells[env];
@@ -79,19 +90,19 @@ export function versionSegments(envs: string[], cells: Cells): Segment[] {
       segments.push({
         envs: [env],
         cells: cell ? [cell] : [],
-        behind: !!cell && versionId(cell) !== newest,
+        behind: !!cell && !!leader && isBehind(env, leader, cells),
       });
     }
   }
   return segments;
 }
 
-/** States the finding for the last env, or falls back to the page name. */
+/** States the finding for prod (or the last stage), or falls back to the page name. */
 export function diffTitle(envs: string[], rows: { cells: Cells }[]): string {
   if (envs.length < 2 || rows.length === 0) return "Diff";
-  const target = envs[envs.length - 1];
+  const target = targetEnv(envs)!;
   const all = rows.map((r) => versionSegments(envs, r.cells));
-  const behind = all.filter((s) => s[s.length - 1].behind).length;
+  const behind = all.filter((s) => s.some((x) => x.behind && x.envs.includes(target))).length;
   if (behind > 0) {
     return `${behind} ${behind === 1 ? "service is" : "services are"} behind in ${target}`;
   }

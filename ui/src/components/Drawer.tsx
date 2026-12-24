@@ -75,7 +75,7 @@ export function Drawer({
             <X />
           </Button>
         </div>
-        <div className="flex-1 overflow-auto px-5 pb-6">{children}</div>
+        <div tabIndex={0} role="region" aria-label="Details" className="flex-1 overflow-auto px-5 pb-6 focus-visible:-outline-offset-2">{children}</div>
       </div>
     </div>
   );

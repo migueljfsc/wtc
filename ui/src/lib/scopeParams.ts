@@ -10,6 +10,19 @@ export function scopeSearch(search: string): string {
   return kept.length > 0 ? `?${new URLSearchParams(kept)}` : "";
 }
 
+/** A link to `path` that keeps the shared filters and adds the page's own params. */
+export function scopedPath(search: string, path: string, own: Record<string, string> = {}): string {
+  const params = new URLSearchParams(scopeSearch(search));
+  if (path === "/timeline" && own.ref) {
+    // The timeline would search inside this one change and could show nothing.
+    params.delete("q");
+    params.delete("repo");
+  }
+  for (const [k, v] of Object.entries(own)) params.set(k, v);
+  const query = params.toString();
+  return query ? `${path}?${query}` : path;
+}
+
 /**
  * The end to send with a query. Preset ranges end "now", which the server
  * assumes when it's left out; sending the page-load time would hide every

@@ -1,11 +1,12 @@
 import { AgePill } from "@/components/AgePill";
 import { useHeat } from "@/lib/useHeat";
+import type { StepState } from "@/lib/steps";
 import { cn } from "@/lib/utils";
 
 export interface Stop {
   label: string;
   ts?: string;
-  state: "done" | "missing" | "failed";
+  state: StepState | "missing";
   note?: string;
   href?: string;
   title?: string;
@@ -56,14 +57,16 @@ export function RouteStops({ stops }: { stops: Stop[] }) {
                 </span>
               )}
             </span>
-            <span className="mt-1.5 block font-medium">
+            <span
+              className={cn("mt-1.5 block font-medium", stop.state === "failed" && "text-failed")}
+            >
               {stop.href ? (
                 <a
                   href={stop.href}
                   target="_blank"
                   rel="noreferrer"
                   title={stop.title}
-                  className="text-primary underline-offset-4 hover:underline"
+                  className={cn("underline-offset-4 hover:underline", stop.state !== "failed" && "text-primary")}
                 >
                   {stop.label}
                 </a>

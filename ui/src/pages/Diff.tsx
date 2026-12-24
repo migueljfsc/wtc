@@ -84,7 +84,7 @@ export function Diff() {
             now={now}
           />
           <p className="mt-4 text-[13px] text-muted-foreground">
-            A joined bar means those environments run the same version. An outlined one is behind the newest deploy.
+            A joined bar means those environments run the same version. An outlined one hasn’t caught up with the first environment.
           </p>
         </>
       )}

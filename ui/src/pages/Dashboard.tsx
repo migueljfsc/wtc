@@ -7,7 +7,7 @@ import { Figures, Notice, PageHead, SectionTitle } from "@/components/Page";
 import { useActivity, useDeployStats, useDORA, useRecentEvents } from "@/lib/queries";
 import { useScope } from "@/lib/scope";
 import { windowEnd } from "@/lib/scopeParams";
-import { isEphemeral, orderEnvs } from "@/lib/envOrder";
+import { isEphemeral, orderEnvs, targetEnv } from "@/lib/envOrder";
 import { duration, pct } from "@/lib/format";
 
 const asPct = (f: number) => `${(f * 100).toFixed(1)}%`;
@@ -39,13 +39,13 @@ export function Dashboard() {
     return { events, deployTotal, deployFailed };
   }, [activity.data, deploys.data]);
 
-  // Lead time is per-env; the headline uses the production env (rightmost in
-  // promotion order among the non-ephemeral envs that reported lead time).
+  // Lead time is per-env; the headline uses prod (else the last stage)
+  // among the non-ephemeral envs that reported lead time.
   const lead = useMemo(() => {
     const groups = dora.data?.lead_time ?? [];
     const byEnv = new Map(groups.map((g) => [g.env, g.median_seconds]));
     const ordered = orderEnvs(groups.map((g) => g.env).filter((e) => !isEphemeral(e)));
-    const prodEnv = ordered.length ? ordered[ordered.length - 1] : undefined;
+    const prodEnv = targetEnv(ordered);
     return { byEnv, prodEnv, toProd: prodEnv ? byEnv.get(prodEnv) : undefined };
   }, [dora.data]);
 

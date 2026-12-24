@@ -2,6 +2,7 @@ import { Link } from "react-router-dom";
 import { Hint } from "@/components/Hint";
 import { useHeat } from "@/lib/useHeat";
 import { useScopedLink } from "@/lib/useScopedLink";
+import { targetEnv } from "@/lib/envOrder";
 import { relativeTime } from "@/lib/format";
 import {
   traceable,
@@ -52,15 +53,15 @@ function Bar({ segment, now }: { segment: Segment; now?: number }) {
       {segment.cells.map((cell, i) => (
         <div key={segment.envs[i]} className="min-w-0 px-2.5 leading-snug sm:px-3.5">
           {/* The version is written once per bar; the bar itself says "same". */}
-          <div className="truncate font-semibold">
+          <div className="font-semibold">
             {i === 0 ? (
               <Hint text={versionId(cell) || "No version reported"}>
                 {traceable(cell) ? (
-                  <Link to={link("/where", { ref: whereRef(cell) })} className="underline-offset-4 hover:underline">
+                  <Link to={link("/where", { ref: whereRef(cell) })} className="block truncate underline-offset-4 hover:underline">
                     {label}
                   </Link>
                 ) : (
-                  <span tabIndex={0}>{label}</span>
+                  <span tabIndex={0} className="block truncate">{label}</span>
                 )}
               </Hint>
             ) : (
@@ -68,7 +69,7 @@ function Bar({ segment, now }: { segment: Segment; now?: number }) {
             )}
             {i > 0 && <>&nbsp;</>}
           </div>
-          <div className="text-[13px] text-muted-foreground">
+          <div className={cn("text-[13px]", segment.behind && "text-muted-foreground")}>
             {segment.behind && "Behind, "}
             {relativeTime(cell.ts, now)}
           </div>
@@ -84,6 +85,7 @@ function Bar({ segment, now }: { segment: Segment; now?: number }) {
  */
 export function VersionBars({ envs, rows, now }: { envs: string[]; rows: VersionRow[]; now?: number }) {
   const link = useScopedLink();
+  const target = targetEnv(envs);
   const named = rows.some((r) => r.name);
   return (
     <div className="relative overflow-x-auto pb-2 [--env:8.25rem] [--name:7rem] max-[620px]:[--env:5.25rem] max-[620px]:[--name:4.5rem]">
@@ -94,10 +96,10 @@ export function VersionBars({ envs, rows, now }: { envs: string[]; rows: Version
         }}
       >
         {named && <span className="sticky left-0 z-10 bg-background" />}
-        {envs.map((env, i) => (
+        {envs.map((env) => (
           <span
             key={env}
-            className={cn("truncate px-2.5 pb-1 sm:px-3.5 font-semibold", i < envs.length - 1 && "text-muted-foreground")}
+            className={cn("truncate px-2.5 pb-1 sm:px-3.5 font-semibold", env !== target && "text-muted-foreground")}
           >
             {env}
           </span>

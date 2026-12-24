@@ -90,7 +90,12 @@ export function EventDrawer({ event, onClose }: { event: Event | null; onClose: 
           {event.payload && (
             <section>
               <h3 className="mb-3 font-semibold">Payload, with secrets removed</h3>
-              <pre className="max-h-80 overflow-auto rounded-xl bg-band p-3 font-mono text-xs">
+              <pre
+                tabIndex={0}
+                role="region"
+                aria-label="Payload"
+                className="max-h-80 overflow-auto rounded-xl bg-band p-3 font-mono text-xs"
+              >
                 {prettyPayload(event.payload)}
               </pre>
             </section>

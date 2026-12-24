@@ -1,7 +1,7 @@
 import type { components } from "@/api/schema";
 import { AgePill } from "@/components/AgePill";
 import { Notice } from "@/components/Page";
-import { isEphemeral, orderEnvs } from "@/lib/envOrder";
+import { isEphemeral, orderEnvs, targetEnv } from "@/lib/envOrder";
 import { pct, relativeTime } from "@/lib/format";
 import { statusLabel } from "@/lib/status";
 import { cn } from "@/lib/utils";
@@ -31,7 +31,7 @@ function EnvBand({ env, target }: { env: EnvDeployStats; target: boolean }) {
   );
 }
 
-/** Lasting envs in promotion order, the last one emphasised; previews in one line. */
+/** Lasting envs in promotion order, prod emphasised; previews in one line. */
 export function EnvHealthCards({ data }: { data: DeployStats }) {
   const byEnv = new Map(data.envs.map((e) => [e.env, e]));
   const lasting = orderEnvs(data.envs.map((e) => e.env).filter((e) => !isEphemeral(e)));
@@ -48,8 +48,8 @@ export function EnvHealthCards({ data }: { data: DeployStats }) {
     <div className="space-y-3">
       {lasting.length > 0 && (
         <ul className="grid grid-cols-[repeat(auto-fit,minmax(15rem,1fr))] gap-1.5">
-          {lasting.map((name, i) => (
-            <EnvBand key={name} env={byEnv.get(name)!} target={i === lasting.length - 1 && lasting.length > 1} />
+          {lasting.map((name) => (
+            <EnvBand key={name} env={byEnv.get(name)!} target={lasting.length > 1 && name === targetEnv(lasting)} />
           ))}
         </ul>
       )}

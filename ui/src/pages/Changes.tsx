@@ -43,16 +43,17 @@ function ChangeRow({ change: cs }: { change: Changeset }) {
         >
           {cs.services.join(", ") || cs.title || cs.sha.slice(0, 7)}
         </Link>
-        <p className="truncate text-[13px] text-muted-foreground">
+        <p className="flex gap-2 text-[13px] text-muted-foreground">
           <Link
             to={link("/where", { ref: cs.sha })}
             title="Trace this commit"
-            className="relative z-1 text-primary underline-offset-4 hover:underline"
+            className="relative z-1 shrink-0 text-primary underline-offset-4 hover:underline"
           >
             {cs.sha.slice(0, 7)}
           </Link>
-          {by && ` by ${by}`}
-          {cs.owners.length > 0 && `, ${cs.owners.join(", ")}`}
+          <span className="min-w-0 sm:truncate">
+            {[cs.services.length > 0 && cs.title, by && `by ${by}`, ...cs.owners].filter(Boolean).join(", ")}
+          </span>
         </p>
       </div>
 

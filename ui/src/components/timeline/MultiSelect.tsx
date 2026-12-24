@@ -24,6 +24,7 @@ export function MultiSelect({
 }) {
   const [open, setOpen] = useState(false);
   const [q, setQ] = useState("");
+  const [alignRight, setAlignRight] = useState(false);
   const ref = useRef<HTMLDivElement>(null);
   const selected = new Set((value ?? "").split(",").filter(Boolean));
 
@@ -60,7 +61,12 @@ export function MultiSelect({
       <button
         type="button"
         aria-expanded={open}
-        onClick={() => setOpen((v) => !v)}
+        onClick={() => {
+          // Open towards the middle, so the widest panel (16rem) stays on screen.
+          const box = ref.current?.getBoundingClientRect();
+          setAlignRight(!!box && box.left + 256 > window.innerWidth && box.right >= 256);
+          setOpen((v) => !v);
+        }}
         className={cn(
           "flex h-8 items-center gap-1.5 rounded-lg bg-band px-3 font-medium transition-colors hover:bg-band-strong aria-expanded:bg-band-strong",
           selected.size > 0 && "bg-band-strong",
@@ -76,7 +82,12 @@ export function MultiSelect({
       </button>
 
       {open && (
-        <div className="absolute left-0 z-20 mt-1 max-h-72 w-max min-w-full max-w-[16rem] overflow-auto rounded-2xl bg-raised p-2 shadow-float">
+        <div
+          className={cn(
+            "absolute z-20 mt-1 max-h-72 w-max max-w-[16rem] min-w-full overflow-auto rounded-2xl bg-raised p-2 shadow-float",
+            alignRight ? "right-0" : "left-0",
+          )}
+        >
           {searchable && (
             <input
               autoFocus

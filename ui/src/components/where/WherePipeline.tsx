@@ -3,16 +3,16 @@ import { Notice } from "@/components/Page";
 import { RouteStops, type Stop } from "@/components/RouteStops";
 import { orderEnvs } from "@/lib/envOrder";
 import { duration } from "@/lib/format";
+import { step } from "@/lib/steps";
 
 type WhereReport = components["schemas"]["WhereReport"];
 type Event = components["schemas"]["Event"];
 
-function toStop(label: string, event: Event | null | undefined, note?: string): Stop {
-  if (!event) return { label, state: "missing" };
+function toStop(kind: Parameters<typeof step>[0], event: Event | null | undefined, note?: string): Stop {
+  if (!event) return { label: step(kind, "succeeded").label, state: "missing" };
   return {
-    label: event.status === "failed" ? `${label} failed` : label,
+    ...step(kind, event.status),
     ts: event.ts,
-    state: event.status === "failed" ? "failed" : "done",
     note,
     href: event.url || undefined,
     title: event.title,
@@ -54,10 +54,10 @@ export function WherePipeline({ report }: { report: WhereReport }) {
               <h2 className="truncate text-[15px] font-semibold" title={e.env}>{e.env}</h2>
               <RouteStops
                 stops={[
-                  toStop("Built", build),
-                  toStop("Merged", e.intent),
+                  toStop("build", build),
+                  toStop("merge", e.intent),
                   toStop(
-                    "Deployed",
+                    "deploy",
                     e.applied,
                     typeof e.lag_ms === "number" ? `${duration(e.lag_ms)} after merge` : undefined,
                   ),

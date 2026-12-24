@@ -2,6 +2,7 @@ import type { components } from "@/api/schema";
 import { AgePill } from "@/components/AgePill";
 import { orderEnvs } from "@/lib/envOrder";
 import { duration } from "@/lib/format";
+import { step } from "@/lib/steps";
 
 type WhereReport = components["schemas"]["WhereReport"];
 
@@ -20,7 +21,7 @@ export function WhereJourney({ report }: { report: WhereReport }) {
           {envs.map((e) => (
             <li key={e.env} className="flex items-center gap-3">
               {e.applied ? (
-                <AgePill ts={e.applied.ts} tone={e.applied.status === "failed" ? "failed" : undefined} />
+                <AgePill ts={e.applied.ts} tone={step("deploy", e.applied.status).state === "failed" ? "failed" : undefined} />
               ) : (
                 <span className="min-w-11 rounded-full bg-band px-2.5 py-0.5 text-center text-[13px] text-muted-foreground">
                   Waiting
@@ -43,8 +44,8 @@ export function WhereJourney({ report }: { report: WhereReport }) {
               <span className="text-muted-foreground">
                 {!e.applied
                   ? "Merged, not deployed"
-                  : e.applied.status === "failed"
-                    ? "Failed"
+                  : step("deploy", e.applied.status).state !== "done"
+                    ? step("deploy", e.applied.status).label
                     : typeof e.lag_ms === "number" && `${duration(e.lag_ms)} after merge`}
               </span>
             </li>

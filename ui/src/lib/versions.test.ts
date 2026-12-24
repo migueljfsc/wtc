@@ -54,3 +54,33 @@ test("the title reports only what is behind in the last env", () => {
   assert.equal(diffTitle(["prod"], [same]), "Diff");
   assert.equal(diffTitle([], []), "Diff");
 });
+
+test("a run of digits is a date or build number, not a sha", () => {
+  assert.equal(versionLabel(c("ghcr.io/acme/api:main-a1b2c3d-1700000000", "")), "a1b2c3d");
+  assert.equal(versionLabel(c("ghcr.io/acme/api:v1.4.0-20241105", "")), "v1.4.0-20241105");
+  assert.equal(versionLabel(c("ghcr.io/acme/api:20241105", "")), "20241105");
+  assert.equal(versionLabel(c("ghcr.io/acme/api:sha-1234567", "")), "1234567");
+});
+
+test("promoting an older version to prod leaves prod behind, not dev", () => {
+  const cells = { dev: c(A, "2026-12-23T10:00:00Z"), prod: c(B, "2026-12-23T11:00:00Z") };
+  const two = ["dev", "prod"];
+  assert.deepEqual(versionSegments(two, cells).map((x) => x.behind), [false, true]);
+  assert.equal(diffTitle(two, [{ cells }]), "1 service is behind in prod");
+});
+
+test("an env outside the promotion order is behind only when its deploy is older", () => {
+  const at = (ts: string) =>
+    versionSegments(["dev", "sandbox"], { dev: c(A, "2026-12-23T10:00:00Z"), sandbox: c(B, ts) })[1].behind;
+  assert.equal(at("2026-12-23T09:00:00Z"), true);
+  assert.equal(at("2026-12-23T11:00:00Z"), false);
+});
+
+test("the title is about prod even when other envs sort after it", () => {
+  const cells = {
+    dev: c(A, "2026-12-23T10:00:00Z"),
+    prod: c(B, "2026-12-23T09:00:00Z"),
+    tools: c(A, "2026-12-23T10:00:00Z"),
+  };
+  assert.equal(diffTitle(["dev", "prod", "tools"], [{ cells }]), "1 service is behind in prod");
+});

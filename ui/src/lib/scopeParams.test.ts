@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { scopeSearch, windowEnd } from "./scopeParams.ts";
+import { scopedPath, scopeSearch, windowEnd } from "./scopeParams.ts";
 
 test("keeps filters and range, drops params owned by one page", () => {
   assert.equal(scopeSearch("?env=prod&range=30d&ref=abc&svc=api&kind=deploy"), "?env=prod&range=30d");
@@ -17,4 +17,10 @@ test("a preset range has no end, so events that arrive later still match", () =>
 
 test("a custom range keeps its end", () => {
   assert.equal(windowEnd({ range: "custom", until: "2026-12-02T00:00:00Z" }), "2026-12-02T00:00:00Z");
+});
+
+test("opening one change's events drops the search and repo that would hide them", () => {
+  const search = "?env=prod&range=30d&q=checkout&repo=acme%2Fweb";
+  assert.equal(scopedPath(search, "/timeline", { ref: "abc" }), "/timeline?env=prod&range=30d&ref=abc");
+  assert.equal(scopedPath(search, "/diff"), "/diff?env=prod&range=30d&q=checkout&repo=acme%2Fweb");
 });

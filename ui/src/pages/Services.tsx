@@ -4,6 +4,7 @@ import { Search } from "lucide-react";
 import { useFacets } from "@/lib/queries";
 import { ServiceDetail } from "@/components/services/ServiceDetail";
 import { useScope } from "@/lib/scope";
+import { dateTime } from "@/lib/format";
 import { windowEnd } from "@/lib/scopeParams";
 import { Input } from "@/components/ui/input";
 import { HeatKey } from "@/components/HeatKey";
@@ -12,6 +13,8 @@ import { Notice, PageHead } from "@/components/Page";
 export function Services() {
   const facets = useFacets();
   const { scope } = useScope();
+  // A custom range ending in the past shows the state as of then, like Diff.
+  const at = windowEnd(scope);
   // The bar's `service` facet narrows which services are pickable here; `?svc=`
   // (this page's own param) picks the one whose detail is open — the two don't
   // collide. env/owner/time from the bar flow into the detail below.
@@ -52,7 +55,7 @@ export function Services() {
 
   return (
     <>
-      <PageHead title="Services">
+      <PageHead title="Services" note={at ? `As it was on ${dateTime(at)}` : undefined}>
         <HeatKey />
       </PageHead>
 
@@ -110,8 +113,8 @@ export function Services() {
                   env: scope.env,
                   owner: scope.owner,
                   since: scope.since,
-                  until: windowEnd(scope),
-                  at: windowEnd(scope),
+                  until: at,
+                  at,
                 }}
               />
             )}

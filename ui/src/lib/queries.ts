@@ -227,12 +227,14 @@ export function useFacets() {
 export function useMatrix(envs: string[], at?: string, scope?: AggScope) {
   return useQuery({
     queryKey: ["matrix", envs, at ?? "", scope],
+    // Without envs the server picks its own; the page has chosen none.
+    enabled: envs.length > 0,
     queryFn: async () => {
       // env is the column axis here; service/owner narrow the rows.
       const query: { envs?: string; at?: string; service?: string; owner?: string } = {
         ...scopeQuery(scope),
       };
-      if (envs.length) query.envs = envs.join(",");
+      query.envs = envs.join(",");
       if (at) query.at = at;
       const { data, error } = await api.GET("/api/v1/matrix", {
         params: { query },
