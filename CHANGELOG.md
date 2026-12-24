@@ -6,6 +6,13 @@ Notable changes to wtc. Format loosely follows [Keep a Changelog](https://keepac
 
 ### Added
 
+- **Alerts name their likely cause.** When an alert starts firing, the Slack message
+  says which change probably set it off, who made it and which version last ran
+  without alerts. Webhooks get the same in a new `cause` field, and Grafana
+  annotations get the cause. `wtc blast`, the portal's Investigate view and `wtc mcp`
+  show the last version without alerts, too.
+- **`server.portal_url`** (`WTC_PORTAL_URL`) adds an Investigate link to those
+  messages.
 - **`wtc mcp` lets AI assistants ask wtc questions.** Claude Code, Cursor and
   others can ask what changed, where a commit is, how environments differ, what
   waits for prod and what probably caused an alert. It can only look. See

@@ -157,6 +157,7 @@ config:
     # cors:                          # required when ui.enabled and the SPA is
     #   allowed_origins:             # served from a different origin than the API
     #     - https://wtc-portal.example.com
+    # portal_url: https://wtc.example.com   # notifications about alerts link here
   # auth:
   #   api_tokens:
   #     - ${WTC_API_TOKEN}          # requires existingSecret with this key

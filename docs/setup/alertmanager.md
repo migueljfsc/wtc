@@ -123,6 +123,11 @@ wtc where <suspect-sha-or-tag>
 wtc blast <deploy-event-id> --window 1h     # alerts that fired after it
 ```
 
+When the first suspect is a deploy, `wtc blast` ends with the last version of that
+service that ran there without an alert, a candidate to go back to. To get both
+with the alert itself, see
+[notifications.md](notifications.md#alerts-name-their-likely-cause).
+
 Both commands look back from when the alert began, also once it has resolved, so
 a deploy made while it was firing is never listed as a cause.
 

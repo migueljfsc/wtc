@@ -10,6 +10,7 @@ import (
 	"strings"
 
 	"github.com/migueljfsc/wtc/internal/model"
+	"github.com/migueljfsc/wtc/internal/query"
 )
 
 // WebhookPayload is the wire shape of a generic webhook delivery. Event is
@@ -19,6 +20,10 @@ type WebhookPayload struct {
 	Notification string      `json:"notification"`
 	Transition   bool        `json:"transition"` // true = status change on an existing row
 	Event        model.Event `json:"event"`
+
+	// Only for an alert that is firing.
+	Cause          *query.Cause `json:"cause,omitempty"`
+	InvestigateURL string       `json:"investigate_url,omitempty"` // when server.portal_url is set
 }
 
 func (d *Dispatcher) sendWebhook(ctx context.Context, dl delivery) error {
@@ -26,6 +31,9 @@ func (d *Dispatcher) sendWebhook(ctx context.Context, dl delivery) error {
 		Notification: dl.sub.name,
 		Transition:   dl.transitioned,
 		Event:        dl.ev,
+
+		Cause:          dl.cause,
+		InvestigateURL: dl.investigate,
 	})
 	if err != nil {
 		return fmt.Errorf("encode webhook payload: %w", err)
@@ -70,6 +78,7 @@ func (d *Dispatcher) sendGrafanaAnnotation(ctx context.Context, dl delivery) err
 		// survives and gives click-through to the source system.
 		text += fmt.Sprintf(`<br/><a href=%q>details</a>`, ev.URL)
 	}
+	text += grafanaCause(dl)
 
 	body, err := json.Marshal(grafanaAnnotation{Time: ev.TS.UnixMilli(), Tags: tags, Text: text})
 	if err != nil {

@@ -49,7 +49,7 @@ func New(wtc *client.Client, version string) *mcp.Server {
 	add(s, "compare_envs", "Compare environments",
 		"Compare the versions running in two environments, now or at a past moment.", t.compareEnvs)
 	add(s, "likely_causes", "Likely causes",
-		"Rank the changes that came before an alert or a moment, most suspicious first, with reasons.", t.likelyCauses)
+		"Rank the changes that came before an alert or a moment, most suspicious first, with reasons, and the last version that ran without alerts.", t.likelyCauses)
 	add(s, "changes", "Changes on their way",
 		"List commits with how far each has got through the environments. Set not_yet_in to see what waits for an environment.", t.changes)
 	add(s, "delivery_metrics", "Delivery metrics",

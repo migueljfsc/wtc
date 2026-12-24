@@ -36,6 +36,9 @@ func newConfigCmd(flags *clientFlags) *cobra.Command {
 			if r.Server.CaptureEnabled {
 				_, _ = fmt.Fprint(out, " · CAPTURE ON (raw ingest bodies written to disk)")
 			}
+			if r.Server.PortalURL != "" {
+				_, _ = fmt.Fprintf(out, " · portal %s", r.Server.PortalURL)
+			}
 			_, _ = fmt.Fprintln(out)
 
 			_, _ = fmt.Fprintf(out, "storage   %s", r.Storage.Backend)

@@ -73,7 +73,7 @@ Upsert rule: `INSERT ... ON CONFLICT(dedup_key) DO UPDATE` — only when the inc
 server:
   listen: ":8484"
   db: /var/lib/wtc/wtc.db
-  base_url: https://wtc.example.com     # used in links/digests
+  portal_url: https://wtc.example.com   # where people open the portal; alert notifications link to it (optional, WTC_PORTAL_URL)
   capture_dir: ""                        # non-empty => dump raw ingest bodies (dev only)
   cors:                                  # cross-origin access for the separately-served portal SPA
     allowed_origins:                     # empty (default) => CORS off; a single "*" allows any origin

@@ -495,7 +495,18 @@
           "service": { "type": "string", "description": "Service used for the same-service signal." },
           "window_ms": { "type": "integer", "format": "int64" },
           "suspects": { "type": "array", "items": { "$ref": "#/components/schemas/BlastSuspect" }, "description": "Ranked best-first. Always an array, never null." },
+          "last_quiet_version": { "$ref": "#/components/schemas/QuietVersion" },
           "notes": { "type": "array", "items": { "type": "string" }, "description": "Explicit caveats — disabled signals, truncation, empty windows." }
+        }
+      },
+      "QuietVersion": {
+        "type": "object",
+        "description": "When the first suspect is a deploy: the newest earlier version of that service that ran in the environment without an alert on the service beginning. Absent when there is none. Nobody checked that it was good.",
+        "required": ["version", "event", "ran_ms"],
+        "properties": {
+          "version": { "type": "string", "description": "Image tag, or the short revision when the deploy names no image." },
+          "event": { "$ref": "#/components/schemas/Event" },
+          "ran_ms": { "type": "integer", "format": "int64", "description": "How long it ran, until the next version replaced it." }
         }
       },
       "FieldTrace": {
@@ -910,7 +921,8 @@
         "properties": {
           "listen": { "type": "string" },
           "cors_origins": { "type": "array", "items": { "type": "string" } },
-          "capture_enabled": { "type": "boolean", "description": "Raw ingest bodies are being written to disk (dev capture mode) — surface as a warning." }
+          "capture_enabled": { "type": "boolean", "description": "Raw ingest bodies are being written to disk (dev capture mode) — surface as a warning." },
+          "portal_url": { "type": "string", "description": "Where people open the portal; notifications about alerts link to it. Absent when not set." }
         }
       },
       "ConfigStorage": {

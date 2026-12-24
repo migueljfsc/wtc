@@ -23,6 +23,7 @@ import (
 	"github.com/migueljfsc/wtc/internal/model"
 	"github.com/migueljfsc/wtc/internal/normalize"
 	"github.com/migueljfsc/wtc/internal/notify"
+	"github.com/migueljfsc/wtc/internal/query"
 	"github.com/migueljfsc/wtc/internal/server"
 	"github.com/migueljfsc/wtc/internal/store"
 )
@@ -123,6 +124,9 @@ func serve(cfg *config.Config, st *store.Store, log *slog.Logger) error {
 		return fmt.Errorf("notifications: %w", err)
 	}
 	if d := notify.NewDispatcher(subs, log); d != nil {
+		d.ExplainAlerts(func(ctx context.Context, alert model.Event) (*query.Cause, error) {
+			return query.AlertCause(ctx, st, alert)
+		}, cfg.Server.PortalURL)
 		st.SetNotifyFunc(d.Enqueue)
 		go d.Run(ctx)
 	}

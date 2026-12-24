@@ -88,6 +88,7 @@ type BlastReport struct {
 	Service   string         `json:"service,omitempty"`
 	WindowMS  int64          `json:"window_ms"`
 	Suspects  []BlastSuspect `json:"suspects"`
+	LastQuiet *QuietVersion  `json:"last_quiet_version,omitempty"` // when the first suspect is a deploy
 	Notes     []string       `json:"notes,omitempty"`
 }
 
@@ -96,6 +97,20 @@ type BlastReport struct {
 // forward at alerts. Env stays a ranking signal, never a hard filter — a
 // mis-inferred alert env must not hide the true cause.
 func Blast(ctx context.Context, st *store.Store, in BlastInput) (*BlastReport, error) {
+	r, err := rank(ctx, st, in)
+	if err != nil {
+		return nil, err
+	}
+	if r.Direction == DirectionCauses && len(r.Suspects) > 0 {
+		from := in.TS.Add(-time.Duration(r.WindowMS) * time.Millisecond)
+		if r.LastQuiet, err = lastQuiet(ctx, st, r.Suspects[0].Event, from); err != nil {
+			return nil, err
+		}
+	}
+	return r, nil
+}
+
+func rank(ctx context.Context, st *store.Store, in BlastInput) (*BlastReport, error) {
 	window := in.Window
 	if window <= 0 {
 		window = DefaultBlastWindow

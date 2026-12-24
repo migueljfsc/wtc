@@ -6,6 +6,7 @@ package config
 import (
 	"bytes"
 	"fmt"
+	"net/url"
 	"os"
 	"regexp"
 	"slices"
@@ -60,14 +61,14 @@ func parseDuration(s string) (time.Duration, error) {
 // Std returns the underlying time.Duration.
 func (d Duration) Std() time.Duration { return time.Duration(d) }
 
-// Server holds the serve daemon settings. Fields for later phases (base_url,
-// retention) are added with the code that reads them — dead config surface is
-// a silent-no-op trap for operators.
+// Server holds the serve daemon settings. Fields are added with the code that
+// reads them — dead config surface is a silent-no-op trap for operators.
 type Server struct {
 	Listen     string `yaml:"listen"`
 	DB         string `yaml:"db"`
 	CaptureDir string `yaml:"capture_dir"` // non-empty => dump raw ingest bodies (dev only)
 	CORS       CORS   `yaml:"cors"`
+	PortalURL  string `yaml:"portal_url"` // where people open the portal; notifications link to it
 }
 
 // CORS configures cross-origin access for the separately-served portal SPA.
@@ -397,6 +398,13 @@ func Load(path string, optional bool) (*Config, error) {
 		seen[key] = true
 	}
 
+	if u := cfg.Server.PortalURL; u != "" {
+		parsed, err := url.Parse(u)
+		if err != nil || (parsed.Scheme != "https" && parsed.Scheme != "http") || parsed.Host == "" {
+			return nil, fmt.Errorf("config %s: server.portal_url %q must be a full address like https://wtc.example.com", path, u)
+		}
+	}
+
 	// Backfill windows must be positive — a negative window would poll the
 	// future; zero falls back to the 24h default at poller construction.
 	if cfg.Sources.GitHub.Backfill.Std() < 0 || cfg.Sources.GitLab.Backfill.Std() < 0 {
@@ -475,6 +483,7 @@ func applyEnvOverrides(cfg *Config) {
 	set(&cfg.Server.Listen, "WTC_SERVER_LISTEN")
 	set(&cfg.Server.DB, "WTC_SERVER_DB")
 	set(&cfg.Server.CaptureDir, "WTC_SERVER_CAPTURE_DIR")
+	set(&cfg.Server.PortalURL, "WTC_PORTAL_URL")
 	set(&cfg.Storage.Backend, "WTC_STORAGE_BACKEND")
 	set(&cfg.Storage.DSN, "WTC_STORAGE_DSN")
 	// Comma-separated origins, e.g. "https://portal.example.com,http://localhost:5173".

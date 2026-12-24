@@ -387,3 +387,22 @@ func TestReadTokens(t *testing.T) {
 		t.Errorf("api tokens = %v, want %v", cfg.Auth.APITokens, want)
 	}
 }
+
+func TestPortalURL(t *testing.T) {
+	for in, ok := range map[string]bool{
+		"https://wtc.example.com": true, "http://localhost:8080/wtc/": true,
+		"wtc.example.com": false, "https://": false, "ftp://wtc.example.com": false,
+	} {
+		cfg, err := Load(writeFile(t, "server:\n  portal_url: "+in+"\n"), false)
+		if (err == nil) != ok {
+			t.Errorf("%s: %v", in, err)
+		}
+		if ok && cfg.Server.PortalURL != in {
+			t.Errorf("portal url = %q, want %q", cfg.Server.PortalURL, in)
+		}
+	}
+	t.Setenv("WTC_PORTAL_URL", "https://env.example.com")
+	if cfg, err := Load(writeFile(t, "server:\n  portal_url: https://file.example.com\n"), false); err != nil || cfg.Server.PortalURL != "https://env.example.com" {
+		t.Errorf("WTC_PORTAL_URL didn't win: %v", err)
+	}
+}

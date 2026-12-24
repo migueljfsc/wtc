@@ -42,6 +42,7 @@ type ServerView struct {
 	Listen         string   `json:"listen"`
 	CORSOrigins    []string `json:"cors_origins"`
 	CaptureEnabled bool     `json:"capture_enabled"`
+	PortalURL      string   `json:"portal_url,omitempty"`
 }
 
 // StorageView shows the backend plus, for postgres, the DSN's location parts
@@ -239,6 +240,7 @@ func NewView(cfg *Config) View {
 			Listen:         cfg.Server.Listen,
 			CORSOrigins:    copyList(cfg.Server.CORS.AllowedOrigins),
 			CaptureEnabled: cfg.Server.CaptureDir != "",
+			PortalURL:      cfg.Server.PortalURL,
 		},
 		Storage: StorageView{
 			Backend: cfg.Storage.Backend,

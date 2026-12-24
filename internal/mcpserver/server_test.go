@@ -176,6 +176,9 @@ func TestLikelyCauses(t *testing.T) {
 	if len(got.Suspects) == 0 || got.Suspects[0].Event.Service != "api" || len(got.Suspects[0].Why) == 0 {
 		t.Errorf("suspects %+v, want the api deploy first, with reasons", got.Suspects)
 	}
+	if got.LastQuiet == nil || got.LastQuiet.Version == "" || got.LastQuiet.Version == got.Suspects[0].Event.Artifact {
+		t.Errorf("last version without alerts = %+v", got.LastQuiet)
+	}
 	if text, failed := call(t, s, "likely_causes", nil); !failed || !strings.Contains(text, "alert_id") {
 		t.Errorf("without an anchor: %q, want an error that says what to pass", text)
 	}

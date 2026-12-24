@@ -79,6 +79,7 @@ type causes struct {
 	Began     time.Time `json:"began"`
 	Direction string    `json:"direction"` // causes; or effects, when the id was a change
 	Suspects  []suspect `json:"suspects"`
+	LastQuiet *quiet    `json:"last_version_without_alerts,omitempty"` // of the first suspect's service
 	Notes     []string  `json:"notes,omitempty"`
 }
 
@@ -86,6 +87,12 @@ type suspect struct {
 	Event event    `json:"event"`
 	Score int      `json:"score"`
 	Why   []string `json:"why"`
+}
+
+type quiet struct {
+	Version  string    `json:"version"`
+	Deployed time.Time `json:"deployed"`
+	Ran      string    `json:"ran"`
 }
 
 type changeList struct {
@@ -186,6 +193,9 @@ func viewCauses(r query.BlastReport) causes {
 	}
 	for _, s := range r.Suspects {
 		out.Suspects = append(out.Suspects, suspect{Event: viewEvent(s.Event), Score: s.Score, Why: s.Reasons})
+	}
+	if q := r.LastQuiet; q != nil {
+		out.LastQuiet = &quiet{q.Version, q.Event.TS, (time.Duration(q.RanMS) * time.Millisecond).Round(time.Minute).String()}
 	}
 	return out
 }

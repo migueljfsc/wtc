@@ -8,6 +8,9 @@ server:
   # cors:
   #   allowed_origins:
   #     - http://localhost:8080
+  # Where people open the portal; notifications about alerts link to it. The
+  # compose stack sets it via WTC_PORTAL_URL.
+  # portal_url: http://localhost:8080
 auth:
   api_tokens:
     - ${WTC_API_TOKEN}

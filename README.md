@@ -72,8 +72,10 @@ per deploy, red while an alert fires.
 ### What broke it?
 
 `wtc blast <alert>` ranks the changes before an alert by how likely they caused
-it. In the portal, **Investigate** shows the hours around the alert with those causes
-numbered.
+it, and the Slack message about an alert
+[names the likeliest one](docs/setup/notifications.md#alerts-name-their-likely-cause),
+with the last version that ran without alerts. In the portal, **Investigate**
+shows the hours around the alert with those causes numbered.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/assets/alert-dark.webp">

@@ -364,7 +364,10 @@ Scoring is a fixed, documented heuristic — deterministic, never ML:
   same service   +20   booster only — alerts often lack a clean service
   kind           +15   deploy / rollback / config_change
                  +12   infra_change   +10 manual   +5 merge/push   +2 build
-  failed state   +10   a failed/degraded change right before the alert`,
+  failed state   +10   a failed/degraded change right before the alert
+
+When the first suspect is a deploy, the last line is the newest earlier version
+that ran there without an alert on the service: a candidate to go back to.`,
 		Args: cobra.ExactArgs(1),
 		Example: `  wtc blast 01KXGA0ZP6QQ9M129XYAR1KTSY          # an alert's event id
   wtc blast 2026-07-18T12:00:00Z --env prod   # a bare instant needs --env
@@ -421,6 +424,10 @@ Scoring is a fixed, documented heuristic — deterministic, never ML:
 				if err := w.Flush(); err != nil {
 					return err
 				}
+			}
+			if q := r.LastQuiet; q != nil {
+				_, _ = fmt.Fprintf(out, "Last version without alerts: %s, deployed %s, ran %s\n",
+					q.Version, localTime(q.Event.TS), (time.Duration(q.RanMS) * time.Millisecond).Round(time.Minute))
 			}
 			for _, n := range r.Notes {
 				_, _ = fmt.Fprintf(out, "  note: %s\n", n)

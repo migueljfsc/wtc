@@ -25,6 +25,7 @@ func fullyPopulatedConfig() *Config {
 			DB:         "/data/wtc.db",
 			CaptureDir: "/captures",
 			CORS:       CORS{AllowedOrigins: []string{"https://portal.example.com"}},
+			PortalURL:  "https://portal.example.com",
 		},
 		Storage: Storage{
 			Backend: "postgres",

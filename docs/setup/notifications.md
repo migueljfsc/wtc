@@ -29,6 +29,16 @@ notifications:
       url: https://automation.internal/hooks/wtc
       token: ${WTC_NOTIFY_WEBHOOK_TOKEN}   # optional; sent as Authorization: Bearer
 
+  # Alerts, with what probably set them off
+  - name: prod-alerts
+    match:
+      env: prod
+      kind: alert
+      status: started         # leave out to hear when they resolve, too
+    sink:
+      type: slack
+      url: ${WTC_NOTIFY_SLACK}
+
   # Overlay deploys on Grafana dashboards
   - name: grafana-overlay
     match:
@@ -50,6 +60,37 @@ notifications:
   fails `wtc serve`, never a delivery.
 - Sink URLs and tokens are secrets: masked in `wtc config` and `/api/config`.
 
+## Alerts name their likely cause
+
+When an alert starts firing, its notification says what changed before it and
+which version ran without trouble:
+
+```
+• [prod] alert api started — HighErrorRate firing on api (prod)
+> Likely cause: deploy api to prod (sha-7a72708) by alice, 12 min before · same environment, same service
+> Last version without alerts: sha-732a458, ran 3 days
+> Investigate
+```
+
+This needs no setting: every subscription that matches a firing alert gets it.
+Set `server.portal_url` (or `WTC_PORTAL_URL`) to the address where you open the
+portal, and "Investigate" links to the alert there.
+
+- **Likely cause** uses the ranking of
+  [`wtc blast`](alertmanager.md#incident-forensics-from-alert-to-cause) over the 2
+  hours before, but is stricter. It only names a deploy, rollback, or config, infra
+  or manual change in the alert's environment. If the alert has no environment, it
+  goes by service. It is correlation, not proof. When nothing fits, the message says
+  so: "No change to prod in the 2 h before."
+- **Last version without alerts** is the newest earlier version of that service in
+  that environment during which no alert on the service began. Nobody checked that it
+  was good. It is left out when there is none, or when the cause isn't a deploy.
+- The cause can only be as fresh as the ledger. A change that a poller reports after
+  the alert was sent isn't in the message, but it is in the portal.
+
+It works best when alerts carry a `service` and an environment; see
+[alertmanager.md](alertmanager.md).
+
 ## Sinks
 
 **slack** — posts one mrkdwn line per event to an incoming webhook
@@ -69,6 +110,25 @@ use a channel like `#deploys`.
 `transition: true` means a status change on an existing row (vs first
 sighting). `event` is the normalized row without the raw payload; fetch
 `/api/events` with the id if you need more.
+
+A firing alert also carries `cause`, and `investigate_url` if `server.portal_url` is
+set:
+
+```json
+{
+  "cause": {
+    "event": { "id": "01J…", "kind": "deploy", "title": "deploy api to prod (sha-7a72708)", "...": "…" },
+    "reasons": ["12m0s before", "same env (prod)", "same service (api)", "deploy"],
+    "others": 0,
+    "window_ms": 7200000,
+    "last_quiet_version": { "version": "sha-732a458", "ran_ms": 262800000, "event": { "...": "…" } }
+  },
+  "investigate_url": "https://wtc.example.com/timeline?alert=01J…"
+}
+```
+
+`event` is missing when no change fits, and `cause` when the alert has neither an
+environment nor a service.
 
 **grafana-annotation** — POSTs to Grafana's `POST /api/annotations` so "what
 changed" overlays dashboards (round-trip captured against Grafana 11.3.0;

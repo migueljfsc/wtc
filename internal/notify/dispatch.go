@@ -8,6 +8,7 @@ import (
 
 	"github.com/migueljfsc/wtc/internal/metrics"
 	"github.com/migueljfsc/wtc/internal/model"
+	"github.com/migueljfsc/wtc/internal/query"
 )
 
 // queueSize bounds the delivery queue. Sized for bursts (a poller backfill
@@ -24,6 +25,10 @@ type delivery struct {
 	sub          *compiledSub
 	ev           model.Event
 	transitioned bool
+
+	// Filled in just before sending, for firing alerts.
+	cause       *query.Cause
+	investigate string
 }
 
 // Dispatcher fans stored-event notifications out to configured sinks. One
@@ -36,6 +41,9 @@ type Dispatcher struct {
 	backoff []time.Duration // test override; defaults to defaultBackoff
 	client  *http.Client
 	log     *slog.Logger
+
+	findCause func(context.Context, model.Event) (*query.Cause, error)
+	portalURL string
 }
 
 // NewDispatcher builds a dispatcher over a compiled subscription set. Returns
@@ -94,6 +102,7 @@ func (d *Dispatcher) Run(ctx context.Context) {
 // len(backoff)+1 attempts, then drop with the counter moved. At-least-once:
 // a timeout whose request actually landed can re-send on retry.
 func (d *Dispatcher) deliver(ctx context.Context, dl delivery) {
+	d.explain(ctx, &dl)
 	for attempt := 0; ; attempt++ {
 		err := d.send(ctx, dl)
 		if err == nil {
@@ -123,7 +132,7 @@ func (d *Dispatcher) deliver(ctx context.Context, dl delivery) {
 func (d *Dispatcher) send(ctx context.Context, dl delivery) error {
 	switch dl.sub.sink.Type {
 	case SinkSlack:
-		return Slack(ctx, dl.sub.sink.URL, eventSlackText(dl.ev, dl.transitioned))
+		return Slack(ctx, dl.sub.sink.URL, slackText(dl))
 	case SinkWebhook:
 		return d.sendWebhook(ctx, dl)
 	default: // SinkGrafana — Compile admits exactly these three
