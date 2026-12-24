@@ -33,6 +33,7 @@ type View struct {
 	Digest        DigestView         `json:"digest"`
 	Retention     RetentionView      `json:"retention"`
 	Metrics       MetricsView        `json:"metrics"`
+	EnvOrder      []string           `json:"env_order"`
 	Notifications []NotificationView `json:"notifications"`
 }
 
@@ -80,7 +81,6 @@ type GitHubView struct {
 	PollInterval  string   `json:"poll_interval"`
 	PollerEnabled bool     `json:"poller_enabled"`
 	Repos         []string `json:"repos"`
-	InfraPath     string   `json:"infra_path"`
 	Backfill      string   `json:"backfill"`
 }
 
@@ -93,7 +93,6 @@ type GitLabView struct {
 	PollInterval  string   `json:"poll_interval"`
 	PollerEnabled bool     `json:"poller_enabled"`
 	Projects      []string `json:"projects"`
-	InfraPath     string   `json:"infra_path"`
 	Backfill      string   `json:"backfill"`
 }
 
@@ -247,7 +246,6 @@ func NewView(cfg *Config) View {
 				// positive interval; empty repos = auto-discover.
 				PollerEnabled: cfg.Sources.GitHub.PollerEnabled(),
 				Repos:         copyList(cfg.Sources.GitHub.Repos),
-				InfraPath:     cfg.Sources.GitHub.InfraPath,
 				Backfill:      durString(cfg.Sources.GitHub.Backfill),
 			},
 			GitLab: GitLabView{
@@ -259,7 +257,6 @@ func NewView(cfg *Config) View {
 				// projects (no discovery analog).
 				PollerEnabled: cfg.Sources.GitLab.PollerEnabled(),
 				Projects:      copyList(cfg.Sources.GitLab.Projects),
-				InfraPath:     cfg.Sources.GitLab.InfraPath,
 				Backfill:      durString(cfg.Sources.GitLab.Backfill),
 			},
 			Flux: FluxView{
@@ -277,6 +274,7 @@ func NewView(cfg *Config) View {
 		Digest:        digestView(cfg.Digest),
 		Retention:     retentionView(cfg.Retention),
 		Metrics:       MetricsView{Listen: cfg.Metrics.Listen},
+		EnvOrder:      copyList(cfg.EnvOrder),
 		Notifications: make([]NotificationView, 0, len(cfg.Notifications)),
 	}
 

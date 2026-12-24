@@ -126,7 +126,6 @@ config:
       repos:                       # owner/name of each repo to watch —
         - your-org/app-api         #   OMIT this whole list to auto-discover
         - your-org/app-web         #   every repo the token can access
-      infra_path: infrastructure/  # per-repo manifests dir (kustomize layout)
     # GitOps engines are peers — keep the block(s) for what you run, delete
     # the rest (together with its wtc-secrets key; see Step 1).
     flux:                            # if you run Flux (Step 4)

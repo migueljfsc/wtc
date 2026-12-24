@@ -71,6 +71,9 @@ func newConfigCmd(flags *clientFlags) *cobra.Command {
 			_, _ = fmt.Fprintf(out, "normalization  %d rule(s)%s · %d tag pattern(s)%s\n",
 				len(r.Rules), overridden(r.RulesOverridden),
 				len(r.TagPatterns), overridden(r.TagPatternsOverridden))
+			if len(r.EnvOrder) > 0 {
+				_, _ = fmt.Fprintf(out, "env order      %s\n", strings.Join(r.EnvOrder, ", "))
+			}
 			if r.Digest.Enabled {
 				_, _ = fmt.Fprintf(out, "digest         every %s (window %s) → slack %s\n",
 					r.Digest.Interval, r.Digest.Window, r.Digest.SlackWebhook)

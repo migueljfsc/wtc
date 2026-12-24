@@ -104,7 +104,6 @@ type GitHub struct {
 	APIToken      string   `yaml:"api_token"`      // enables the poller + PR-diff enrichment
 	PollInterval  Duration `yaml:"poll_interval"`  // 0 disables the poller (webhook-only mode)
 	Repos         []string `yaml:"repos"`          // poller scope, owner/name; empty = every repo the token can access
-	InfraPath     string   `yaml:"infra_path"`     // per-repo manifests dir (microservices layout)
 	Backfill      Duration `yaml:"backfill"`       // first-poll history window (default 24h); GitHub retains runs ~90d
 }
 
@@ -122,7 +121,6 @@ type GitLab struct {
 	APIToken      string   `yaml:"api_token"`      // enables the poller + MR-diff enrichment (PRIVATE-TOKEN)
 	PollInterval  Duration `yaml:"poll_interval"`  // 0 disables the poller (webhook-only mode)
 	Projects      []string `yaml:"projects"`       // poller scope, group/service paths (no auto-discovery)
-	InfraPath     string   `yaml:"infra_path"`     // per-project manifests dir (microservices layout)
 	Backfill      Duration `yaml:"backfill"`       // first-poll history window (default 24h)
 }
 
@@ -234,6 +232,10 @@ type Config struct {
 	Digest      Digest           `yaml:"digest"`       // optional scheduled Slack digest
 	Retention   Retention        `yaml:"retention"`    // optional prune job (SPEC §8)
 	Metrics     Metrics          `yaml:"metrics"`      // Prometheus exposition
+	// EnvOrder is the order changes are promoted in, first env to last. The
+	// portal sorts by it, and the last env is where changes are heading. Empty =
+	// the portal goes by well-known names (dev, staging, prod, ...).
+	EnvOrder []string `yaml:"env_order"`
 	// Notifications are the outbound subscriptions: glob match over stored
 	// events → sink (slack | webhook | grafana-annotation). Schema lives in
 	// internal/notify, mirroring the mapping.Webhook pattern.
@@ -253,12 +255,10 @@ func Default() Config {
 		Sources: Sources{
 			GitHub: GitHub{
 				PollInterval: Duration(60 * time.Second),
-				InfraPath:    "infrastructure/",
 				Backfill:     Duration(24 * time.Hour),
 			},
 			GitLab: GitLab{
 				PollInterval: Duration(60 * time.Second),
-				InfraPath:    "infrastructure/",
 				Backfill:     Duration(24 * time.Hour),
 			},
 			Flux: Flux{
@@ -379,6 +379,17 @@ func Load(path string, optional bool) (*Config, error) {
 		}
 	default:
 		return nil, fmt.Errorf("config %s: storage.backend must be sqlite or postgres, got %q", path, cfg.Storage.Backend)
+	}
+
+	// An env listed twice has no single place in the order. The portal ignores
+	// case, so this does too.
+	seen := map[string]bool{}
+	for i, env := range cfg.EnvOrder {
+		key := strings.ToLower(env)
+		if key == "" || seen[key] {
+			return nil, fmt.Errorf("config %s: env_order[%d] %q is empty or listed twice", path, i, env)
+		}
+		seen[key] = true
 	}
 
 	// Backfill windows must be positive — a negative window would poll the

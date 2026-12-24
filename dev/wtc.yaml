@@ -47,6 +47,10 @@ rules:
   - match: { source: argocd }
     set:   { service: "{{ .ObjectName }}" }
 
+# Promotion order for the portal; the last env is where changes are heading.
+# Only needed when your envs aren't called dev, staging, prod or similar.
+#env_order: [lab, preview, live]
+
 # Retention prune — opt-in: the whole job stays off until `keep` is set, so a
 # fresh box never silently deletes. Ephemeral pr-* envs get a shorter window.
 #retention:

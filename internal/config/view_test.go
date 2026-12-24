@@ -37,7 +37,6 @@ func fullyPopulatedConfig() *Config {
 				APIToken:      sentinel + "-gh-pat",
 				PollInterval:  Duration(90 * time.Second),
 				Repos:         []string{"org/api", "org/web"},
-				InfraPath:     "infrastructure/",
 				Backfill:      Duration(7 * 24 * time.Hour),
 			},
 			GitLab: GitLab{
@@ -46,7 +45,6 @@ func fullyPopulatedConfig() *Config {
 				APIToken:      sentinel + "-gl-token",
 				PollInterval:  Duration(2 * time.Minute),
 				Projects:      []string{"group/svc"},
-				InfraPath:     "deploy/",
 				Backfill:      Duration(24 * time.Hour),
 			},
 			Flux: Flux{

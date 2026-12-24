@@ -3,6 +3,7 @@ package config
 import (
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -312,8 +313,8 @@ sources:
 		t.Errorf("Repos = %v", gh.Repos)
 	}
 	// Defaults survive partial config.
-	if gh.InfraPath != "infrastructure/" {
-		t.Errorf("InfraPath = %q, want default infrastructure/", gh.InfraPath)
+	if gh.Backfill.Std() != 24*time.Hour {
+		t.Errorf("Backfill = %v, want default 24h", gh.Backfill.Std())
 	}
 
 	// Bad duration is a load error, not a silent zero.
@@ -342,5 +343,32 @@ auth:
 	want := []string{"file-token", "env-token"}
 	if len(cfg.Auth.APITokens) != 2 || cfg.Auth.APITokens[0] != want[0] || cfg.Auth.APITokens[1] != want[1] {
 		t.Errorf("APITokens = %v, want %v", cfg.Auth.APITokens, want)
+	}
+}
+
+// infra_path did nothing and is gone; configs that still set it keep loading.
+func TestRemovedKeysStillLoad(t *testing.T) {
+	path := writeFile(t, "sources:\n  github:\n    infra_path: infrastructure/\n  gitlab:\n    infra_path: deploy/\n")
+	if _, err := Load(path, false); err != nil {
+		t.Errorf("Load: %v", err)
+	}
+}
+
+func TestEnvOrder(t *testing.T) {
+	cfg, err := Load(writeFile(t, "env_order: [lab, preview, live]\n"), false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got, want := NewView(cfg).EnvOrder, []string{"lab", "preview", "live"}; !slices.Equal(got, want) {
+		t.Errorf("EnvOrder = %v, want %v", got, want)
+	}
+	for _, bad := range []string{`env_order: [dev, ""]`, "env_order: [dev, prod, Dev]"} {
+		if _, err := Load(writeFile(t, bad+"\n"), false); err == nil {
+			t.Errorf("Load(%s): want error", bad)
+		}
+	}
+	def := Default()
+	if got := NewView(&def).EnvOrder; got == nil || len(got) != 0 {
+		t.Errorf("unset EnvOrder = %#v, want an empty list", got)
 	}
 }

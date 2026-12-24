@@ -36,7 +36,6 @@ sources:
       - your-group/app-api                # exact
       - your-group/svc-*                  # glob: that group's matching projects
       - your-group/**                     # glob: subgroups too
-    infra_path: infrastructure/           # per-project manifests dir
 ```
 
 `projects` entries may be **globs** (`*` = one path segment, `**` = any depth

@@ -30,6 +30,9 @@ Notable changes to wtc. Format loosely follows [Keep a Changelog](https://keepac
   an owner or repo leaves only the repos and services that belong to it. Insights
   and Diff now follow the Repo filter too. `GET /api/v1/facets` returns the
   combinations in a new `links` field.
+- **`env_order` sets the promotion order.** The portal sorts environments by it and
+  treats the last one as where changes are heading. Only needed when yours aren't
+  called dev, staging, prod or similar.
 - **`wtc demo` tells a fuller story**: real-looking commit titles, a failed
   rollout, a change stuck before prod and an alert that came and went.
 - **⌘K (Ctrl+K) search in the portal** finds services, changes and pages, and
@@ -66,6 +69,8 @@ Notable changes to wtc. Format loosely follows [Keep a Changelog](https://keepac
 - `GET /api/v1/feed` takes the same filters as `/events`. CSV exports have an
   `owner` column at the end.
 - `wtc handoff --json` lists failures without their raw payload.
+- **`infra_path` is gone** from the GitHub and GitLab settings. It never had any
+  effect. Configs that still set it keep loading.
 
 ### Fixed
 

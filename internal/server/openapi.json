@@ -927,20 +927,19 @@
       },
       "ConfigGitHub": {
         "type": "object",
-        "required": ["webhook_secret", "api_token", "poll_interval", "poller_enabled", "repos", "infra_path", "backfill"],
+        "required": ["webhook_secret", "api_token", "poll_interval", "poller_enabled", "repos", "backfill"],
         "properties": {
           "webhook_secret": { "$ref": "#/components/schemas/MaskedSecret" },
           "api_token": { "$ref": "#/components/schemas/MaskedSecret" },
           "poll_interval": { "type": "string" },
           "poller_enabled": { "type": "boolean" },
           "repos": { "type": "array", "items": { "type": "string" }, "description": "Poller scope; empty with poller_enabled means auto-discovery. Entries may be globs." },
-          "infra_path": { "type": "string" },
           "backfill": { "type": "string", "description": "First-poll history window, e.g. \"1d\", \"7d\"." }
         }
       },
       "ConfigGitLab": {
         "type": "object",
-        "required": ["base_url", "webhook_secret", "api_token", "poll_interval", "poller_enabled", "projects", "infra_path", "backfill"],
+        "required": ["base_url", "webhook_secret", "api_token", "poll_interval", "poller_enabled", "projects", "backfill"],
         "properties": {
           "base_url": { "type": "string" },
           "webhook_secret": { "$ref": "#/components/schemas/MaskedSecret" },
@@ -948,7 +947,6 @@
           "poll_interval": { "type": "string" },
           "poller_enabled": { "type": "boolean" },
           "projects": { "type": "array", "items": { "type": "string" } },
-          "infra_path": { "type": "string" },
           "backfill": { "type": "string", "description": "First-poll history window." }
         }
       },
@@ -1056,7 +1054,7 @@
       "ConfigResponse": {
         "type": "object",
         "description": "Effective config: live-editable normalization (rules/tag_patterns) plus the redacted static snapshot of server/storage/auth/sources/jobs. Secrets are constant \"********\" masks — values never leave the server.",
-        "required": ["server", "storage", "auth", "sources", "digest", "retention", "metrics", "rules", "tag_patterns", "rules_overridden", "tag_patterns_overridden"],
+        "required": ["server", "storage", "auth", "sources", "digest", "retention", "metrics", "env_order", "rules", "tag_patterns", "rules_overridden", "tag_patterns_overridden"],
         "properties": {
           "server": { "$ref": "#/components/schemas/ConfigServer" },
           "storage": { "$ref": "#/components/schemas/ConfigStorage" },
@@ -1065,6 +1063,7 @@
           "digest": { "$ref": "#/components/schemas/ConfigDigest" },
           "retention": { "$ref": "#/components/schemas/ConfigRetention" },
           "metrics": { "$ref": "#/components/schemas/ConfigMetrics" },
+          "env_order": { "type": "array", "items": { "type": "string" }, "description": "Promotion order, first env to last. Empty: clients go by well-known names." },
           "rules": { "type": "array", "items": { "$ref": "#/components/schemas/Rule" } },
           "tag_patterns": { "type": "array", "items": { "type": "string" } },
           "rules_overridden": { "type": "boolean", "description": "true when rules come from a DB override rather than the YAML baseline." },

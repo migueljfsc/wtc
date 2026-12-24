@@ -91,7 +91,6 @@ sources:
     repos:                               # poller scope; OMIT to auto-discover every repo the token can access
       - org/app-api
       - org/app-web
-    infra_path: infrastructure/          # per-repo manifests dir (microservices layout)
 
   gitlab:                                # SCM/CI-axis peer of github
     base_url: https://gitlab.com         # instance root; set for self-managed GitLab
@@ -101,7 +100,6 @@ sources:
     projects:                            # poller scope, group/service paths (no auto-discovery analog)
       - group/app-api
       - group/app-web
-    infra_path: infrastructure/          # per-project manifests dir (microservices layout)
 
   flux:
     hmac_key: ${WTC_FLUX_HMAC_KEY}
@@ -150,6 +148,8 @@ rules:                                   # ordered; see §3
     set:   { env: dev, service: '{{ trimSuffix .ObjectName "-dev" }}' }
   - match: { source: argocd }
     set:   { service: "{{ .ObjectName }}" }
+
+env_order: [dev, staging, prod]          # optional promotion order for the portal; the last one is where changes head
 
 retention:
   keep: 180d
@@ -280,7 +280,7 @@ Per source: last event age, 24h counts, dedup-drop counts, unmapped (`env=""`) c
 
 **Poller — primary ingest when wtc has no public endpoint.** Every `poll_interval`, for each configured repo: list workflow runs, merged PRs, and default-branch commits since the per-repo high-water mark (persisted in the DB); normalize through the same parsers and rules pipeline as webhooks. Idempotent via dedup_key, so poller and webhooks can run simultaneously — the poller doubles as the webhook-loss sweeper. First run backfills a bounded window (default 24h).
 
-**PR-diff enrichment.** On merged PRs touching `infra_path`: fetch changed files, extract image-tag bumps via configurable regexes (defaults: `tag:\s*["']?(?P<new>\S+)` on YAML, `newTag:\s*(?P<new>\S+)` for kustomize), store old→new tags in payload. This creates the tag↔manifest-revision link that `where` step 2/3 depends on. Diff bodies beyond matched lines are not stored.
+**PR-diff enrichment.** On merged PRs: fetch changed files, extract image-tag bumps via regexes (`tag:\s*["']?(?P<new>\S+)` on YAML, `newTag:\s*(?P<new>\S+)` for kustomize), store old→new tags in payload. This creates the tag↔manifest-revision link that `where` step 2/3 depends on. Diff bodies beyond matched lines are not stored.
 
 **Webhook parity.** `/ingest/github` normalizes `workflow_run`/`push`/`pull_request` deliveries through the *same* normalizers as the poller — the nested resource objects are field-identical to the REST structs — so both modes converge on identical Events + dedup keys. Webhook and poller are peer modes: run the webhook for latency and the poller as the idempotent loss-recovery sweeper, or either alone (posture is per-installation; see docs/setup/onboarding.md). Auth is `X-Hub-Signature-256` (HMAC-SHA256 over the raw body), constant-time.
 

@@ -28,7 +28,6 @@ sources:
       - your-org/app-api      # exact
       - your-org/svc-*        # glob: every repo matching the prefix
       - "*/deploy-*"          # glob: any org the token can see
-    infra_path: infrastructure/
 ```
 
 `repos` entries may be **globs** (`*` = one path segment, `**` = any depth —

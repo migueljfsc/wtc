@@ -19,7 +19,7 @@ Differentiator: vendor-neutral, self-hosted, CLI-first. New Relic, Datadog, and 
   - Feature branches: manual/scripted `helm install` into ephemeral envs (e.g. `pr-123`).
   - dev: Flux image automation auto-commits new image tags; Flux reconciles.
   - staging/prod: a human opens a PR bumping the image tag; merge → Flux reconciles.
-- Repo layout: **microservices** — one repo per service; each repo carries its deploy/infra manifests under `./infrastructure` (path configurable, `infra_path`), kustomize-style: `infrastructure/base/**` + `infrastructure/overlays/<env>/**`. No central manifests monorepo.
+- Repo layout: **microservices** — one repo per service; each repo carries its deploy/infra manifests under `./infrastructure`, kustomize-style: `infrastructure/base/**` + `infrastructure/overlays/<env>/**`. No central manifests monorepo.
 - Image tags **embed the git sha**: `sha-<shortsha>` and `<semver>-<sha>` both occur. wtc ships a configurable `tag_patterns` list (these two as defaults) — never hardcode one convention.
 - Clusters: **cluster-per-env** — `dev`, `staging`, `prod`. Default mapping: cluster name = env name. Kubernetes on AWS and Hetzner. Flux v2.x everywhere (notification-controller with Provider/Alert CRDs, generic-hmac, image-automation on dev).
 - GitOps engines: the operator runs **Flux only**. Argo CD ingest (P11, the vendor-neutrality proof) is **fixture-supported, not operator-stack** — validated against a kind-local Argo v3.4.5, wired via the canonical template in `docs/setup/argocd-notifications.yaml`. Env inference for argocd never uses cluster=env (its destServer is a URL; one Argo manages many clusters).

@@ -100,7 +100,19 @@ sends the token to `GET /api/v1/auth/verify`; on `200` it is stored in the
 browser (`localStorage`) and sent as a bearer header on every call. Log out
 clears it. Use a value from the server's `auth.api_tokens`.
 
-## 5. Local development
+## 5. Promotion order
+
+The portal sorts environments from first to last and treats the last one as where
+changes are heading. It recognises names like `dev`, `staging` and `prod`. If yours
+are called something else, set the order in `wtc.yaml`:
+
+```yaml
+env_order: [lab, preview, live]
+```
+
+Case doesn't matter. Environments that aren't listed follow in alphabetical order.
+
+## 6. Local development
 
 Run the API from source and the SPA dev server against it:
 
