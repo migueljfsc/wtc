@@ -56,6 +56,9 @@ type Options struct {
 	Engine *normalize.EngineHolder
 	// Tags resolves image tags to shas for /api/where; nil means defaults.
 	Tags *normalize.TagResolverHolder
+	// EphemeralEnvs is the glob of the envs left out of the env matrix unless
+	// asked for by name.
+	EphemeralEnvs string
 	// CaptureDir, when non-empty, dumps every raw ingest body to disk.
 	CaptureDir string
 	// CORSAllowedOrigins enables cross-origin access from the portal SPA. Empty
@@ -100,6 +103,7 @@ type Server struct {
 	tags               *normalize.TagResolverHolder
 	mappers            map[string]*mapping.Mapper
 	mapErrs            *mappingErrorTracker
+	ephemeralEnvs      string
 	captureDir         string
 	corsOrigins        []string
 	log                *slog.Logger
@@ -155,6 +159,7 @@ func New(st *store.Store, opts Options, log *slog.Logger) *Server {
 		tags:               tags,
 		mappers:            opts.Mappers,
 		mapErrs:            newMappingErrorTracker(),
+		ephemeralEnvs:      opts.EphemeralEnvs,
 		captureDir:         opts.CaptureDir,
 		corsOrigins:        opts.CORSAllowedOrigins,
 		fileRules:          opts.Rules,

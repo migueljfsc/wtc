@@ -277,6 +277,14 @@ func TestViewRetentionDefaults(t *testing.T) {
 	}
 }
 
+// The portal needs to know which envs are short-lived, also when nothing is pruned.
+func TestViewEphemeralPatternWithoutRetention(t *testing.T) {
+	cfg := Default()
+	if v := NewView(&cfg).Retention; v.Enabled || v.EphemeralEnvPattern != DefaultEphemeralEnvPattern {
+		t.Errorf("retention = %+v, want disabled with pattern %q", v, DefaultEphemeralEnvPattern)
+	}
+}
+
 // TestViewBadDSN: an unparseable DSN exposes nothing beyond the mask.
 func TestViewBadDSN(t *testing.T) {
 	cfg := Default()

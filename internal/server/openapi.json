@@ -1041,7 +1041,7 @@
         "properties": {
           "enabled": { "type": "boolean" },
           "keep": { "type": "string" },
-          "ephemeral_env_pattern": { "type": "string" },
+          "ephemeral_env_pattern": { "type": "string", "description": "Glob (* and ?) of the short-lived envs. Always set, whether or not retention is enabled." },
           "ephemeral_keep": { "type": "string" },
           "interval": { "type": "string" }
         }

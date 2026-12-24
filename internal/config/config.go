@@ -184,14 +184,34 @@ type Digest struct {
 
 // Retention configures the prune job (SPEC §8). Opt-in: the whole job is
 // disabled unless Keep is set, so a fresh operator never gets silent
-// auto-deletion. Rows whose env matches EphemeralEnvPattern (a SQLite GLOB,
-// e.g. "pr-*") use the shorter EphemeralKeep so ephemeral-env churn doesn't
-// accumulate. Interval defaults to 24h and the pattern to "pr-*" when unset.
+// auto-deletion. Rows whose env matches EphemeralEnvPattern use the shorter
+// EphemeralKeep so ephemeral-env churn doesn't accumulate. The pattern also
+// decides which envs the matrix and the portal set apart, whether or not the job
+// runs.
 type Retention struct {
 	Keep                Duration `yaml:"keep"`                  // 0 disables the whole job
-	EphemeralEnvPattern string   `yaml:"ephemeral_env_pattern"` // SQLite GLOB; default "pr-*"
+	EphemeralEnvPattern string   `yaml:"ephemeral_env_pattern"` // glob with * and ?; default DefaultEphemeralEnvPattern
 	EphemeralKeep       Duration `yaml:"ephemeral_keep"`        // 0 => same as Keep
-	Interval            Duration `yaml:"interval"`              // run cadence; default 24h when Keep set
+	Interval            Duration `yaml:"interval"`              // run cadence; default defaultRetentionInterval
+}
+
+// DefaultEphemeralEnvPattern matches the envs made for a pull request.
+const DefaultEphemeralEnvPattern = "pr-*"
+
+const defaultRetentionInterval = Duration(24 * time.Hour)
+
+// Effective fills in the defaults of everything left unset.
+func (r Retention) Effective() Retention {
+	if r.EphemeralEnvPattern == "" {
+		r.EphemeralEnvPattern = DefaultEphemeralEnvPattern
+	}
+	if r.EphemeralKeep <= 0 {
+		r.EphemeralKeep = r.Keep
+	}
+	if r.Interval <= 0 {
+		r.Interval = defaultRetentionInterval
+	}
+	return r
 }
 
 // Catalog configures the service→owner lookup. Sources are scanned in a fixed

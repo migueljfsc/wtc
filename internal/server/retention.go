@@ -8,11 +8,6 @@ import (
 	"github.com/migueljfsc/wtc/internal/store"
 )
 
-const (
-	defaultRetentionInterval      = 24 * time.Hour
-	defaultRetentionEphemeralGlob = "pr-*"
-)
-
 // RetentionScheduler prunes events past their retention cutoff on a fixed
 // interval. Simple ticker like DigestScheduler — a low-traffic self-hosted
 // tool needs no calendar scheduling.
@@ -26,16 +21,10 @@ type RetentionScheduler struct {
 }
 
 // NewRetentionScheduler returns nil (disabled) unless keep is positive.
-// Interval defaults to 24h and the ephemeral pattern to "pr-*" when unset.
+// The other settings come with their defaults filled in (config.Retention).
 func NewRetentionScheduler(st *store.Store, keep, ephemeralKeep, interval time.Duration, ephemeralPattern string, log *slog.Logger) *RetentionScheduler {
 	if keep <= 0 {
 		return nil
-	}
-	if interval <= 0 {
-		interval = defaultRetentionInterval
-	}
-	if ephemeralPattern == "" {
-		ephemeralPattern = defaultRetentionEphemeralGlob
 	}
 	if log == nil {
 		log = slog.Default()

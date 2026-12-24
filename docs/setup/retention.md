@@ -9,7 +9,7 @@ Add to `wtc.yaml`:
 ```yaml
 retention:
   keep: 180d                     # normal envs (and unmapped env="") older than this go
-  ephemeral_env_pattern: "pr-*"  # SQLite GLOB; default "pr-*"
+  ephemeral_env_pattern: "pr-*"  # glob, * and ?; default "pr-*"
   ephemeral_keep: 30d            # shorter window for ephemeral envs; defaults to keep
   interval: 24h                  # run cadence; default 24h once keep is set
 ```
@@ -29,6 +29,8 @@ Durations accept `s`/`m`/`h` plus standalone `d`/`w` (`180d`, `2w`).
   (the DB is opened `auto_vacuum=INCREMENTAL`). The full-text index stays in
   sync automatically.
 - Disabled entirely when `keep` is unset or zero.
+- `ephemeral_env_pattern` counts even then: envs that match it stay out of the
+  default env matrix, and the portal shows them apart from the lasting ones.
 
 ## Check it
 

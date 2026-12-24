@@ -241,6 +241,7 @@ func serverOptions(cfg *config.Config, log *slog.Logger) (server.Options, error)
 		OwnerResolver:      cat.Owner,
 		Rules:              cfg.Rules,
 		TagPatterns:        tagPatterns,
+		EphemeralEnvs:      cfg.Retention.Effective().EphemeralEnvPattern,
 		CaptureDir:         cfg.Server.CaptureDir,
 		CORSAllowedOrigins: cfg.Server.CORS.AllowedOrigins,
 		ConfigView:         config.NewView(cfg),
@@ -275,9 +276,9 @@ func startJobs(ctx context.Context, cfg *config.Config, st *store.Store, log *sl
 		cfg.Digest.Interval.Std(), cfg.Digest.Window.Std(), log); ds != nil {
 		go ds.Run(ctx)
 	}
-	if rs := server.NewRetentionScheduler(st,
-		cfg.Retention.Keep.Std(), cfg.Retention.EphemeralKeep.Std(),
-		cfg.Retention.Interval.Std(), cfg.Retention.EphemeralEnvPattern, log); rs != nil {
+	ret := cfg.Retention.Effective()
+	if rs := server.NewRetentionScheduler(st, ret.Keep.Std(), ret.EphemeralKeep.Std(),
+		ret.Interval.Std(), ret.EphemeralEnvPattern, log); rs != nil {
 		go rs.Run(ctx)
 	}
 }

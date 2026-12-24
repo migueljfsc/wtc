@@ -38,13 +38,7 @@ func (s *Store) Retain(ctx context.Context, now time.Time, keep, ephemeralKeep t
 
 	normalCutoff := model.FormatTS(now.Add(-keep))
 
-	// The ephemeral pattern is documented as a SQLite GLOB ("pr-*"). On
-	// postgres the same pattern is translated to an anchored regex and matched
-	// with ~ (case-sensitive, like GLOB).
-	globCond, globArg := "env GLOB ?", func(p string) string { return p }
-	if s.dialect == dialectPostgres {
-		globCond, globArg = "env ~ ?", globToRegex
-	}
+	globCond, globArg := s.envGlob(ephemeralPattern)
 
 	// Ephemeral arm first: prune pr-* rows past their (shorter) cutoff. The
 	// normal arm below explicitly excludes the pattern, so an ephemeral row can
@@ -56,7 +50,7 @@ func (s *Store) Retain(ctx context.Context, now time.Time, keep, ephemeralKeep t
 		}
 		ephCutoff := model.FormatTS(now.Add(-ek))
 		r, err := s.writeDB.ExecContext(ctx,
-			`DELETE FROM events WHERE `+globCond+` AND ts < ?`, globArg(ephemeralPattern), ephCutoff)
+			`DELETE FROM events WHERE `+globCond+` AND ts < ?`, globArg, ephCutoff)
 		if err != nil {
 			return res, fmt.Errorf("retain: ephemeral delete: %w", err)
 		}
@@ -70,7 +64,7 @@ func (s *Store) Retain(ctx context.Context, now time.Time, keep, ephemeralKeep t
 	)
 	if ephemeralPattern != "" {
 		r, err = s.writeDB.ExecContext(ctx,
-			`DELETE FROM events WHERE NOT (`+globCond+`) AND ts < ?`, globArg(ephemeralPattern), normalCutoff)
+			`DELETE FROM events WHERE NOT (`+globCond+`) AND ts < ?`, globArg, normalCutoff)
 	} else {
 		r, err = s.writeDB.ExecContext(ctx,
 			`DELETE FROM events WHERE ts < ?`, normalCutoff)
@@ -88,6 +82,16 @@ func (s *Store) Retain(ctx context.Context, now time.Time, keep, ephemeralKeep t
 		}
 	}
 	return res, nil
+}
+
+// envGlob returns the condition that env matches a glob, and its argument. The
+// pattern is a SQLite GLOB; on postgres it becomes an anchored regex matched with
+// ~ (case-sensitive, like GLOB).
+func (s *Store) envGlob(pattern string) (cond, arg string) {
+	if s.dialect == dialectPostgres {
+		return "env ~ ?", globToRegex(pattern)
+	}
+	return "env GLOB ?", pattern
 }
 
 // globToRegex translates a SQLite GLOB pattern (* any run, ? one char) into an

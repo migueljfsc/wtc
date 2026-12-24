@@ -280,7 +280,7 @@ func TestPGStatsAndMatrix(t *testing.T) {
 		t.Errorf("activity total = %d, want 2 (buckets %+v)", total, stats.Buckets)
 	}
 
-	m, err := s.Matrix(ctx, nil, time.Time{}, AggScope{})
+	m, err := s.Matrix(ctx, nil, time.Time{}, AggScope{}, "pr-*")
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -101,7 +101,7 @@ func (s *Server) handleMatrix(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	matrix, err := s.store.Matrix(r.Context(), envs, at, scopeSvcOwner(r))
+	matrix, err := s.store.Matrix(r.Context(), envs, at, scopeSvcOwner(r), s.ephemeralEnvs)
 	if err != nil {
 		s.log.Error("matrix", "error", err)
 		s.writeError(w, http.StatusInternalServerError, "query error")

@@ -35,13 +35,13 @@ type Matrix struct {
 }
 
 // Matrix returns the current-deploy grid for envs (order preserved). When envs
-// is empty it defaults to the distinct non-ephemeral (not pr-*) environments,
-// alphabetical. A non-zero asOf reconstructs the grid as it stood at that
+// is empty it defaults to the distinct environments that don't match the ephemeral
+// glob ("" excludes none), alphabetical. A non-zero asOf reconstructs the grid as it stood at that
 // instant (point-in-time state); the zero value means "now".
-func (s *Store) Matrix(ctx context.Context, envs []string, asOf time.Time, scope AggScope) (*Matrix, error) {
+func (s *Store) Matrix(ctx context.Context, envs []string, asOf time.Time, scope AggScope, ephemeral string) (*Matrix, error) {
 	if len(envs) == 0 {
 		var err error
-		if envs, err = s.defaultMatrixEnvs(ctx, asOf); err != nil {
+		if envs, err = s.defaultMatrixEnvs(ctx, asOf, ephemeral); err != nil {
 			return nil, err
 		}
 	}
@@ -82,10 +82,14 @@ func (s *Store) Matrix(ctx context.Context, envs []string, asOf time.Time, scope
 // defaultMatrixEnvs lists the distinct mapped, non-ephemeral environments. A
 // non-zero asOf excludes envs whose activity all postdates that instant, so a
 // point-in-time grid never invents a column for an env that did not yet exist.
-func (s *Store) defaultMatrixEnvs(ctx context.Context, asOf time.Time) ([]string, error) {
-	q := `SELECT DISTINCT env FROM events
-		 WHERE env != '' AND env NOT LIKE 'pr-%' ESCAPE '\'`
+func (s *Store) defaultMatrixEnvs(ctx context.Context, asOf time.Time, ephemeral string) ([]string, error) {
+	q := `SELECT DISTINCT env FROM events WHERE env != ''`
 	args := []any{}
+	if ephemeral != "" {
+		cond, arg := s.envGlob(ephemeral)
+		q += ` AND NOT (` + cond + `)`
+		args = append(args, arg)
+	}
 	if !asOf.IsZero() {
 		q += ` AND ts <= ?`
 		args = append(args, model.FormatTS(asOf))

@@ -337,28 +337,19 @@ func digestView(d Digest) DigestView {
 	}
 }
 
-// retentionView mirrors the retention scheduler's own defaulting (interval
-// 24h, ephemeral pattern "pr-*", ephemeral keep = keep) so the view shows the
-// EFFECTIVE job parameters, not the raw zeros.
+// retentionView shows what the job runs with, defaults included. The ephemeral
+// pattern is there even when the job is off: the portal sets those envs apart.
 func retentionView(r Retention) RetentionView {
+	eff := r.Effective()
 	v := RetentionView{
 		Enabled:             r.Keep.Std() > 0,
 		Keep:                durString(r.Keep),
-		EphemeralEnvPattern: r.EphemeralEnvPattern,
+		EphemeralEnvPattern: eff.EphemeralEnvPattern,
 		EphemeralKeep:       durString(r.EphemeralKeep),
 		Interval:            durString(r.Interval),
 	}
-	if !v.Enabled {
-		return v
-	}
-	if r.Interval.Std() <= 0 {
-		v.Interval = durString(Duration(24 * time.Hour))
-	}
-	if r.EphemeralEnvPattern == "" {
-		v.EphemeralEnvPattern = "pr-*"
-	}
-	if r.EphemeralKeep.Std() <= 0 {
-		v.EphemeralKeep = v.Keep
+	if v.Enabled {
+		v.EphemeralKeep, v.Interval = durString(eff.EphemeralKeep), durString(eff.Interval)
 	}
 	return v
 }
