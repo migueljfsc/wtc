@@ -7,6 +7,8 @@ import { Menu } from "@/components/Menu";
 import { ScopeBar } from "@/components/ScopeBar";
 import { useTheme } from "@/components/ThemeProvider";
 import { useAuth } from "@/auth/AuthProvider";
+import { DEFAULT_EPHEMERAL, setEphemeralPattern } from "@/lib/envOrder";
+import { useConfig } from "@/lib/queries";
 import { useLiveUpdates } from "@/lib/useLiveUpdates";
 import { useScopedLink } from "@/lib/useScopedLink";
 import { cn } from "@/lib/utils";
@@ -45,6 +47,10 @@ export function AppShell() {
   const { resolvedTheme, setTheme } = useTheme();
   const connected = useLiveUpdates();
   const { pathname } = useLocation();
+  // Pages sort envs with this pattern, so they start over in the rare case that
+  // it differs from the default they first rendered with.
+  const ephemeral = useConfig().data?.retention.ephemeral_env_pattern || DEFAULT_EPHEMERAL;
+  setEphemeralPattern(ephemeral);
   const link = useScopedLink();
   const dark = resolvedTheme === "dark";
 
@@ -121,7 +127,7 @@ export function AppShell() {
       </header>
       {!NO_SCOPE.some((p) => pathname.startsWith(p)) && <ScopeBar />}
       <main className="flex-1 px-4 pt-4 pb-12 sm:px-6">
-        <Outlet />
+        <Outlet key={ephemeral} />
       </main>
       {finding && <FindDialog pages={FINDABLE} onClose={() => setFinding(false)} />}
     </div>

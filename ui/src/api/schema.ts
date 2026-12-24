@@ -400,8 +400,8 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * Server-sent events: newly-stored events pushed live.
-         * @description text/event-stream. Each `data:` frame is one Event (as in /events). Consume with fetch — EventSource cannot set the Authorization header.
+         * Server-sent events: new events and status changes pushed live.
+         * @description text/event-stream. Each `data:` frame is one Event as in /events, without payload and facts. An event is sent when it is stored and again when its status changes. Consume with fetch — EventSource cannot set the Authorization header.
          */
         get: operations["stream"];
         put?: never;
@@ -962,6 +962,7 @@ export interface components {
         ConfigRetention: {
             enabled: boolean;
             keep: string;
+            /** @description Glob (* and ?) of the short-lived envs. Always set, whether or not retention is enabled. */
             ephemeral_env_pattern?: string;
             ephemeral_keep?: string;
             interval?: string;
