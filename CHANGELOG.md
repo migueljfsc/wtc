@@ -11,6 +11,13 @@ Notable changes to wtc. Format loosely follows [Keep a Changelog](https://keepac
   existing fields are unchanged. When an environment has several clusters or
   services, one that is still failing is what shows. `wtc changes --json`
   includes both.
+- **The portal opens on a promotion board.** One row per commit shows how far it
+  has got, grouped into what waits for prod, what stopped, what reached it and
+  what a newer change replaced. Alerts that are still firing stay on top whatever
+  the time range is. Selecting a change shows its journey and the alerts that
+  followed it; selecting an alert ranks its likely causes.
+- **⌘K (Ctrl+K) search in the portal** finds services, changes and pages, and
+  traces any commit or image tag.
 
 ### Changed
 
@@ -20,9 +27,10 @@ Notable changes to wtc. Format loosely follows [Keep a Changelog](https://keepac
 - Navigation moved to a top bar that also works on phones, and every page fits a
   phone screen without sideways scrolling.
 - Diff and Services draw one bar across environments that run the same version,
-  so whatever is behind stands out. Where and Changes draw a commit's route.
-- The dashboard opens with your environments in promotion order, and an alert's
-  details rank its likely causes.
+  so whatever is behind stands out.
+- The board replaces the Changes and Where pages; their links still work. The
+  dashboard is now called Insights and starts with your environments in promotion
+  order.
 
 ### Fixed
 

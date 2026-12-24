@@ -32,8 +32,8 @@ Working today, each verified against live infrastructure:
   owner inference from a service catalog (Backstage / Datadog / services.yaml /
   CODEOWNERS); strict-outrank dedup upsert (at-least-once ingestion, zero
   duplicates); PR/MR-diff enrichment; redaction before storage
-- **Surfaces** — embedded timeline UI at `/`, a **rich portal SPA** (dashboard +
-  faceted timeline + config), Atom feed, Slack digest, outbound notifications
+- **Surfaces** — embedded timeline UI at `/`, a **rich portal SPA** (promotion
+  board + faceted timeline + insights + config), Atom feed, Slack digest, outbound notifications
   (slack / webhook / grafana-annotation), Prometheus `/metrics`, `wtc demo` seed
 - **Ops** — opt-in retention prune (`pr-*` ephemeral windows + `incremental_vacuum`),
   `export` / `backup`; SQLite by default with an opt-in Postgres backend for

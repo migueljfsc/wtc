@@ -26,7 +26,7 @@ function clean(f: EventFilters): EventFilters {
   );
 }
 
-/** The global scope's facet filters, shared by the dashboard/changes/diff. */
+/** The global scope's facet filters, shared by Insights and Diff. */
 export interface AggScope {
   env?: string;
   cluster?: string;
@@ -100,12 +100,12 @@ export function useDORA(sinceISO: string, untilISO?: string, scope?: AggScope) {
 }
 
 /** Logical changes (build → merge → per-env deploys, grouped by app sha). */
-export function useChangesets(sinceISO: string, untilISO?: string, scope?: AggScope) {
+export function useChangesets(sinceISO: string, untilISO?: string) {
   return useQuery({
-    queryKey: ["changesets", sinceISO, untilISO, scope],
+    queryKey: ["changesets", sinceISO, untilISO],
     queryFn: async () => {
       const { data, error } = await api.GET("/api/v1/changesets", {
-        params: { query: { ...windowQuery(sinceISO, untilISO), ...scopeQuery(scope) } },
+        params: { query: windowQuery(sinceISO, untilISO) },
       });
       if (error) throw new Error("changesets request failed");
       return data;
@@ -113,15 +113,18 @@ export function useChangesets(sinceISO: string, untilISO?: string, scope?: AggSc
   });
 }
 
-export function useRecentEvents(limit: number) {
+/** Alerts firing now, newest first, whatever the time range is. */
+export function useOpenAlerts(env: string, service: string) {
   return useQuery({
-    queryKey: ["events", "recent", limit],
+    queryKey: ["events", "open-alerts", env, service],
     queryFn: async () => {
       const { data, error } = await api.GET("/api/v1/events", {
-        params: { query: { limit } },
+        params: {
+          query: { kind: "alert", status: "started", limit: 20, env: env || undefined, service: service || undefined },
+        },
       });
-      if (error) throw new Error("events request failed");
-      return data.events ?? [];
+      if (error) throw new Error("alerts request failed");
+      return data;
     },
   });
 }

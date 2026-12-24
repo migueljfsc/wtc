@@ -1,6 +1,7 @@
 import { useCallback, useMemo } from "react";
 import { useSearchParams } from "react-router-dom";
 import { daysAgoISO } from "@/lib/format";
+import { scopeSearch } from "@/lib/scopeParams";
 
 /**
  * The global scope: the filter every analytical page shares, persisted in the
@@ -75,7 +76,10 @@ export interface ScopePatch {
 
 export function useScope() {
   const [params, setParams] = useSearchParams();
-  const scope = useMemo(() => resolve(params), [params]);
+  // Only the shared params count: opening a panel must not move the time window
+  // and refetch the page behind it.
+  const shared = scopeSearch(params.toString());
+  const scope = useMemo(() => resolve(new URLSearchParams(shared)), [shared]);
 
   const setScope = useCallback(
     (patch: ScopePatch) => {

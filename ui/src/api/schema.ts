@@ -766,6 +766,18 @@ export interface components {
             failed: boolean;
             /** @description Any succeeded deploy. */
             deployed: boolean;
+            /** @description Latest build of this sha; absent when none was ingested. */
+            build?: components["schemas"]["ChangeStage"];
+            /** @description Where the change stands per env: its latest deploy, or the one still failing when an env has several clusters or services. Sorted by env. Servers up to v0.34.0 omit it. */
+            stages?: components["schemas"]["ChangeStage"][];
+        };
+        ChangeStage: {
+            /** @description Empty on the build. */
+            env?: string;
+            status: string;
+            /** Format: date-time */
+            ts: string;
+            url?: string;
         };
         ChangesetsReport: {
             /** Format: date-time */

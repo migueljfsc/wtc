@@ -57,7 +57,7 @@ function Bar({ segment, now }: { segment: Segment; now?: number }) {
             {i === 0 ? (
               <Hint text={versionId(cell) || "No version reported"}>
                 {traceable(cell) ? (
-                  <Link to={link("/where", { ref: whereRef(cell) })} className="block truncate underline-offset-4 hover:underline">
+                  <Link to={link("/", { change: whereRef(cell) })} className="block truncate underline-offset-4 hover:underline">
                     {label}
                   </Link>
                 ) : (

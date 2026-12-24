@@ -35,9 +35,16 @@ export function Drawer({
     };
   }, [open]);
 
+  // Following a link inside swaps the content and drops the focused element.
+  useEffect(() => {
+    if (open && !panel.current?.contains(document.activeElement)) panel.current?.focus();
+  }, [open, title]);
+
   useEffect(() => {
     if (!open) return;
     const onKey = (e: KeyboardEvent) => {
+      // The search dialog can open on top; its keys are its own.
+      if (document.querySelector("dialog[open]")) return;
       if (e.key === "Escape") onClose();
       if (e.key !== "Tab" || !panel.current) return;
       const items = [...panel.current.querySelectorAll<HTMLElement>(FOCUSABLE)];

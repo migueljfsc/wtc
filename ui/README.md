@@ -8,22 +8,26 @@ deployed independently of the Go binary — its own toolchain, never touches
 ## Stack
 
 React 19 · TypeScript · Vite · Tailwind + shadcn-style components · TanStack
-Query · React Router · Recharts (dashboard charts) · a typed client generated
+Query · React Router · Recharts (Insights charts) · a typed client generated
 from the server's OpenAPI spec.
 
 ## Views
 
-- **Dashboard**: health per environment in promotion order, activity, delivery
-  metrics (DORA) and the latest events.
-- **Changes**: one row per commit, showing how far it has got.
+- **Board** (home): one row per commit against build and every environment, so
+  you see what waits for prod, what is live and what failed. Open alerts sit on
+  top. A change opens its full journey, an alert its likely causes; both have
+  their own URL.
 - **Timeline**: every event, with filters, search and saved filters. Open alerts
   and failures stand out; opening an alert ranks its likely causes.
-- **Where**: trace a commit from build to merge to deploy in each environment.
 - **Diff**: which environments run the same version, and which are behind.
 - **Services**: current versions, deploy metrics and history per service.
+- **Insights**: health per environment, activity and delivery metrics (DORA).
 - **Configuration**: the server's setup and source health, plus editing for the
   inference rules and tag patterns (applied without a restart).
 - **Settings**: theme, connection and saved data in this browser.
+
+⌘K (Ctrl+K) finds services, changes and pages, and traces any commit or image
+tag. Links to the former `/changes` and `/where` pages open the board.
 
 Pages update live over SSE (`/api/v1/stream`); the header shows whether the
 connection is up.
@@ -38,7 +42,7 @@ connection is up.
 - The typeface, Instrument Sans, is served from `public/fonts` (OFL license
   included), so the portal makes no outside requests.
 
-Routes are code-split, so Recharts loads only with the dashboard.
+Routes are code-split, so Recharts loads only with Insights.
 
 ## Develop
 

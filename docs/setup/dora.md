@@ -2,7 +2,7 @@
 
 wtc turns the change ledger into deploy-quality metrics: **change-failure rate**
 and **MTTR** (overall and grouped by environment and owning team), plus **lead
-time** to each environment. (Deploy frequency is on the dashboard already.)
+time** to each environment. (Deploy frequency is on the Insights page already.)
 
 ```bash
 wtc dora --since 30d
@@ -46,7 +46,7 @@ build that falls outside the window can't anchor a change's start.
 
 - **CLI:** `wtc dora [--since 30d] [--until …] [--window 60m] [--json]`.
 - **API:** `GET /api/v1/dora?since=…&until=…&window=60m`.
-- **Portal:** a *Delivery quality (DORA)* section on the dashboard — change-
+- **Portal:** a *Delivery quality (DORA)* section on Insights — change-
   failure rate, MTTR, lead time to production, incident count, and a per-env
   breakdown (CFR / MTTR / lead time).
 

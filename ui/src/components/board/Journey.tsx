@@ -1,0 +1,125 @@
+import type { components } from "@/api/schema";
+import { useHeat } from "@/lib/useHeat";
+import type { Stage } from "@/lib/board";
+import { isEphemeral, orderEnvs } from "@/lib/envOrder";
+import { dateTime, duration, relativeTime } from "@/lib/format";
+import { step } from "@/lib/steps";
+import { cn } from "@/lib/utils";
+
+type WhereReport = components["schemas"]["WhereReport"];
+
+interface Leg {
+  key: string;
+  label: string;
+  state: ReturnType<typeof step>["state"] | "missing";
+  ts?: string;
+  url?: string;
+  notes: string[];
+}
+
+/**
+ * A change's route from build to each env, with the time every leg took.
+ * `stages` is the board's view, preferred because it knows when one of an env's
+ * clusters is still failing.
+ */
+function legs(report: WhereReport, stages: Stage[], waitingFor?: string): Leg[] {
+  const out: Leg[] = [];
+  const build = report.builds?.[0];
+  if (build) {
+    const n = report.builds.length;
+    out.push({
+      key: "build",
+      ...step("build", build.status),
+      ts: build.ts,
+      url: build.url,
+      notes: n > 1 ? [`Built ${n} times, latest shown`] : [],
+    });
+  }
+  const byEnv = new Map((report.envs ?? []).map((e) => [e.env, e]));
+  const names = [...byEnv.keys()];
+  for (const env of [...orderEnvs(names.filter((e) => !isEphemeral(e))), ...names.filter(isEphemeral).sort()]) {
+    const { applied, intent, lag_ms: lag } = byEnv.get(env)!;
+    const now = stages.find((s) => s.env === env) ?? applied;
+    if (!now) {
+      out.push({
+        key: env, label: `Merged for ${env}, not deployed`, state: "missing",
+        ts: intent?.ts, url: intent?.url, notes: [],
+      });
+      continue;
+    }
+    const { label, state } = step("deploy", now.status);
+    const previous = out.filter((l) => l.state !== "missing" && l.ts).pop();
+    const gap = previous?.ts && now.ts ? Date.parse(now.ts) - Date.parse(previous.ts) : -1;
+    out.push({
+      key: env,
+      label: label === "Degraded" || label === "Deploy failed" ? `${label} in ${env}` : `${label} to ${env}`,
+      state,
+      ts: now.ts,
+      url: now.url || applied?.url,
+      notes: [
+        gap >= 0 && `${duration(gap)} after ${previous!.key === "build" ? "the build" : previous!.key}`,
+        typeof lag === "number" && lag >= 0 && `${duration(lag)} after its merge`,
+      ].filter((n): n is string => !!n),
+    });
+  }
+  if (waitingFor && !byEnv.has(waitingFor)) {
+    out.push({ key: waitingFor, label: `Waiting for ${waitingFor}`, state: "missing", notes: [] });
+  }
+  return out;
+}
+
+export function Journey({ report, stages, waitingFor }: {
+  report: WhereReport;
+  stages: Stage[];
+  waitingFor?: string;
+}) {
+  const heat = useHeat();
+  const list = legs(report, stages, waitingFor);
+  return (
+    <ol>
+      {list.map((leg, i) => (
+        <li
+          key={leg.key}
+          style={leg.ts ? heat(leg.ts) : undefined}
+          className="relative flex gap-4 pb-5 last:pb-0"
+        >
+          {i < list.length - 1 && (
+            <span
+              aria-hidden
+              className={cn(
+                "absolute top-4 bottom-[-0.25rem] left-[5px]",
+                leg.state === "missing" || list[i + 1].state === "missing"
+                  ? "border-l-2 border-dotted border-wait"
+                  : "w-0.5 bg-(--heat)",
+              )}
+            />
+          )}
+          <span
+            aria-hidden
+            className={cn(
+              "relative mt-1 size-3 shrink-0 rounded-full",
+              leg.state === "failed" ? "bg-failed" : leg.state === "missing" ? "border-2 border-wait bg-raised" : "bg-(--heat)",
+            )}
+          />
+          <div className="min-w-0 flex-1">
+            <p className={cn("font-semibold", leg.state === "failed" && "text-failed")}>
+              {leg.url ? (
+                <a href={leg.url} target="_blank" rel="noreferrer" className="underline decoration-1 underline-offset-4 hover:decoration-2">
+                  {leg.label}
+                </a>
+              ) : (
+                leg.label
+              )}
+            </p>
+            {leg.notes.length > 0 && <p className="text-[13px] text-muted-foreground">{leg.notes.join(", ")}</p>}
+          </div>
+          {leg.ts && (
+            <time dateTime={leg.ts} title={dateTime(leg.ts)} className="shrink-0 text-[13px] text-muted-foreground">
+              {relativeTime(leg.ts)}
+            </time>
+          )}
+        </li>
+      ))}
+    </ol>
+  );
+}

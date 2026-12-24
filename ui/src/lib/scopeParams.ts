@@ -31,3 +31,9 @@ export function scopedPath(search: string, path: string, own: Record<string, str
 export function windowEnd(scope: { range: string; until: string }): string | undefined {
   return scope.range === "custom" ? scope.until : undefined;
 }
+
+/** Where the former Changes and Where pages went: the board, with `ref` open. */
+export function oldLink(search: string): string {
+  const ref = new URLSearchParams(search).get("ref");
+  return scopedPath(search, "/", ref ? { change: ref } : {});
+}

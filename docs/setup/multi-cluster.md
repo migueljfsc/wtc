@@ -85,7 +85,7 @@ cluster land with `env=""` and surface in `wtc doctor`, never guessed.
 **Many clusters per env is native.** An env is a logical grouping, not one
 cluster — a `dev` env can span a `dev` cluster, a `tools` cluster, a `ci`
 cluster, whatever you run. Map each to the same env and they aggregate as one
-`dev` for the dashboard, `diff` and DORA. `cluster` is itself a first-class
+`dev` for the board, `diff` and DORA. `cluster` is itself a first-class
 **facet**: the scope bar, timeline, changes and `wtc log --cluster <name>`
 all slice by it, so you can narrow any view to one cluster within an env
 without splitting the env. The physical cluster is always preserved on the

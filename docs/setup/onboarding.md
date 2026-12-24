@@ -275,7 +275,7 @@ wtc diff staging prod           # once a service is deployed to both
 ```
 
 In the portal: **Settings → Source health** shows the same counts; the
-**Dashboard** and **Timeline** update live over SSE.
+**Board** and **Timeline** update live over SSE.
 
 Signs it's working:
 - `wtc doctor` shows non-zero `github` counts and advancing poll watermarks.

@@ -80,3 +80,8 @@ export function duration(ms: number): string {
   if (h < 24) return `${h}h`;
   return `${Math.round(h / 24)}d`;
 }
+
+/** The part of a sha people recognise. */
+export function shortSha(sha: string): string {
+  return sha.slice(0, 7);
+}

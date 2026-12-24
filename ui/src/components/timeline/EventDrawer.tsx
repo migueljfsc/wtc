@@ -55,7 +55,7 @@ export function EventDrawer({ event, onClose }: { event: Event | null; onClose: 
               {event.ref && (
                 <Field label="Commit">
                   <Link
-                    to={link("/where", { ref: event.ref })}
+                    to={link("/", { change: event.ref })}
                     onClick={onClose}
                     title="Trace this commit"
                     className="text-primary underline-offset-4 hover:underline"

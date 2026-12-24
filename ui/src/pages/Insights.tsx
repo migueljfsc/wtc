@@ -1,10 +1,9 @@
 import { useMemo } from "react";
 import { ActivityChart } from "@/components/dashboard/ActivityChart";
 import { EnvHealthCards } from "@/components/dashboard/EnvHealthCards";
-import { RecentChanges } from "@/components/dashboard/RecentChanges";
 import { HeatKey } from "@/components/HeatKey";
 import { Figures, Notice, PageHead, SectionTitle } from "@/components/Page";
-import { useActivity, useDeployStats, useDORA, useRecentEvents } from "@/lib/queries";
+import { useActivity, useDeployStats, useDORA } from "@/lib/queries";
 import { useScope } from "@/lib/scope";
 import { windowEnd } from "@/lib/scopeParams";
 import { isEphemeral, orderEnvs, targetEnv } from "@/lib/envOrder";
@@ -17,7 +16,7 @@ const asLead = (s?: number) => (s == null ? "—" : duration(s * 1000));
 
 const RETRY = "Check that the wtc server is reachable, then reload the page.";
 
-export function Dashboard() {
+export function Insights() {
   const { scope } = useScope();
   const since = scope.since;
   // Only a custom range carries a real end; the presets end "now", which is
@@ -28,7 +27,6 @@ export function Dashboard() {
   const activity = useActivity(since, until, "day", facets);
   const deploys = useDeployStats(since, until, facets);
   const dora = useDORA(since, until, facets);
-  const recent = useRecentEvents(12);
 
   const totals = useMemo(() => {
     const buckets = activity.data?.buckets ?? [];
@@ -61,7 +59,7 @@ export function Dashboard() {
   return (
     <div className="space-y-10">
       <section>
-        <PageHead title="Dashboard">
+        <PageHead title="Insights">
           <HeatKey />
         </PageHead>
         {deploys.isLoading && <Notice>Loading environments…</Notice>}
@@ -137,13 +135,6 @@ export function Dashboard() {
             )}
           </>
         )}
-      </section>
-
-      <section>
-        <SectionTitle>Latest events</SectionTitle>
-        {recent.isLoading && <Notice>Loading events…</Notice>}
-        {recent.error && <Notice tone="failed">Events didn’t load. {RETRY}</Notice>}
-        {recent.data && <RecentChanges events={recent.data} />}
       </section>
     </div>
   );

@@ -34,5 +34,5 @@ Expand the full journey for one change with `wtc where <sha>`.
 
 - **CLI:** `wtc changes [--since 7d] [--until …] [--json]`.
 - **API:** `GET /api/v1/changesets?since=…&until=…`.
-- **Portal:** a **Changes** view — one card per change; the sha links to its
-  full `where` journey.
+- **Portal:** the **Board** (home), one row per change against every
+  environment; selecting a row opens its full journey.

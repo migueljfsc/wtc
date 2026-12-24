@@ -1,5 +1,7 @@
+import { useEffect, useState } from "react";
 import { Link, NavLink, Outlet, useLocation } from "react-router-dom";
-import { LogOut, Menu as MenuIcon, Moon, Settings, SlidersHorizontal, Sun } from "lucide-react";
+import { LogOut, Menu as MenuIcon, Moon, Search, Settings, SlidersHorizontal, Sun } from "lucide-react";
+import { FindDialog } from "@/components/FindDialog";
 import { Logo } from "@/components/Logo";
 import { Menu } from "@/components/Menu";
 import { ScopeBar } from "@/components/ScopeBar";
@@ -10,16 +12,18 @@ import { useScopedLink } from "@/lib/useScopedLink";
 import { cn } from "@/lib/utils";
 
 const NAV = [
-  { to: "/", label: "Dashboard" },
-  { to: "/changes", label: "Changes" },
+  { to: "/", label: "Board" },
   { to: "/timeline", label: "Timeline" },
-  { to: "/where", label: "Where" },
   { to: "/diff", label: "Diff" },
   { to: "/services", label: "Services" },
+  { to: "/insights", label: "Insights" },
 ];
 
 // Pages the shared filters don't apply to.
-const NO_SCOPE = ["/where", "/configuration", "/settings"];
+const NO_SCOPE = ["/configuration", "/settings"];
+
+const FINDABLE = [...NAV, { to: "/configuration", label: "Configuration" }, { to: "/settings", label: "Settings" }];
+const SHORTCUT = /Mac|iPhone|iPad/.test(navigator.platform) ? "⌘K" : "Ctrl K";
 
 const menuItem =
   "flex items-center gap-2.5 rounded-lg px-3 py-2 text-left font-medium text-muted-foreground transition-colors hover:bg-band-strong hover:text-foreground aria-[current=page]:bg-band-strong aria-[current=page]:text-foreground [&_svg]:size-4";
@@ -44,10 +48,21 @@ export function AppShell() {
   const link = useScopedLink();
   const dark = resolvedTheme === "dark";
 
+  const [finding, setFinding] = useState(false);
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key.toLowerCase() !== "k" || !(e.metaKey || e.ctrlKey) || e.altKey || e.shiftKey) return;
+      e.preventDefault();
+      setFinding(true);
+    };
+    document.addEventListener("keydown", onKey);
+    return () => document.removeEventListener("keydown", onKey);
+  }, []);
+
   return (
     <div className="flex min-h-screen flex-col">
       <header className="flex items-center gap-2 px-4 py-3 sm:px-6 lg:gap-7">
-        <Link to={link("/")} aria-label="wtc dashboard" className="rounded-lg">
+        <Link to={link("/")} aria-label="wtc board" className="rounded-lg">
           <Logo />
         </Link>
         <nav aria-label="Pages" className="hidden gap-1 min-[1000px]:flex">
@@ -63,6 +78,17 @@ export function AppShell() {
           ))}
         </nav>
         <div className="ml-auto flex items-center gap-1">
+          <button
+            type="button"
+            aria-label="Search, or trace a commit"
+            aria-keyshortcuts="Meta+K Control+K"
+            onClick={() => setFinding(true)}
+            className="flex h-9 items-center gap-2 rounded-lg px-2.5 text-muted-foreground transition-colors hover:bg-band-strong hover:text-foreground min-[1150px]:mr-2 min-[1150px]:bg-band min-[1150px]:px-3"
+          >
+            <Search className="size-4.5" />
+            <span className="hidden min-[1150px]:inline">Search, or trace a commit</span>
+            <span className="hidden text-[13px] min-[1150px]:inline">{SHORTCUT}</span>
+          </button>
           <LiveIndicator connected={connected} />
           <button
             type="button"
@@ -97,6 +123,7 @@ export function AppShell() {
       <main className="flex-1 px-4 pt-4 pb-12 sm:px-6">
         <Outlet />
       </main>
+      {finding && <FindDialog pages={FINDABLE} onClose={() => setFinding(false)} />}
     </div>
   );
 }

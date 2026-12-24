@@ -3,7 +3,7 @@
 The portal is a separate single-page app (`ui/`) that talks to the wtc query
 API. It is **additive**: the Go binary is still the whole backend, and the
 zero-dependency embedded timeline (served at `/`) stays available. Run the
-portal only if you want the richer dashboards/views.
+portal only if you want the promotion board and the richer views.
 
 Two moving parts:
 

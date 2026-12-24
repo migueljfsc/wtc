@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { scopedPath, scopeSearch, windowEnd } from "./scopeParams.ts";
+import { oldLink, scopedPath, scopeSearch, windowEnd } from "./scopeParams.ts";
 
 test("keeps filters and range, drops params owned by one page", () => {
   assert.equal(scopeSearch("?env=prod&range=30d&ref=abc&svc=api&kind=deploy"), "?env=prod&range=30d");
@@ -23,4 +23,11 @@ test("opening one change's events drops the search and repo that would hide them
   const search = "?env=prod&range=30d&q=checkout&repo=acme%2Fweb";
   assert.equal(scopedPath(search, "/timeline", { ref: "abc" }), "/timeline?env=prod&range=30d&ref=abc");
   assert.equal(scopedPath(search, "/diff"), "/diff?env=prod&range=30d&q=checkout&repo=acme%2Fweb");
+});
+
+test("old Changes and Where links land on the board with their filters", () => {
+  assert.equal(oldLink("?env=prod&range=30d"), "/?env=prod&range=30d");
+  assert.equal(oldLink("?ref=6dc6819&env=prod"), "/?env=prod&change=6dc6819");
+  assert.equal(oldLink("?ref=ghcr.io%2Facme%2Fapi%3A1.2"), "/?change=ghcr.io%2Facme%2Fapi%3A1.2");
+  assert.equal(oldLink(""), "/");
 });

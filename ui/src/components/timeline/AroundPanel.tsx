@@ -9,15 +9,16 @@ import { cn } from "@/lib/utils";
 type Event = components["schemas"]["Event"];
 
 const WINDOWS = ["30m", "2h", "6h", "24h"];
+export const FIRST_WINDOW = "6h";
 
 /**
  * Likely causes: the changes in the window before an alert, ranked by
  * the deterministic blast score (recency, same env/service, kind, failed
- * state) — best suspect first. Rows with a ref link into Where. The window
+ * state) — best suspect first. Rows with a ref open that change. The window
  * mirrors `wtc blast --window`.
  */
 export function AroundPanel({ alert, onNavigate }: { alert: Event; onNavigate?: () => void }) {
-  const [window, setWindow] = useState("6h");
+  const [window, setWindow] = useState(FIRST_WINDOW);
   const blast = useBlast(alert.id, window);
   const link = useScopedLink();
   const suspects = blast.data?.suspects ?? [];
@@ -59,9 +60,9 @@ export function AroundPanel({ alert, onNavigate }: { alert: Event; onNavigate?: 
               <div className="flex justify-between gap-4 font-medium">
                 {e.ref ? (
                   <Link
-                    to={link("/where", { ref: e.ref })}
+                    to={link("/", { change: e.ref })}
                     onClick={onNavigate}
-                    title="Trace this change"
+                    title="Open this change"
                     className="min-w-0 truncate underline-offset-4 hover:underline"
                   >
                     {e.title}

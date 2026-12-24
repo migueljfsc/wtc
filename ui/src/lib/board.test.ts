@@ -1,0 +1,135 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { boardTitle, cells, classify, matchesScope, type Change } from "./board.ts";
+
+const COLS = ["dev", "staging", "prod"];
+const at = (h: number) => new Date(Date.UTC(2026, 11, 20, h)).toISOString();
+
+/** A change to `service` built at hour `h`; stages are env → status, an hour apart. */
+function change(sha: string, h: number, stages: Record<string, string>, over: Partial<Change> = {}): Change {
+  const list = Object.entries(stages).map(([env, status], i) => ({ env, status, ts: at(h + 1 + i) }));
+  return {
+    sha, title: `change ${sha}`, services: ["api"], owners: [], repos: ["acme/api"], actors: ["alice"], clusters: [],
+    envs: list.filter((s) => s.status === "succeeded").map((s) => s.env),
+    first_ts: at(h), last_ts: list.at(-1)?.ts ?? at(h),
+    build: { status: "succeeded", ts: at(h) }, stages: list, ...over,
+  };
+}
+const groups = (list: Change[], cols = COLS, target: string | undefined = "prod") =>
+  Object.fromEntries(classify(list, cols, target).map((r) => [r.change.sha, r.group]));
+
+test("a change in an earlier stage waits for prod, one in prod has reached it", () => {
+  assert.deepEqual(groups([
+    change("new", 10, { dev: "succeeded", staging: "succeeded" }),
+    change("old", 1, { dev: "succeeded", staging: "succeeded", prod: "succeeded" }),
+  ]), { new: "waiting", old: "reached" });
+});
+
+test("a change is replaced, not waiting, once a newer one is in prod", () => {
+  assert.deepEqual(groups([
+    change("newer", 10, { dev: "succeeded", prod: "succeeded" }),
+    change("older", 1, { dev: "succeeded", staging: "succeeded" }),
+  ]), { newer: "reached", older: "replaced" });
+});
+
+test("a newer change to another service replaces nothing", () => {
+  assert.equal(groups([
+    change("web", 10, { prod: "succeeded" }, { services: ["web"] }),
+    change("api", 1, { dev: "succeeded" }),
+  ]).api, "waiting");
+});
+
+test("a change to two services waits until both are replaced", () => {
+  const both = change("both", 1, { dev: "succeeded" }, { services: ["api", "web"] });
+  const api = change("api", 5, { prod: "succeeded" });
+  const web = change("web", 6, { prod: "succeeded" }, { services: ["web"] });
+  assert.equal(groups([api, both]).both, "waiting");
+  assert.equal(groups([api, web, both]).both, "replaced");
+});
+
+test("a hotfix straight to prod has reached it and replaces what was waiting", () => {
+  assert.deepEqual(groups([
+    change("hotfix", 10, { prod: "succeeded" }),
+    change("queued", 1, { dev: "succeeded" }),
+  ]), { hotfix: "reached", queued: "replaced" });
+});
+
+test("a failed build or deploy is stopped until a newer change gets past it", () => {
+  const failed = change("bad", 1, { dev: "succeeded", staging: "failed" });
+  const build = change("nobuild", 2, {}, { build: { status: "failed", ts: at(2) } });
+  assert.deepEqual(groups([failed, build]), { bad: "stopped", nobuild: "stopped" });
+  const next = change("next", 10, { dev: "succeeded" });
+  assert.deepEqual(groups([next, failed, build]), { next: "waiting", bad: "stopped", nobuild: "replaced" });
+  const further = change("next", 10, { dev: "succeeded", staging: "succeeded" });
+  assert.equal(groups([further, failed]).bad, "replaced");
+});
+
+test("degraded in prod is stopped even though it got there", () => {
+  assert.equal(groups([change("sick", 1, { dev: "succeeded", prod: "degraded" })]).sick, "stopped");
+});
+
+test("only built, or only in a preview env, isn't waiting for prod", () => {
+  assert.deepEqual(groups([
+    change("built", 1, {}), change("preview", 2, { "pr-7": "succeeded" }, { services: ["web"] }),
+  ]), { built: "undeployed", preview: "undeployed" });
+});
+
+test("an env that sorts after prod doesn't make a change wait", () => {
+  assert.equal(groups([change("s", 1, { sandbox: "succeeded" })], [...COLS, "sandbox"]).s, "undeployed");
+});
+
+test("the change deployed to prod last is the one running, even after a rollback", () => {
+  const newer = change("newer", 10, { prod: "succeeded" });
+  const back = change("back", 1, {}, { envs: ["prod"], stages: [{ env: "prod", status: "succeeded", ts: at(20) }] });
+  const live = classify([newer, back], COLS, "prod").filter((r) => r.running).map((r) => r.change.sha);
+  assert.deepEqual(live, ["back"]);
+});
+
+test("without a target every change is in one list", () => {
+  assert.deepEqual(classify([change("a", 1, {})], [], undefined).map((r) => r.group), ["all"]);
+});
+
+test("a server without stages still shows how far a change got", () => {
+  const old = change("old", 1, { dev: "succeeded", staging: "succeeded" }, { stages: undefined, build: undefined });
+  assert.equal(groups([old]).old, "waiting");
+  assert.deepEqual(cells(classify([old], COLS, "prod")[0], COLS).map((c) => [c.state, c.label, c.ts]), [
+    ["unseen", "Not seen", undefined],
+    ["done", "Deployed", undefined],
+    ["done", "Deployed", undefined],
+    ["waiting", "Waiting", undefined],
+  ]);
+});
+
+test("cells name trouble, gaps and the next stop", () => {
+  const states = (c: Change) => cells(classify([c], COLS, "prod")[0], COLS).map((x) => x.label);
+  assert.deepEqual(states(change("a", 1, { dev: "succeeded" })), ["Built", "Deployed", "Waiting", ""]);
+  assert.deepEqual(states(change("a", 1, { dev: "succeeded", staging: "started" })), ["Built", "Deployed", "Deploying", ""]);
+  assert.deepEqual(states(change("a", 1, { dev: "succeeded", staging: "failed" })), ["Built", "Deployed", "Deploy failed", ""]);
+  assert.deepEqual(states(change("a", 1, { dev: "succeeded", prod: "succeeded" })), ["Built", "Deployed", "Not seen", "Deployed"]);
+  assert.deepEqual(states(change("a", 1, {}, { build: { status: "failed", ts: at(1) } })), ["Build failed", "", "", ""]);
+});
+
+test("the title counts only what is waiting", () => {
+  const row = (group: string) => ({ group }) as ReturnType<typeof classify>[number];
+  assert.equal(boardTitle([row("waiting"), row("waiting"), row("replaced")], "prod"), "2 changes are waiting for prod");
+  assert.equal(boardTitle([row("waiting")], "prod"), "1 change is waiting for prod");
+  assert.equal(boardTitle([row("reached")], "prod"), "Nothing is waiting for prod");
+  assert.equal(boardTitle([], "prod"), "Changes");
+  assert.equal(boardTitle([row("all")], undefined), "Changes");
+});
+
+test("every filter applies, and a failed deploy counts as having touched its env", () => {
+  const c = change("abcdef1", 1, { dev: "succeeded", prod: "failed" }, { owners: ["core"], clusters: ["eu"], title: "Fix checkout" });
+  const f = { env: "", cluster: "", service: "", owner: "", repo: "", q: "" };
+  assert.equal(matchesScope(c, f), true);
+  for (const ok of [{ env: "prod" }, { env: "qa,dev" }, { cluster: "eu" }, { service: "api" }, { owner: "core" }, { repo: "acme/api" }, { q: "CHECKOUT" }, { q: "abcd" }, { q: "alice" }])
+    assert.equal(matchesScope(c, { ...f, ...ok }), true, JSON.stringify(ok));
+  for (const no of [{ env: "staging" }, { cluster: "us" }, { service: "web" }, { owner: "x" }, { repo: "acme/web" }, { q: "zzz" }])
+    assert.equal(matchesScope(c, { ...f, ...no }), false, JSON.stringify(no));
+});
+
+test("an old change deployed recently doesn't count as newer when its build is out of range", () => {
+  // Built before the window, so all the board sees is a late prod deploy.
+  const old = change("old", 9, { prod: "succeeded" }, { build: undefined });
+  assert.equal(groups([old, change("fresh", 5, { dev: "succeeded" })]).fresh, "waiting");
+});

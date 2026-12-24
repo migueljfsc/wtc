@@ -6,7 +6,7 @@ import { step } from "@/lib/steps";
 
 type WhereReport = components["schemas"]["WhereReport"];
 
-/** Where this change has got to, one line per env. The Where page has the full route. */
+/** Where this change has got to, one line per env. The change panel has the full route. */
 export function WhereJourney({ report }: { report: WhereReport }) {
   // Servers ≤ v0.20.0 marshalled empty lists as null (fixed since); guard so
   // one skewed API version can't take down the whole timeline page.
