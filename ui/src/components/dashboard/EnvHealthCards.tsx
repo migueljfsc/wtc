@@ -1,57 +1,65 @@
 import type { components } from "@/api/schema";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { StatusBadge } from "@/components/StatusBadge";
+import { AgePill } from "@/components/AgePill";
+import { Notice } from "@/components/Page";
+import { isEphemeral, orderEnvs } from "@/lib/envOrder";
 import { pct, relativeTime } from "@/lib/format";
+import { statusLabel } from "@/lib/status";
+import { cn } from "@/lib/utils";
 
 type DeployStats = components["schemas"]["DeployStats"];
 type EnvDeployStats = components["schemas"]["EnvDeployStats"];
 
-function Metric({ label, value, tone }: { label: string; value: string; tone?: "danger" }) {
+const count = (n: number, one: string) => `${n} ${one}${n === 1 ? "" : "s"}`;
+
+function EnvBand({ env, target }: { env: EnvDeployStats; target: boolean }) {
+  const failedLast = env.last_status === "failed" || env.last_status === "degraded";
   return (
-    <div>
-      <div className={"text-lg font-semibold tabular-nums " + (tone === "danger" ? "text-red-600 dark:text-red-500" : "")}>
-        {value}
+    <li className={cn("rounded-2xl p-5", target ? "bg-band-strong" : "bg-band")}>
+      <div className="flex items-center justify-between gap-3">
+        <h3 className="truncate text-lg font-semibold tracking-tight" title={env.env}>{env.env}</h3>
+        {env.last_ts && <AgePill ts={env.last_ts} current={!failedLast} tone={failedLast ? "failed" : undefined} />}
       </div>
-      <div className="text-xs text-muted-foreground">{label}</div>
-    </div>
+      <p className="mt-3 text-muted-foreground">
+        <span className="text-2xl font-semibold tracking-tight text-foreground">{env.total}</span>{" "}
+        {env.total === 1 ? "deploy" : "deploys"} across {count(env.services, "service")}
+      </p>
+      <p className={cn("mt-0.5", env.failed > 0 || failedLast ? "font-medium text-failed" : "text-muted-foreground")}>
+        {env.failed > 0 ? `${env.failed} failed (${pct(env.failed, env.total)})` : "None failed"}
+        {failedLast && `, last one ${statusLabel("deploy", env.last_status ?? "").toLowerCase()}`}
+      </p>
+    </li>
   );
 }
 
-function EnvCard({ env }: { env: EnvDeployStats }) {
-  const rate = env.total > 0 ? env.failed / env.total : 0;
-  return (
-    <Card>
-      <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-3">
-        <CardTitle className="font-mono text-base">{env.env}</CardTitle>
-        {env.last_status ? (
-          <StatusBadge kind="deploy" status={env.last_status} />
-        ) : (
-          <span className="text-xs text-muted-foreground">no deploys</span>
-        )}
-      </CardHeader>
-      <CardContent className="grid grid-cols-3 gap-2">
-        <Metric label="deploys" value={String(env.total)} />
-        <Metric label="failure rate" value={pct(env.failed, env.total)} tone={rate > 0 ? "danger" : undefined} />
-        <Metric label="services" value={String(env.services)} />
-        {env.last_ts && (
-          <div className="col-span-3 text-xs text-muted-foreground">
-            last deploy {relativeTime(env.last_ts)}
-          </div>
-        )}
-      </CardContent>
-    </Card>
-  );
-}
-
+/** Lasting envs in promotion order, the last one emphasised; previews in one line. */
 export function EnvHealthCards({ data }: { data: DeployStats }) {
+  const byEnv = new Map(data.envs.map((e) => [e.env, e]));
+  const lasting = orderEnvs(data.envs.map((e) => e.env).filter((e) => !isEphemeral(e)));
+  const previews = data.envs.filter((e) => isEphemeral(e.env));
   if (data.envs.length === 0) {
-    return <p className="text-sm text-muted-foreground">No deploys in this window.</p>;
+    return <Notice>No deploys match. Try a longer time range or fewer filters.</Notice>;
   }
+  const previewDeploys = previews.reduce((n, e) => n + e.total, 0);
+  const previewFailed = previews.reduce((n, e) => n + e.failed, 0);
+  const lastPreview = previews
+    .map((e) => e.last_ts ?? "")
+    .reduce((a, b) => (b > a ? b : a), "");
   return (
-    <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-      {data.envs.map((e) => (
-        <EnvCard key={e.env} env={e} />
-      ))}
+    <div className="space-y-3">
+      {lasting.length > 0 && (
+        <ul className="grid grid-cols-[repeat(auto-fit,minmax(15rem,1fr))] gap-1.5">
+          {lasting.map((name, i) => (
+            <EnvBand key={name} env={byEnv.get(name)!} target={i === lasting.length - 1 && lasting.length > 1} />
+          ))}
+        </ul>
+      )}
+      {previews.length > 0 && (
+        <p className="text-muted-foreground">
+          {count(previews.length, "preview env")}, {count(previewDeploys, "deploy")}
+          {previewFailed > 0 && <span className="text-failed">, {previewFailed} failed</span>}
+          {lastPreview && `, last ${relativeTime(lastPreview)}`}
+        </p>
+      )}
     </div>
   );
 }
