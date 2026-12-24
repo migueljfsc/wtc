@@ -13,7 +13,7 @@ import { serviceMetrics } from "@/lib/serviceMetrics";
 import { deliveries, median, topPeople } from "@/lib/serviceStats";
 import { statusLabel, TONE_TEXT } from "@/lib/status";
 import { eventTone } from "@/lib/tone";
-import { useScopedLink } from "@/lib/useScopedLink";
+import { investigate, useScopedLink } from "@/lib/useScopedLink";
 import { versionLabel } from "@/lib/versions";
 import { cn } from "@/lib/utils";
 
@@ -210,7 +210,7 @@ export function ServiceDetail({ service, scope }: { service: string; scope: Serv
                   return (
                     <li key={a.id} className="flex items-start gap-2.5">
                       <span aria-hidden className={cn("mt-1.5 size-2.5 shrink-0 rotate-45 rounded-[2px]", open ? "bg-alert" : "bg-wait")} />
-                      <Link to={link("/", { alert: a.id })} className="min-w-0 leading-snug underline-offset-4 hover:underline">
+                      <Link to={link("/timeline", investigate(a))} className="min-w-0 leading-snug underline-offset-4 hover:underline">
                         {a.title}
                         <span className={cn("block text-[13px]", open ? "font-medium text-failed" : "text-muted-foreground")}>
                           {open

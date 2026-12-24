@@ -4,7 +4,6 @@ import { Drawer } from "@/components/Drawer";
 import { StatusBadge } from "@/components/StatusBadge";
 import { changeRef } from "@/lib/board";
 import { WhereJourney } from "@/components/timeline/WhereJourney";
-import { AroundPanel } from "@/components/timeline/AroundPanel";
 import { useWhere } from "@/lib/queries";
 import { useScopedLink } from "@/lib/useScopedLink";
 import { kindLabel } from "@/lib/status";
@@ -76,8 +75,6 @@ export function EventDrawer({ event, onClose }: { event: Event | null; onClose: 
               )}
             </dl>
           </section>
-
-          {event.kind === "alert" && <AroundPanel alert={event} onNavigate={onClose} />}
 
           {ref && event.kind !== "alert" && (
             <section>

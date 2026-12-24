@@ -18,6 +18,8 @@ export function scopedPath(search: string, path: string, own: Record<string, str
     params.delete("q");
     params.delete("repo");
   }
+  // The causes of an alert rarely match what was searched for.
+  if (path === "/timeline" && own.alert) params.delete("q");
   // Services only offers what the filter allows, so it would open another one.
   if (own.svc && !params.get("service")?.split(",").includes(own.svc)) params.delete("service");
   for (const [k, v] of Object.entries(own)) params.set(k, v);
@@ -38,4 +40,14 @@ export function windowEnd(scope: { range: string; until: string }): string | und
 export function oldLink(search: string): string {
   const ref = new URLSearchParams(search).get("ref");
   return scopedPath(search, "/", ref ? { change: ref } : {});
+}
+
+/**
+ * Alerts used to open on the board; their links lead to the timeline now. It
+ * picks the period around the alert itself, so the old one is dropped.
+ */
+export function oldAlertLink(search: string): string {
+  const params = new URLSearchParams(search);
+  for (const k of ["range", "since", "until"]) params.delete(k);
+  return scopedPath(params.toString(), "/timeline", { alert: params.get("alert") ?? "" });
 }

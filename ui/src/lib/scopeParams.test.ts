@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { oldLink, scopedPath, scopeSearch, windowEnd } from "./scopeParams.ts";
+import { oldAlertLink, oldLink, scopedPath, scopeSearch, windowEnd } from "./scopeParams.ts";
 
 test("keeps filters and range, drops params owned by one page", () => {
   assert.equal(scopeSearch("?env=prod&range=30d&ref=abc&svc=api&kind=deploy"), "?env=prod&range=30d");
@@ -35,4 +35,12 @@ test("old Changes and Where links land on the board with their filters", () => {
 test("a link to a service drops a service filter that would hide it", () => {
   assert.equal(scopedPath("?service=web&env=prod", "/services", { svc: "catalog" }), "/services?env=prod&svc=catalog");
   assert.equal(scopedPath("?service=web,api", "/services", { svc: "api" }), "/services?service=web%2Capi&svc=api");
+});
+
+test("opening an alert drops the search that would hide its causes", () => {
+  assert.equal(scopedPath("?q=web&env=prod&range=30d", "/timeline", { alert: "A1" }), "/timeline?env=prod&range=30d&alert=A1");
+});
+
+test("old alert links lead to the timeline", () => {
+  assert.equal(oldAlertLink("?alert=A1&env=prod&range=30d"), "/timeline?env=prod&alert=A1");
 });

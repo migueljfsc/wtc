@@ -1,0 +1,302 @@
+// The timeline's rules: what ran where and when, and how to say it. No "@/"
+// imports: Node's test runner loads this file directly.
+import { changeRef, isSameSha } from "./board.ts";
+import { targetEnv } from "./envOrder.ts";
+import { eventTone } from "./tone.ts";
+import { versionId, type Cell } from "./versions.ts";
+
+const MINUTE = 60_000;
+const HOUR = 60 * MINUTE;
+
+/** The parts of an API event the timeline reads. */
+export interface TimelineEvent {
+  id: string;
+  ts: string;
+  kind: string;
+  status: string;
+  title: string;
+  service?: string;
+  env?: string;
+  cluster?: string;
+  ref?: string;
+  artifact?: string;
+  actor?: string;
+  source?: string;
+  duration_ms?: number | null;
+}
+
+const DEPLOYS = ["deploy", "rollback"];
+/** What the lines are drawn from; builds and merges have no environment. */
+export const LINE_KINDS = [...DEPLOYS, "config_change", "infra_change", "manual"];
+
+const time = (e: { ts: string }) => Date.parse(e.ts);
+
+// ── Titles ──────────────────────────────────────────────────────────────────
+
+interface TitledChange {
+  sha: string;
+  refs?: string[];
+  title: string;
+  kinds?: string[];
+}
+
+/** "Build #7 success (main)" is what CI calls a run, not what changed. */
+const RUN_TITLE = / #\d+ \w+( \(.*\))?$/;
+
+/** Finds the commit title behind a deploy, if any event of the change had one. */
+export function titleIndex(changes: TitledChange[]): (e: { ref?: string; artifact?: string }) => string | undefined {
+  const bySha = new Map<string, { sha: string; title: string }[]>();
+  for (const c of changes) {
+    // Seen only as deploys, a change borrows the title of one of them.
+    const named = c.kinds?.some((k) => k === "build" || k === "merge" || k === "push");
+    if (!named || !c.title || RUN_TITLE.test(c.title)) continue;
+    for (const sha of new Set([c.sha, ...(c.refs ?? [])])) {
+      const key = sha.slice(0, 7).toLowerCase();
+      bySha.set(key, [...(bySha.get(key) ?? []), { sha, title: c.title }]);
+    }
+  }
+  return (e) => {
+    const ref = changeRef(e);
+    return ref && bySha.get(ref.slice(0, 7).toLowerCase())?.find((c) => isSameSha(c.sha, ref))?.title;
+  };
+}
+
+// ── Rows ────────────────────────────────────────────────────────────────────
+
+/** One dot: a version reaching the environment, on one or several clusters. */
+export interface Deploy<E extends TimelineEvent = TimelineEvent> {
+  events: E[];
+  at: number;
+  failed: boolean;
+  progress: boolean;
+}
+
+export interface AlertSpan<E extends TimelineEvent = TimelineEvent> {
+  event: E;
+  start: number;
+  end: number;
+  open: boolean;
+}
+
+export interface ServiceRow<E extends TimelineEvent = TimelineEvent> {
+  /** Empty for alerts and changes that name no service. */
+  service: string;
+  deploys: Deploy<E>[];
+  /** Config, infrastructure and manual changes. */
+  others: E[];
+  alerts: AlertSpan<E>[];
+  /** What already ran when the period began. */
+  before?: Cell;
+  /** What runs at the end of it. */
+  running?: Cell;
+  clusters: string[];
+  /** Did its clusters end up on different versions? */
+  differs: boolean;
+}
+
+/** An alert is stored at its latest state, so a resolved one started earlier. */
+export function alertSpan(alert: TimelineEvent, now: number): { start: number; end: number; open: boolean } {
+  const open = eventTone("alert", alert.status) === "alert";
+  const end = open ? Math.max(now, time(alert)) : time(alert);
+  return { start: open ? time(alert) : end - (alert.duration_ms ?? 0), end, open };
+}
+
+function deploysOf<E extends TimelineEvent>(events: E[]): Deploy<E>[] {
+  const out: Deploy<E>[] = [];
+  for (const e of events) {
+    const failed = eventTone(e.kind, e.status) === "failed";
+    const progress = e.status === "started";
+    const last = out[out.length - 1];
+    const sameRollout =
+      last &&
+      last.failed === failed &&
+      last.progress === progress &&
+      !!versionId(e) &&
+      versionId(last.events[0]) === versionId(e) &&
+      !!e.cluster &&
+      last.events.every((o) => o.cluster && o.cluster !== e.cluster);
+    if (sameRollout) last.events.push(e);
+    else out.push({ events: [e], at: time(e), failed, progress });
+  }
+  return out;
+}
+
+export function serviceRows<E extends TimelineEvent>({ events, alerts, before, env, from, to, now }: {
+  events: E[];
+  alerts: E[];
+  before: { service: string; cells: Record<string, Cell> }[];
+  env: string;
+  from: number;
+  to: number;
+  now: number;
+}): ServiceRow<E>[] {
+  const groups = new Map<string, { events: E[]; alerts: AlertSpan<E>[]; before?: Cell }>();
+  const group = (service = "") => {
+    const g = groups.get(service) ?? { events: [], alerts: [] };
+    groups.set(service, g);
+    return g;
+  };
+  for (const row of before) if (row.cells[env]) group(row.service).before = row.cells[env];
+  for (const e of events) {
+    if (e.env === env && LINE_KINDS.includes(e.kind) && time(e) >= from && time(e) <= to) group(e.service).events.push(e);
+  }
+  for (const event of alerts) {
+    const span = alertSpan(event, now);
+    // Some alerts name no environment: better shown than lost.
+    if ((!event.env || event.env === env) && span.start <= to && span.end >= from) group(event.service).alerts.push({ event, ...span });
+  }
+
+  const rows = [...groups].map(([service, g]): ServiceRow<E> => {
+    const inOrder = [...g.events].sort((a, b) => time(a) - time(b));
+    const deploys = inOrder.filter((e) => DEPLOYS.includes(e.kind));
+    const landed = deploys.filter((e) => e.status === "succeeded");
+    const perCluster = new Map(landed.map((e) => [e.cluster ?? "", versionId(e)]));
+    return {
+      service,
+      deploys: deploysOf(deploys),
+      others: inOrder.filter((e) => !DEPLOYS.includes(e.kind)),
+      alerts: g.alerts.sort((a, b) => a.start - b.start),
+      before: g.before,
+      running: landed[landed.length - 1] ?? g.before,
+      clusters: [...new Set(deploys.map((e) => e.cluster).filter((c): c is string => !!c))].sort(),
+      differs: new Set(perCluster.values()).size > 1,
+    };
+  });
+
+  const firing = (r: ServiceRow) => (r.alerts.some((a) => a.open) ? 1 : 0);
+  const latest = (r: ServiceRow) =>
+    Math.max(r.before ? time(r.before) : 0, ...r.deploys.map((d) => d.at), ...r.others.map(time));
+  return rows.sort((a, b) => firing(b) - firing(a) || latest(b) - latest(a) || a.service.localeCompare(b.service));
+}
+
+/**
+ * Groups marks (left to right) that would overlap. `keep` ones stay on their own.
+ * A group spans three gaps at most, so a busy service still shows its rhythm.
+ */
+export function spread<M extends { x: number; keep?: boolean }>(marks: M[], gap: number): M[][] {
+  const out: M[][] = [];
+  for (const m of marks) {
+    const last = out[out.length - 1];
+    if (last && !m.keep && !last[0].keep && m.x - last[last.length - 1].x < gap && m.x - last[0].x <= 3 * gap) last.push(m);
+    else out.push([m]);
+  }
+  return out;
+}
+
+// ── Periods ─────────────────────────────────────────────────────────────────
+
+export interface Period {
+  range: string;
+  since: string;
+  until: string;
+}
+
+const iso = (ms: number) => new Date(ms).toISOString();
+
+/** From 8 hours before an alert to 2 after it, as far as time has got. */
+export function investigateRange(alert: TimelineEvent, now: number): { since: string; until: string } {
+  const { start } = alertSpan(alert, now);
+  return { since: iso(start - 8 * HOUR), until: iso(Math.min(start + 2 * HOUR, now)) };
+}
+
+/** A chosen stretch, at least ten minutes long. */
+export function zoomTo(from: number, to: number, now: number): { since: string; until: string } {
+  const least = 10 * MINUTE;
+  if (to - from < least) to = (from + to + least) / 2;
+  const until = Math.min(to, now);
+  return { since: iso(Math.min(from, until - least)), until: iso(until) };
+}
+
+const length = (p: Period) => Date.parse(p.until) - Date.parse(p.since);
+
+/** The last period that was wider than this one; without any, three times this one. */
+export function zoomOut(history: Period[], current: Period, now: number): { period: Period; history: Period[] } {
+  for (let i = history.length - 1; i >= 0; i--) {
+    if (length(history[i]) > length(current)) return { period: history[i], history: history.slice(0, i) };
+  }
+  const span = length(current);
+  return {
+    period: {
+      range: "custom",
+      since: iso(Date.parse(current.since) - span),
+      until: iso(Math.min(Date.parse(current.until) + span, now)),
+    },
+    history: [],
+  };
+}
+
+// ── Choosing and wording ────────────────────────────────────────────────────
+
+/** `envs` in promotion order; a pick that isn't among them doesn't count. */
+export function chooseEnv(envs: string[], { picked, alert }: { picked?: string; alert?: string }): string | undefined {
+  return [picked, alert].find((e) => e && envs.includes(e)) ?? targetEnv(envs);
+}
+
+const count = (n: number, word: string) => `${n.toLocaleString()} ${word}${n === 1 ? "" : "s"}`;
+
+/** `more`: there were too many to load, so the numbers are only a lower bound. */
+export function timelineTitle(rows: ServiceRow[], env: string, more = false): string {
+  const deploys = rows.flatMap((r) => r.deploys);
+  if (deploys.length === 0) return `Nothing deployed to ${env}`;
+  if (more) return `Over ${count(deploys.length, "deploy")} to ${env}`;
+  const failed = deploys.filter((d) => d.failed).length;
+  const services = rows.filter((r) => r.deploys.length > 0).length;
+  return [`${count(deploys.length, "deploy")} to ${env}`, count(services, "service"), failed > 0 && `${failed} failed`]
+    .filter(Boolean)
+    .join(", ");
+}
+
+/** "api and web deployed to prod", for the events of one day. */
+export function daySummary(events: TimelineEvent[], env: string): string {
+  const landed = events.filter((e) => DEPLOYS.includes(e.kind) && e.env === env && e.status === "succeeded" && e.service);
+  const services = [...new Set(landed.map((e) => e.service!))];
+  if (services.length === 0) return `Nothing new in ${env}`;
+  const named = services.length > 4 ? [...services.slice(0, 3), `${services.length - 3} more`] : services;
+  const last = named[named.length - 1];
+  return `${named.length > 1 ? `${named.slice(0, -1).join(", ")} and ${last}` : last} deployed to ${env}`;
+}
+
+/** [done, failed, under way], with the place added where "@" is. */
+const PHRASES: Record<string, [string, string, string]> = {
+  build: ["Built@", "Build@ failed", "Building@"],
+  merge: ["Merged@", "Merge@ failed", "Merging@"],
+  push: ["Pushed@", "Push@ failed", "Pushing@"],
+  deploy: ["Deployed>", "Deploy> failed", "Deploying>"],
+  rollback: ["Rolled back@", "Rollback@ failed", "Rolling back@"],
+  config_change: ["Config changed@", "Config change@ failed", "Changing config@"],
+  infra_change: ["Infra changed@", "Infra change@ failed", "Changing infra@"],
+  manual: ["Changed by hand@", "Manual change@ failed", "Manual change@ under way"],
+  alert: ["Resolved@", "Firing@", "Firing@"],
+};
+
+export function whatHappened(e: TimelineEvent): string {
+  const [done, failed, underway] = PHRASES[e.kind] ?? ["Done@", "Failed@", "In progress@"];
+  const text =
+    e.kind === "alert" ? (e.status === "succeeded" ? done : failed)
+    : e.status === "degraded" ? "Degraded@"
+    : e.status === "failed" ? failed
+    : e.status === "started" ? underway
+    : done;
+  return text.replace("@", e.env ? ` in ${e.env}` : "").replace(">", e.env ? ` to ${e.env}` : "");
+}
+
+interface EventFilter {
+  q?: string;
+  ref?: string;
+  source?: string;
+  kind?: string;
+  status?: string;
+  actor?: string;
+}
+
+/** Tests events against the list's own filters; undefined when none is set. */
+export function matcher(f: EventFilter): ((e: TimelineEvent, title?: string) => boolean) | undefined {
+  const keys = (["source", "kind", "status", "actor"] as const).filter((k) => f[k]);
+  const q = f.q?.trim().toLowerCase();
+  const refs = f.ref?.split(",").filter(Boolean);
+  if (keys.length === 0 && !q && !refs?.length) return undefined;
+  return (e, title) =>
+    keys.every((k) => f[k]!.split(",").includes(e[k] ?? "")) &&
+    (!q || [e.title, title, e.service, e.actor, e.artifact, e.ref].some((t) => t?.toLowerCase().includes(q))) &&
+    (!refs?.length || refs.some((r) => [e.ref, changeRef(e)].some((s) => !!s && isSameSha(s, r))));
+}

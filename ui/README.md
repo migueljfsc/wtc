@@ -15,10 +15,11 @@ from the server's OpenAPI spec.
 
 - **Board** (home): one row per commit against build and every environment, so
   you see what waits for prod, what is live and what failed. Open alerts sit on
-  top. A change opens its full journey, an alert its likely causes; both have
-  their own URL.
-- **Timeline**: every event, with filters, search and saved filters. Open alerts
-  and failures stand out; opening an alert ranks its likely causes.
+  top. A change opens its full journey, which has its own URL.
+- **Timeline**: a line per service with a dot per deploy, its commit title and the
+  alerts that fired, for one environment at a time. Below it, every event, with
+  filters, search and saved filters. An alert opens here, with its likely causes
+  numbered; it has its own URL too.
 - **Diff**: which environments run the same version, and which are behind.
 - **Services**: one service's versions, deploys and alerts on a time axis, delivery
   time, what is waiting, and history.
@@ -28,7 +29,8 @@ from the server's OpenAPI spec.
 - **Settings**: theme, connection and saved data in this browser.
 
 ⌘K (Ctrl+K) finds services, changes and pages, and traces any commit or image
-tag. Links to the former `/changes` and `/where` pages open the board.
+tag. Links to the former `/changes` and `/where` pages open the board, and old
+links to an alert on the board open the timeline.
 
 Pages update live over SSE (`/api/v1/stream`); the header shows whether the
 connection is up.
@@ -39,6 +41,7 @@ connection is up.
   and grey at four days. The scale is fixed, so a color means the same thing on every page.
 - Red means trouble: solid with a diamond for an open alert, tinted for a failure.
   Success has no color.
+- Prefer thin lines, dots and space to filled boxes.
 - Color never carries meaning alone; there is always a word or an age beside it.
 - Tokens live in `src/index.css`, the age scale in `src/lib/heat.ts`.
 - The typeface, Instrument Sans, is served from `public/fonts` (OFL license

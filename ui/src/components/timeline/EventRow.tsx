@@ -1,48 +1,52 @@
 import type { components } from "@/api/schema";
 import { AgePill } from "@/components/AgePill";
-import { SourceIcon } from "@/components/SourceIcon";
-import { StatusBadge } from "@/components/StatusBadge";
-import { kindLabel } from "@/lib/status";
+import { whatHappened } from "@/lib/timeline";
 import { eventTone } from "@/lib/tone";
 import { cn } from "@/lib/utils";
 
 type Event = components["schemas"]["Event"];
 
-/** One event. Routine ones stay quiet; open alerts and failures are tinted and named. */
-export function EventRow({ event, onSelect }: { event: Event; onSelect: (e: Event) => void }) {
+/** One event: which service, what changed, what happened, who did it. */
+export function EventRow({ event, title, rank, active, onSelect, onHover }: {
+  event: Event;
+  title: string;
+  /** Position among the likely causes of the alert being looked at. */
+  rank?: number;
+  active: boolean;
+  onSelect: (e: Event) => void;
+  onHover: (id?: string) => void;
+}) {
   const tone = eventTone(event.kind, event.status);
-  const loud = tone === "alert" || tone === "failed";
+  const trouble = tone === "alert" || tone === "failed";
   return (
     <button
       type="button"
       onClick={() => onSelect(event)}
+      onMouseEnter={() => onHover(event.id)}
+      onMouseLeave={() => onHover()}
       className={cn(
-        "flex w-full items-center gap-x-4 gap-y-1 rounded-xl px-3 py-2 text-left transition-colors max-sm:flex-wrap",
-        tone === "alert" && "bg-alert-bg",
-        tone === "failed" && "bg-failed-bg",
-        !loud && "hover:bg-band",
+        "flex w-full items-center gap-x-4 gap-y-1 rounded-xl px-3 py-2 text-left transition-colors hover:bg-band max-sm:flex-wrap",
+        active && "bg-band",
       )}
     >
-      <AgePill ts={event.ts} tone={loud ? tone : undefined} className="shrink-0" />
-      <span className="flex w-20 shrink-0 items-center gap-2 text-muted-foreground">
-        {kindLabel(event.kind)}
-        <SourceIcon source={event.source} />
-      </span>
-      <span className="min-w-0 flex-1 truncate font-medium max-sm:order-last max-sm:basis-full" title={event.title}>
-        {event.title}
-      </span>
-      {tone !== "normal" && <StatusBadge kind={event.kind} status={event.status} />}
-      <span className="hidden w-28 shrink-0 truncate text-right text-muted-foreground md:inline" title={event.service}>
+      <AgePill ts={event.ts} tone={trouble ? tone : undefined} className="shrink-0" />
+      <span className="w-28 shrink-0 truncate font-semibold max-sm:w-auto max-sm:max-w-36" title={event.service}>
         {event.service}
       </span>
       <span
-        className={cn(
-          "w-20 shrink-0 truncate text-right max-sm:ml-auto",
-          event.env ? "font-medium" : "text-muted-foreground",
-        )}
-        title={event.env}
+        className={cn("min-w-0 flex-1 truncate max-sm:order-last max-sm:basis-full", tone === "alert" && "font-semibold text-failed")}
+        title={title}
       >
-        {event.env}
+        {title}
+      </span>
+      {rank && (
+        <span className="shrink-0 rounded-full bg-foreground px-2 text-xs leading-5 font-bold text-background">Likely cause {rank}</span>
+      )}
+      <span className={cn("shrink-0 truncate max-sm:ml-auto", trouble ? "font-semibold text-failed" : "text-muted-foreground")}>
+        {whatHappened(event)}
+      </span>
+      <span className="hidden w-24 shrink-0 truncate text-right text-muted-foreground md:inline" title={event.actor}>
+        {event.actor}
       </span>
     </button>
   );

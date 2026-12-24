@@ -15,7 +15,14 @@ Notable changes to wtc. Format loosely follows [Keep a Changelog](https://keepac
   has got, grouped into what waits for prod, what stopped, what reached it and
   what a newer change replaced. Alerts that are still firing stay on top whatever
   the time range is. Selecting a change shows its journey and the alerts that
-  followed it; selecting an alert ranks its likely causes.
+  followed it.
+- **The Timeline shows what was deployed when.** Above the event list, every
+  service has a line with a dot per deploy, its commit title and the alerts that
+  fired, one environment at a time. Drag to zoom, open a service to see its other
+  environments and clusters, or point at a dot to find its event.
+- **Investigating an alert opens the Timeline** from 8 hours before it began, with
+  the likely causes numbered on the lines and in the list. For an alert that has
+  resolved, causes now come from before it began, not from before it ended.
 - **The Services page shows a service's whole story**: deploys and alerts on a
   time axis per environment, how long changes take from build to prod, what is
   waiting, recent alerts and the people behind its changes.
@@ -37,6 +44,9 @@ Notable changes to wtc. Format loosely follows [Keep a Changelog](https://keepac
   phone screen without sideways scrolling.
 - Diff and Services draw one bar across environments that run the same version,
   so whatever is behind stands out.
+- The Timeline list starts with the deploys and other changes of one environment,
+  grouped by day. One button adds builds and the other environments; a search or
+  filter looks through everything.
 - The board replaces the Changes and Where pages; their links still work. The
   dashboard is now called Insights and starts with your environments in promotion
   order.

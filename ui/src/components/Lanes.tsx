@@ -7,7 +7,7 @@ import { isEphemeral, orderEnvs, targetEnv } from "@/lib/envOrder";
 import { dateTime, duration } from "@/lib/format";
 import { position, ticks } from "@/lib/timeAxis";
 import { useHeat } from "@/lib/useHeat";
-import { useScopedLink } from "@/lib/useScopedLink";
+import { investigate, useScopedLink } from "@/lib/useScopedLink";
 import { versionLabel } from "@/lib/versions";
 import { cn } from "@/lib/utils";
 
@@ -71,7 +71,7 @@ export function Lanes({ deploys, alerts, from, to, now }: {
               >
                 <Hint text={`${a.title}, ${open ? "still firing" : `resolved after ${duration(end - start)}`}`}>
                   <Link
-                    to={link("/", { alert: a.id })}
+                    to={link("/timeline", investigate(a))}
                     tabIndex={-1}
                     className="absolute -top-3 -left-[13px] grid size-6 place-items-center"
                   >

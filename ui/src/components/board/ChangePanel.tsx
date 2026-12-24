@@ -6,7 +6,7 @@ import { Journey } from "@/components/board/Journey";
 import { people } from "@/lib/board";
 import { dateTime, duration, shortSha } from "@/lib/format";
 import { useAlertsAfter, useWhere } from "@/lib/queries";
-import { useScopedLink } from "@/lib/useScopedLink";
+import { investigate, useScopedLink } from "@/lib/useScopedLink";
 
 type Changeset = components["schemas"]["Changeset"];
 type Event = components["schemas"]["Event"];
@@ -29,7 +29,7 @@ function AlertsAfter({ deploys }: { deploys: Event[] }) {
         {alerts.map(({ alert: a, deploy }) => (
           <li key={a.id}>
             <Link
-              to={link("/", { alert: a.id })}
+              to={link("/timeline", investigate(a))}
               className="block rounded-xl bg-alert-bg px-3.5 py-2.5 hover:shadow-[inset_0_0_0_1.5px_var(--alert)]"
             >
               <span className="block font-medium">{a.title}</span>

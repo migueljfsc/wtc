@@ -53,14 +53,23 @@ TIME              ENV   KIND    STATUS     SERVICE   TITLE                      
 2026-12-24 00:43  prod  deploy  succeeded  api       deploy api to prod (sha-3899501)       alice
 ```
 
+In the portal, the same question reads at a glance: one line per service, one dot
+per deploy, red while an alert fires.
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/assets/timeline-dark.webp">
+  <img src="docs/assets/timeline-light.webp" alt="The timeline: a line per service with a dot and a commit title for each deploy to prod over a week, a failed deploy, and an alert that started right after a deploy">
+</picture>
+
 ### What broke it?
 
 `wtc blast <alert>` ranks the changes before an alert by how likely they caused
-it. In the portal, that is the **Investigate** button.
+it. In the portal, **Investigate** shows the hours around the alert with those causes
+numbered.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/assets/alert-dark.webp">
-  <img src="docs/assets/alert-light.webp" alt="An open alert with its most likely cause: a deploy of the same service to the same environment, 12 minutes earlier">
+  <img src="docs/assets/alert-light.webp" alt="The hours around an open alert: the line of the api service turns red 12 minutes after a deploy, which is numbered as the most likely cause">
 </picture>
 
 ### Where is this commit?

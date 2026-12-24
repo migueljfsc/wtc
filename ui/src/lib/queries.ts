@@ -1,6 +1,7 @@
-import { queryOptions, useInfiniteQuery, useQueries, useQuery } from "@tanstack/react-query";
+import { keepPreviousData, queryOptions, useInfiniteQuery, useQueries, useQuery } from "@tanstack/react-query";
 import type { components } from "@/api/schema";
 import { api } from "@/lib/api";
+import { LINE_KINDS } from "@/lib/timeline";
 
 /** The timeline's faceted filter state. Empty fields mean "no constraint". */
 export interface EventFilters {
@@ -292,12 +293,86 @@ function blastQuery(id: string, window: string) {
   });
 }
 
-/** Ranked suspect changes for an alert (or alerts following a change). */
-export function useBlast(id: string | null, window: string) {
-  return useQuery({ ...blastQuery(id ?? "", window), enabled: !!id });
+type Event = components["schemas"]["Event"];
+
+/** One alert. The ranking's answer carries the event it was asked about. */
+export function useAlert(id: string | null) {
+  return useQuery({ ...blastQuery(id ?? "", "2h"), enabled: !!id, select: (d) => d.anchor ?? null });
 }
 
-type Event = components["schemas"]["Event"];
+/**
+ * The changes most likely behind an alert. `start` is when it began: a resolved
+ * alert's own time is when it ended, and nothing deployed later can be a cause.
+ */
+export function useCauses(alert: Event | null | undefined, start: string, window: string) {
+  return useQuery({
+    queryKey: ["blast", "causes", alert?.id, start, window],
+    enabled: !!alert,
+    // Looking further back keeps the list in place; another alert has other causes.
+    placeholderData: (previous, last) => (last?.queryKey[2] === alert?.id ? previous : undefined),
+    queryFn: async () => {
+      const { id, ts, env, service } = alert!;
+      const query = ts === start ? { id, window } : { ts: start, env, service, window };
+      const { data, error } = await api.GET("/api/v1/blast", { params: { query } });
+      if (error) throw new Error("blast request failed");
+      return data;
+    },
+  });
+}
+
+const LINE_PAGE = 1000;
+const LINE_PAGES = 5;
+
+/**
+ * Everything the timeline's lines are drawn from. Stops after 5,000 events;
+ * `completeSince` then says how far back they go.
+ */
+export function useTimelineEvents(filters: EventFilters, enabled = true) {
+  const query = clean({ ...filters, kind: LINE_KINDS.join(",") });
+  return useQuery({
+    queryKey: ["events", "lines", query],
+    enabled,
+    // Zooming redraws what is already here while the rest loads; another
+    // environment has nothing in common with the last one.
+    placeholderData: (previous, last) =>
+      (last?.queryKey[2] as EventFilters | undefined)?.env === query.env ? previous : undefined,
+    queryFn: async () => {
+      const events: Event[] = [];
+      let cursor: string | undefined;
+      for (let page = 0; page < LINE_PAGES; page++) {
+        const { data, error } = await api.GET("/api/v1/events", {
+          params: { query: { ...query, cursor, limit: LINE_PAGE } },
+        });
+        if (error) throw new Error("timeline request failed");
+        events.push(...(data.events ?? []));
+        cursor = data.next_cursor || undefined;
+        if (!cursor) break;
+      }
+      return { events, completeSince: cursor ? events[events.length - 1]?.ts : undefined };
+    },
+  });
+}
+
+/**
+ * Alerts for the timeline: all that ended or began since `since`, and those still
+ * firing from before. No end: one that resolved later was firing in the period.
+ */
+export function useTimelineAlerts(since: string, scope: AggScope) {
+  const facets = { cluster: scope.cluster, service: scope.service, owner: scope.owner };
+  return useQuery({
+    queryKey: ["events", "timeline-alerts", since, facets],
+    placeholderData: keepPreviousData,
+    queryFn: async () => {
+      const query = clean({ ...facets, kind: "alert" });
+      const [recent, open] = await Promise.all([
+        api.GET("/api/v1/events", { params: { query: { ...query, since, limit: LINE_PAGE } } }),
+        api.GET("/api/v1/events", { params: { query: { ...query, status: "started", limit: 100 } } }),
+      ]);
+      if (recent.error || open.error) throw new Error("alerts request failed");
+      return [...new Map([...(recent.data.events ?? []), ...(open.data.events ?? [])].map((e) => [e.id, e])).values()];
+    },
+  });
+}
 
 /**
  * Alerts in the 24 hours after any of these deploys, in the same env or

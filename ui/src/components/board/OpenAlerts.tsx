@@ -2,7 +2,7 @@ import { Link } from "react-router-dom";
 import { Notice } from "@/components/Page";
 import { useOpenAlerts } from "@/lib/queries";
 import { relativeTime } from "@/lib/format";
-import { useScopedLink } from "@/lib/useScopedLink";
+import { investigate, useScopedLink } from "@/lib/useScopedLink";
 
 const SHOWN = 3;
 
@@ -28,7 +28,7 @@ export function OpenAlerts({ env, service }: { env: string; service: string }) {
       {events.slice(0, SHOWN).map((a) => (
         <Link
           key={a.id}
-          to={link("/", { alert: a.id })}
+          to={link("/timeline", investigate(a))}
           className="flex flex-wrap items-center gap-x-3 gap-y-0.5 rounded-2xl bg-alert-bg px-4 py-3 transition-shadow hover:shadow-[inset_0_0_0_1.5px_var(--alert)]"
         >
           <span aria-hidden className="size-2.5 shrink-0 rotate-45 rounded-[2px] bg-alert" />

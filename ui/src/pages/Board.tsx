@@ -1,6 +1,5 @@
 import { useCallback, useMemo } from "react";
-import { useNavigate, useSearchParams } from "react-router-dom";
-import { AlertPanel } from "@/components/board/AlertPanel";
+import { Navigate, useLocation, useNavigate, useSearchParams } from "react-router-dom";
 import { BoardGrid } from "@/components/board/BoardGrid";
 import { ChangePanel } from "@/components/board/ChangePanel";
 import { OpenAlerts } from "@/components/board/OpenAlerts";
@@ -11,7 +10,7 @@ import { isEphemeral, orderEnvs, targetEnv } from "@/lib/envOrder";
 import { dateTime } from "@/lib/format";
 import { useChangesets, useFacets } from "@/lib/queries";
 import { useScope } from "@/lib/scope";
-import { windowEnd } from "@/lib/scopeParams";
+import { oldAlertLink, windowEnd } from "@/lib/scopeParams";
 import { useScopedLink } from "@/lib/useScopedLink";
 
 /** Home: how far each change has got, and what is wrong right now. */
@@ -19,6 +18,7 @@ export function Board() {
   const { scope } = useScope();
   const [params] = useSearchParams();
   const navigate = useNavigate();
+  const { search } = useLocation();
   const link = useScopedLink();
   const end = windowEnd(scope);
   const facets = useFacets();
@@ -40,13 +40,14 @@ export function Board() {
 
   // The open panel lives in the URL, so it can be shared and Back closes it.
   const change = params.get("change");
-  const alert = params.get("alert");
   // From the unfiltered list: a shared link must open whatever the filters are.
   const found = change ? findChange(all ?? [], change) : undefined;
   const open = found && sorted.find((r) => r.change === found);
   const close = useCallback(() => navigate(link("/"), { replace: true }), [navigate, link]);
 
   const loading = changes.isLoading || facets.isLoading;
+  if (params.get("alert") && !change) return <Navigate to={oldAlertLink(search)} replace />;
+
   // A failed refresh keeps what is already on screen.
   const failed = !loading && !(all && facets.data);
   return (
@@ -80,7 +81,7 @@ export function Board() {
         />
       )}
 
-      {change ? (
+      {change && (
         <ChangePanel
           reference={found?.sha ?? change}
           asOf={end}
@@ -88,8 +89,6 @@ export function Board() {
           waitingFor={open?.group === "waiting" ? target : undefined}
           onClose={close}
         />
-      ) : (
-        alert && <AlertPanel id={alert} onClose={close} />
       )}
     </>
   );
