@@ -13,9 +13,6 @@ import (
 	"path/filepath"
 	"sync"
 
-	_ "github.com/jackc/pgx/v5/stdlib" // registers the "pgx" driver (pure Go)
-	_ "modernc.org/sqlite"             // registers the "sqlite" driver (pure Go, no CGO)
-
 	"github.com/migueljfsc/wtc/internal/metrics"
 	"github.com/migueljfsc/wtc/internal/model"
 )

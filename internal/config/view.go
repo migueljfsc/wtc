@@ -4,8 +4,6 @@ import (
 	"fmt"
 	"time"
 
-	"github.com/jackc/pgx/v5"
-
 	"github.com/migueljfsc/wtc/internal/ingest/mapping"
 	"github.com/migueljfsc/wtc/internal/normalize"
 	"github.com/migueljfsc/wtc/internal/notify"
@@ -304,11 +302,7 @@ func NewView(cfg *Config) View {
 	// Postgres DSN location parts, credentials stripped by the real parser —
 	// never string surgery. Parse failure exposes nothing beyond the mask.
 	if cfg.Storage.Backend == BackendPostgres && cfg.Storage.DSN != "" {
-		if cc, err := pgx.ParseConfig(cfg.Storage.DSN); err == nil {
-			v.Storage.Host = cc.Host
-			v.Storage.Port = int(cc.Port)
-			v.Storage.Database = cc.Database
-		}
+		v.Storage.Host, v.Storage.Port, v.Storage.Database = postgresLocation(cfg.Storage.DSN)
 	}
 
 	// Presets applied first so the view shows the EFFECTIVE templates a
