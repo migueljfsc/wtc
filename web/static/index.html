@@ -3,41 +3,48 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>wtc — what the change</title>
+  <title>wtc</title>
   <link rel="stylesheet" href="style.css">
-  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>Δ</text></svg>">
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'> <defs> <linearGradient id='r'><stop stop-color='%235B7BFF'/><stop offset='.4' stop-color='%239660F0'/><stop offset='1' stop-color='%23FF4FA8'/></linearGradient> </defs> <rect width='32' height='32' rx='8' fill='%23171A2C'/> <rect x='6' y='14.75' width='16' height='2.5' fill='url(%23r)'/> <circle cx='6' cy='16' r='2.75' fill='%235B7BFF'/> <circle cx='13' cy='16' r='2.75' fill='%239660F0'/> <circle cx='23' cy='16' r='6.5' fill='%23FF4FA8'/> </svg>">
 </head>
 <body>
   <header>
-    <h1>Δ wtc</h1>
+    <h1>
+      <svg width="46" height="22" viewBox="0 0 46 22" aria-hidden="true">
+        <defs><linearGradient id="route"><stop stop-color="#5B7BFF"/><stop offset=".45" stop-color="#9660F0"/><stop offset="1" stop-color="#FF4FA8"/></linearGradient></defs>
+        <rect x="5" y="9.5" width="30" height="3" fill="url(#route)"/>
+        <circle cx="5" cy="11" r="4" fill="#5B7BFF"/><circle cx="18" cy="11" r="4" fill="#9660F0"/><circle cx="35" cy="11" r="10" fill="#FF4FA8"/>
+      </svg>
+      wtc
+    </h1>
     <div class="filters">
-      <input id="f-q" type="search" placeholder="search…" autocomplete="off">
-      <input id="f-env" type="text" placeholder="env" list="envs" autocomplete="off">
+      <input id="f-q" type="search" placeholder="Search" aria-label="Search" autocomplete="off">
+      <input id="f-env" type="text" placeholder="Env" aria-label="Env" list="envs" autocomplete="off">
       <datalist id="envs"><option>prod</option><option>staging</option><option>dev</option></datalist>
-      <input id="f-service" type="text" placeholder="service" autocomplete="off">
-      <select id="f-kind">
-        <option value="">any kind</option>
+      <input id="f-service" type="text" placeholder="Service" aria-label="Service" autocomplete="off">
+      <select id="f-kind" aria-label="Kind">
+        <option value="">Any kind</option>
         <option>build</option><option>merge</option><option>push</option>
         <option>deploy</option><option>config_change</option><option>infra_change</option>
         <option>rollback</option><option>alert</option><option>manual</option>
       </select>
-      <select id="f-since">
+      <select id="f-since" aria-label="Time range">
         <option value="24">24h</option>
         <option value="168" selected>7d</option>
         <option value="720">30d</option>
       </select>
-      <button id="refresh" title="refresh">↻</button>
+      <button id="refresh" title="Refresh" aria-label="Refresh">↻</button>
     </div>
     <div class="token-row">
-      <input id="token" type="password" placeholder="API token" autocomplete="off">
+      <input id="token" type="password" placeholder="API token" aria-label="API token" autocomplete="off">
       <span id="status"></span>
     </div>
   </header>
 
   <main id="timeline" aria-live="polite"></main>
-  <button id="more" hidden>load more</button>
+  <button id="more" hidden>Load more</button>
 
-  <footer>wtc · vendor-neutral change ledger · <a href="https://github.com/migueljfsc/wtc">source</a></footer>
+  <footer><a href="https://github.com/migueljfsc/wtc">wtc on GitHub</a></footer>
   <script src="app.js"></script>
 </body>
 </html>
