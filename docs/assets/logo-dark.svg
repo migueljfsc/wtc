@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="250" height="84" viewBox="0 0 250 84" role="img" aria-label="wtc">
+  <defs>
+    <linearGradient id="r" x1="20" x2="104" y1="0" y2="0" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#5B7BFF"/><stop offset=".35" stop-color="#B06CF5"/><stop offset=".6" stop-color="#FF5CA0"/><stop offset="1" stop-color="#FFA63D"/>
+    </linearGradient>
+  </defs>
+  <rect x="20" y="37.5" width="84" height="9" fill="url(#r)"/>
+  <circle cx="20" cy="42" r="12" fill="#5B7BFF"/>
+  <circle cx="57" cy="42" r="12" fill="#D266CC"/>
+  <circle cx="106" cy="42" r="29" fill="#FFA63D"/>
+  <text x="152" y="59" fill="#EEF0FA" font-family="'Instrument Sans', -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="52" font-weight="700" letter-spacing="-1.5">wtc</text>
+</svg>

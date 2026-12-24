@@ -1,125 +1,204 @@
-# wtc — what the change
+<div align="center">
 
-A vendor-neutral change ledger: **"git log for production"**. One self-hosted
-binary that ingests change events from heterogeneous sources — CI builds,
-GitOps reconciles, helm/terraform runs, manual changes — normalizes them into
-one schema, and answers three questions fast:
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/assets/logo-dark.svg">
+  <img src="docs/assets/logo-light.svg" alt="wtc" width="250">
+</picture>
 
-```bash
-wtc log --env prod --since 2h        # what changed?
-wtc where 4f2a91c                    # where is this commit? build → merge → per-env deploy, with lag
-wtc diff staging prod                # how do two environments differ right now?
-```
+### What the change? `git log` for production.
 
-New Relic, Datadog, and Harness sell change tracking locked inside their
-platforms. wtc is neutral, standalone, CLI-first, and runs happily inside a
-private network — the GitHub poller pulls instead of waiting for webhooks.
+One self-hosted place that records every build, deploy, config change and alert,<br>
+whatever tool it came from, and tells you what changed, where, and what it broke.
 
-## Features
+[![CI](https://github.com/migueljfsc/wtc/actions/workflows/ci.yml/badge.svg)](https://github.com/migueljfsc/wtc/actions/workflows/ci.yml)
+[![Release](https://img.shields.io/github/v/release/migueljfsc/wtc?color=FFA63D)](https://github.com/migueljfsc/wtc/releases)
+[![License](https://img.shields.io/badge/license-Apache--2.0-5B7BFF)](LICENSE)
 
-Working today, each verified against live infrastructure:
+[Try it](#try-it-in-one-command) ·
+[What it answers](#what-it-answers) ·
+[Sources](#what-it-listens-to) ·
+[Run it for real](#run-it-for-real) ·
+[Docs](#documentation)
 
-- **Ingest** — GitHub (API poller primary, HMAC webhooks for public endpoints),
-  GitLab (poller + webhook), Flux notification-controller (generic-hmac),
-  Argo CD notifications, Alertmanager, config-declared mapping webhooks for any
-  JSON source, `/ingest/generic`, `wtc record`, `wtc wrap` (helm/terraform sniffers)
-- **Queries** — `log` (FTS5 `-q`), `where` (build → intent → applied per env,
-  tag↔sha via configurable `tag_patterns`), `diff` (with `--at` point-in-time
-  state), `changes` (build→deploy collapsed per commit), `handoff`, `around`,
-  `blast` (change↔alert correlation), `dora` (change-failure rate + MTTR),
-  `doctor`, `explain`
-- **Engine** — ordered env/service inference rules with globs + templates;
-  owner inference from a service catalog (Backstage / Datadog / services.yaml /
-  CODEOWNERS); strict-outrank dedup upsert (at-least-once ingestion, zero
-  duplicates); PR/MR-diff enrichment; redaction before storage
-- **Surfaces** — embedded timeline UI at `/`, a **rich portal SPA** (promotion
-  board + faceted timeline + insights + config), Atom feed, Slack digest, outbound notifications
-  (slack / webhook / grafana-annotation), Prometheus `/metrics`, `wtc demo` seed
-- **Ops** — opt-in retention prune (`pr-*` ephemeral windows + `incremental_vacuum`),
-  `export` / `backup`; SQLite by default with an opt-in Postgres backend for
-  stateless pods
-- **Packaging** — `ghcr.io/migueljfsc/wtc` multi-arch image (auto-versioned),
-  goreleaser binaries (linux/darwin × amd64/arm64), Helm chart, docker-compose
+</div>
 
-The portal SPA lives in `ui/` and is built and deployed independently of the Go
-binary — see [docs/setup/portal.md](docs/setup/portal.md).
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/assets/board-dark.webp">
+  <img src="docs/assets/board-light.webp" alt="The wtc board: one row per change, showing which environments it has reached, what waits for prod, and an open alert on top">
+</picture>
 
-## Quickstart (local)
+<p align="center"><sub>The board: every change on its way to prod. Color is age, from yellow (just now) to blue (days ago).</sub></p>
 
-Fastest way to see the whole thing — API + portal UI + a seeded week of fake
-data, one command:
+## Try it in one command
 
 ```bash
-docker compose up --build        # or: make demo
-# → open http://localhost:8080 and sign in with the token:  demo-token
+git clone https://github.com/migueljfsc/wtc && cd wtc
+docker compose up --build
 ```
 
-Everything is self-contained (ephemeral DB, no secrets, no real GitHub/Flux).
-For a real deployment see [deploy/docker-compose.yaml](deploy/docker-compose.yaml)
-+ [docs/setup/portal.md](docs/setup/portal.md).
+Open <http://localhost:8080> and sign in with `demo-token`. You get the API, the
+portal and a week of made-up history. Nothing connects to your systems, and the
+data is gone when you stop it.
 
-### From source (CLI only)
+## What it answers
+
+### What changed?
+
+```console
+$ wtc log --env prod --since 14h
+TIME              ENV   KIND    STATUS     SERVICE   TITLE                                  ACTOR
+2026-12-24 06:03  prod  deploy  succeeded  catalog   deploy catalog to prod (sha-546fe97)   bob
+2026-12-24 05:10  prod  deploy  succeeded  checkout  deploy checkout to prod (sha-c871dbd)  bob
+2026-12-24 00:55  prod  alert   started    api       HighErrorRate firing on api (prod)     -
+2026-12-24 00:43  prod  deploy  succeeded  api       deploy api to prod (sha-3899501)       alice
+```
+
+### What broke it?
+
+`wtc blast <alert>` ranks the changes before an alert by how likely they caused
+it. In the portal, that is the **Investigate** button.
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/assets/alert-dark.webp">
+  <img src="docs/assets/alert-light.webp" alt="An open alert with its most likely cause: a deploy of the same service to the same environment, 12 minutes earlier">
+</picture>
+
+### Where is this commit?
+
+`wtc where 3899501` follows a commit from build to merge to each environment, and
+says what is missing on the way. It takes a sha, an image tag or a full image name.
+
+### How do two environments differ?
+
+`wtc diff staging prod` compares what runs right now. Add `--at 3d` to compare
+what ran three days ago.
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/assets/diff-dark.webp">
+  <img src="docs/assets/diff-light.webp" alt="Versions per service across dev, staging and prod: joined bars run the same version, outlined ones are behind">
+</picture>
+
+### How is this service doing?
+
+Versions, deploys and alerts on one time axis, delivery time, and what is still
+waiting.
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/assets/services-dark.webp">
+  <img src="docs/assets/services-light.webp" alt="One service's page: versions per environment, deploys and alerts over a week, build-to-prod time and history">
+</picture>
+
+## What it listens to
+
+| Source | How it arrives | Guide |
+|---|---|---|
+| **GitHub** | API poller (outbound only) or webhooks | [poller](docs/setup/github-poller.md), [webhooks](docs/setup/github-webhook.md) |
+| **GitLab** | API poller or webhooks | [gitlab.md](docs/setup/gitlab.md) |
+| **Flux** | notification-controller | [flux.md](docs/setup/flux.md) |
+| **Argo CD** | notifications-controller | [argocd.md](docs/setup/argocd.md) |
+| **Alertmanager** | webhook receiver | [alertmanager.md](docs/setup/alertmanager.md) |
+| **Helm, Terraform, scripts** | `wtc wrap -- helm upgrade …` | [wrap.md](docs/setup/wrap.md) |
+| **Anything that sends JSON** | a mapping in the config, no code | [mapping-webhook.md](docs/setup/mapping-webhook.md) |
+| **A person** | `wtc record --kind manual …` | |
+
+It sends changes on, too: to Slack, webhooks and Grafana annotations
+([notifications](docs/setup/notifications.md)), a
+[Slack digest](docs/setup/slack-digest.md), an Atom feed and
+[Prometheus metrics](docs/setup/metrics.md).
+
+## Why wtc
+
+- **Neutral.** New Relic, Datadog and Harness track changes inside their own
+  platforms. wtc stands on its own and works with whatever tools you use.
+- **Private.** It can run with no public endpoint: the pollers only make outbound
+  calls. Tokens and passwords are redacted before anything is stored.
+- **Small.** One static Go binary with SQLite inside. Postgres is optional.
+- **Honest.** An event whose environment can't be worked out is flagged by
+  `wtc doctor`, never guessed. `wtc explain` shows which rule set each field.
+- **Repeatable.** Every event has a stable key, so lost webhooks, re-reads and
+  controller re-sends never create duplicates.
+
+## Run it for real
+
+**In a cluster:** the [onboarding guide](docs/setup/onboarding.md) goes from an
+fresh cluster to live data, with the Helm chart, GitHub, and Flux or Argo CD.
+
+**On a VM:** start from [deploy/compose](deploy/compose) and
+[deploy.md](docs/setup/deploy.md).
+
+**From source:**
 
 ```bash
 make build
-./bin/wtc init                        # scaffolds wtc.yaml + prints checklist
+./bin/wtc init                        # writes wtc.yaml and prints a checklist
 export WTC_API_TOKEN=$(openssl rand -hex 16)
-export WTC_GH_API_TOKEN=<github PAT>  # read-only: Actions/Contents/PRs
+export WTC_GH_API_TOKEN=<github PAT>  # read-only: Actions, Contents, Pull requests
 ./bin/wtc serve --config wtc.yaml &
-
-# Fastest way to see it work — seed a synthetic week (no real sources needed):
-./bin/wtc demo
-./bin/wtc log --since 7d
-./bin/wtc diff staging prod
-./bin/wtc diff staging prod --at 3d   # point-in-time: what differed 3 days ago?
-
-# Or record a change by hand:
-./bin/wtc record --kind manual --env prod --title "rotated db creds"
-./bin/wtc doctor
+./bin/wtc doctor                      # is every source reporting?
 ```
 
-**New cluster?** [docs/setup/onboarding.md](docs/setup/onboarding.md) is the
-end-to-end guide: Helm install + GitHub poller + Flux, start to finish.
+Prebuilt binaries for Linux and macOS are on the
+[releases page](https://github.com/migueljfsc/wtc/releases); images are at
+`ghcr.io/migueljfsc/wtc` and `ghcr.io/migueljfsc/wtc-ui`.
 
-Per-source detail: [github-poller.md](docs/setup/github-poller.md) ·
-[flux.md](docs/setup/flux.md) · [wrap.md](docs/setup/wrap.md) ·
-[portal.md](docs/setup/portal.md) · [ownership.md](docs/setup/ownership.md) ·
-[dora.md](docs/setup/dora.md) · [changesets.md](docs/setup/changesets.md) ·
-deploy via [deploy.md](docs/setup/deploy.md) · [retention](docs/setup/retention.md).
+## Command line
+
+Every command that reads data takes `--json`.
+
+| | |
+|---|---|
+| `log` | the timeline, newest first, with full-text search (`-q`) |
+| `where` | one commit's journey through the environments |
+| `diff` | what two environments run, now or in the past |
+| `changes` | builds and deploys grouped into one line per commit |
+| `around`, `blast` | what happened before a moment or an alert, and the likely causes |
+| `dora` | change failure rate, time to recover and lead time |
+| `handoff` | a summary of a shift, in Markdown |
+| `record`, `wrap` | add a change by hand, or by running a command |
+| `doctor`, `explain` | source health, and why an event was classified the way it was |
+| `export`, `backup` | take the data with you |
 
 ## How it works
 
+```mermaid
+flowchart LR
+  subgraph Sources
+    A["GitHub, GitLab"]
+    B["Flux, Argo CD"]
+    C["Alertmanager"]
+    D["wrap, record, any JSON"]
+  end
+  A --> N
+  B --> N
+  C --> N
+  D --> N
+  N["Normalize<br/>environment, service and owner rules,<br/>redaction"] --> S[("One events table<br/>SQLite or Postgres")]
+  S --> API["JSON API"]
+  API --> CLI["CLI"]
+  API --> UI["Portal"]
+  S --> OUT["Slack, Grafana,<br/>Prometheus, Atom"]
 ```
-GitHub API poller ─┐
-GitHub webhooks ───┤   parsers    ┌─ rules engine ─┐    SQLite (WAL)
-Flux notifications ┼─ (fixture- ─→│ env/service    │──→ one events table ──→ log/where/diff/
-/ingest/generic ───┤   tested)    │ inference      │    dedup_key upsert     handoff/doctor
-wtc record/wrap ───┘              └─ + redaction ──┘                          (CLI + JSON API)
-```
 
-Design pillars (schema/API contract in [docs/SPEC.md](docs/SPEC.md)):
+Each logical change is one row that is updated as it progresses, not one row per
+status. The command line and the portal only talk to the API; nothing but the
+server opens the database. The schema and the API are described in
+[docs/SPEC.md](docs/SPEC.md).
 
-- **One row per logical change** — status transitions upsert in place, keyed
-  by a `dedup_key` derived from source-side identifiers. Lost webhooks,
-  poller re-reads, and Flux re-emits are all harmless replays.
-- **Never guess** — events whose env can't be inferred land with `env=""`
-  and are surfaced by `wtc doctor`, not misrouted.
-- **Fixture-first** — every normalizer is built against real captured
-  payloads frozen under `testdata/`, never against documentation memory.
-- **The CLI never opens the DB** — everything goes through the serve API.
+## Documentation
 
-## Repository map
+| Set up | Understand | Operate |
+|---|---|---|
+| [Onboarding](docs/setup/onboarding.md) | [Changesets](docs/setup/changesets.md) | [Deploying](docs/setup/deploy.md) |
+| [Portal](docs/setup/portal.md) | [DORA metrics](docs/setup/dora.md) | [Retention](docs/setup/retention.md) |
+| [Many clusters](docs/setup/multi-cluster.md) | [Ownership](docs/setup/ownership.md) | [Backups](docs/setup/backup.md), [export](docs/setup/export.md) |
+| [Build reports from CI](docs/setup/gha-report-step.md) | [Schema and API](docs/SPEC.md) | [Postgres](docs/setup/postgres.md) |
 
-| Path | What it is |
-|---|---|
-| `cmd/wtc/` | cobra CLI: serve, record, log, where, diff, handoff, wrap, doctor, init |
-| `internal/` | the engine — see [internal/README.md](internal/README.md) |
-| `deploy/` | Helm chart + docker-compose — see [deploy/README.md](deploy/README.md) |
-| `demo/` | three dummy services generating real events end-to-end — see [demo/README.md](demo/README.md) |
-| `testdata/` | frozen real payloads (the normalizer contract) — see [testdata/README.md](testdata/README.md) |
-| `docs/` | SPEC (schema/API), setup/ (wiring guides) |
-| `.github/workflows/` | wtc CI/publish + demo pipelines — see [.github/workflows/README.md](.github/workflows/README.md) |
+Working on wtc itself: the [engine](internal/README.md), the
+[portal](ui/README.md), the [demo services](demo/README.md), the
+[test fixtures](testdata/README.md) and the
+[workflows](.github/workflows/README.md) each have their own README. `make test`
+and `make lint` must pass.
 
 ## License
 
-Apache-2.0
+[Apache-2.0](LICENSE)
