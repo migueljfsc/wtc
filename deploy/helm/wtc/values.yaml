@@ -62,6 +62,7 @@ persistence:
 #    (envFrom); the config references them as ${VAR}. Opinionated key names
 #    (all optional — provide what your setup uses):
 #      WTC_API_TOKEN               bearer token for /api/* and /ingest/generic
+#      WTC_READ_TOKEN              read-only bearer token: queries, feed, metrics
 #      WTC_GH_API_TOKEN            github poller PAT — its presence alone
 #                                  ENABLES the poller (WTC_* env override):
 #                                  60s interval, repos auto-discovered; no
@@ -121,10 +122,9 @@ resources:
 # Prometheus metrics. /metrics is always served on the main port,
 # bearer-authed with api_tokens. Two scrape models:
 #   1. port: 0 — scrape the MAIN port with bearer auth. The ServiceMonitor
-#      pulls credentials from existingSecret key WTC_API_TOKEN (required for
-#      serviceMonitor.enabled in this model). Note an api_token also grants
-#      /api/* including config writes — fine when you trust Prometheus,
-#      otherwise use model 2.
+#      pulls credentials from the existingSecret key named by
+#      serviceMonitor.tokenKey (required for serviceMonitor.enabled in this
+#      model). Prefer WTC_READ_TOKEN: an api_token can also change rules.
 #   2. port: <n> (shipped default 9091) — wtc opens a second UNAUTHENTICATED
 #      listener serving only /metrics; the chart exposes it as the "metrics"
 #      port (ClusterIP → in-cluster only) and the ServiceMonitor scrapes it
@@ -136,6 +136,7 @@ metrics:
   serviceMonitor:
     enabled: false
     interval: 30s
+    tokenKey: WTC_API_TOKEN
     # Extra labels for Prometheus discovery, e.g. {release: kube-prometheus-stack}.
     labels: {}
   # prometheus.io/* pod annotations for annotation-based discovery instead of
@@ -159,6 +160,8 @@ config:
   # auth:
   #   api_tokens:
   #     - ${WTC_API_TOKEN}          # requires existingSecret with this key
+  #   read_tokens:                  # may look but not change anything
+  #     - ${WTC_READ_TOKEN}
   # sources:
   #   flux:
   #     hmac_key: ${WTC_FLUX_HMAC_KEY}

@@ -97,13 +97,14 @@ instead — the ledger itself is the durable record.
 `GET /feed` serves the latest events as Atom for feed readers — no sink
 config needed. It takes the same filters as `/api/events` (`env`, `service`,
 `repo`, `kind`, `status`, …, each a comma-separated list, plus `since` and
-`until`) and `limit` (default 50, max 200). Auth is the regular api_token, accepted as a
+`until`) and `limit` (default 50, max 200). Auth is any of wtc's tokens, accepted as a
 `?token=` query parameter because feed readers can't set headers:
 
 ```
-https://wtc.internal/feed?env=prod&kind=deploy&token=<api_token>
+https://wtc.internal/feed?env=prod&kind=deploy&token=<read_token>
 ```
 
 Entry ids carry the status (`urn:wtc:<id>:<status>`), so a status transition
 shows up as a new entry instead of being swallowed by reader-side dedup. The
-token ends up in your reader's config — rotate `auth.api_tokens` to revoke.
+token ends up in your reader's config, so use one from `auth.read_tokens`: it can't
+change anything. Take it out of the list to revoke it.

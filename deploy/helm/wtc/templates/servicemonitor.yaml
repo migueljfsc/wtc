@@ -22,15 +22,15 @@ spec:
       path: /metrics
       interval: {{ .Values.metrics.serviceMonitor.interval }}
     {{- else }}
-    # Main port: /metrics is bearer-authed with api_tokens; the scrape reuses
-    # the operator Secret's WTC_API_TOKEN key.
+    # Main port: /metrics is bearer-authed; the scrape reuses a token from the
+    # operator Secret.
     - port: http
       path: /metrics
       interval: {{ .Values.metrics.serviceMonitor.interval }}
       authorization:
         type: Bearer
         credentials:
-          name: {{ required "metrics.serviceMonitor on the main port needs existingSecret (key WTC_API_TOKEN) for the scrape's bearer auth — or set metrics.port for the unauthenticated listener" .Values.existingSecret }}
-          key: WTC_API_TOKEN
+          name: {{ required "metrics.serviceMonitor on the main port needs existingSecret (key metrics.serviceMonitor.tokenKey) for the scrape's bearer auth — or set metrics.port for the unauthenticated listener" .Values.existingSecret }}
+          key: {{ .Values.metrics.serviceMonitor.tokenKey }}
     {{- end }}
 {{- end }}

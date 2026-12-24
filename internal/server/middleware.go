@@ -2,6 +2,7 @@ package server
 
 import (
 	"net/http"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -9,21 +10,55 @@ import (
 	"github.com/migueljfsc/wtc/internal/metrics"
 )
 
-// requireBearer enforces static bearer-token auth. Comparison is
-// constant-time per token; an empty token list denies everything.
-func (s *Server) requireBearer(next http.Handler) http.Handler {
+// access is what a bearer token allows.
+type access int
+
+const (
+	noAccess   access = iota
+	readAccess        // look at everything
+	fullAccess        // also change rules, post events and download a backup
+)
+
+// requireAccess enforces static bearer-token auth. A token that is valid but may
+// not do this gets 403, never 401: the portal signs out on a 401.
+func (s *Server) requireAccess(need access, next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		token, ok := strings.CutPrefix(r.Header.Get("Authorization"), "Bearer ")
-		if !ok || token == "" {
+		token := bearerToken(r)
+		if token == "" {
 			s.writeError(w, http.StatusUnauthorized, "missing bearer token")
 			return
 		}
-		if !s.validToken(token) {
+		switch got := s.tokenAccess(token); {
+		case got == noAccess:
 			s.writeError(w, http.StatusUnauthorized, "invalid bearer token")
-			return
+		case got < need:
+			s.writeError(w, http.StatusForbidden, "this token is read-only")
+		default:
+			next.ServeHTTP(w, r)
 		}
-		next.ServeHTTP(w, r)
 	})
+}
+
+func bearerToken(r *http.Request) string {
+	token, ok := strings.CutPrefix(r.Header.Get("Authorization"), "Bearer ")
+	if !ok {
+		return ""
+	}
+	return token
+}
+
+// tokenAccess looks a token up in the configured lists. Empty lists deny
+// everything; a token in both has full access.
+func (s *Server) tokenAccess(token string) access {
+	isToken := func(want string) bool { return sameSecret(want, token) }
+	switch {
+	case slices.ContainsFunc(s.tokens, isToken):
+		return fullAccess
+	case slices.ContainsFunc(s.readTokens, isToken):
+		return readAccess
+	default:
+		return noAccess
+	}
 }
 
 // withSecurityHeaders keeps browsers from framing the embedded UI, guessing

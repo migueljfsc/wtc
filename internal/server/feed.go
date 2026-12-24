@@ -4,7 +4,6 @@ import (
 	"encoding/xml"
 	"fmt"
 	"net/http"
-	"strings"
 	"time"
 
 	"github.com/migueljfsc/wtc/internal/model"
@@ -13,10 +12,9 @@ import (
 // Atom feed (pull-based awareness): a read-only subscription surface for
 // feed readers, no sink or webhook required. Registered at /feed (not under
 // /api — it serves XML and is not part of the JSON contract). Feed readers
-// cannot set headers, so the api_token may arrive as ?token= instead of the
+// cannot set headers, so the token may arrive as ?token= instead of the
 // Authorization header; both are constant-time compared. The token lands in
-// reader config/history — acceptable for the same reason bearer tokens in CI
-// config are: rotate api_tokens to revoke.
+// reader config/history, which is what read_tokens are for.
 
 const (
 	feedDefaultLimit = 50
@@ -49,14 +47,14 @@ type atomLink struct {
 	Href string `xml:"href,attr"`
 }
 
-// feedAuthorized accepts the api_token from the Authorization header or the
-// ?token= query parameter. Same fail-closed semantics as requireBearer.
+// feedAuthorized accepts any token from the Authorization header or the
+// ?token= query parameter. Same fail-closed semantics as requireAccess.
 func (s *Server) feedAuthorized(r *http.Request) bool {
-	token, ok := strings.CutPrefix(r.Header.Get("Authorization"), "Bearer ")
-	if !ok || token == "" {
+	token := bearerToken(r)
+	if token == "" {
 		token = r.URL.Query().Get("token")
 	}
-	return s.validToken(token)
+	return s.tokenAccess(token) >= readAccess
 }
 
 // handleFeed serves recent events as Atom. Filters mirror the /events facet

@@ -11,3 +11,6 @@ server:
 auth:
   api_tokens:
     - ${WTC_API_TOKEN}
+  # Tokens that may look but not change anything: feeds, dashboards, AI assistants.
+  # read_tokens:
+  #   - ${WTC_READ_TOKEN}

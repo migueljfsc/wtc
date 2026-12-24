@@ -372,3 +372,18 @@ func TestEnvOrder(t *testing.T) {
 		t.Errorf("unset EnvOrder = %#v, want an empty list", got)
 	}
 }
+
+func TestReadTokens(t *testing.T) {
+	t.Setenv("WTC_READ_TOKEN", "from-env")
+	path := writeFile(t, "auth:\n  api_tokens: [full]\n  read_tokens: [\"\", from-file, from-env]\n")
+	cfg, err := Load(path, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want := []string{"from-file", "from-env"}; !slices.Equal(cfg.Auth.ReadTokens, want) {
+		t.Errorf("read tokens = %v, want %v", cfg.Auth.ReadTokens, want)
+	}
+	if want := []string{"full"}; !slices.Equal(cfg.Auth.APITokens, want) {
+		t.Errorf("api tokens = %v, want %v", cfg.Auth.APITokens, want)
+	}
+}

@@ -43,7 +43,7 @@ func newConfigCmd(flags *clientFlags) *cobra.Command {
 				_, _ = fmt.Fprintf(out, " · %s:%d/%s", r.Storage.Host, r.Storage.Port, r.Storage.Database)
 			}
 			_, _ = fmt.Fprintln(out)
-			_, _ = fmt.Fprintf(out, "auth      %d api token(s)\n", len(r.Auth.APITokens))
+			_, _ = fmt.Fprintf(out, "auth      %d api token(s) · %d read-only\n", len(r.Auth.APITokens), len(r.Auth.ReadTokens))
 			if r.Metrics.Listen != "" {
 				_, _ = fmt.Fprintf(out, "metrics   unauthenticated listener %s (keep in-cluster)\n", r.Metrics.Listen)
 			}

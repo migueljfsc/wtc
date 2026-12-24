@@ -77,9 +77,12 @@ type CORS struct {
 	AllowedOrigins []string `yaml:"allowed_origins"`
 }
 
-// Auth holds static bearer tokens accepted on /api/* and /ingest/generic.
+// Auth holds the static bearer tokens. An api_token can do everything; a
+// read_token can look at everything but not change rules, post events or download
+// a backup.
 type Auth struct {
-	APITokens []string `yaml:"api_tokens"`
+	APITokens  []string `yaml:"api_tokens"`
+	ReadTokens []string `yaml:"read_tokens"`
 }
 
 // Storage backends.
@@ -359,7 +362,9 @@ func Load(path string, optional bool) (*Config, error) {
 
 	// Drop tokens that are empty strings so an intentionally-empty ${VAR}
 	// cannot become an accept-anything credential.
-	cfg.Auth.APITokens = slices.DeleteFunc(cfg.Auth.APITokens, func(t string) bool { return t == "" })
+	empty := func(t string) bool { return t == "" }
+	cfg.Auth.APITokens = slices.DeleteFunc(cfg.Auth.APITokens, empty)
+	cfg.Auth.ReadTokens = slices.DeleteFunc(cfg.Auth.ReadTokens, empty)
 
 	if cfg.Server.Listen == "" {
 		return nil, fmt.Errorf("config %s: server.listen must not be empty", path)
@@ -486,11 +491,13 @@ func applyEnvOverrides(cfg *Config) {
 	set(&cfg.Digest.SlackWebhook, "WTC_SLACK_WEBHOOK")
 	set(&cfg.Metrics.Listen, "WTC_METRICS_LISTEN")
 
-	if v, ok := os.LookupEnv("WTC_API_TOKEN"); ok && v != "" {
-		if !slices.Contains(cfg.Auth.APITokens, v) {
-			cfg.Auth.APITokens = append(cfg.Auth.APITokens, v)
+	addToken := func(tokens *[]string, key string) {
+		if v := os.Getenv(key); v != "" && !slices.Contains(*tokens, v) {
+			*tokens = append(*tokens, v)
 		}
 	}
+	addToken(&cfg.Auth.APITokens, "WTC_API_TOKEN")
+	addToken(&cfg.Auth.ReadTokens, "WTC_READ_TOKEN")
 }
 
 // splitAndTrim splits a comma-separated list, trimming whitespace and dropping

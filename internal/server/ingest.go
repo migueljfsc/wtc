@@ -156,17 +156,6 @@ func sameSecret(want, got string) bool {
 	return want != "" && subtle.ConstantTimeCompare([]byte(want), []byte(got)) == 1
 }
 
-// validToken reports whether token is one of the configured api_tokens. An empty
-// list denies everything.
-func (s *Server) validToken(token string) bool {
-	for _, want := range s.tokens {
-		if sameSecret(want, token) {
-			return true
-		}
-	}
-	return false
-}
-
 // validHexHMAC computes HMAC-<algo> over body and constant-time compares it to
 // the hex signature got. Empty got fails. Hex encoding covers our target
 // senders (github/flux/tfc/harbor); base64 senders are out of scope for v1.

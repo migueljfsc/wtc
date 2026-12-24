@@ -19,9 +19,12 @@ import (
 
 // Options configures the HTTP surface beyond the store itself.
 type Options struct {
-	// Tokens are the static bearer tokens accepted on /api/* and
-	// /ingest/generic; an empty list fails closed (all denied).
+	// Tokens are the static bearer tokens accepted everywhere bearer auth is; empty
+	// means every such request is rejected.
 	Tokens []string
+	// ReadTokens may look at everything but not change rules, post events or
+	// download a backup.
+	ReadTokens []string
 	// GitHubWebhookSecret enables /ingest/github HMAC verification; empty
 	// means the endpoint rejects everything (fail closed).
 	GitHubWebhookSecret string
@@ -90,6 +93,7 @@ type Options struct {
 type Server struct {
 	store              *store.Store
 	tokens             []string
+	readTokens         []string
 	webhookSecret      string
 	fluxHMACKey        string
 	argocdWebhookToken string
@@ -146,6 +150,7 @@ func New(st *store.Store, opts Options, log *slog.Logger) *Server {
 	s := &Server{
 		store:              st,
 		tokens:             opts.Tokens,
+		readTokens:         opts.ReadTokens,
 		webhookSecret:      opts.GitHubWebhookSecret,
 		fluxHMACKey:        opts.FluxHMACKey,
 		argocdWebhookToken: opts.ArgoCDWebhookToken,
@@ -198,10 +203,10 @@ func New(st *store.Store, opts Options, log *slog.Logger) *Server {
 	// and /metrics leaks source names and activity levels. For
 	// in-cluster scrapes without an api_token, serve config offers a separate
 	// unauthenticated metrics listener instead.
-	s.mux.Handle("GET /metrics", s.requireBearer(metrics.Handler()))
+	s.mux.Handle("GET /metrics", s.requireAccess(readAccess, metrics.Handler()))
 	metrics.SetDBSize(st.Backend(), st.SizeBytes)
-	s.mux.Handle("POST /ingest/generic", s.requireBearer(http.HandlerFunc(s.handleIngestGeneric)))
-	s.mux.Handle("POST /ingest/alertmanager", s.requireBearer(http.HandlerFunc(s.handleIngestAlertmanager)))
+	s.mux.Handle("POST /ingest/generic", s.requireAccess(fullAccess, http.HandlerFunc(s.handleIngestGeneric)))
+	s.mux.Handle("POST /ingest/alertmanager", s.requireAccess(fullAccess, http.HandlerFunc(s.handleIngestAlertmanager)))
 	s.mux.HandleFunc("POST /ingest/github", s.handleIngestGitHub) // HMAC-verified inside
 	s.mux.HandleFunc("POST /ingest/flux", s.handleIngestFlux)     // HMAC-verified inside
 	s.mux.HandleFunc("POST /ingest/argocd", s.handleIngestArgoCD) // token-verified inside
@@ -214,7 +219,7 @@ func New(st *store.Store, opts Options, log *slog.Logger) *Server {
 	// prefix (the portal SPA's client) — same handler, so the two can never
 	// drift. apiRoutes() is the single source the OpenAPI drift test checks.
 	for _, rt := range s.apiRoutes() {
-		h := s.requireBearer(rt.handler)
+		h := s.requireAccess(rt.needs(), rt.handler)
 		s.mux.Handle(rt.method+" /api"+rt.path, h)
 		s.mux.Handle(rt.method+" /api/v1"+rt.path, h)
 	}
@@ -229,6 +234,15 @@ type apiRoute struct {
 	method  string
 	path    string
 	handler http.Handler
+}
+
+// needs is the access a route asks for: a read token may only look, and a backup
+// is the whole database.
+func (rt apiRoute) needs() access {
+	if rt.method == http.MethodGet && rt.path != "/backup" {
+		return readAccess
+	}
+	return fullAccess
 }
 
 // apiRoutes is the authoritative list of query-API endpoints. The OpenAPI

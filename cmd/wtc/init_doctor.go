@@ -19,6 +19,8 @@ server:
 auth:
   api_tokens:
     - ${WTC_API_TOKEN}          # export WTC_API_TOKEN before starting
+  # read_tokens:                # can look but not change: dashboards, feeds, AI assistants
+  #   - ${WTC_READ_TOKEN}
 
 sources:
   github:

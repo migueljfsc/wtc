@@ -98,7 +98,18 @@ To skip the portal entirely, set `ui.enabled: false`.
 v1 has no user login — the API token *is* the credential. The login screen
 sends the token to `GET /api/v1/auth/verify`; on `200` it is stored in the
 browser (`localStorage`) and sent as a bearer header on every call. Log out
-clears it. Use a value from the server's `auth.api_tokens`.
+clears it. Use a value from the server's `auth.api_tokens`, or from
+`auth.read_tokens` for people who should look but not change anything:
+
+```yaml
+auth:
+  api_tokens:  ["${WTC_API_TOKEN}"]    # everything
+  read_tokens: ["${WTC_READ_TOKEN}"]   # every page, query, feed and export
+```
+
+A read-only token can't change rules or tag patterns, post events or download a
+backup; the server answers 403. Setting only the `WTC_READ_TOKEN` environment
+variable works too.
 
 ## 5. Promotion order
 
@@ -131,6 +142,7 @@ The SPA's dev API URL is `http://localhost:8484` (`ui/public/config.js`).
   host. Both must be set and consistent (§1). Confirm with:
   `curl -i -H 'Origin: <spa-origin>' -H 'Authorization: Bearer <token>' <api>/api/v1/auth/verify`
   — a correct setup returns `200` with an `Access-Control-Allow-Origin` header.
-- **Sign-in says "The server didn't accept this token":** it is not in `auth.api_tokens`.
+- **Sign-in says "The server didn't accept this token":** it is in neither `auth.api_tokens` nor
+  `auth.read_tokens`.
 - **Blank page after a deploy:** a stale `config.js`/`index.html` cache — both
   are served `no-store`, but check any CDN in front of the SPA.

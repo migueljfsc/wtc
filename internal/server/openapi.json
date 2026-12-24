@@ -32,7 +32,8 @@
           "200": {
             "description": "Token is valid.",
             "content": { "application/json": { "schema": {
-              "type": "object", "required": ["ok"], "properties": { "ok": { "type": "boolean" } }
+              "type": "object", "required": ["ok", "read_only"],
+              "properties": { "ok": { "type": "boolean" }, "read_only": { "type": "boolean", "description": "The token may look but not change rules, post events or download a backup." } }
             } } }
           },
           "401": { "$ref": "#/components/responses/Unauthorized" }
@@ -222,6 +223,7 @@
         "responses": {
           "200": { "description": "The sqlite snapshot.", "content": { "application/octet-stream": { "schema": { "type": "string", "format": "binary" } } } },
           "401": { "$ref": "#/components/responses/Unauthorized" },
+          "403": { "$ref": "#/components/responses/Forbidden" },
           "501": { "description": "Not supported by the postgres backend.", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ErrorResponse" } } } }
         }
       }
@@ -365,7 +367,8 @@
         "responses": {
           "200": { "description": "New effective config.", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ConfigResponse" } } } },
           "400": { "$ref": "#/components/responses/BadRequest" },
-          "401": { "$ref": "#/components/responses/Unauthorized" }
+          "401": { "$ref": "#/components/responses/Unauthorized" },
+          "403": { "$ref": "#/components/responses/Forbidden" }
         }
       },
       "delete": {
@@ -373,7 +376,8 @@
         "summary": "Drop the rules override; revert to the YAML baseline.",
         "responses": {
           "200": { "description": "New effective config.", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ConfigResponse" } } } },
-          "401": { "$ref": "#/components/responses/Unauthorized" }
+          "401": { "$ref": "#/components/responses/Unauthorized" },
+          "403": { "$ref": "#/components/responses/Forbidden" }
         }
       }
     },
@@ -391,7 +395,8 @@
         "responses": {
           "200": { "description": "New effective config.", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ConfigResponse" } } } },
           "400": { "$ref": "#/components/responses/BadRequest" },
-          "401": { "$ref": "#/components/responses/Unauthorized" }
+          "401": { "$ref": "#/components/responses/Unauthorized" },
+          "403": { "$ref": "#/components/responses/Forbidden" }
         }
       },
       "delete": {
@@ -399,7 +404,8 @@
         "summary": "Drop the tag-patterns override; revert to the YAML baseline.",
         "responses": {
           "200": { "description": "New effective config.", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ConfigResponse" } } } },
-          "401": { "$ref": "#/components/responses/Unauthorized" }
+          "401": { "$ref": "#/components/responses/Unauthorized" },
+          "403": { "$ref": "#/components/responses/Forbidden" }
         }
       }
     },
@@ -424,6 +430,7 @@
     },
     "responses": {
       "BadRequest": { "description": "Malformed request.", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ErrorResponse" } } } },
+      "Forbidden": { "description": "The token is read-only.", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ErrorResponse" } } } },
       "Unauthorized": { "description": "Missing or invalid bearer token.", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ErrorResponse" } } } },
       "NotFound": { "description": "No such resource.", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ErrorResponse" } } } }
     },
@@ -920,9 +927,10 @@
       },
       "ConfigAuth": {
         "type": "object",
-        "required": ["api_tokens"],
+        "required": ["api_tokens", "read_tokens"],
         "properties": {
-          "api_tokens": { "type": "array", "items": { "$ref": "#/components/schemas/MaskedSecret" }, "description": "One mask per configured token — count visible, values never." }
+          "api_tokens": { "type": "array", "items": { "$ref": "#/components/schemas/MaskedSecret" }, "description": "One mask per configured token — count visible, values never." },
+          "read_tokens": { "type": "array", "items": { "$ref": "#/components/schemas/MaskedSecret" }, "description": "One mask per read-only token." }
         }
       },
       "ConfigGitHub": {

@@ -82,6 +82,8 @@ server:
 auth:
   api_tokens:                            # bearer tokens for /api/* and /ingest/generic
     - ${WTC_API_TOKEN}
+  read_tokens:                           # same reads, but 403 on rule changes, /ingest/* and /backup
+    - ${WTC_READ_TOKEN}
 
 sources:
   github:
@@ -202,7 +204,7 @@ GET /api/v1/diff?a=staging&b=prod
 GET /api/v1/handoff?since=168h
 GET /api/v1/around?ts=&id=&window=30m       # changes in the window before an instant or event
 GET /api/v1/doctor
-GET /api/v1/auth/verify          # 200 if the bearer token is valid, else 401 (portal login)
+GET /api/v1/auth/verify          # 200 {ok, read_only} if the bearer token is valid, else 401 (portal login)
 GET /api/v1/stats/activity?since=&until=&bucket=day|hour   # gap-filled event-count buckets (portal dashboard)
 GET /api/v1/stats/deploys?since=&until=                    # per-env deploy count/failures/health
 GET /api/v1/facets                                          # distinct source/env/cluster/service/repo/owner/actor values (filter dropdowns)

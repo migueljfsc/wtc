@@ -30,7 +30,10 @@ func fullyPopulatedConfig() *Config {
 			Backend: "postgres",
 			DSN:     "postgres://wtcuser:" + sentinel + "-dsn@db.internal:5433/wtcledger?sslmode=require",
 		},
-		Auth: Auth{APITokens: []string{sentinel + "-token1", sentinel + "-token2"}},
+		Auth: Auth{
+			APITokens:  []string{sentinel + "-token1", sentinel + "-token2"},
+			ReadTokens: []string{sentinel + "-read-token"},
+		},
 		Sources: Sources{
 			GitHub: GitHub{
 				WebhookSecret: sentinel + "-gh-webhook",
@@ -154,6 +157,9 @@ func TestViewShape(t *testing.T) {
 	}
 	if len(v.Auth.APITokens) != 2 || v.Auth.APITokens[0] != Mask {
 		t.Errorf("api_tokens = %v, want two masks", v.Auth.APITokens)
+	}
+	if len(v.Auth.ReadTokens) != 1 || v.Auth.ReadTokens[0] != Mask {
+		t.Errorf("read_tokens = %v, want one mask", v.Auth.ReadTokens)
 	}
 
 	// DSN location parts survive with credentials stripped.

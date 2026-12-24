@@ -1,12 +1,11 @@
 # Prometheus metrics
 
 `wtc serve` exposes `/metrics` in the Prometheus exposition format. The endpoint
-is **bearer-authed with `auth.api_tokens`** — the same tokens as `/api/*` —
-because wtc may be public (see the exposure posture in `github-webhook.md`) and
-`/metrics` leaks source names and activity levels. For in-cluster scrapes where
-handing Prometheus an api_token would be over-privileged (it also grants
-`/api/*`, including config writes), run a **separate unauthenticated listener**
-instead (below).
+is **bearer-authed**, with the same tokens as `/api/*`, because wtc may be public
+(see the exposure posture in `github-webhook.md`) and `/metrics` leaks source names
+and activity levels. Give Prometheus a token from `auth.read_tokens`: an api_token
+could also change rules. For in-cluster scrapes without any token, run a **separate
+unauthenticated listener** instead (below).
 
 ## What's exported
 
@@ -36,7 +35,7 @@ scrape_configs:
     metrics_path: /metrics
     authorization:
       type: Bearer
-      credentials: <an api_token from auth.api_tokens>
+      credentials: <a token from auth.read_tokens>
     static_configs:
       - targets: ["wtc:8484"]
 ```
@@ -76,10 +75,10 @@ Two scrape models:
    Annotation-based discovery (`scrapeAnnotations: true`) is available in this
    model only — annotation scrapes cannot carry bearer auth.
 2. **`metrics.port: 0`** — no extra listener; scrape the main port. The
-   ServiceMonitor reads the bearer token from `existingSecret` key
-   `WTC_API_TOKEN`, so that key is **required** when `serviceMonitor.enabled` in
-   this model (the chart errors otherwise). An api_token also grants `/api/*`;
-   prefer the default if you don't want Prometheus holding that.
+   ServiceMonitor reads the bearer token from the `existingSecret` key named by
+   `serviceMonitor.tokenKey` (default `WTC_API_TOKEN`), so `existingSecret` is
+   **required** when `serviceMonitor.enabled` in this model (the chart errors
+   otherwise). Set `tokenKey: WTC_READ_TOKEN` so Prometheus can't change anything.
 
 The ServiceMonitor selector matches only the API Service; the portal `-ui`
 Service carries a different name label and is never scraped.

@@ -55,10 +55,11 @@ type StorageView struct {
 	Database string `json:"database,omitempty"`
 }
 
-// AuthView lists one Mask per configured api_token: the count is visible,
-// the values never are.
+// AuthView lists one Mask per configured token: the count is visible, the
+// values never are.
 type AuthView struct {
-	APITokens []string `json:"api_tokens"`
+	APITokens  []string `json:"api_tokens"`
+	ReadTokens []string `json:"read_tokens"`
 }
 
 // SourcesView groups the per-source ingest configuration.
@@ -193,6 +194,15 @@ func scopeView(f normalize.ScopeFilter) ScopeView {
 	return ScopeView{Allow: cp(f.Allow), Deny: cp(f.Deny)}
 }
 
+// maskAll gives one Mask per secret.
+func maskAll(secrets []string) []string {
+	masks := make([]string, len(secrets))
+	for i := range masks {
+		masks[i] = Mask
+	}
+	return masks
+}
+
 // mask replaces a configured secret with the constant Mask; an unset secret
 // stays "".
 func mask(secret string) string {
@@ -234,7 +244,10 @@ func NewView(cfg *Config) View {
 			Backend: cfg.Storage.Backend,
 			DSN:     mask(cfg.Storage.DSN),
 		},
-		Auth: AuthView{APITokens: make([]string, len(cfg.Auth.APITokens))},
+		Auth: AuthView{
+			APITokens:  maskAll(cfg.Auth.APITokens),
+			ReadTokens: maskAll(cfg.Auth.ReadTokens),
+		},
 		Sources: SourcesView{
 			GitHub: GitHubView{
 				WebhookSecret: mask(cfg.Sources.GitHub.WebhookSecret),
@@ -293,10 +306,6 @@ func NewView(cfg *Config) View {
 				Tags:  copyList(n.Sink.Tags),
 			},
 		})
-	}
-
-	for i := range v.Auth.APITokens {
-		v.Auth.APITokens[i] = Mask
 	}
 
 	// Postgres DSN location parts, credentials stripped by the real parser —

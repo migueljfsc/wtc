@@ -8,6 +8,7 @@ import (
 	"os"
 	"os/signal"
 	"path/filepath"
+	"slices"
 	"syscall"
 	"time"
 
@@ -66,7 +67,16 @@ func runServe(configPath string, configOptional bool, captureDir string) error {
 		log.Warn("capture mode ON — raw ingest bodies are written to disk", "dir", cfg.Server.CaptureDir)
 	}
 	if len(cfg.Auth.APITokens) == 0 {
-		log.Warn("no api_tokens configured — /api/* and /ingest/generic will reject all requests")
+		log.Warn("no api_tokens configured — nothing can post to /ingest/generic or change rules")
+	}
+	if len(cfg.Auth.APITokens)+len(cfg.Auth.ReadTokens) == 0 {
+		log.Warn("no tokens configured at all — /api/* will reject all requests")
+	}
+	for _, t := range cfg.Auth.ReadTokens {
+		if slices.Contains(cfg.Auth.APITokens, t) {
+			log.Warn("a token is in both auth.api_tokens and auth.read_tokens — it is NOT read-only")
+			break
+		}
 	}
 
 	st, err := openStore(cfg, log)
@@ -225,6 +235,7 @@ func serverOptions(cfg *config.Config, log *slog.Logger) (server.Options, error)
 
 	return server.Options{
 		Tokens:              cfg.Auth.APITokens,
+		ReadTokens:          cfg.Auth.ReadTokens,
 		GitHubWebhookSecret: cfg.Sources.GitHub.WebhookSecret,
 		GitLabWebhookToken:  cfg.Sources.GitLab.WebhookSecret,
 		FluxHMACKey:         cfg.Sources.Flux.HMACKey,
