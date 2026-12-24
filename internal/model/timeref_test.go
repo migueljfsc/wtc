@@ -1,4 +1,4 @@
-package main
+package model
 
 import (
 	"testing"
@@ -25,18 +25,18 @@ func TestParseTimeRef(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.in, func(t *testing.T) {
-			got, err := parseTimeRef(tt.in, now)
+			got, err := ParseTimeRef(tt.in, now)
 			if tt.wantErr {
 				if err == nil {
-					t.Fatalf("parseTimeRef(%q): want error, got %v", tt.in, got)
+					t.Fatalf("ParseTimeRef(%q): want error, got %v", tt.in, got)
 				}
 				return
 			}
 			if err != nil {
-				t.Fatalf("parseTimeRef(%q): %v", tt.in, err)
+				t.Fatalf("ParseTimeRef(%q): %v", tt.in, err)
 			}
 			if !got.Equal(tt.want) {
-				t.Fatalf("parseTimeRef(%q) = %v, want %v", tt.in, got, tt.want)
+				t.Fatalf("ParseTimeRef(%q) = %v, want %v", tt.in, got, tt.want)
 			}
 		})
 	}

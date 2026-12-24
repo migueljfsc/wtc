@@ -239,7 +239,7 @@ func newDiffCmd(flags *clientFlags) *cobra.Command {
 			var at time.Time
 			if atStr != "" {
 				var err error
-				if at, err = parseTimeRef(atStr, time.Now()); err != nil {
+				if at, err = model.ParseTimeRef(atStr, time.Now()); err != nil {
 					return fmt.Errorf("--at: %w", err)
 				}
 			}
@@ -310,7 +310,7 @@ func newAroundCmd(flags *clientFlags) *cobra.Command {
 			if ulidLike.MatchString(args[0]) {
 				params.Set("id", args[0])
 			} else {
-				ts, err := parseTimeRef(args[0], time.Now())
+				ts, err := model.ParseTimeRef(args[0], time.Now())
 				if err != nil {
 					return fmt.Errorf("anchor: %w", err)
 				}
@@ -374,7 +374,7 @@ Scoring is a fixed, documented heuristic — deterministic, never ML:
 			if ulidLike.MatchString(args[0]) {
 				params.Set("id", args[0])
 			} else {
-				ts, err := parseTimeRef(args[0], time.Now())
+				ts, err := model.ParseTimeRef(args[0], time.Now())
 				if err != nil {
 					return fmt.Errorf("anchor: %w", err)
 				}
@@ -443,7 +443,7 @@ func newHandoffCmd(flags *clientFlags) *cobra.Command {
 		Use:   "handoff",
 		Short: "Digest of everything that changed in a window (markdown)",
 		RunE: func(cmd *cobra.Command, _ []string) error {
-			ts, err := parseTimeRef(since, time.Now())
+			ts, err := model.ParseTimeRef(since, time.Now())
 			if err != nil {
 				return fmt.Errorf("--since: %w", err)
 			}

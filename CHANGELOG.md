@@ -6,6 +6,14 @@ Notable changes to wtc. Format loosely follows [Keep a Changelog](https://keepac
 
 ### Added
 
+- **`wtc mcp` lets AI assistants ask wtc questions.** Claude Code, Cursor and
+  others can ask what changed, where a commit is, how environments differ, what
+  waits for prod and what probably caused an alert. It can only look. See
+  [docs/setup/mcp.md](docs/setup/mcp.md).
+- **Read-only tokens.** Tokens in `auth.read_tokens` (or `WTC_READ_TOKEN`) can see
+  everything but not change rules, post events or download a backup. The portal
+  leaves out its Edit buttons for them. In the Helm chart,
+  `metrics.serviceMonitor.tokenKey` lets Prometheus use one.
 - **A live demo at [wtc.migueljfsc.dev](https://wtc.migueljfsc.dev).** The portal
   and the real server run in the visitor's browser on made-up data, so there is
   nothing to install or sign in to.

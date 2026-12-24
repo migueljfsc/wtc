@@ -65,6 +65,7 @@ internal/ingest/
 internal/normalize/   rules engine (env/service/cluster inference), redaction, tag_patterns
 internal/query/       where, diff, handoff logic
 internal/client/      thin HTTP client for all non-serve subcommands
+internal/mcpserver/   `wtc mcp`: read-only tools for AI assistants, over internal/client
 internal/wrap/        `wtc wrap` command runner + helm/terraform arg sniffers
 deploy/               Dockerfile context, helm chart, docker-compose
 web/                  phase 5 embedded UI (toolchain-free, go:embed)

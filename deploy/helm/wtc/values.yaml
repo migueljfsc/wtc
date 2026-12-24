@@ -120,7 +120,7 @@ resources:
     memory: 256Mi
 
 # Prometheus metrics. /metrics is always served on the main port,
-# bearer-authed with api_tokens. Two scrape models:
+# bearer-authed like the API. Two scrape models:
 #   1. port: 0 — scrape the MAIN port with bearer auth. The ServiceMonitor
 #      pulls credentials from the existingSecret key named by
 #      serviceMonitor.tokenKey (required for serviceMonitor.enabled in this

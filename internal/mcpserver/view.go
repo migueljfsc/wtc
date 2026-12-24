@@ -1,0 +1,232 @@
+package mcpserver
+
+import (
+	"cmp"
+	"path"
+	"slices"
+	"strings"
+	"time"
+	"unicode/utf8"
+
+	"github.com/migueljfsc/wtc/internal/config"
+	"github.com/migueljfsc/wtc/internal/model"
+	"github.com/migueljfsc/wtc/internal/query"
+)
+
+// The shapes an assistant reads. They leave out what it has no use for, since it
+// pays for every word.
+
+// maxTitle is where a title is cut, in bytes.
+const maxTitle = 200
+
+type event struct {
+	ID       string       `json:"id"`
+	Time     time.Time    `json:"time"`
+	Kind     model.Kind   `json:"kind"`
+	Status   model.Status `json:"status"`
+	Title    string       `json:"title"`
+	Env      string       `json:"env,omitempty"`
+	Cluster  string       `json:"cluster,omitempty"`
+	Service  string       `json:"service,omitempty"`
+	Repo     string       `json:"repo,omitempty"`
+	Owner    string       `json:"owner,omitempty"`
+	Actor    string       `json:"actor,omitempty"`
+	Ref      string       `json:"ref,omitempty"`
+	Artifact string       `json:"artifact,omitempty"`
+	URL      string       `json:"url,omitempty"`
+	Took     string       `json:"took,omitempty"`
+	Source   model.Source `json:"source"`
+}
+
+type eventList struct {
+	Events []event `json:"events"`
+	More   bool    `json:"more,omitempty"` // there are more; narrow the question
+}
+
+type journey struct {
+	Commit string    `json:"commit"`
+	Builds []event   `json:"builds"`
+	Envs   []arrival `json:"envs"`
+	Notes  []string  `json:"notes,omitempty"`
+}
+
+type arrival struct {
+	Env      string   `json:"env"`
+	Deployed *event   `json:"deployed,omitempty"`
+	Merged   *event   `json:"merged,omitempty"` // the merge that asked for it
+	Unknown  []string `json:"unknown,omitempty"`
+}
+
+type comparison struct {
+	A         string    `json:"a"`
+	B         string    `json:"b"`
+	Different []diffRow `json:"different"`
+	InSync    int       `json:"in_sync"` // services running the same version in both
+}
+
+type diffRow struct {
+	Service string     `json:"service"`
+	A       string     `json:"version_in_a,omitempty"`
+	B       string     `json:"version_in_b,omitempty"`
+	ATime   *time.Time `json:"deployed_in_a,omitempty"`
+	BTime   *time.Time `json:"deployed_in_b,omitempty"`
+	OnlyIn  string     `json:"only_in,omitempty"`
+	Actor   string     `json:"last_actor,omitempty"`
+}
+
+type causes struct {
+	Anchor    *event    `json:"anchor,omitempty"`
+	Began     time.Time `json:"began"`
+	Direction string    `json:"direction"` // causes; or effects, when the id was a change
+	Suspects  []suspect `json:"suspects"`
+	Notes     []string  `json:"notes,omitempty"`
+}
+
+type suspect struct {
+	Event event    `json:"event"`
+	Score int      `json:"score"`
+	Why   []string `json:"why"`
+}
+
+type changeList struct {
+	Changes []change `json:"changes"`
+	More    bool     `json:"more,omitempty"`
+}
+
+type change struct {
+	Commit   string   `json:"commit"`
+	Title    string   `json:"title"`
+	Services []string `json:"services"`
+	Owners   []string `json:"owners,omitempty"`
+	Actors   []string `json:"actors,omitempty"`
+	Build    *stage   `json:"build,omitempty"`
+	Stages   []stage  `json:"stages"`
+}
+
+type stage struct {
+	Env    string       `json:"env,omitempty"`
+	Status model.Status `json:"status"`
+	Time   time.Time    `json:"time"`
+	URL    string       `json:"url,omitempty"`
+}
+
+// shorten keeps the first line of a title, up to maxTitle bytes.
+func shorten(title string) string {
+	title, _, _ = strings.Cut(title, "\n")
+	if len(title) <= maxTitle {
+		return title
+	}
+	cut := maxTitle
+	for !utf8.RuneStart(title[cut]) {
+		cut--
+	}
+	return title[:cut] + "…"
+}
+
+func viewEvent(e model.Event) event {
+	out := event{
+		ID: e.ID, Time: e.TS, Kind: e.Kind, Status: e.Status, Title: shorten(e.Title),
+		Env: e.Env, Cluster: e.Cluster, Service: e.Service, Repo: e.Repo, Owner: e.Owner,
+		Actor: e.Actor, Ref: e.Ref, Artifact: e.Artifact, URL: e.URL, Source: e.Source,
+	}
+	if e.Cluster == e.Env {
+		out.Cluster = ""
+	}
+	if e.DurationMS != nil {
+		out.Took = (time.Duration(*e.DurationMS) * time.Millisecond).Round(time.Second).String()
+	}
+	return out
+}
+
+func viewEventPtr(e *model.Event) *event {
+	if e == nil {
+		return nil
+	}
+	v := viewEvent(*e)
+	return &v
+}
+
+func viewEvents(events []model.Event) []event {
+	out := make([]event, len(events))
+	for i, e := range events {
+		out[i] = viewEvent(e)
+	}
+	return out
+}
+
+func viewJourney(r query.WhereReport) journey {
+	out := journey{Commit: r.Sha, Builds: viewEvents(r.Builds), Envs: []arrival{}, Notes: r.Notes}
+	for _, e := range r.Envs {
+		out.Envs = append(out.Envs, arrival{
+			Env: e.Env, Deployed: viewEventPtr(e.Applied), Merged: viewEventPtr(e.Intent), Unknown: e.Unknown,
+		})
+	}
+	return out
+}
+
+func viewComparison(r query.DiffReport) comparison {
+	out := comparison{A: r.EnvA, B: r.EnvB, Different: []diffRow{}}
+	for _, row := range r.Rows {
+		if row.InSync {
+			out.InSync++
+			continue
+		}
+		out.Different = append(out.Different, diffRow{
+			Service: row.Service, A: row.A, B: row.B, ATime: row.ATS, BTime: row.BTS,
+			OnlyIn: row.OnlyIn, Actor: row.LastActor,
+		})
+	}
+	return out
+}
+
+func viewCauses(r query.BlastReport) causes {
+	out := causes{
+		Anchor: viewEventPtr(r.Anchor), Began: r.AnchorTS, Direction: r.Direction,
+		Suspects: []suspect{}, Notes: r.Notes,
+	}
+	for _, s := range r.Suspects {
+		out.Suspects = append(out.Suspects, suspect{Event: viewEvent(s.Event), Score: s.Score, Why: s.Reasons})
+	}
+	return out
+}
+
+func viewChanges(sets []query.Changeset) []change {
+	out := make([]change, len(sets))
+	for i, c := range sets {
+		out[i] = change{
+			Commit: c.Sha, Title: shorten(c.Title), Services: c.Services,
+			Owners: c.Owners, Actors: c.Actors, Stages: []stage{},
+		}
+		if c.Build != nil {
+			out[i].Build = &stage{Status: c.Build.Status, Time: c.Build.TS, URL: c.Build.URL}
+		}
+		for _, s := range c.Stages {
+			out[i].Stages = append(out[i].Stages, stage{Env: s.Env, Status: s.Status, Time: s.TS, URL: s.URL})
+		}
+	}
+	return out
+}
+
+// waitingFor keeps the changes that run in some lasting environment but not in
+// env, unless a newer change to the same services got there first.
+func waitingFor(env string, sets []query.Changeset, ephemeral string) []query.Changeset {
+	ephemeral = cmp.Or(ephemeral, config.DefaultEphemeralEnvPattern)
+	lasting := func(e string) bool {
+		preview, _ := path.Match(ephemeral, e)
+		return !preview
+	}
+	replaced := func(c query.Changeset) bool {
+		return len(c.Services) > 0 && !slices.ContainsFunc(c.Services, func(svc string) bool {
+			return !slices.ContainsFunc(sets, func(o query.Changeset) bool {
+				return o.FirstTS.After(c.FirstTS) && slices.Contains(o.Services, svc) && slices.Contains(o.Envs, env)
+			})
+		})
+	}
+	var out []query.Changeset
+	for _, c := range sets {
+		if slices.ContainsFunc(c.Envs, lasting) && !slices.Contains(c.Envs, env) && !replaced(c) {
+			out = append(out, c)
+		}
+	}
+	return out
+}

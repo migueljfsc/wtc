@@ -105,6 +105,11 @@ waiting.
   <img src="docs/assets/services-light.webp" alt="One service's page: versions per environment, deploys and alerts over a week, build-to-prod time and history">
 </picture>
 
+### Ask your AI assistant
+
+`wtc mcp` lets Claude Code, Cursor and other assistants ask all of this while you
+work. It can only look, never change anything ([set it up](docs/setup/mcp.md)).
+
 ## What it listens to
 
 | Source | How it arrives | Guide |
@@ -137,7 +142,7 @@ It sends changes on, too: to Slack, webhooks and Grafana annotations
 
 ## Run it for real
 
-**In a cluster:** the [onboarding guide](docs/setup/onboarding.md) goes from an
+**In a cluster:** the [onboarding guide](docs/setup/onboarding.md) goes from a
 fresh cluster to live data, with the Helm chart, GitHub, and Flux or Argo CD.
 
 **On a VM:** start from [deploy/compose](deploy/compose) and
@@ -174,6 +179,7 @@ Every command that reads data takes `--json`.
 | `record`, `wrap` | add a change by hand, or by running a command |
 | `doctor`, `explain` | source health, and why an event was classified the way it was |
 | `export`, `backup` | take the data with you |
+| `mcp` | let an AI assistant ask these questions |
 
 ## How it works
 
@@ -209,6 +215,7 @@ server opens the database. The schema and the API are described in
 | [Portal](docs/setup/portal.md) | [DORA metrics](docs/setup/dora.md) | [Retention](docs/setup/retention.md) |
 | [Many clusters](docs/setup/multi-cluster.md) | [Ownership](docs/setup/ownership.md) | [Backups](docs/setup/backup.md), [export](docs/setup/export.md) |
 | [Build reports from CI](docs/setup/gha-report-step.md) | [Schema and API](docs/SPEC.md) | [Postgres](docs/setup/postgres.md) |
+| [AI assistants](docs/setup/mcp.md) | | |
 
 Working on wtc itself: the [engine](internal/README.md), the
 [portal](ui/README.md), the [live demo](deploy/demo/README.md), the [demo services](demo/README.md), the

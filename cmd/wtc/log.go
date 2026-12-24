@@ -3,9 +3,7 @@ package main
 import (
 	"cmp"
 	"fmt"
-	"math"
 	"net/url"
-	"regexp"
 	"strconv"
 	"text/tabwriter"
 	"time"
@@ -106,7 +104,7 @@ func localTime(t time.Time) string { return t.Local().Format("2006-01-02 15:04")
 // means now.
 func periodParams(since, until string) (url.Values, error) {
 	now := time.Now()
-	from, err := parseTimeRef(since, now)
+	from, err := model.ParseTimeRef(since, now)
 	if err != nil {
 		return nil, fmt.Errorf("--since: %w", err)
 	}
@@ -114,7 +112,7 @@ func periodParams(since, until string) (url.Values, error) {
 	if until == "" {
 		return params, nil
 	}
-	to, err := parseTimeRef(until, now)
+	to, err := model.ParseTimeRef(until, now)
 	if err != nil {
 		return nil, fmt.Errorf("--until: %w", err)
 	}
@@ -123,37 +121,4 @@ func periodParams(since, until string) (url.Values, error) {
 	}
 	params.Set("until", model.FormatTS(to))
 	return params, nil
-}
-
-var relPattern = regexp.MustCompile(`^(\d+)([smhdw])$`)
-
-// parseTimeRef accepts a relative age ("2h", "30m", "7d", "1w") or an
-// absolute RFC3339 timestamp and returns the corresponding instant.
-func parseTimeRef(s string, now time.Time) (time.Time, error) {
-	if m := relPattern.FindStringSubmatch(s); m != nil {
-		n, err := strconv.Atoi(m[1])
-		if err != nil {
-			return time.Time{}, err
-		}
-		var unit time.Duration
-		switch m[2] {
-		case "s":
-			unit = time.Second
-		case "m":
-			unit = time.Minute
-		case "h":
-			unit = time.Hour
-		case "d":
-			unit = 24 * time.Hour
-		case "w":
-			unit = 7 * 24 * time.Hour
-		}
-		// Guard int64 overflow: a huge value would silently wrap into a
-		// nonsense instant instead of erroring.
-		if int64(n) > math.MaxInt64/int64(unit) {
-			return time.Time{}, fmt.Errorf("duration %q is too large", s)
-		}
-		return now.Add(-time.Duration(n) * unit), nil
-	}
-	return model.ParseTS(s)
 }

@@ -46,7 +46,7 @@ server; large ranges never buffer. Ordering is newest first, like wtc log.`,
 				if v == "" {
 					continue
 				}
-				ts, err := parseTimeRef(v, time.Now())
+				ts, err := model.ParseTimeRef(v, time.Now())
 				if err != nil {
 					return fmt.Errorf("--%s: %w", flag, err)
 				}
