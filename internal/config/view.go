@@ -245,7 +245,7 @@ func NewView(cfg *Config) View {
 				PollInterval:  durString(cfg.Sources.GitHub.PollInterval),
 				// Same gating as serve.go: poller runs with a token and a
 				// positive interval; empty repos = auto-discover.
-				PollerEnabled: cfg.Sources.GitHub.APIToken != "" && cfg.Sources.GitHub.PollInterval.Std() > 0,
+				PollerEnabled: cfg.Sources.GitHub.PollerEnabled(),
 				Repos:         copyList(cfg.Sources.GitHub.Repos),
 				InfraPath:     cfg.Sources.GitHub.InfraPath,
 				Backfill:      durString(cfg.Sources.GitHub.Backfill),
@@ -257,7 +257,7 @@ func NewView(cfg *Config) View {
 				PollInterval:  durString(cfg.Sources.GitLab.PollInterval),
 				// Same gating as serve.go: gitlab additionally needs explicit
 				// projects (no discovery analog).
-				PollerEnabled: cfg.Sources.GitLab.APIToken != "" && cfg.Sources.GitLab.PollInterval.Std() > 0 && len(cfg.Sources.GitLab.Projects) > 0,
+				PollerEnabled: cfg.Sources.GitLab.PollerEnabled(),
 				Projects:      copyList(cfg.Sources.GitLab.Projects),
 				InfraPath:     cfg.Sources.GitLab.InfraPath,
 				Backfill:      durString(cfg.Sources.GitLab.Backfill),
@@ -305,7 +305,7 @@ func NewView(cfg *Config) View {
 
 	// Postgres DSN location parts, credentials stripped by the real parser —
 	// never string surgery. Parse failure exposes nothing beyond the mask.
-	if cfg.Storage.Backend == "postgres" && cfg.Storage.DSN != "" {
+	if cfg.Storage.Backend == BackendPostgres && cfg.Storage.DSN != "" {
 		if cc, err := pgx.ParseConfig(cfg.Storage.DSN); err == nil {
 			v.Storage.Host = cc.Host
 			v.Storage.Port = int(cc.Port)

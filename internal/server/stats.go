@@ -1,11 +1,13 @@
 package server
 
 import (
+	"errors"
 	"net/http"
 	"strings"
 	"time"
 
 	"github.com/migueljfsc/wtc/internal/model"
+	"github.com/migueljfsc/wtc/internal/store"
 )
 
 // defaultStatsWindow is how far back the dashboard aggregations look when the
@@ -47,9 +49,13 @@ func (s *Server) handleStatsActivity(w http.ResponseWriter, r *http.Request) {
 		bucket = "day"
 	}
 	report, err := s.store.ActivityStats(r.Context(), since, until, bucket, scopeFrom(r))
-	if err != nil {
-		// Bad bucket / oversized window are the client's problem.
+	if errors.Is(err, store.ErrInvalidBucket) {
 		s.writeError(w, http.StatusBadRequest, err.Error())
+		return
+	}
+	if err != nil {
+		s.log.Error("activity stats", "error", err)
+		s.writeError(w, http.StatusInternalServerError, "query error")
 		return
 	}
 	s.writeJSON(w, http.StatusOK, report)

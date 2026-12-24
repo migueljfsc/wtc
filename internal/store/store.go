@@ -10,6 +10,7 @@ import (
 	"errors"
 	"fmt"
 	"net/url"
+	"path/filepath"
 	"sync"
 
 	_ "github.com/jackc/pgx/v5/stdlib" // registers the "pgx" driver (pure Go)
@@ -28,6 +29,7 @@ var ErrStoreClosed = errors.New("store is closed")
 // Store is the single owner of the database.
 type Store struct {
 	dialect dialect
+	dir     string // of the sqlite file; "" on postgres
 	writeDB *dbConn
 	readDB  *dbConn
 	writeCh chan writeReq
@@ -41,9 +43,9 @@ type Store struct {
 	upsertStmt    *sql.Stmt
 	idByDedupStmt *sql.Stmt
 
-	broadcast *broadcaster // fans newly-stored events to SSE subscribers
+	broadcast *broadcaster // fans new and changed events out to SSE subscribers
 
-	// notifyFn, when set, is called from the Ingest funnel for every stored
+	// notifyFn, when set, is called from the writer for every stored
 	// NEW row and every status-changing upsert — never for a
 	// rank-suppressed redelivery, which is what makes notifications naturally
 	// idempotent on (event id, status). It receives the post-merge row
@@ -82,7 +84,7 @@ func dsn(path string, readOnly bool) string {
 	} else {
 		// Must be set before the first table is created to take effect;
 		// harmless no-op afterwards. Powers the retention job's
-		// incremental_vacuum (later phase).
+		// incremental_vacuum.
 		pragmas.Add("_pragma", "auto_vacuum(INCREMENTAL)")
 	}
 	return "file:" + path + "?" + pragmas.Encode()
@@ -133,7 +135,12 @@ func Open(path string) (*Store, error) {
 		// silently vanishes on close — never acceptable for a ledger.
 		return nil, fmt.Errorf("store: db path must not be empty")
 	}
-	return open(dialectSQLite, "sqlite", dsn(path, false), dsn(path, true))
+	s, err := open(dialectSQLite, "sqlite", dsn(path, false), dsn(path, true))
+	if err != nil {
+		return nil, err
+	}
+	s.dir = filepath.Dir(path)
+	return s, nil
 }
 
 // OpenPostgres connects to the Postgres database at connString (the opt-in
@@ -234,7 +241,31 @@ func (s *Store) SetNotifyFunc(fn func(ev model.Event, transitioned bool)) {
 func (s *Store) writer() {
 	defer s.wg.Done()
 	for req := range s.writeCh {
-		req.resp <- s.upsert(req.ev)
+		r := s.upsert(req.ev)
+		if r.err == nil {
+			s.announce(req.ev.Source, r)
+		}
+		req.resp <- r
+	}
+}
+
+// announce tells everyone interested about a stored event. It runs on the writer,
+// not in Ingest: a caller that gave up waiting doesn't undo the write, and its
+// retry would count as a duplicate that nobody hears about.
+func (s *Store) announce(source model.Source, r writeResp) {
+	if r.deduped {
+		metrics.Deduped.WithLabelValues(string(source)).Inc()
+	} else {
+		metrics.Ingested.WithLabelValues(string(source)).Inc()
+	}
+	// New rows and status changes only: poller sweeps and redeliveries that
+	// change nothing must neither flood live views nor notify again.
+	if r.deduped && !r.transitioned {
+		return
+	}
+	s.broadcast.publish(r.merged)
+	if s.notifyFn != nil {
+		s.notifyFn(r.merged, r.transitioned)
 	}
 }
 
@@ -264,25 +295,6 @@ func (s *Store) Ingest(ctx context.Context, ev *model.Event) (id string, deduped
 	// closed (resp is buffered), so this cannot leak.
 	select {
 	case r := <-req.resp:
-		// Publish only newly-inserted rows to the live stream: re-ingested
-		// duplicates (poller sweeps, redeliveries) must not flood subscribers.
-		if r.err == nil && !r.deduped {
-			s.broadcast.publish(*ev)
-		}
-		// Every ingest path (webhooks, pollers, generic) funnels through here,
-		// so this is the one place the ingest/dedup counters stay complete.
-		if r.err == nil {
-			if r.deduped {
-				metrics.Deduped.WithLabelValues(string(ev.Source)).Inc()
-			} else {
-				metrics.Ingested.WithLabelValues(string(ev.Source)).Inc()
-			}
-		}
-		// Awareness hook: new rows and status transitions only — a
-		// rank-suppressed redelivery (deduped, no update) never re-notifies.
-		if r.err == nil && s.notifyFn != nil && (!r.deduped || r.transitioned) {
-			s.notifyFn(r.merged, r.transitioned)
-		}
 		return r.id, r.deduped, r.err
 	case <-ctx.Done():
 		return "", false, fmt.Errorf("ingest wait: %w", ctx.Err())

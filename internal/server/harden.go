@@ -7,8 +7,6 @@ import (
 	"fmt"
 	"io"
 	"net/http"
-	"os"
-	"path/filepath"
 	"strconv"
 	"time"
 
@@ -37,10 +35,8 @@ type ExplainReport struct {
 // handleExplain replays the CURRENT rules (DB overrides included) over an
 // event's recorded ingest-time facts and reports which rule set each field.
 func (s *Server) handleExplain(w http.ResponseWriter, r *http.Request) {
-	id := r.PathValue("id")
-	ev, err := s.store.EventByID(r.Context(), id)
-	if err != nil {
-		s.writeError(w, http.StatusNotFound, "no event with id "+id)
+	ev, ok := s.eventByID(w, r, r.PathValue("id"))
+	if !ok {
 		return
 	}
 
@@ -222,15 +218,12 @@ func (s *Server) handleExport(w http.ResponseWriter, r *http.Request) {
 }
 
 // handleBackup streams a consistent point-in-time snapshot of the sqlite
-// ledger, taken with VACUUM INTO while serving (WAL-safe). The CLI never
-// opens the DB and may be remote, so the snapshot is written to a server-side
-// temp file, streamed, and deleted. Postgres deployments back up with
-// pg_dump — see docs/setup/backup.md.
+// ledger, taken while serving. The CLI never opens the DB and may be remote, so
+// the server takes it. Postgres deployments back up with pg_dump — see
+// docs/setup/backup.md.
 func (s *Server) handleBackup(w http.ResponseWriter, r *http.Request) {
-	tmp := filepath.Join(os.TempDir(), fmt.Sprintf("wtc-backup-%d.db", time.Now().UnixNano()))
-	defer func() { _ = os.Remove(tmp) }()
-
-	if err := s.store.BackupInto(r.Context(), tmp); err != nil {
+	snapshot, err := s.store.Backup(r.Context())
+	if err != nil {
 		if errors.Is(err, store.ErrBackupUnsupported) {
 			s.writeError(w, http.StatusNotImplemented,
 				"backup is for the sqlite backend — back up postgres with pg_dump (docs/setup/backup.md)")
@@ -240,15 +233,8 @@ func (s *Server) handleBackup(w http.ResponseWriter, r *http.Request) {
 		s.writeError(w, http.StatusInternalServerError, "backup error")
 		return
 	}
-
-	fh, err := os.Open(tmp)
-	if err != nil {
-		s.log.Error("backup open", "error", err)
-		s.writeError(w, http.StatusInternalServerError, "backup error")
-		return
-	}
-	defer func() { _ = fh.Close() }()
-	st, err := fh.Stat()
+	defer func() { _ = snapshot.Close() }()
+	info, err := snapshot.Stat()
 	if err != nil {
 		s.log.Error("backup stat", "error", err)
 		s.writeError(w, http.StatusInternalServerError, "backup error")
@@ -256,10 +242,10 @@ func (s *Server) handleBackup(w http.ResponseWriter, r *http.Request) {
 	}
 
 	w.Header().Set("Content-Type", "application/octet-stream")
-	w.Header().Set("Content-Length", strconv.FormatInt(st.Size(), 10))
+	w.Header().Set("Content-Length", strconv.FormatInt(info.Size(), 10))
 	w.Header().Set("Content-Disposition",
 		`attachment; filename="wtc-`+time.Now().UTC().Format("20060102-150405")+`.db"`)
-	if _, err := io.Copy(w, fh); err != nil {
+	if _, err := io.Copy(w, snapshot); err != nil {
 		s.log.Error("backup stream", "error", err) // client went away mid-copy
 	}
 }

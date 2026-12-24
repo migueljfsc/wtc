@@ -104,6 +104,8 @@ type Server struct {
 	corsOrigins        []string
 	log                *slog.Logger
 	mux                *http.ServeMux
+	closing            chan struct{} // closed by CloseStreams
+	closeOnce          sync.Once
 
 	// Editable normalization config. fileRules/fileTags are the YAML
 	// baseline; cfg* is the effective, possibly DB-overridden, snapshot served
@@ -163,6 +165,7 @@ func New(st *store.Store, opts Options, log *slog.Logger) *Server {
 		version:            opts.Version,
 		log:                log,
 		mux:                http.NewServeMux(),
+		closing:            make(chan struct{}),
 	}
 	if s.version == "" {
 		s.version = "dev"

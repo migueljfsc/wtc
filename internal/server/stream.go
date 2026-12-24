@@ -10,8 +10,17 @@ import (
 	"github.com/migueljfsc/wtc/internal/metrics"
 )
 
-// handleStream is the SSE live feed: every newly-stored event is pushed as an
-// `data: <event json>` frame. Bearer-authed (via the route table); the portal
+// streamPing is how often an idle stream sends a comment, which keeps proxies
+// from closing it.
+const streamPing = 25 * time.Second
+
+// CloseStreams ends every live stream. They never finish by themselves, so a
+// graceful shutdown would otherwise wait for them until it times out. Pass it to
+// http.Server.RegisterOnShutdown.
+func (s *Server) CloseStreams() { s.closeOnce.Do(func() { close(s.closing) }) }
+
+// handleStream is the SSE live feed: every new event, and every event whose
+// status changes, is pushed as a `data: <event json>` frame. Bearer-authed (via the route table); the portal
 // consumes it with fetch (EventSource can't set the Authorization header).
 func (s *Server) handleStream(w http.ResponseWriter, r *http.Request) {
 	flusher, ok := w.(http.Flusher)
@@ -35,13 +44,14 @@ func (s *Server) handleStream(w http.ResponseWriter, r *http.Request) {
 	_, _ = io.WriteString(w, ": connected\n\n")
 	flusher.Flush()
 
-	// Heartbeat comments keep idle connections (and proxies) alive.
-	ping := time.NewTicker(25 * time.Second)
+	ping := time.NewTicker(streamPing)
 	defer ping.Stop()
 
 	for {
 		select {
 		case <-r.Context().Done():
+			return
+		case <-s.closing:
 			return
 		case ev, open := <-sub:
 			if !open {

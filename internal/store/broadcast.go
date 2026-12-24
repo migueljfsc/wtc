@@ -6,7 +6,7 @@ import (
 	"github.com/migueljfsc/wtc/internal/model"
 )
 
-// broadcaster fans newly-stored events out to live subscribers (the SSE
+// broadcaster fans new and changed events out to live subscribers (the SSE
 // stream). Sends are non-blocking: a subscriber that can't keep up drops
 // events rather than stalling the writer — the live view is best-effort and
 // the client can always refetch.
@@ -49,8 +49,9 @@ func (b *broadcaster) publish(ev model.Event) {
 	}
 }
 
-// Subscribe returns a channel that receives every newly-inserted event until
-// Unsubscribe is called. Intended for the SSE handler.
+// Subscribe returns a channel that receives every new event, and every event
+// whose status changes, until Unsubscribe is called. Payload and facts are left
+// out. Intended for the SSE handler.
 func (s *Store) Subscribe() chan model.Event { return s.broadcast.subscribe() }
 
 // Unsubscribe removes and closes a Subscribe channel.

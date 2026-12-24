@@ -82,6 +82,12 @@ type Auth struct {
 	APITokens []string `yaml:"api_tokens"`
 }
 
+// Storage backends.
+const (
+	BackendSQLite   = "sqlite"
+	BackendPostgres = "postgres"
+)
+
 // Storage selects the storage backend. Default sqlite keeps using
 // server.db as the file path — the single-binary story. backend=postgres
 // requires DSN and makes the serve pod stateless; DSN carries credentials, so
@@ -102,6 +108,10 @@ type GitHub struct {
 	Backfill      Duration `yaml:"backfill"`       // first-poll history window (default 24h); GitHub retains runs ~90d
 }
 
+// PollerEnabled reports whether serve polls GitHub. No repos means every repo
+// the token can access.
+func (g GitHub) PollerEnabled() bool { return g.APIToken != "" && g.PollInterval.Std() > 0 }
+
 // GitLab configures the GitLab ingest paths (SPEC §2) — the SCM/CI-axis
 // neutrality peer of GitHub. The poller is the primary path for private
 // deployments; the webhook needs a public endpoint. BaseURL targets
@@ -114,6 +124,12 @@ type GitLab struct {
 	Projects      []string `yaml:"projects"`       // poller scope, group/service paths (no auto-discovery)
 	InfraPath     string   `yaml:"infra_path"`     // per-project manifests dir (microservices layout)
 	Backfill      Duration `yaml:"backfill"`       // first-poll history window (default 24h)
+}
+
+// PollerEnabled reports whether serve polls GitLab, which needs projects to be
+// listed: there is no auto-discovery.
+func (g GitLab) PollerEnabled() bool {
+	return g.APIToken != "" && g.PollInterval.Std() > 0 && len(g.Projects) > 0
 }
 
 // Flux configures the notification-controller ingest path (SPEC §2).
@@ -212,7 +228,7 @@ func Default() Config {
 			DB:     "./wtc.db",
 		},
 		Storage: Storage{
-			Backend: "sqlite",
+			Backend: BackendSQLite,
 		},
 		Sources: Sources{
 			GitHub: GitHub{
@@ -335,9 +351,9 @@ func Load(path string, optional bool) (*Config, error) {
 	// selection without a DSN — a silently-wrong storage config must never
 	// reach Open.
 	switch cfg.Storage.Backend {
-	case "", "sqlite":
-		cfg.Storage.Backend = "sqlite"
-	case "postgres":
+	case "", BackendSQLite:
+		cfg.Storage.Backend = BackendSQLite
+	case BackendPostgres:
 		if cfg.Storage.DSN == "" {
 			return nil, fmt.Errorf("config %s: storage.backend=postgres requires storage.dsn", path)
 		}

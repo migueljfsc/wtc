@@ -1,6 +1,7 @@
 package server
 
 import (
+	"database/sql"
 	"encoding/json"
 	"errors"
 	"net/http"
@@ -195,16 +196,31 @@ func (s *Server) handleChangesets(w http.ResponseWriter, r *http.Request) {
 	s.writeJSON(w, http.StatusOK, report)
 }
 
+// eventByID loads one event, answering 404 when there is none.
+func (s *Server) eventByID(w http.ResponseWriter, r *http.Request, id string) (*model.Event, bool) {
+	ev, err := s.store.EventByID(r.Context(), id)
+	switch {
+	case errors.Is(err, sql.ErrNoRows):
+		s.writeError(w, http.StatusNotFound, "no event with id "+id)
+		return nil, false
+	case err != nil:
+		s.log.Error("event by id", "error", err)
+		s.writeError(w, http.StatusInternalServerError, "query error")
+		return nil, false
+	}
+	return ev, true
+}
+
 // resolveAnchor resolves the ?id=/?ts= anchor pair shared by /around and
 // /blast: the anchor instant, plus the anchor event when id-anchored (nil for
-// a bare ts). A resolved alert anchors where it began. On failure it writes the error response and returns ok=false.
+// a bare ts). A resolved alert anchors where it began. On failure it writes the
+// error response and returns ok=false.
 func (s *Server) resolveAnchor(w http.ResponseWriter, r *http.Request) (anchor time.Time, ev *model.Event, ok bool) {
 	q := r.URL.Query()
 	switch {
 	case q.Get("id") != "":
-		ev, err := s.store.EventByID(r.Context(), q.Get("id"))
-		if err != nil {
-			s.writeError(w, http.StatusNotFound, "no event with id "+q.Get("id"))
+		ev, ok := s.eventByID(w, r, q.Get("id"))
+		if !ok {
 			return time.Time{}, nil, false
 		}
 		return ev.Began(), ev, true

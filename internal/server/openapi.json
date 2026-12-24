@@ -406,8 +406,8 @@
     "/api/v1/stream": {
       "get": {
         "operationId": "stream",
-        "summary": "Server-sent events: newly-stored events pushed live.",
-        "description": "text/event-stream. Each `data:` frame is one Event (as in /events). Consume with fetch — EventSource cannot set the Authorization header.",
+        "summary": "Server-sent events: new events and status changes pushed live.",
+        "description": "text/event-stream. Each `data:` frame is one Event as in /events, without payload and facts. An event is sent when it is stored and again when its status changes. Consume with fetch — EventSource cannot set the Authorization header.",
         "responses": {
           "200": {
             "description": "An SSE stream of Event frames.",

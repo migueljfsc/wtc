@@ -2,6 +2,7 @@ package store
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"sort"
 	"strings"
@@ -75,6 +76,10 @@ func inSet(set []string, v string) bool {
 // window can't allocate an unbounded slice.
 const maxBuckets = 2000
 
+// ErrInvalidBucket marks an unknown bucket, or one too small for the window —
+// client input error, not a storage failure. Handlers map it to 400.
+var ErrInvalidBucket = errors.New("invalid bucket")
+
 // ActivityBucket is one time slice of overall event activity.
 type ActivityBucket struct {
 	TS        string `json:"ts"`        // bucket start: "2006-01-02" (day) or "2006-01-02T15:00" (hour), UTC
@@ -108,7 +113,7 @@ func bucketSpecFor(bucket string) (bucketSpec, error) {
 	case "hour":
 		return bucketSpec{sqlExpr: "substr(ts, 1, 13) || ':00'", goFmt: "2006-01-02T15:00", step: time.Hour}, nil
 	default:
-		return bucketSpec{}, fmt.Errorf("invalid bucket %q: want day or hour", bucket)
+		return bucketSpec{}, fmt.Errorf("%w %q: want day or hour", ErrInvalidBucket, bucket)
 	}
 }
 
@@ -126,7 +131,7 @@ func (s *Store) ActivityStats(ctx context.Context, since, until time.Time, bucke
 	// Guard against an unbounded gap-fill (e.g. hour buckets over years).
 	start := since.Truncate(spec.step)
 	if until.Sub(start)/spec.step > maxBuckets {
-		return nil, fmt.Errorf("window too large for %s buckets (max %d): narrow the range", bucket, maxBuckets)
+		return nil, fmt.Errorf("%w: window too large for %s buckets (max %d), narrow the range", ErrInvalidBucket, bucket, maxBuckets)
 	}
 
 	cond, cargs := scope.sqlConds()
