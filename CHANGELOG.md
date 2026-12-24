@@ -23,7 +23,10 @@ Notable changes to wtc. Format loosely follows [Keep a Changelog](https://keepac
 - **New events never appeared in the timeline until a reload.** The live refresh
   kept asking for a window that ended when the page was opened. Changes, delivery
   metrics and Where now refresh live too.
-
+- **Rules and tag patterns couldn't be saved or reset from a portal on another
+  origin.** The CORS preflight allowed only GET and POST; it now also allows the
+  PUT and DELETE those actions use. Only origins in `allowed_origins` are
+  affected, and the API token is still required.
 - **The scope bar's custom range end was ignored on Dashboard and Changes.** Both
   pages sent only `since`, so a custom window ending in the past silently
   reported everything up to now. `until` is now threaded into

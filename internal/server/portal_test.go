@@ -285,6 +285,12 @@ func TestCORS(t *testing.T) {
 		if got := resp.Header.Get("Access-Control-Allow-Origin"); got != allowed {
 			t.Fatalf("ACAO = %q, want %q", got, allowed)
 		}
+		// The portal edits rules with PUT and resets them with DELETE.
+		for _, m := range []string{"GET", "POST", "PUT", "DELETE"} {
+			if got := resp.Header.Get("Access-Control-Allow-Methods"); !strings.Contains(got, m) {
+				t.Errorf("preflight must allow %s, got %q", m, got)
+			}
+		}
 		if !strings.Contains(resp.Header.Get("Access-Control-Allow-Headers"), "Authorization") {
 			t.Fatalf("preflight must allow the Authorization header, got %q", resp.Header.Get("Access-Control-Allow-Headers"))
 		}
