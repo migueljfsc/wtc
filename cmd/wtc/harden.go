@@ -53,22 +53,23 @@ server; large ranges never buffer. Ordering is newest first, like wtc log.`,
 				params.Set(flag, model.FormatTS(ts))
 			}
 
-			w := cmd.OutOrStdout()
-			if out != "" && out != "-" {
-				fh, err := os.Create(out)
-				if err != nil {
-					return err
-				}
-				defer func() { _ = fh.Close() }()
-				w = fh
+			path := "/api/export?" + params.Encode()
+			if out == "" || out == "-" {
+				_, err := flags.resolve().Download(cmd.Context(), path, cmd.OutOrStdout())
+				return err
 			}
-			n, err := flags.resolve().Download(cmd.Context(), "/api/export?"+params.Encode(), w)
+			fh, err := os.Create(out)
 			if err != nil {
 				return err
 			}
-			if out != "" && out != "-" {
-				_, _ = fmt.Fprintf(cmd.OutOrStdout(), "exported %d bytes to %s\n", n, out)
+			n, err := flags.resolve().Download(cmd.Context(), path, fh)
+			if cerr := fh.Close(); err == nil {
+				err = cerr
 			}
+			if err != nil {
+				return fmt.Errorf("%s is incomplete: %w", out, err)
+			}
+			_, _ = fmt.Fprintf(cmd.OutOrStdout(), "exported %d bytes to %s\n", n, out)
 			return nil
 		},
 	}

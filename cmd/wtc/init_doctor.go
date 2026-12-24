@@ -1,7 +1,6 @@
 package main
 
 import (
-	"encoding/json"
 	"fmt"
 	"os"
 	"text/tabwriter"
@@ -84,9 +83,7 @@ func newDoctorCmd(flags *clientFlags) *cobra.Command {
 				return err
 			}
 			if asJSON {
-				enc := json.NewEncoder(cmd.OutOrStdout())
-				enc.SetIndent("", "  ")
-				return enc.Encode(r)
+				return jsonOut(cmd, r)
 			}
 
 			out := cmd.OutOrStdout()
@@ -118,11 +115,11 @@ func newDoctorCmd(flags *clientFlags) *cobra.Command {
 				_, _ = fmt.Fprintf(out, "\nclock-skew flagged (|ts−ingested|>10m, 24h): %d\n", r.ClockSkew24h)
 			}
 			if len(r.Poll) > 0 {
-				_, _ = fmt.Fprintln(out, "\ngithub poller watermarks:")
+				_, _ = fmt.Fprintln(out, "\npoller watermarks:")
 				pw := tabwriter.NewWriter(out, 2, 4, 2, ' ', 0)
 				for _, p := range r.Poll {
 					_, _ = fmt.Fprintf(pw, "  %s\t%s\t%s\n", p.Repo, p.Resource,
-						p.Watermark.Local().Format("2006-01-02 15:04"))
+						localTime(p.Watermark))
 				}
 				_ = pw.Flush()
 			}
@@ -136,7 +133,7 @@ func newDoctorCmd(flags *clientFlags) *cobra.Command {
 				_, _ = fmt.Fprintln(out, "\nwebhook mapping errors (deliveries rejected — template never guessed):")
 				for _, e := range r.WebhookMappingErrors {
 					_, _ = fmt.Fprintf(out, "  %s: %d error(s), last %s — %s\n",
-						e.Source, e.Count, e.LastAt.Local().Format("2006-01-02 15:04"), e.LastError)
+						e.Source, e.Count, localTime(e.LastAt), e.LastError)
 				}
 			}
 

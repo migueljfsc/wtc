@@ -2,7 +2,6 @@ package main
 
 import (
 	"cmp"
-	"encoding/json"
 	"fmt"
 	"math"
 	"net/url"
@@ -30,26 +29,10 @@ func newLogCmd(flags *clientFlags) *cobra.Command {
 		Example: `  wtc log --env prod --since 2h
   wtc log --service api --since 7d --json`,
 		RunE: func(cmd *cobra.Command, _ []string) error {
-			now := time.Now()
-
-			sinceTS, err := parseTimeRef(since, now)
+			params, err := periodParams(since, until)
 			if err != nil {
-				return fmt.Errorf("--since: %w", err)
+				return err
 			}
-
-			var untilTS time.Time
-			if until != "" {
-				untilTS, err = parseTimeRef(until, now)
-				if err != nil {
-					return fmt.Errorf("--until: %w", err)
-				}
-				if untilTS.Before(sinceTS) {
-					return fmt.Errorf("empty window: --until (%s) is older than --since (%s, default 24h) — set --since explicitly",
-						untilTS.Local().Format(time.RFC3339), sinceTS.Local().Format(time.RFC3339))
-				}
-			}
-
-			params := url.Values{}
 			set := func(k, v string) {
 				if v != "" {
 					params.Set(k, v)
@@ -64,10 +47,6 @@ func newLogCmd(flags *clientFlags) *cobra.Command {
 			set("status", status)
 			set("q", query)
 			params.Set("limit", strconv.Itoa(limit))
-			params.Set("since", model.FormatTS(sinceTS))
-			if !untilTS.IsZero() {
-				params.Set("until", model.FormatTS(untilTS))
-			}
 
 			resp, err := flags.resolve().Events(cmd.Context(), params)
 			if err != nil {
@@ -77,9 +56,7 @@ func newLogCmd(flags *clientFlags) *cobra.Command {
 			if asJSON {
 				// Full response object: scripted consumers need next_cursor
 				// to detect truncation and paginate.
-				enc := json.NewEncoder(cmd.OutOrStdout())
-				enc.SetIndent("", "  ")
-				return enc.Encode(resp)
+				return jsonOut(cmd, resp)
 			}
 
 			if len(resp.Events) == 0 {
@@ -91,7 +68,7 @@ func newLogCmd(flags *clientFlags) *cobra.Command {
 			_, _ = fmt.Fprintln(w, "TIME\tENV\tKIND\tSTATUS\tSERVICE\tTITLE\tACTOR")
 			for _, ev := range resp.Events {
 				_, _ = fmt.Fprintf(w, "%s\t%s\t%s\t%s\t%s\t%s\t%s\n",
-					ev.TS.Local().Format("2006-01-02 15:04"),
+					localTime(ev.TS),
 					cmp.Or(ev.Env, "-"), ev.Kind, ev.Status,
 					cmp.Or(ev.Service, "-"), ev.Title, cmp.Or(ev.Actor, "-"),
 				)
@@ -120,6 +97,32 @@ func newLogCmd(flags *clientFlags) *cobra.Command {
 	f.IntVar(&limit, "limit", 100, "max events")
 	f.BoolVar(&asJSON, "json", false, "output JSON")
 	return cmd
+}
+
+// localTime renders an instant for the terminal.
+func localTime(t time.Time) string { return t.Local().Format("2006-01-02 15:04") }
+
+// periodParams turns --since and --until into query parameters. An empty until
+// means now.
+func periodParams(since, until string) (url.Values, error) {
+	now := time.Now()
+	from, err := parseTimeRef(since, now)
+	if err != nil {
+		return nil, fmt.Errorf("--since: %w", err)
+	}
+	params := url.Values{"since": {model.FormatTS(from)}}
+	if until == "" {
+		return params, nil
+	}
+	to, err := parseTimeRef(until, now)
+	if err != nil {
+		return nil, fmt.Errorf("--until: %w", err)
+	}
+	if to.Before(from) {
+		return nil, fmt.Errorf("empty window: --until (%s) is before --since (%s)", localTime(to), localTime(from))
+	}
+	params.Set("until", model.FormatTS(to))
+	return params, nil
 }
 
 var relPattern = regexp.MustCompile(`^(\d+)([smhdw])$`)

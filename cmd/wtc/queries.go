@@ -44,7 +44,7 @@ func newWhereCmd(flags *clientFlags) *cobra.Command {
 			_, _ = fmt.Fprintf(out, "%s\n", r.Sha)
 			for _, b := range r.Builds {
 				_, _ = fmt.Fprintf(out, "  BUILD    %s  %s  %s  %s\n",
-					b.TS.Local().Format("2006-01-02 15:04"), b.Status, cmp.Or(b.Service, "-"), b.Title)
+					localTime(b.TS), b.Status, cmp.Or(b.Service, "-"), b.Title)
 			}
 			if len(r.Builds) == 0 {
 				_, _ = fmt.Fprintln(out, "  BUILD    (none recorded)")
@@ -53,7 +53,7 @@ func newWhereCmd(flags *clientFlags) *cobra.Command {
 				_, _ = fmt.Fprintf(out, "  ENV %s\n", cmp.Or(e.Env, "(unmapped)"))
 				if e.Intent != nil {
 					_, _ = fmt.Fprintf(out, "    intent   %s  %s  %s\n",
-						e.Intent.TS.Local().Format("2006-01-02 15:04"), e.Intent.Kind, e.Intent.Title)
+						localTime(e.Intent.TS), e.Intent.Kind, e.Intent.Title)
 				}
 				if e.Applied != nil {
 					lag := ""
@@ -61,7 +61,7 @@ func newWhereCmd(flags *clientFlags) *cobra.Command {
 						lag = fmt.Sprintf("  (lag %s)", (time.Duration(*e.LagMS) * time.Millisecond).Round(time.Second))
 					}
 					_, _ = fmt.Fprintf(out, "    applied  %s  %s  %s%s\n",
-						e.Applied.TS.Local().Format("2006-01-02 15:04"), e.Applied.Status, e.Applied.Title, lag)
+						localTime(e.Applied.TS), e.Applied.Status, e.Applied.Title, lag)
 				}
 				for _, u := range e.Unknown {
 					_, _ = fmt.Fprintf(out, "    unknown  %s\n", u)
@@ -89,18 +89,9 @@ the envs it reached even though each env's deploy is a distinct manifests
 revision. Use "wtc where <sha>" to expand one change's full journey.`,
 		Example: "  wtc changes --since 7d\n  wtc changes --since 24h --json",
 		RunE: func(cmd *cobra.Command, _ []string) error {
-			now := time.Now()
-			sinceTS, err := parseTimeRef(since, now)
+			params, err := periodParams(since, until)
 			if err != nil {
-				return fmt.Errorf("--since: %w", err)
-			}
-			params := url.Values{"since": {model.FormatTS(sinceTS)}}
-			if until != "" {
-				u, err := parseTimeRef(until, now)
-				if err != nil {
-					return fmt.Errorf("--until: %w", err)
-				}
-				params.Set("until", model.FormatTS(u))
+				return err
 			}
 
 			r, err := flags.resolve().Changesets(cmd.Context(), params)
@@ -128,7 +119,7 @@ revision. Use "wtc where <sha>" to expand one change's full journey.`,
 				_, _ = fmt.Fprintf(w, "%s\t%s\t%s\t%s\t%s\t%s\n",
 					short7(cs.Sha), cmp.Or(strings.Join(cs.Services, ","), "-"),
 					cmp.Or(strings.Join(cs.Envs, ","), "-"), status,
-					cs.LastTS.Local().Format("2006-01-02 15:04"), firstLine(cs.Title))
+					localTime(cs.LastTS), firstLine(cs.Title))
 			}
 			return w.Flush()
 		},
@@ -165,18 +156,9 @@ overall and grouped by env and owning team, plus lead time (build/merge →
 deploy) per env. Deploy frequency is on the portal's Insights page.`,
 		Example: "  wtc dora --since 30d\n  wtc dora --since 90d --window 2h --json",
 		RunE: func(cmd *cobra.Command, _ []string) error {
-			now := time.Now()
-			sinceTS, err := parseTimeRef(since, now)
+			params, err := periodParams(since, until)
 			if err != nil {
-				return fmt.Errorf("--since: %w", err)
-			}
-			params := url.Values{"since": {model.FormatTS(sinceTS)}}
-			if until != "" {
-				u, err := parseTimeRef(until, now)
-				if err != nil {
-					return fmt.Errorf("--until: %w", err)
-				}
-				params.Set("until", model.FormatTS(u))
+				return err
 			}
 			if window != "" {
 				params.Set("window", window)

@@ -20,6 +20,13 @@ import (
 	"github.com/migueljfsc/wtc/internal/store"
 )
 
+const (
+	// requestTimeout covers one API call; downloads have none.
+	requestTimeout = 30 * time.Second
+	// maxErrorBytes is how much of an error reply is read.
+	maxErrorBytes = 4096
+)
+
 // Client talks to a running `wtc serve`.
 type Client struct {
 	base  string
@@ -32,8 +39,30 @@ func New(base, token string) *Client {
 	return &Client{
 		base:  strings.TrimRight(base, "/"),
 		token: token,
-		http:  &http.Client{Timeout: 30 * time.Second},
+		http:  &http.Client{Timeout: requestTimeout},
 	}
+}
+
+// send performs one request and turns an error status into an error. The caller
+// closes the response body.
+func (c *Client) send(hc *http.Client, req *http.Request) (*http.Response, error) {
+	if c.token != "" {
+		req.Header.Set("Authorization", "Bearer "+c.token)
+	}
+	resp, err := hc.Do(req)
+	if err != nil {
+		return nil, fmt.Errorf("wtc server unreachable at %s: %w", c.base, err)
+	}
+	if resp.StatusCode < http.StatusBadRequest {
+		return resp, nil
+	}
+	defer func() { _ = resp.Body.Close() }()
+	var apiErr server.ErrorResponse
+	data, _ := io.ReadAll(io.LimitReader(resp.Body, maxErrorBytes))
+	if json.Unmarshal(data, &apiErr) == nil && apiErr.Error != "" {
+		return nil, fmt.Errorf("server: %s (HTTP %d)", apiErr.Error, resp.StatusCode)
+	}
+	return nil, fmt.Errorf("server: HTTP %d", resp.StatusCode)
 }
 
 func (c *Client) do(ctx context.Context, method, path string, body, out any) error {
@@ -45,7 +74,6 @@ func (c *Client) do(ctx context.Context, method, path string, body, out any) err
 		}
 		reader = bytes.NewReader(data)
 	}
-
 	req, err := http.NewRequestWithContext(ctx, method, c.base+path, reader)
 	if err != nil {
 		return fmt.Errorf("build request: %w", err)
@@ -53,25 +81,11 @@ func (c *Client) do(ctx context.Context, method, path string, body, out any) err
 	if body != nil {
 		req.Header.Set("Content-Type", "application/json")
 	}
-	if c.token != "" {
-		req.Header.Set("Authorization", "Bearer "+c.token)
-	}
-
-	resp, err := c.http.Do(req)
+	resp, err := c.send(c.http, req)
 	if err != nil {
-		return fmt.Errorf("wtc server unreachable at %s: %w", c.base, err)
+		return err
 	}
 	defer func() { _ = resp.Body.Close() }()
-
-	if resp.StatusCode >= 400 {
-		var apiErr server.ErrorResponse
-		data, _ := io.ReadAll(io.LimitReader(resp.Body, 4096))
-		if json.Unmarshal(data, &apiErr) == nil && apiErr.Error != "" {
-			return fmt.Errorf("server: %s (HTTP %d)", apiErr.Error, resp.StatusCode)
-		}
-		return fmt.Errorf("server: HTTP %d", resp.StatusCode)
-	}
-
 	if out != nil {
 		if err := json.NewDecoder(resp.Body).Decode(out); err != nil {
 			return fmt.Errorf("decode response: %w", err)
@@ -179,22 +193,11 @@ func (c *Client) Download(ctx context.Context, path string, w io.Writer) (int64,
 	if err != nil {
 		return 0, fmt.Errorf("build request: %w", err)
 	}
-	if c.token != "" {
-		req.Header.Set("Authorization", "Bearer "+c.token)
-	}
-	resp, err := (&http.Client{}).Do(req)
+	resp, err := c.send(&http.Client{}, req)
 	if err != nil {
-		return 0, fmt.Errorf("wtc server unreachable at %s: %w", c.base, err)
+		return 0, err
 	}
 	defer func() { _ = resp.Body.Close() }()
-	if resp.StatusCode >= 400 {
-		var apiErr server.ErrorResponse
-		data, _ := io.ReadAll(io.LimitReader(resp.Body, 4096))
-		if json.Unmarshal(data, &apiErr) == nil && apiErr.Error != "" {
-			return 0, fmt.Errorf("server: %s (HTTP %d)", apiErr.Error, resp.StatusCode)
-		}
-		return 0, fmt.Errorf("server: HTTP %d", resp.StatusCode)
-	}
 	n, err := io.Copy(w, resp.Body)
 	if err != nil {
 		return n, fmt.Errorf("stream response: %w", err)
