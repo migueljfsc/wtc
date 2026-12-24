@@ -26,8 +26,9 @@ coverage.html
 /dev/*.local.yaml
 *.local.yaml
 
-# Build roadmap — kept local only, not published
+# Roadmap, designs and plans — kept local only, not published
 /docs/PLAN.md
+/docs/superpowers/
 
 # Editor / OS
 .DS_Store
