@@ -118,3 +118,76 @@ func TestChangesetsScoped(t *testing.T) {
 		t.Errorf("env-scoped change lost its build event: kinds=%v", cs.Kinds)
 	}
 }
+
+// Stages carry each env's current state for one commit: the latest deploy by
+// source time wins, whatever order events arrive in, but a cluster or service
+// that is still failing is never hidden by a healthy one.
+func TestChangesetStages(t *testing.T) {
+	const sha = "abcdef1234567890abcdef1234567890abcdef12"
+	base := time.Date(2026, 6, 1, 12, 0, 0, 0, time.UTC)
+	at := func(min int) time.Time { return base.Add(time.Duration(min) * time.Minute) }
+	deploy := func(key, env, cluster string, status model.Status, min int) *model.Event {
+		return &model.Event{DedupKey: key, Source: model.SourceFlux, Kind: model.KindDeploy, Env: env, Cluster: cluster,
+			Service: "api", Status: status, Artifact: "registry/api:sha-abcdef1", URL: "https://ci/" + key, TS: at(min)}
+	}
+	type stage struct {
+		env    string
+		status model.Status
+		min    int
+		url    string
+	}
+	tests := []struct {
+		name   string
+		events []*model.Event
+		want   []stage
+	}{
+		{"no deploys", nil, []stage{}},
+		{"failure then success", []*model.Event{
+			deploy("a", "dev", "", model.StatusFailed, 1), deploy("b", "dev", "", model.StatusSucceeded, 5),
+		}, []stage{{"dev", model.StatusSucceeded, 5, "https://ci/b"}}},
+		{"success then failure", []*model.Event{
+			deploy("a", "dev", "", model.StatusSucceeded, 1), deploy("b", "dev", "", model.StatusFailed, 5),
+		}, []stage{{"dev", model.StatusFailed, 5, "https://ci/b"}}},
+		{"older deploy arriving late", []*model.Event{
+			deploy("b", "dev", "", model.StatusSucceeded, 5), deploy("a", "dev", "", model.StatusFailed, 1),
+		}, []stage{{"dev", model.StatusSucceeded, 5, "https://ci/b"}}},
+		{"one of two clusters still failing", []*model.Event{
+			deploy("a", "prod", "eu", model.StatusFailed, 1), deploy("b", "prod", "us", model.StatusSucceeded, 5),
+		}, []stage{{"prod", model.StatusFailed, 1, "https://ci/a"}}},
+		{"in progress, several envs", []*model.Event{
+			deploy("a", "dev", "", model.StatusSucceeded, 1), deploy("b", "prod", "", model.StatusStarted, 5),
+		}, []stage{{"dev", model.StatusSucceeded, 1, "https://ci/a"}, {"prod", model.StatusStarted, 5, "https://ci/b"}}},
+		{"deploy with no env is no stage", []*model.Event{deploy("a", "", "", model.StatusSucceeded, 1)}, []stage{}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			st := doraStore(t)
+			ingestEv(t, st, &model.Event{DedupKey: "build", Source: model.SourceGitHub, Kind: model.KindBuild, Service: "api",
+				Status: model.StatusSucceeded, Ref: sha, URL: "https://ci/build", TS: base})
+			for _, e := range tt.events {
+				ingestEv(t, st, e)
+			}
+			r, err := Changesets(context.Background(), st, resolver(t), at(-60), at(60), store.AggScope{})
+			if err != nil {
+				t.Fatal(err)
+			}
+			if len(r.Changesets) != 1 {
+				t.Fatalf("got %d changesets, want 1", len(r.Changesets))
+			}
+			cs := r.Changesets[0]
+			got := make([]stage, 0, len(cs.Stages))
+			for _, s := range cs.Stages {
+				got = append(got, stage{s.Env, s.Status, int(s.TS.Sub(base).Minutes()), s.URL})
+			}
+			if !reflect.DeepEqual(got, tt.want) {
+				t.Errorf("stages = %+v, want %+v", got, tt.want)
+			}
+			if cs.Stages == nil {
+				t.Error("stages must be an array, never null")
+			}
+			if cs.Build == nil || cs.Build.Status != model.StatusSucceeded || !cs.Build.TS.Equal(base) || cs.Build.URL != "https://ci/build" {
+				t.Errorf("build = %+v, want the build event's state", cs.Build)
+			}
+		})
+	}
+}

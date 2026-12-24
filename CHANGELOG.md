@@ -4,6 +4,14 @@ Notable changes to wtc. Format loosely follows [Keep a Changelog](https://keepac
 
 ## [Unreleased]
 
+### Added
+
+- **`GET /api/v1/changesets` says where each change stands per environment.** New
+  `stages` (env, status, time and link of its latest deploy) and `build` fields;
+  existing fields are unchanged. When an environment has several clusters or
+  services, one that is still failing is what shows. `wtc changes --json`
+  includes both.
+
 ### Changed
 
 - **The portal has a new look and a new logo.** Color now shows how recent a
