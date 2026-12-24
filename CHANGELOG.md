@@ -50,9 +50,55 @@ Notable changes to wtc. Format loosely follows [Keep a Changelog](https://keepac
 - The board replaces the Changes and Where pages; their links still work. The
   dashboard is now called Insights and starts with your environments in promotion
   order.
+- **One setting decides which environments are short-lived.**
+  `retention.ephemeral_env_pattern` (default `pr-*`) now also decides what the
+  env matrix and the portal leave out, and applies with retention off too.
+- **Faster over long windows.** `diff`, the env matrix, DORA and changesets no
+  longer load raw payloads: 10 to 18 times faster over 20,000 events.
+- **`GET /api/v1/stream` sends an event again when its status changes**, so a
+  running deploy turns green or red in the portal without a reload.
+- **The chart drops privileges the pods don't need**: no Linux capabilities, no
+  privilege escalation and no cluster API token for wtc. New values
+  `podSecurityContext` and `securityContext`; running as another user stays
+  opt-in, because existing volumes belong to root.
+- wtc and the portal send basic security headers, so other sites can no longer
+  show them in a frame. The portal image also compresses its responses.
+- `GET /api/v1/feed` takes the same filters as `/events`. CSV exports have an
+  `owner` column at the end.
+- `wtc handoff --json` lists failures without their raw payload.
 
 ### Fixed
 
+- **The GitHub and GitLab pollers lost events after a busy period or on a first
+  sync.** Only the newest page was read before moving on. Every page is read now.
+  Runs that take over an hour also get their outcome, a commit dated in the
+  future no longer stops polling, and image bumps with a trailing comment are
+  found. Events missed before this fix are not fetched again.
+- **More secrets are redacted before storage**: `DB_PASSWORD=`, `client_secret`,
+  `--password x`, `user:pass@` in URLs, and GitLab, Slack and GitHub app tokens.
+  Redacted JSON payloads stay valid JSON. Rows already stored are not changed.
+- **Slack and webhook addresses no longer appear in the log** when a digest or
+  notification fails to send.
+- **`wtc wrap` could hang or lose the outcome.** Plain lines in terraform's
+  `-json` output blocked the command, Ctrl-C ended wtc before it reported, SIGTERM
+  never reached the command, and an unreachable server could hold it up for 30s.
+- **`wtc backup` failed in the container image**, which has no temp directory. The
+  snapshot is now written next to the ledger.
+- **Handoff and the Slack digest stopped at 1,000 events** and dropped the oldest.
+  They now count the whole window.
+- Notifications were lost when a sender hung up early.
+- A Flux or Argo CD event that failed to store blocked its own retry.
+- An export that broke off looked like a complete file. The download now fails.
+- Two rule edits at once could leave a different set running than the one stored.
+- Open live streams held up a shutdown for 10 seconds.
+- Storage failures answered 404 or 400. They are now 500.
+- A webhook mapping that renders an unknown kind or status answers 422 with the
+  value and shows up in `wtc doctor`. It was a 500 that said "storage error".
+- **The built-in timeline page linked any address an event carried**, including
+  `javascript:` ones, which could have read the API token. It only links http and
+  https now.
+- The portal returns to sign-in when its token stops working, loads what it missed
+  while disconnected, and says when resetting the rules fails.
 - **`wtc blast` and `wtc around` looked back from when a resolved alert ended.**
   A deploy made while it was firing, even the fix, could be ranked as the cause.
   They now look back from when it began. The other way round, `wtc blast` on a
