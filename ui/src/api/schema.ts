@@ -886,7 +886,6 @@ export interface components {
             poller_enabled: boolean;
             /** @description Poller scope; empty with poller_enabled means auto-discovery. Entries may be globs. */
             repos: string[];
-            infra_path: string;
             /** @description First-poll history window, e.g. "1d", "7d". */
             backfill: string;
         };
@@ -897,7 +896,6 @@ export interface components {
             poll_interval: string;
             poller_enabled: boolean;
             projects: string[];
-            infra_path: string;
             /** @description First-poll history window. */
             backfill: string;
         };
@@ -983,6 +981,8 @@ export interface components {
             digest: components["schemas"]["ConfigDigest"];
             retention: components["schemas"]["ConfigRetention"];
             metrics: components["schemas"]["ConfigMetrics"];
+            /** @description Promotion order, first env to last. Empty: clients go by well-known names. */
+            env_order: string[];
             rules: components["schemas"]["Rule"][];
             tag_patterns: string[];
             /** @description true when rules come from a DB override rather than the YAML baseline. */

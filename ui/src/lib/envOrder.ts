@@ -1,16 +1,24 @@
-// There is no server-side env ordering, so the portal applies a promotion-order
-// heuristic for matrix columns: known stage names first (dev → … → prod), the
-// rest alphabetical. Ephemeral envs are set apart by the server's own pattern.
-const PREF = [
+// Envs sort in promotion order: the server's env_order when it has one, else
+// well-known stage names (dev → … → prod). The rest follow alphabetically.
+// Ephemeral envs are set apart by the server's own pattern.
+const WELL_KNOWN = [
   "dev", "development", "test", "qa", "int", "integration",
   "stage", "staging", "preprod", "pre-prod", "uat", "canary",
   "prod", "production",
 ];
+let stages = WELL_KNOWN;
+let configured = false;
+
+/** Use the order the server is configured with; empty means it has none. */
+export function setEnvOrder(order: string[]) {
+  configured = order.length > 0;
+  stages = configured ? order.map((env) => env.toLowerCase()) : WELL_KNOWN;
+}
 
 export function orderEnvs(envs: string[]): string[] {
   return [...envs].sort((a, b) => {
-    const ia = PREF.indexOf(a.toLowerCase());
-    const ib = PREF.indexOf(b.toLowerCase());
+    const ia = stages.indexOf(a.toLowerCase());
+    const ib = stages.indexOf(b.toLowerCase());
     if (ia !== -1 && ib !== -1) return ia - ib;
     if (ia !== -1) return -1;
     if (ib !== -1) return 1;
@@ -20,16 +28,18 @@ export function orderEnvs(envs: string[]): string[] {
 
 /** Does this env have a known place in the promotion order? */
 export function isStage(env: string): boolean {
-  return PREF.includes(env.toLowerCase());
+  return stages.includes(env.toLowerCase());
 }
 
 /**
- * The env changes are heading for, given envs in promotion order: prod by name,
- * else the last known stage. Unknown envs sort last, so "the last one" is wrong.
+ * The env changes are heading for, given envs in promotion order: the last one of
+ * the configured order, else prod by name, else the last known stage. Unknown envs
+ * sort last, so "the last one" is wrong.
  */
 export function targetEnv(envs: string[]): string | undefined {
   const last = (test: (env: string) => boolean) => envs.filter(test).pop();
-  return last((e) => /^prod(uction)?$/i.test(e)) ?? last((e) => /^prod/i.test(e)) ?? last(isStage) ?? last(() => true);
+  const listed = configured ? last(isStage) : undefined;
+  return listed ?? last((e) => /^prod(uction)?$/i.test(e)) ?? last((e) => /^prod/i.test(e)) ?? last(isStage) ?? last(() => true);
 }
 
 /** The server's default retention.ephemeral_env_pattern. */

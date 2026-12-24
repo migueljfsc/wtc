@@ -133,7 +133,6 @@ function Sources({ cfg }: { cfg: ConfigResponse }) {
           <KV k="repos" v={gh.repos.length > 0 ? gh.repos.join(", ") : "auto-discover (all accessible)"} />
         )}
         {gh.poller_enabled && <KV k="backfill" v={gh.backfill} />}
-        <KV k="infra path" v={gh.infra_path} />
       </SourceCard>
 
       <SourceCard
@@ -147,7 +146,6 @@ function Sources({ cfg }: { cfg: ConfigResponse }) {
         {gl.poller_enabled && <KV k="poll interval" v={gl.poll_interval} />}
         {gl.projects.length > 0 && <KV k="projects" v={gl.projects.join(", ")} />}
         {gl.poller_enabled && <KV k="backfill" v={gl.backfill} />}
-        <KV k="infra path" v={gl.infra_path} />
       </SourceCard>
 
       <SourceCard name="flux" modes={flux.hmac_key ? ["webhook"] : []} health={healthBy.get("flux")}>
@@ -205,6 +203,7 @@ function StorageServer({ cfg }: { cfg: ConfigResponse }) {
         <CardContent className="space-y-1.5">
           <KV k="listen" v={cfg.server.listen} />
           <KV k="cors origins" v={cfg.server.cors_origins.join(", ")} />
+          <KV k="promotion order" v={cfg.env_order?.join(", ") || "By name: dev, staging, prod and similar"} mono={false} />
           <KV k="api tokens" v={`${cfg.auth.api_tokens.length} configured`} mono={false} />
           {cfg.metrics.listen && <KV k="metrics listener" v={`${cfg.metrics.listen} (unauthenticated)`} />}
           {cfg.server.capture_enabled && (
