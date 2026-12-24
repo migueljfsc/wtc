@@ -1,4 +1,4 @@
-package main
+package demo
 
 import (
 	"strings"
@@ -8,9 +8,9 @@ import (
 	"github.com/migueljfsc/wtc/internal/model"
 )
 
-func TestBuildDemoEventsValid(t *testing.T) {
+func TestEventsValid(t *testing.T) {
 	now := time.Date(2026, 7, 15, 12, 0, 0, 0, time.UTC)
-	reqs, exampleSHA := buildDemoEvents(now, 7, "testrun")
+	reqs, exampleSHA := Events(now, 7, "testrun")
 
 	if len(reqs) == 0 {
 		t.Fatal("no events generated")
@@ -49,7 +49,7 @@ func TestBuildDemoEventsValid(t *testing.T) {
 	// The seed must produce real staging↔prod drift for at least one service,
 	// so `wtc diff staging prod` is non-trivial in the demo.
 	drift := false
-	for _, svc := range demoServices {
+	for _, svc := range services {
 		s, okS := latest[svc+"/staging"]
 		p, okP := latest[svc+"/prod"]
 		if okS && (!okP || s.After(p)) {
@@ -62,10 +62,10 @@ func TestBuildDemoEventsValid(t *testing.T) {
 	}
 }
 
-func TestBuildDemoEventsRunNamespacing(t *testing.T) {
+func TestEventsRunNamespacing(t *testing.T) {
 	now := time.Now().UTC()
-	a, _ := buildDemoEvents(now, 3, "run-a")
-	b, _ := buildDemoEvents(now, 3, "run-b")
+	a, _ := Events(now, 3, "run-a")
+	b, _ := Events(now, 3, "run-b")
 
 	keys := map[string]bool{}
 	for _, r := range a {
@@ -81,10 +81,10 @@ func TestBuildDemoEventsRunNamespacing(t *testing.T) {
 	}
 }
 
-func TestBuildDemoEventsSingleDay(t *testing.T) {
+func TestEventsSingleDay(t *testing.T) {
 	// days==1: no release is old enough to reach prod; must not panic and must
 	// still return a usable example sha.
-	reqs, sha := buildDemoEvents(time.Now().UTC(), 1, "one")
+	reqs, sha := Events(time.Now().UTC(), 1, "one")
 	if len(reqs) == 0 || len(sha) < 7 {
 		t.Fatalf("days=1 produced %d events, sha %q", len(reqs), sha)
 	}
@@ -92,9 +92,9 @@ func TestBuildDemoEventsSingleDay(t *testing.T) {
 
 // The demo is the first thing people see, so it has to hold one of everything
 // the views treat specially.
-func TestBuildDemoEventsTellAStory(t *testing.T) {
+func TestEventsTellAStory(t *testing.T) {
 	now := time.Date(2026, 7, 15, 12, 0, 0, 0, time.UTC)
-	reqs, _ := buildDemoEvents(now, 7, "story")
+	reqs, _ := Events(now, 7, "story")
 
 	var failedDeploy, resolvedAlert bool
 	var openAlert, lastProd time.Time
@@ -134,14 +134,66 @@ func TestBuildDemoEventsTellAStory(t *testing.T) {
 	}
 }
 
-func TestBuildDemoEventsNeverInTheFuture(t *testing.T) {
+func TestEventsNeverInTheFuture(t *testing.T) {
 	now := time.Date(2026, 7, 15, 12, 0, 0, 0, time.UTC)
 	for days := 1; days <= 45; days++ {
-		reqs, _ := buildDemoEvents(now, days, "future")
+		reqs, _ := Events(now, days, "future")
 		for _, r := range reqs {
 			if ts, err := time.Parse(time.RFC3339, r.TS); err != nil || ts.After(now) {
 				t.Errorf("--days %d: %q at %s", days, r.Title, r.TS)
 			}
+		}
+	}
+}
+
+// The live demo plays these for as long as the page is open.
+func TestLive(t *testing.T) {
+	now := time.Date(2026, 7, 15, 12, 0, 0, 0, time.UTC)
+	seeded, _ := Events(now, 7, "live")
+	titles := map[string]bool{}
+	for _, r := range seeded {
+		titles[r.Title] = true
+	}
+
+	rows := map[string]string{} // dedup key → last status
+	refs := map[string]map[string]bool{}
+	for step := range 5 * LiveSteps {
+		r := Live(now.Add(time.Duration(step)*time.Second), "live", step)
+		ev, err := r.ToEvent(now)
+		if err != nil {
+			t.Fatalf("step %d: %v", step, err)
+		}
+		if ev.Kind == model.KindBuild && step%LiveSteps == 0 && titles[r.Title] {
+			t.Errorf("step %d: %q is not a new change", step, r.Title)
+		}
+		titles[r.Title] = true
+		was, seen := rows[r.DedupKey]
+		if started := r.Status == string(model.StatusStarted); started == seen || (seen && was != string(model.StatusStarted)) {
+			t.Errorf("step %d: %q goes from %q to %q", step, r.Title, was, r.Status)
+		}
+		rows[r.DedupKey] = r.Status
+		if refs[r.Ref] == nil {
+			refs[r.Ref] = map[string]bool{}
+		}
+		refs[r.Ref][r.Env] = true
+	}
+	if len(refs) != 5 {
+		t.Errorf("%d changes in 5 rounds", len(refs))
+	}
+	for ref, envs := range refs {
+		for _, env := range []string{"", "dev", "staging", "prod"} {
+			if !envs[env] {
+				t.Errorf("change %s never got to %q", ref[:7], env)
+			}
+		}
+	}
+}
+
+func TestEveryServiceHasAnOwner(t *testing.T) {
+	reqs, _ := Events(time.Now(), 7, "owners")
+	for _, r := range reqs {
+		if r.Service != "" && Owner(r.Service, r.Repo) == "" {
+			t.Errorf("%s has no owner", r.Service)
 		}
 	}
 }
