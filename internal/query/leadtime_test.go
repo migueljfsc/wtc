@@ -17,14 +17,20 @@ func leadGroup(groups []LeadTimeGroup, env string) *LeadTimeGroup {
 	return nil
 }
 
+func leadTimes(t *testing.T, st *store.Store, scope store.AggScope) []LeadTimeGroup {
+	t.Helper()
+	r, err := DORA(context.Background(), st, resolver(t), t0.Add(-time.Hour), t0.Add(4*time.Hour), 0, scope)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return r.LeadTime
+}
+
 // The seed's demo-api change (built at t0) reaches dev at +3m, staging at +12m,
 // and prod at +2h5m. Lead time to each env is that offset from the build.
 func TestLeadTime(t *testing.T) {
 	st := seed(t)
-	lt, err := leadTime(context.Background(), st, resolver(t), t0.Add(-time.Hour), t0.Add(4*time.Hour), store.AggScope{})
-	if err != nil {
-		t.Fatal(err)
-	}
+	lt := leadTimes(t, st, store.AggScope{})
 
 	want := map[string]float64{
 		"dev":     (3 * time.Minute).Seconds(),
@@ -58,10 +64,7 @@ func TestLeadTimeNoIntent(t *testing.T) {
 	st := seed(t)
 	// demo-web only ever has deploys in the seed (no build/merge carrying its
 	// sha), so it never appears in the lead-time output.
-	lt, err := leadTime(context.Background(), st, resolver(t), t0.Add(-time.Hour), t0.Add(4*time.Hour), store.AggScope{Services: []string{"demo-web"}})
-	if err != nil {
-		t.Fatal(err)
-	}
+	lt := leadTimes(t, st, store.AggScope{Services: []string{"demo-web"}})
 	if len(lt) != 0 {
 		t.Errorf("demo-web has no timeable change, got %+v", lt)
 	}
@@ -70,10 +73,7 @@ func TestLeadTimeNoIntent(t *testing.T) {
 // The env scope narrows which envs report lead time.
 func TestLeadTimeScopedEnv(t *testing.T) {
 	st := seed(t)
-	lt, err := leadTime(context.Background(), st, resolver(t), t0.Add(-time.Hour), t0.Add(4*time.Hour), store.AggScope{Envs: []string{"prod"}})
-	if err != nil {
-		t.Fatal(err)
-	}
+	lt := leadTimes(t, st, store.AggScope{Envs: []string{"prod"}})
 	if len(lt) != 1 || lt[0].Env != "prod" {
 		t.Fatalf("env=prod scope => %+v, want prod only", lt)
 	}

@@ -471,14 +471,14 @@ func newHandoffCmd(flags *clientFlags) *cobra.Command {
 			}
 			switch {
 			case slackWebhook != "":
-				if err := notify.Slack(cmd.Context(), slackWebhook, r.SlackText(time.Now())); err != nil {
+				if err := notify.Slack(cmd.Context(), slackWebhook, r.SlackText()); err != nil {
 					return err
 				}
 				_, _ = fmt.Fprintln(cmd.OutOrStdout(), "digest posted to slack")
 			case asJSON:
 				return jsonOut(cmd, r)
 			default:
-				_, _ = fmt.Fprint(cmd.OutOrStdout(), (&r).Markdown(time.Now()))
+				_, _ = fmt.Fprint(cmd.OutOrStdout(), r.Markdown())
 			}
 			return nil
 		},

@@ -1,9 +1,11 @@
 package query
 
 import (
+	"cmp"
 	"context"
 	"fmt"
-	"sort"
+	"maps"
+	"slices"
 	"strings"
 	"time"
 
@@ -35,16 +37,19 @@ type ActorCount struct {
 	Count int    `json:"count"`
 }
 
+// handoffTopActors is how many of the busiest people a handoff names.
+const handoffTopActors = 5
+
 // Handoff aggregates the window's activity.
 func Handoff(ctx context.Context, st *store.Store, since time.Time) (*HandoffReport, error) {
-	all, _, err := st.ListEvents(ctx, store.Filter{Since: since, Limit: 1000})
+	all, err := st.EventsInWindow(ctx, since, time.Time{}, nil)
 	if err != nil {
 		return nil, err
 	}
 
 	r := &HandoffReport{Since: since.UTC(), DeploysByEnv: map[string]EnvStats{}}
 	actorCounts := map[string]int{}
-	for _, ev := range all {
+	for _, ev := range slices.Backward(all) { // newest failures first
 		if ev.Actor != "" {
 			actorCounts[ev.Actor]++
 		}
@@ -70,10 +75,10 @@ func Handoff(ctx context.Context, st *store.Store, since time.Time) (*HandoffRep
 	for actor, n := range actorCounts {
 		r.TopActors = append(r.TopActors, ActorCount{Actor: actor, Count: n})
 	}
-	sortActors(r.TopActors)
-	if len(r.TopActors) > 5 {
-		r.TopActors = r.TopActors[:5]
-	}
+	slices.SortFunc(r.TopActors, func(a, b ActorCount) int {
+		return cmp.Or(cmp.Compare(b.Count, a.Count), cmp.Compare(a.Actor, b.Actor))
+	})
+	r.TopActors = r.TopActors[:min(len(r.TopActors), handoffTopActors)]
 
 	newSvcs, err := st.ServicesFirstSeenSince(ctx, since)
 	if err != nil {
@@ -83,18 +88,10 @@ func Handoff(ctx context.Context, st *store.Store, since time.Time) (*HandoffRep
 	return r, nil
 }
 
-func sortActors(a []ActorCount) {
-	for i := 1; i < len(a); i++ { // tiny n: insertion sort keeps ties stable
-		for j := i; j > 0 && (a[j].Count > a[j-1].Count || (a[j].Count == a[j-1].Count && a[j].Actor < a[j-1].Actor)); j-- {
-			a[j], a[j-1] = a[j-1], a[j]
-		}
-	}
-}
-
 // SlackText renders the digest as Slack mrkdwn (which is not CommonMark:
 // *bold*, no headers, `-` bullets render fine). Kept structurally parallel
 // to Markdown so the two don't drift.
-func (r *HandoffReport) SlackText(now time.Time) string {
+func (r *HandoffReport) SlackText() string {
 	var b strings.Builder
 	fmt.Fprintf(&b, "*Change handoff — since %s*\n", r.Since.Local().Format("2006-01-02 15:04"))
 
@@ -135,16 +132,11 @@ func (r *HandoffReport) SlackText(now time.Time) string {
 }
 
 func sortedEnvs(m map[string]EnvStats) []string {
-	envs := make([]string, 0, len(m))
-	for e := range m {
-		envs = append(envs, e)
-	}
-	sort.Strings(envs)
-	return envs
+	return slices.Sorted(maps.Keys(m))
 }
 
-// Markdown renders the digest for terminals and future Slack posting.
-func (r *HandoffReport) Markdown(now time.Time) string {
+// Markdown renders the digest for terminals.
+func (r *HandoffReport) Markdown() string {
 	var b strings.Builder
 	fmt.Fprintf(&b, "# Change handoff — since %s\n\n", r.Since.Local().Format("2006-01-02 15:04"))
 

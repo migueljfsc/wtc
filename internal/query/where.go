@@ -4,9 +4,9 @@ package query
 
 import (
 	"context"
-	"encoding/json"
 	"fmt"
 	"regexp"
+	"slices"
 	"sort"
 	"strings"
 
@@ -176,23 +176,7 @@ func Where(ctx context.Context, st *store.Store, tags *normalize.TagResolver, in
 // bumpsResolveTo reports whether payload's image_bumps contain a new tag
 // resolving to sha (prefix match — tags may embed the short form).
 func bumpsResolveTo(payload string, tags *normalize.TagResolver, sha string) bool {
-	if payload == "" {
-		return false
-	}
-	var p struct {
-		ImageBumps []struct {
-			New string `json:"new"`
-		} `json:"image_bumps"`
-	}
-	if err := json.Unmarshal([]byte(payload), &p); err != nil {
-		return false
-	}
-	for _, b := range p.ImageBumps {
-		if resolvesTo(tags, b.New, sha) {
-			return true
-		}
-	}
-	return false
+	return slices.ContainsFunc(bumpedTags(payload), func(tag string) bool { return resolvesTo(tags, tag, sha) })
 }
 
 func resolvesTo(tags *normalize.TagResolver, tag, sha string) bool {

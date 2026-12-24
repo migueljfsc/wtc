@@ -1,7 +1,6 @@
 package query
 
 import (
-	"context"
 	"math"
 	"sort"
 	"time"
@@ -30,102 +29,50 @@ type LeadTimeGroup struct {
 }
 
 type ltAccum struct {
-	startTS  time.Time            // earliest intent (build/merge/push) ts; zero = none seen
+	startTS  time.Time            // earliest intent (build/merge/push) ts
 	deployTS map[string]time.Time // env → earliest succeeded deploy ts
 	services set
 	owners   set
 }
 
 // leadTime groups the window's build/merge/push/deploy events by the app commit
-// sha they carry (mirroring Changesets) and derives, per env, the median and
-// p90 of the intent→deploy durations.
-func leadTime(ctx context.Context, st *store.Store, tags *normalize.TagResolver, since, until time.Time, scope store.AggScope) ([]LeadTimeGroup, error) {
-	evs, err := st.EventsInWindow(ctx, since, until,
-		[]model.Kind{model.KindBuild, model.KindMerge, model.KindPush, model.KindDeploy})
-	if err != nil {
-		return nil, err
-	}
-
+// sha they carry, joined like Changesets, and derives per env the median and p90
+// of the intent→deploy durations.
+func leadTime(evs []model.Event, tags *normalize.TagResolver, scope store.AggScope) []LeadTimeGroup {
 	groups := map[string]*ltAccum{}
-	get := func(key string) *ltAccum {
+	joinChanges(evs, tags, func(key, _ string, e model.Event) {
 		g := groups[key]
-		if g == nil {
-			g = &ltAccum{deployTS: map[string]time.Time{}, services: set{}, owners: set{}}
-			groups[key] = g
-		}
-		return g
-	}
-	revToSha := map[string]string{} // manifests revision → short app sha
-
-	// Pass 1: intents (build/merge/push) anchor each sha and its start time.
-	var deploys []model.Event
-	for _, e := range evs {
 		if e.Kind == model.KindDeploy {
-			deploys = append(deploys, e)
-			continue
-		}
-		sha := intentSha(e, tags)
-		if sha == "" {
-			continue
-		}
-		key := short(sha)
-		g := get(key)
-		if g.startTS.IsZero() || e.TS.Before(g.startTS) {
-			g.startTS = e.TS
+			// A sha that never entered the pipeline in-window can't be timed.
+			if g == nil || e.Status != model.StatusSucceeded {
+				return
+			}
+			if cur, ok := g.deployTS[e.Env]; !ok || e.TS.Before(cur) {
+				g.deployTS[e.Env] = e.TS
+			}
+		} else {
+			if g == nil {
+				g = &ltAccum{startTS: e.TS, deployTS: map[string]time.Time{}, services: set{}, owners: set{}}
+				groups[key] = g
+			}
+			if e.TS.Before(g.startTS) {
+				g.startTS = e.TS
+			}
 		}
 		g.services.add(e.Service)
 		g.owners.add(e.Owner)
-		if e.Ref != "" && !refsMatch(e.Ref, sha) {
-			revToSha[e.Ref] = key
-		}
-	}
-
-	// Pass 2: attach succeeded deploys via artifact tag, a bumped manifests
-	// revision, or a ref that is itself the app sha — same joins as Changesets.
-	for _, d := range deploys {
-		if d.Status != model.StatusSucceeded {
-			continue
-		}
-		key := ""
-		if d.Artifact != "" {
-			if s := tags.Resolve(d.Artifact); s != "" {
-				key = short(s)
-			}
-		}
-		if key == "" && d.Ref != "" {
-			if s, ok := revToSha[d.Ref]; ok {
-				key = s
-			}
-		}
-		if key == "" && hexRef.MatchString(d.Ref) {
-			if _, ok := groups[short(d.Ref)]; ok {
-				key = short(d.Ref)
-			}
-		}
-		g := groups[key]
-		if key == "" || g == nil { // sha never entered the pipeline in-window: can't time it
-			continue
-		}
-		g.services.add(d.Service)
-		g.owners.add(d.Owner)
-		if cur, ok := g.deployTS[d.Env]; !ok || d.TS.Before(cur) {
-			g.deployTS[d.Env] = d.TS
-		}
-	}
+	})
 
 	// Per-env samples = deploy − start, with a change-level scope filter (a
 	// change counts if it touched a scoped service and is owned by a scoped
 	// team); env is filtered per sample.
 	samples := map[string][]float64{}
 	for _, g := range groups {
-		if g.startTS.IsZero() {
-			continue
-		}
 		if !anyIn(scope.Services, g.services.sorted()) || !anyIn(scope.Owners, g.owners.sorted()) {
 			continue
 		}
 		for env, dts := range g.deployTS {
-			if env == "" || (len(scope.Envs) > 0 && !anyIn(scope.Envs, []string{env})) {
+			if env == "" || !anyIn(scope.Envs, []string{env}) {
 				continue
 			}
 			if dts.Before(g.startTS) { // clock skew / out-of-order: no negative lead time
@@ -142,7 +89,7 @@ func leadTime(ctx context.Context, st *store.Store, tags *normalize.TagResolver,
 		out = append(out, LeadTimeGroup{Env: env, Samples: len(xs), MedianSeconds: &med, P90Seconds: &p90})
 	}
 	sort.Slice(out, func(i, j int) bool { return out[i].Env < out[j].Env })
-	return out, nil
+	return out
 }
 
 // percentile returns the p-quantile (p in [0,1]) of an ascending-sorted slice,

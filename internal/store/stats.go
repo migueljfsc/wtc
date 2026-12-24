@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"slices"
 	"sort"
 	"strings"
 	"time"
@@ -54,17 +55,7 @@ func (a AggScope) Match(env, cluster, service, owner string) bool {
 		inSet(a.Services, service) && inSet(a.Owners, owner)
 }
 
-func inSet(set []string, v string) bool {
-	if len(set) == 0 {
-		return true
-	}
-	for _, s := range set {
-		if s == v {
-			return true
-		}
-	}
-	return false
-}
+func inSet(set []string, v string) bool { return len(set) == 0 || slices.Contains(set, v) }
 
 // Dashboard aggregations (DORA-ish portal metrics). All grouping is
 // done in SQL over the events table; ts is stored as sortable fixed-width UTC

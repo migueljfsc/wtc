@@ -45,9 +45,6 @@ type DORAReport struct {
 	LeadTime      []LeadTimeGroup `json:"lead_time"` // build/merge → deploy, per env: median + p90
 }
 
-// farFuture is an open end for time-range queries.
-var farFuture = time.Date(9999, 1, 1, 0, 0, 0, 0, time.UTC)
-
 type doraAccum struct {
 	deploys, failures, incidents int
 	mttrSum                      float64 // seconds
@@ -74,15 +71,17 @@ func DORA(ctx context.Context, st *store.Store, tags *normalize.TagResolver, sin
 	if window <= 0 {
 		window = DefaultDORAWindow
 	}
-	evs, err := st.EventsInWindow(ctx, since, until,
-		[]model.Kind{model.KindDeploy, model.KindAlert, model.KindRollback})
+	evs, err := st.EventsInWindow(ctx, since, until, []model.Kind{
+		model.KindDeploy, model.KindAlert, model.KindRollback, // change failures, time to restore
+		model.KindBuild, model.KindMerge, model.KindPush, // lead time
+	})
 	if err != nil {
 		return nil, err
 	}
 
 	// An alert that began in the period but resolved after it is stored under its
 	// end time. It still marks the deploy before it as failed.
-	later, err := st.EventsInWindow(ctx, until.Add(time.Millisecond), farFuture, []model.Kind{model.KindAlert})
+	later, err := st.EventsInWindow(ctx, until.Add(time.Millisecond), time.Time{}, []model.Kind{model.KindAlert})
 	if err != nil {
 		return nil, err
 	}
@@ -182,11 +181,6 @@ func DORA(ctx context.Context, st *store.Store, tags *normalize.TagResolver, sin
 		}
 	}
 
-	lead, err := leadTime(ctx, st, tags, since, until, scope)
-	if err != nil {
-		return nil, err
-	}
-
 	return &DORAReport{
 		Since:         since.UTC(),
 		Until:         until.UTC(),
@@ -194,7 +188,7 @@ func DORA(ctx context.Context, st *store.Store, tags *normalize.TagResolver, sin
 		Overall:       overall.metrics(),
 		ByEnv:         doraGroups(byEnv),
 		ByOwner:       doraGroups(byOwner),
-		LeadTime:      lead,
+		LeadTime:      leadTime(evs, tags, scope),
 	}, nil
 }
 

@@ -93,45 +93,41 @@ func (s *Store) LatestSucceededDeploys(ctx context.Context, envs []string, asOf 
 		ph[i] = "?"
 		args[i] = e
 	}
-	q := `SELECT ` + eventColumns + ` FROM events
-		 WHERE kind = 'deploy' AND status = 'succeeded'
+	where := `kind = 'deploy' AND status = 'succeeded'
 		   AND env IN (` + strings.Join(ph, ",") + `) AND service != ''`
 	if !asOf.IsZero() {
-		q += ` AND ts <= ?`
+		where += ` AND ts <= ?`
 		args = append(args, model.FormatTS(asOf))
 	}
 	// scope narrows by service/owner (env is the caller's column axis above).
 	cond, cargs := scope.sqlConds()
-	q += cond
+	where += cond
 	args = append(args, cargs...)
-	q += ` ORDER BY ts DESC`
-	all, err := s.queryEvents(ctx, q, args...)
-	if err != nil {
-		return nil, err
-	}
-	seen := map[[2]string]bool{}
-	latest := []model.Event{}
-	for _, ev := range all {
-		key := [2]string{ev.Env, ev.Service}
-		if seen[key] {
-			continue
-		}
-		seen[key] = true
-		latest = append(latest, ev)
-	}
-	return latest, nil
+	return s.queryEvents(ctx,
+		`SELECT `+eventColumns+` FROM events WHERE id IN (
+			SELECT id FROM (
+				SELECT id, ROW_NUMBER() OVER (PARTITION BY env, service ORDER BY ts DESC, id DESC) AS n
+				FROM events WHERE `+where+`
+			) AS ranked WHERE n = 1
+		 ) ORDER BY ts DESC, id DESC`, args...)
 }
 
-// EventsInWindow returns every event of the given kinds in [since, until],
-// oldest-first and uncapped — for aggregations (DORA) that must see all rows,
-// not a page. Kinds must be non-empty.
+// EventsInWindow returns every event in [since, until], oldest-first and
+// uncapped — for aggregations that must see all rows, not a page. No kinds means
+// all of them; a zero until means no end. Events come without facts, and only
+// merges and pushes carry their payload.
 func (s *Store) EventsInWindow(ctx context.Context, since, until time.Time, kinds []model.Kind) ([]model.Event, error) {
-	ph, args := kindPlaceholders(kinds)
-	args = append(args, model.FormatTS(since), model.FormatTS(until))
-	return s.queryEvents(ctx,
-		`SELECT `+eventColumns+` FROM events
-		 WHERE kind IN (`+ph+`) AND ts >= ? AND ts <= ?
-		 ORDER BY ts ASC`, args...)
+	where, args := `ts >= ?`, []any{model.FormatTS(since)}
+	if !until.IsZero() {
+		where += ` AND ts <= ?`
+		args = append(args, model.FormatTS(until))
+	}
+	if len(kinds) > 0 {
+		ph, kargs := kindPlaceholders(kinds)
+		where += ` AND kind IN (` + ph + `)`
+		args = append(args, kargs...)
+	}
+	return s.queryEvents(ctx, `SELECT `+aggColumns+` FROM events WHERE `+where+` ORDER BY ts ASC, id ASC`, args...)
 }
 
 func escapeLike(s string) string {

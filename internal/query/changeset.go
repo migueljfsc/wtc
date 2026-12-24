@@ -3,10 +3,13 @@ package query
 import (
 	"context"
 	"encoding/json"
+	"maps"
+	"slices"
 	"sort"
 	"strings"
 	"time"
 
+	"github.com/migueljfsc/wtc/internal/ingest/enrich"
 	"github.com/migueljfsc/wtc/internal/model"
 	"github.com/migueljfsc/wtc/internal/normalize"
 	"github.com/migueljfsc/wtc/internal/store"
@@ -253,52 +256,9 @@ func Changesets(ctx context.Context, st *store.Store, tags *normalize.TagResolve
 		}
 		return g
 	}
-	revToSha := map[string]string{} // manifests revision → short app sha
-
-	// Pass 1: intents and builds anchor the shas. A merge/push whose sha came
-	// from a payload bump (not its own ref) maps its ref (a manifests revision)
-	// to the sha, so a deploy of that revision joins the same changeset.
-	var deploys []model.Event
-	for _, e := range evs {
-		if e.Kind == model.KindDeploy {
-			deploys = append(deploys, e)
-			continue
-		}
-		sha := intentSha(e, tags)
-		if sha == "" {
-			continue
-		}
-		key := short(sha)
-		get(key, sha).add(e, false)
-		if e.Ref != "" && !refsMatch(e.Ref, sha) {
-			revToSha[e.Ref] = key
-		}
-	}
-
-	// Pass 2: attach deploys via artifact-tag resolution, a matching manifests
-	// revision, or a ref that is itself the app sha (e.g. dev image-automation).
-	for _, d := range deploys {
-		key, full := "", ""
-		if d.Artifact != "" {
-			if s := tags.Resolve(d.Artifact); s != "" {
-				key, full = short(s), s
-			}
-		}
-		if key == "" && d.Ref != "" {
-			if s, ok := revToSha[d.Ref]; ok {
-				key, full = s, s
-			}
-		}
-		if key == "" && hexRef.MatchString(d.Ref) {
-			if _, ok := groups[short(d.Ref)]; ok {
-				key, full = short(d.Ref), d.Ref
-			}
-		}
-		if key == "" {
-			continue
-		}
-		get(key, full).add(d, d.Status == model.StatusSucceeded)
-	}
+	joinChanges(evs, tags, func(key, sha string, e model.Event) {
+		get(key, sha).add(e, e.Kind == model.KindDeploy && e.Status == model.StatusSucceeded)
+	})
 
 	out := make([]Changeset, 0, len(groups))
 	for _, g := range groups {
@@ -342,6 +302,57 @@ func Changesets(ctx context.Context, st *store.Store, tags *normalize.TagResolve
 	return &ChangesetsReport{Since: since.UTC(), Until: until.UTC(), Changesets: out}, nil
 }
 
+// joinChanges works out which app commit each event belongs to, and calls visit
+// with that commit's short sha, the longest form this event knows, and the event.
+// Intents and builds come first, in the order given, then deploys. Events that
+// lead to no commit are skipped.
+func joinChanges(evs []model.Event, tags *normalize.TagResolver, visit func(key, sha string, e model.Event)) {
+	known := set{}                  // short shas visited so far
+	revToSha := map[string]string{} // manifests revision → short app sha
+	var deploys []model.Event
+
+	// Pass 1: intents and builds anchor the shas. A merge/push whose sha came
+	// from a payload bump (not its own ref) maps its ref (a manifests revision)
+	// to the sha, so a deploy of that revision joins the same change.
+	for _, e := range evs {
+		switch e.Kind {
+		case model.KindDeploy:
+			deploys = append(deploys, e)
+			continue
+		case model.KindBuild, model.KindMerge, model.KindPush:
+		default:
+			continue
+		}
+		sha := intentSha(e, tags)
+		if sha == "" {
+			continue
+		}
+		key := short(sha)
+		known.add(key)
+		visit(key, sha, e)
+		if e.Ref != "" && !refsMatch(e.Ref, sha) {
+			revToSha[e.Ref] = key
+		}
+	}
+
+	// Pass 2: attach deploys via artifact-tag resolution, a matching manifests
+	// revision, or a ref that is itself the app sha (e.g. dev image-automation).
+	for _, d := range deploys {
+		sha := tags.Resolve(d.Artifact)
+		if sha == "" {
+			sha = revToSha[d.Ref]
+		}
+		if sha == "" && hexRef.MatchString(d.Ref) && known[short(d.Ref)] {
+			sha = d.Ref
+		}
+		if sha == "" {
+			continue
+		}
+		known.add(short(sha))
+		visit(short(sha), sha, d)
+	}
+}
+
 // intentSha resolves the app sha a build/merge/push carries: a build's or push's
 // hex ref, or a merge's payload image-bump tag.
 func intentSha(e model.Event, tags *normalize.TagResolver) string {
@@ -361,22 +372,29 @@ func intentSha(e model.Event, tags *normalize.TagResolver) string {
 	return ""
 }
 
+// bumpedTags lists the image tags a merge or push payload introduces.
+func bumpedTags(payload string) []string {
+	if payload == "" {
+		return nil
+	}
+	var p struct {
+		ImageBumps []enrich.ImageBump `json:"image_bumps"`
+	}
+	if err := json.Unmarshal([]byte(payload), &p); err != nil {
+		return nil // not a payload of ours
+	}
+	tags := make([]string, 0, len(p.ImageBumps))
+	for _, b := range p.ImageBumps {
+		tags = append(tags, b.New)
+	}
+	return tags
+}
+
 // firstBumpSha returns the sha the first resolvable image bump in payload maps
 // to, "" when none.
 func firstBumpSha(payload string, tags *normalize.TagResolver) string {
-	if payload == "" {
-		return ""
-	}
-	var p struct {
-		ImageBumps []struct {
-			New string `json:"new"`
-		} `json:"image_bumps"`
-	}
-	if err := json.Unmarshal([]byte(payload), &p); err != nil {
-		return ""
-	}
-	for _, b := range p.ImageBumps {
-		if s := tags.Resolve(b.New); s != "" {
+	for _, tag := range bumpedTags(payload) {
+		if s := tags.Resolve(tag); s != "" {
 			return s
 		}
 	}
@@ -386,19 +404,7 @@ func firstBumpSha(payload string, tags *normalize.TagResolver) string {
 // anyIn reports whether any wanted value appears in have. An empty want is
 // unconstrained (matches anything).
 func anyIn(want, have []string) bool {
-	if len(want) == 0 {
-		return true
-	}
-	set := make(map[string]bool, len(have))
-	for _, h := range have {
-		set[h] = true
-	}
-	for _, w := range want {
-		if set[w] {
-			return true
-		}
-	}
-	return false
+	return len(want) == 0 || slices.ContainsFunc(want, func(w string) bool { return slices.Contains(have, w) })
 }
 
 // set is a small string set with sorted, [] (never nil) output.
@@ -411,10 +417,7 @@ func (s set) add(v string) {
 }
 
 func (s set) sorted() []string {
-	out := make([]string, 0, len(s))
-	for v := range s {
-		out = append(out, v)
-	}
-	sort.Strings(out)
+	out := slices.AppendSeq(make([]string, 0, len(s)), maps.Keys(s))
+	slices.Sort(out)
 	return out
 }

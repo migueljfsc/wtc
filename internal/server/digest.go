@@ -59,7 +59,7 @@ func (d *DigestScheduler) post(ctx context.Context) {
 		d.log.Error("digest: build report", "error", err)
 		return
 	}
-	if err := notify.Slack(ctx, d.webhook, report.SlackText(time.Now())); err != nil {
+	if err := notify.Slack(ctx, d.webhook, report.SlackText()); err != nil {
 		d.log.Error("digest: post to slack", "error", err)
 		return
 	}

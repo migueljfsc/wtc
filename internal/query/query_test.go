@@ -2,6 +2,7 @@ package query
 
 import (
 	"context"
+	"fmt"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -311,10 +312,43 @@ func TestHandoffDigest(t *testing.T) {
 		t.Errorf("new services = %v, want all three (first ever seen in window)", r.NewServices)
 	}
 
-	md := r.Markdown(t0.Add(3 * time.Hour))
+	md := r.Markdown()
 	for _, want := range []string{"# Change handoff", "prod", "3 deploys, 1 failed", "Top actors", "demo-web"} {
 		if !strings.Contains(md, want) {
 			t.Errorf("markdown missing %q:\n%s", want, md)
 		}
+	}
+}
+
+// A busy window holds more events than one page of a listing.
+func TestHandoffCountsWholeWindow(t *testing.T) {
+	st, err := store.Open(filepath.Join(t.TempDir(), "wtc.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = st.Close() })
+	const deploys = 1200
+	for i := range deploys {
+		ev := &model.Event{
+			ID: model.NewID(), TS: t0.Add(time.Duration(i) * time.Second), IngestedAt: t0,
+			Source: model.SourceFlux, Kind: model.KindDeploy, Status: model.StatusSucceeded,
+			Env: "prod", Service: "api", Title: "deploy", DedupKey: fmt.Sprint(i),
+		}
+		if i < 2 { // the oldest two, the first ones a capped listing loses
+			ev.Status = model.StatusFailed
+		}
+		if _, _, err := st.Ingest(context.Background(), ev); err != nil {
+			t.Fatal(err)
+		}
+	}
+	r, err := Handoff(context.Background(), st, t0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := r.DeploysByEnv["prod"]; got.Total != deploys || got.Failed != 2 {
+		t.Errorf("prod = %+v, want %d deploys and 2 failed", got, deploys)
+	}
+	if len(r.Failures) == 2 && r.Failures[0].TS.Before(r.Failures[1].TS) {
+		t.Error("failures must be newest first")
 	}
 }
