@@ -2,6 +2,7 @@ import { Link } from "react-router-dom";
 import type { components } from "@/api/schema";
 import { Drawer } from "@/components/Drawer";
 import { StatusBadge } from "@/components/StatusBadge";
+import { changeRef } from "@/lib/board";
 import { WhereJourney } from "@/components/timeline/WhereJourney";
 import { AroundPanel } from "@/components/timeline/AroundPanel";
 import { useWhere } from "@/lib/queries";
@@ -30,7 +31,7 @@ function prettyPayload(raw: string): string {
 
 export function EventDrawer({ event, onClose }: { event: Event | null; onClose: () => void }) {
   // Resolve the where-journey by the event's git ref (fallback: artifact).
-  const ref = event ? event.ref || event.artifact || null : null;
+  const ref = event ? changeRef(event) || event.artifact || null : null;
   const where = useWhere(event ? ref : null);
   const link = useScopedLink();
 
@@ -55,7 +56,7 @@ export function EventDrawer({ event, onClose }: { event: Event | null; onClose: 
               {event.ref && (
                 <Field label="Commit">
                   <Link
-                    to={link("/", { change: event.ref })}
+                    to={link("/", { change: changeRef(event)! })}
                     onClick={onClose}
                     title="Trace this commit"
                     className="text-primary underline-offset-4 hover:underline"

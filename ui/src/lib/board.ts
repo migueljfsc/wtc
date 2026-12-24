@@ -1,5 +1,6 @@
 // The board's rules: which changes wait, which are live, which don't matter any
 // more. No "@/" imports: Node's test runner loads this file directly.
+import { isEphemeral } from "./envOrder.ts";
 import { step, type StepState } from "./steps.ts";
 
 export interface Stage {
@@ -7,6 +8,7 @@ export interface Stage {
   status: string;
   ts?: string;
   url?: string;
+  clusters?: string[]; // every cluster tried, failed ones included
 }
 
 /** The parts of an API changeset the board reads. */
@@ -16,6 +18,7 @@ export interface Change {
   services: string[];
   owners: string[];
   repos: string[];
+  refs?: string[]; // its sha and the manifest commits that shipped it
   actors: string[];
   clusters: string[];
   envs: string[]; // envs with a succeeded deploy
@@ -68,14 +71,25 @@ export function classify<C extends Change>(changes: C[], columns: string[], targ
     (c.services.length === 0 ||
       c.services.some((s) => byService.get(s)!.every((o) => o === c || !reached(o) || targetTime(o) < targetTime(c))));
   const earlier = columns.slice(0, columns.indexOf(target));
+  /** Position on the way to the target; envs beside the way come first. */
+  const place = (s: Stage) => [...earlier, target].indexOf(s.env!);
+
+  /** The envs a change is stuck in. Previews don't count, nor failures it got past. */
+  const stuckIn = (c: C): string[] => {
+    const stages = stagesOf(c).filter((s) => !isEphemeral(s.env!));
+    const got = Math.max(-1, ...stages.filter((s) => s.status === "succeeded").map(place));
+    return stages.filter((s) => broken(s) && place(s) >= got).map((s) => s.env!);
+  };
 
   const groupOf = (c: C): Group => {
-    const stuckIn = stagesOf(c).filter(broken).map((s) => s.env!);
-    if (stuckIn.length > 0 || broken(c.build)) {
+    const stuck = stuckIn(c);
+    // A failed workflow run can't be what holds back a change that got deployed.
+    if (stuck.length > 0 || (broken(c.build) && c.envs.length === 0)) {
       const passed = (o: C) =>
-        stuckIn.length > 0
-          ? stuckIn.every((env) => o.envs.includes(env))
-          : o.envs.length > 0 || o.build?.status === "succeeded";
+        reached(o) ||
+        (stuck.length > 0
+          ? stuck.every((env) => o.envs.includes(env))
+          : o.envs.length > 0 || o.build?.status === "succeeded");
       if (!overtaken(c, passed)) return "stopped";
       return reached(c) ? "reached" : "replaced";
     }
@@ -111,11 +125,14 @@ export function cells(row: Row, columns: string[]): Cell[] {
   });
 }
 
-/** States the finding, or falls back to the page name when there is none. */
-export function boardTitle(rows: Pick<Row, "group">[], target?: string): string {
+/**
+ * States the finding, or falls back to the page name when there is none.
+ * `hidden` is how many waiting changes the filters leave out.
+ */
+export function boardTitle(rows: Pick<Row, "group">[], target?: string, hidden = 0): string {
   if (!target || rows.length === 0) return "Changes";
   const n = rows.filter((r) => r.group === "waiting").length;
-  if (n === 0) return `Nothing is waiting for ${target}`;
+  if (n === 0) return `${hidden > 0 ? "No matching change" : "Nothing"} is waiting for ${target}`;
   return `${n} ${n === 1 ? "change is" : "changes are"} waiting for ${target}`;
 }
 
@@ -128,13 +145,16 @@ export interface Filters {
   q: string;
 }
 
-/** Does a change match the filter bar? Facets are comma-joined "any of" lists. */
-export function matchesScope(c: Change, f: Filters): boolean {
+/**
+ * Does a change match the filter bar? Facets are comma-joined "any of" lists.
+ * A change also matches the env it is waiting for.
+ */
+export function matchesScope(c: Change, f: Filters, waitingFor?: string): boolean {
   const any = (want: string, have: string[]) => !want || want.split(",").some((w) => have.includes(w));
   const q = f.q.trim().toLowerCase();
   return (
-    any(f.env, [...c.envs, ...stagesOf(c).map((s) => s.env!)]) &&
-    any(f.cluster, c.clusters) &&
+    any(f.env, [...c.envs, ...stagesOf(c).map((s) => s.env!), ...(waitingFor ? [waitingFor] : [])]) &&
+    any(f.cluster, [...c.clusters, ...stagesOf(c).flatMap((s) => s.clusters ?? [])]) &&
     any(f.service, c.services) &&
     any(f.owner, c.owners) &&
     any(f.repo, c.repos) &&
@@ -152,4 +172,24 @@ export function people(actors: string[]): string {
 export function isSameSha(a: string, b: string): boolean {
   const [x, y] = [a.toLowerCase(), b.toLowerCase()];
   return Math.min(x.length, y.length) >= 7 && (x.startsWith(y) || y.startsWith(x));
+}
+
+/** The commit an image tag ends in. All digits is a date or a version instead. */
+function shaIn(artifact: string): string | undefined {
+  const sha = /(?:^|[^0-9a-f])([0-9a-f]{7,40})$/i.exec(artifact)?.[1];
+  return sha && /[a-f]/i.test(sha) ? sha : undefined;
+}
+
+/**
+ * What to open for an event. A deploy's ref can be the manifest commit that
+ * bumped the image, so the commit in the image tag is the better answer.
+ */
+export function changeRef(e: { ref?: string; artifact?: string }): string | undefined {
+  return shaIn(e.artifact ?? "") ?? (e.ref || undefined);
+}
+
+/** The change a sha, image tag or manifest commit belongs to. */
+export function findChange<C extends Change>(changes: C[], ref: string): C | undefined {
+  const sha = shaIn(ref) ?? ref;
+  return changes.find((c) => isSameSha(c.sha, sha)) ?? changes.find((c) => c.refs?.some((r) => isSameSha(r, sha)));
 }

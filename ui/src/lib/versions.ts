@@ -1,5 +1,6 @@
 // What runs where: turning matrix cells into labels and joined bars. No "@/"
 // imports: Node's test runner loads this file directly.
+import { changeRef } from "./board.ts";
 import { isStage, targetEnv } from "./envOrder.ts";
 
 export interface Cell {
@@ -47,7 +48,7 @@ export function versionLabel(cell: Cell): string {
 
 /** The ref Where should trace for this cell (ref wins over artifact). */
 export function whereRef(cell: Cell): string {
-  return cell.ref || cell.artifact || "";
+  return changeRef(cell) || cell.artifact || "";
 }
 
 /**

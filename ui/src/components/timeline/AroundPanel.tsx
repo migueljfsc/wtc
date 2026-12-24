@@ -4,6 +4,7 @@ import type { components } from "@/api/schema";
 import { useBlast } from "@/lib/queries";
 import { useScopedLink } from "@/lib/useScopedLink";
 import { duration } from "@/lib/format";
+import { changeRef } from "@/lib/board";
 import { cn } from "@/lib/utils";
 
 type Event = components["schemas"]["Event"];
@@ -60,7 +61,7 @@ export function AroundPanel({ alert, onNavigate }: { alert: Event; onNavigate?: 
               <div className="flex justify-between gap-4 font-medium">
                 {e.ref ? (
                   <Link
-                    to={link("/", { change: e.ref })}
+                    to={link("/", { change: changeRef(e)! })}
                     onClick={onNavigate}
                     title="Open this change"
                     className="min-w-0 truncate underline-offset-4 hover:underline"

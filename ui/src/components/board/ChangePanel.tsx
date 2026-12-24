@@ -4,9 +4,8 @@ import { Drawer } from "@/components/Drawer";
 import { Notice } from "@/components/Page";
 import { Journey } from "@/components/board/Journey";
 import { people } from "@/lib/board";
-import { orderEnvs, targetEnv } from "@/lib/envOrder";
-import { duration, shortSha } from "@/lib/format";
-import { useBlast, useWhere } from "@/lib/queries";
+import { dateTime, duration, shortSha } from "@/lib/format";
+import { useAlertsAfter, useWhere } from "@/lib/queries";
 import { useScopedLink } from "@/lib/useScopedLink";
 
 type Changeset = components["schemas"]["Changeset"];
@@ -14,21 +13,20 @@ type Event = components["schemas"]["Event"];
 
 const unique = (list: (string | undefined)[]) => [...new Set(list.filter((x): x is string => !!x))];
 
-/** Alerts that fired in the day after a deploy, in the same env or service. */
-function AlertsAfter({ deploy }: { deploy: Event }) {
-  const after = useBlast(deploy.id, "24h");
+/** Alerts in the day after any of its deploys, in the same env or service. */
+function AlertsAfter({ deploys }: { deploys: Event[] }) {
   const link = useScopedLink();
-  const alerts = (after.data?.suspects ?? []).filter((s) => s.reasons.some((r) => r.startsWith("same")));
+  const { data: alerts, isLoading, failed } = useAlertsAfter(deploys);
   return (
     <section>
-      <h3 className="mb-2 font-semibold">Alerts after it reached {deploy.env}</h3>
-      {after.isLoading && <p className="text-muted-foreground">Looking for alerts…</p>}
-      {after.error && <p className="text-failed">Alerts didn’t load. Close this panel and open it again to retry.</p>}
-      {after.data && alerts.length === 0 && (
-        <p className="text-muted-foreground">None in the 24 hours after, in the same env or service.</p>
+      <h3 className="mb-2 font-semibold">Alerts after it was deployed</h3>
+      {isLoading && <p className="text-muted-foreground">Looking for alerts…</p>}
+      {failed && <p className="text-failed">Alerts didn’t load. Close this panel and open it again to retry.</p>}
+      {!isLoading && !failed && alerts.length === 0 && (
+        <p className="text-muted-foreground">None in the 24 hours after each deploy, in the same env or service.</p>
       )}
       <ul className="space-y-1.5">
-        {alerts.map(({ event: a }) => (
+        {alerts.map(({ alert: a, deploy }) => (
           <li key={a.id}>
             <Link
               to={link("/", { alert: a.id })}
@@ -37,7 +35,7 @@ function AlertsAfter({ deploy }: { deploy: Event }) {
               <span className="block font-medium">{a.title}</span>
               <span className="text-[13px] text-alert-text">
                 {a.status === "succeeded" ? "Resolved" : "Still firing"}, fired{" "}
-                {duration(Date.parse(a.ts) - Date.parse(deploy.ts))} after
+                {duration(Date.parse(a.ts) - Date.parse(deploy.ts))} after the {deploy.env} deploy
               </span>
             </Link>
           </li>
@@ -51,11 +49,13 @@ function AlertsAfter({ deploy }: { deploy: Event }) {
  * Everything about one change. `reference` can be any sha, tag or image, in or
  * outside the time range; `change` is its board row when there is one.
  */
-export function ChangePanel({ reference, change, waitingFor, onClose }: {
+export function ChangePanel({ reference, change, waitingFor, asOf, onClose }: {
   reference: string;
   change?: Changeset;
   /** The env it is waiting for, if any. */
   waitingFor?: string;
+  /** Set when the board shows the past. */
+  asOf?: string;
   onClose: () => void;
 }) {
   const where = useWhere(reference);
@@ -69,9 +69,8 @@ export function ChangePanel({ reference, change, waitingFor, onClose }: {
   const title = change?.title || report?.intents?.[0]?.title || report?.builds?.[0]?.title;
   const actors = change?.actors ?? unique(events.map((e) => e.actor));
 
-  const applied = new Map((report?.envs ?? []).flatMap((e) => (e.applied ? [[e.env, e.applied] as const] : [])));
-  const furthest = targetEnv(orderEnvs([...applied.keys()]));
-  const deploy = furthest ? applied.get(furthest) : undefined;
+  const deploys = (report?.envs ?? []).flatMap((e) => e.applied ?? []);
+  const merge = report?.intents?.find((e) => e.url && e.title === title);
 
   const gaps = unique((report?.envs ?? []).flatMap((e) => e.unknown ?? []));
   const heading = services.join(", ") || (sha ? shortSha(sha) : reference);
@@ -94,7 +93,17 @@ export function ChangePanel({ reference, change, waitingFor, onClose }: {
         {report && known && (
           <>
             <section>
-              {title && title !== heading && <p className="mb-1 font-medium">{title}</p>}
+              {title && title !== heading && (
+                <p className="mb-1 font-medium">
+                  {merge ? (
+                    <a href={merge.url} target="_blank" rel="noreferrer" className="underline decoration-1 underline-offset-4 hover:decoration-2">
+                      {title}
+                    </a>
+                  ) : (
+                    title
+                  )}
+                </p>
+              )}
               <p className="text-muted-foreground">
                 <span className="font-medium text-foreground" title={sha}>{shortSha(sha)}</span>
                 {actors.length > 0 && ` by ${people(actors)}`}
@@ -104,8 +113,13 @@ export function ChangePanel({ reference, change, waitingFor, onClose }: {
 
             <section>
               <h3 className="mb-3 font-semibold">Journey</h3>
-              <Journey report={report} stages={change?.stages ?? []} waitingFor={waitingFor} />
-              {applied.size === 0 && (
+              {asOf && (
+                <p className="mb-3 text-[13px] text-muted-foreground">
+                  Up to today. The board shows {dateTime(asOf)}.
+                </p>
+              )}
+              <Journey report={report} change={asOf ? undefined : change} waitingFor={asOf ? undefined : waitingFor} />
+              {deploys.length === 0 && (
                 <p className="mt-4 text-muted-foreground">It hasn’t been deployed to any environment yet.</p>
               )}
               {gaps.length > 0 && (
@@ -119,7 +133,7 @@ export function ChangePanel({ reference, change, waitingFor, onClose }: {
               </Link>
             </section>
 
-            {deploy && <AlertsAfter key={deploy.id} deploy={deploy} />}
+            {deploys.length > 0 && <AlertsAfter deploys={deploys} />}
           </>
         )}
       </div>

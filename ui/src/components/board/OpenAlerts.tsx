@@ -19,6 +19,10 @@ export function OpenAlerts({ env, service }: { env: string; service: string }) {
   const { events = [], next_cursor: more } = alerts.data ?? {};
   if (events.length === 0) return null;
   const rest = events.length - SHOWN;
+  // Only the filters this list uses, so the timeline shows the same alerts.
+  const all = new URLSearchParams({ kind: "alert", status: "started", range: "90d" });
+  if (env) all.set("env", env);
+  if (service) all.set("service", service);
   return (
     <section aria-label="Open alerts" className="mb-5 space-y-1.5">
       {events.slice(0, SHOWN).map((a) => (
@@ -29,13 +33,13 @@ export function OpenAlerts({ env, service }: { env: string; service: string }) {
         >
           <span aria-hidden className="size-2.5 shrink-0 rotate-45 rounded-[2px] bg-alert" />
           <span className="min-w-0 font-semibold break-words">{a.title}</span>
-          <span className="text-alert-text">Firing, started {relativeTime(a.ts)}</span>
+          <span className="text-alert-text">Firing now, started {relativeTime(a.ts)}</span>
           <span className="ml-auto font-semibold">Investigate</span>
         </Link>
       ))}
       {rest > 0 && (
         <Link
-          to={link("/timeline", { kind: "alert", status: "started", range: "90d" })}
+          to={`/timeline?${all}`}
           className="inline-block px-4 py-1 font-medium text-primary underline-offset-4 hover:underline"
         >
           {rest}{more ? "+" : ""} more open {rest === 1 ? "alert" : "alerts"} in the timeline

@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { boardTitle, cells, classify, matchesScope, type Change } from "./board.ts";
+import { boardTitle, cells, changeRef, classify, findChange, matchesScope, type Change } from "./board.ts";
 
 const COLS = ["dev", "staging", "prod"];
 const at = (h: number) => new Date(Date.UTC(2026, 11, 20, h)).toISOString();
@@ -132,4 +132,64 @@ test("an old change deployed recently doesn't count as newer when its build is o
   // Built before the window, so all the board sees is a late prod deploy.
   const old = change("old", 9, { prod: "succeeded" }, { build: undefined });
   assert.equal(groups([old, change("fresh", 5, { dev: "succeeded" })]).fresh, "waiting");
+});
+
+test("a failure the change got past no longer stops it", () => {
+  assert.equal(groups([change("a", 1, { dev: "failed", staging: "succeeded", prod: "succeeded" })]).a, "reached");
+  assert.equal(groups([change("a", 1, { dev: "failed", staging: "succeeded" })]).a, "waiting");
+  assert.equal(groups([change("a", 1, { prod: "succeeded", tools: "failed" })], [...COLS, "tools"]).a, "reached");
+  assert.equal(groups([change("a", 1, { tools: "failed" })], [...COLS, "tools"]).a, "stopped");
+});
+
+test("a failed preview says nothing about the way to prod", () => {
+  assert.equal(groups([change("a", 1, { "pr-7": "failed", dev: "succeeded", prod: "succeeded" })]).a, "reached");
+  assert.equal(groups([change("a", 1, { "pr-7": "failed" })]).a, "undeployed");
+});
+
+test("a hotfix straight to prod also replaces a change that failed on the way", () => {
+  assert.equal(groups([
+    change("hotfix", 10, { prod: "succeeded" }),
+    change("bad", 1, { dev: "succeeded", staging: "failed" }),
+  ]).bad, "replaced");
+});
+
+test("a failed workflow doesn't stop a change that was deployed anyway", () => {
+  const build = { status: "failed", ts: at(30) };
+  assert.equal(groups([change("live", 1, { dev: "succeeded", prod: "succeeded" }, { build })]).live, "reached");
+  assert.equal(groups([change("next", 1, { dev: "succeeded" }, { build })]).next, "waiting");
+});
+
+test("filtering on the target keeps what waits for it", () => {
+  const f = { env: "prod", cluster: "", service: "", owner: "", repo: "", q: "" };
+  const c = change("a", 1, { dev: "succeeded" });
+  assert.equal(matchesScope(c, f), false);
+  assert.equal(matchesScope(c, f, "prod"), true);
+});
+
+test("filtering on a cluster keeps a deploy that failed there", () => {
+  const f = { env: "", cluster: "us", service: "", owner: "", repo: "", q: "" };
+  const c = change("a", 1, {}, { clusters: ["eu"], stages: [{ env: "prod", status: "failed", clusters: ["eu", "us"] }] });
+  assert.equal(matchesScope(c, f), true);
+});
+
+test("the title doesn't deny what the filters hide", () => {
+  const row = (group: string) => ({ group }) as ReturnType<typeof classify>[number];
+  assert.equal(boardTitle([row("reached")], "prod", 3), "No matching change is waiting for prod");
+  assert.equal(boardTitle([row("reached")], "prod", 0), "Nothing is waiting for prod");
+});
+
+test("a change is found by its sha, an image tag or the manifest commit that shipped it", () => {
+  const a = change("abcdef1234567890", 1, {}, { refs: ["abcdef1234567890", "feed00112233"] });
+  const b = change("bbbbbbb234567890", 1, {}, { refs: ["bbbbbbb234567890"] });
+  for (const ref of ["abcdef1", "ABCDEF1234567890aa", "feed0011", "ghcr.io/acme/api:1.2.3-abcdef1"])
+    assert.equal(findChange([b, a], ref)?.sha, a.sha, ref);
+  for (const ref of ["abc", "1234567", "ghcr.io/acme/api:latest", "sha256:" + "abcdef12".repeat(8)])
+    assert.equal(findChange([b, a], ref), undefined, ref);
+});
+
+test("an event links to the commit in its image tag, else to its ref", () => {
+  assert.equal(changeRef({ ref: "feed0011", artifact: "ghcr.io/acme/api:sha-abcdef1" }), "abcdef1");
+  assert.equal(changeRef({ ref: "feed0011", artifact: "chart-20261224" }), "feed0011");
+  assert.equal(changeRef({ ref: "feed0011" }), "feed0011");
+  assert.equal(changeRef({}), undefined);
 });

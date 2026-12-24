@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { Link } from "react-router-dom";
 import { AgePill } from "@/components/AgePill";
-import { cells, isSameSha, people, type Cell, type Group, type Row } from "@/lib/board";
+import { cells, people, stagesOf, type Cell, type Group, type Row } from "@/lib/board";
 import { isEphemeral } from "@/lib/envOrder";
 import { shortSha } from "@/lib/format";
 import { useHeat } from "@/lib/useHeat";
@@ -77,7 +77,9 @@ function BoardRow({ row, columns, now, selected }: {
   const furthest = stops.map((c) => c.state).lastIndexOf("done");
   // What prod ran before is history, so it stays quiet.
   const quiet = row.group === "replaced" || (row.group === "reached" && !row.running);
-  const previews = change.envs.filter(isEphemeral);
+  const previews = stagesOf(change)
+    .filter((s) => isEphemeral(s.env!))
+    .map((s) => (s.status === "failed" || s.status === "degraded" ? `failed in ${s.env}` : s.env));
   const by = people(change.actors);
   const name = change.services.join(", ") || change.title || shortSha(change.sha);
   return (
@@ -90,6 +92,8 @@ function BoardRow({ row, columns, now, selected }: {
           className="block truncate text-[15px] font-semibold after:absolute after:inset-0 after:z-2 after:rounded-xl focus-visible:outline-none focus-visible:after:outline-2 focus-visible:after:-outline-offset-2 focus-visible:after:outline-ring"
         >
           {name}
+          {/* Tells rows of the same service apart in a list of links. */}
+          <span className="sr-only">, {shortSha(change.sha)}</span>
         </Link>
         <p className="truncate text-[13px] text-muted-foreground" title={change.title}>
           {[shortSha(change.sha), change.title !== name && change.title, by && `by ${by}`, previews.join(", ")]
@@ -148,7 +152,7 @@ function BoardGroup({ title, rows, first, selected, ...rest }: {
       </div>
       <ul>
         {shown.map((row) => (
-          <BoardRow key={row.change.sha} row={row} selected={!!selected && isSameSha(row.change.sha, selected)} {...rest} />
+          <BoardRow key={row.change.sha} row={row} selected={row.change.sha === selected} {...rest} />
         ))}
       </ul>
     </section>

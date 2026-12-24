@@ -1,6 +1,6 @@
 import type { components } from "@/api/schema";
 import { useHeat } from "@/lib/useHeat";
-import type { Stage } from "@/lib/board";
+import type { Change } from "@/lib/board";
 import { isEphemeral, orderEnvs } from "@/lib/envOrder";
 import { dateTime, duration, relativeTime } from "@/lib/format";
 import { step } from "@/lib/steps";
@@ -15,31 +15,34 @@ interface Leg {
   ts?: string;
   url?: string;
   notes: string[];
+  /** The merge that asked for this deploy. */
+  merge?: { text: string; url: string };
 }
 
 /**
  * A change's route from build to each env, with the time every leg took.
- * `stages` is the board's view, preferred because it knows when one of an env's
+ * `change` is the board's view, preferred because it knows when one of an env's
  * clusters is still failing.
  */
-function legs(report: WhereReport, stages: Stage[], waitingFor?: string): Leg[] {
+function legs(report: WhereReport, change?: Pick<Change, "build" | "stages">, waitingFor?: string): Leg[] {
   const out: Leg[] = [];
-  const build = report.builds?.[0];
+  // The board's own build, so the panel agrees with the row; else the latest.
+  const build = change?.build ?? report.builds?.at(-1);
   if (build) {
-    const n = report.builds.length;
+    const n = report.builds?.length ?? 0;
     out.push({
       key: "build",
       ...step("build", build.status),
       ts: build.ts,
       url: build.url,
-      notes: n > 1 ? [`Built ${n} times, latest shown`] : [],
+      notes: n > 1 ? [`One of ${n} build runs`] : [],
     });
   }
   const byEnv = new Map((report.envs ?? []).map((e) => [e.env, e]));
   const names = [...byEnv.keys()];
   for (const env of [...orderEnvs(names.filter((e) => !isEphemeral(e))), ...names.filter(isEphemeral).sort()]) {
     const { applied, intent, lag_ms: lag } = byEnv.get(env)!;
-    const now = stages.find((s) => s.env === env) ?? applied;
+    const now = change?.stages?.find((s) => s.env === env) ?? applied;
     if (!now) {
       out.push({
         key: env, label: `Merged for ${env}, not deployed`, state: "missing",
@@ -50,6 +53,7 @@ function legs(report: WhereReport, stages: Stage[], waitingFor?: string): Leg[] 
     const { label, state } = step("deploy", now.status);
     const previous = out.filter((l) => l.state !== "missing" && l.ts).pop();
     const gap = previous?.ts && now.ts ? Date.parse(now.ts) - Date.parse(previous.ts) : -1;
+    const merged = typeof lag === "number" && lag >= 0 && `${duration(lag)} after its merge`;
     out.push({
       key: env,
       label: label === "Degraded" || label === "Deploy failed" ? `${label} in ${env}` : `${label} to ${env}`,
@@ -58,8 +62,9 @@ function legs(report: WhereReport, stages: Stage[], waitingFor?: string): Leg[] 
       url: now.url || applied?.url,
       notes: [
         gap >= 0 && `${duration(gap)} after ${previous!.key === "build" ? "the build" : previous!.key}`,
-        typeof lag === "number" && lag >= 0 && `${duration(lag)} after its merge`,
+        merged && !intent?.url && merged,
       ].filter((n): n is string => !!n),
+      merge: intent?.url ? { text: merged || "Its merge", url: intent.url } : undefined,
     });
   }
   if (waitingFor && !byEnv.has(waitingFor)) {
@@ -68,13 +73,13 @@ function legs(report: WhereReport, stages: Stage[], waitingFor?: string): Leg[] 
   return out;
 }
 
-export function Journey({ report, stages, waitingFor }: {
+export function Journey({ report, change, waitingFor }: {
   report: WhereReport;
-  stages: Stage[];
+  change?: Change;
   waitingFor?: string;
 }) {
   const heat = useHeat();
-  const list = legs(report, stages, waitingFor);
+  const list = legs(report, change, waitingFor);
   return (
     <ol>
       {list.map((leg, i) => (
@@ -111,7 +116,19 @@ export function Journey({ report, stages, waitingFor }: {
                 leg.label
               )}
             </p>
-            {leg.notes.length > 0 && <p className="text-[13px] text-muted-foreground">{leg.notes.join(", ")}</p>}
+            {(leg.notes.length > 0 || leg.merge) && (
+              <p className="text-[13px] text-muted-foreground">
+                {leg.notes.join(", ")}
+                {leg.merge && (
+                  <>
+                    {leg.notes.length > 0 && ", "}
+                    <a href={leg.merge.url} target="_blank" rel="noreferrer" className="underline underline-offset-3 hover:text-foreground">
+                      {leg.merge.text}
+                    </a>
+                  </>
+                )}
+              </p>
+            )}
           </div>
           {leg.ts && (
             <time dateTime={leg.ts} title={dateTime(leg.ts)} className="shrink-0 text-[13px] text-muted-foreground">

@@ -1,4 +1,4 @@
-import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
+import { queryOptions, useInfiniteQuery, useQueries, useQuery } from "@tanstack/react-query";
 import type { components } from "@/api/schema";
 import { api } from "@/lib/api";
 
@@ -274,17 +274,47 @@ export function useServiceDeploys(
   });
 }
 
-/** Ranked suspect changes for an alert (or alerts following a change). */
-export function useBlast(id: string | null, window: string) {
-  return useQuery({
+function blastQuery(id: string, window: string) {
+  return queryOptions({
     queryKey: ["blast", id, window],
-    enabled: !!id,
     queryFn: async () => {
       const { data, error } = await api.GET("/api/v1/blast", {
-        params: { query: { id: id!, window } },
+        params: { query: { id, window } },
       });
       if (error) throw new Error("blast request failed");
       return data;
+    },
+  });
+}
+
+/** Ranked suspect changes for an alert (or alerts following a change). */
+export function useBlast(id: string | null, window: string) {
+  return useQuery({ ...blastQuery(id ?? "", window), enabled: !!id });
+}
+
+type Event = components["schemas"]["Event"];
+
+/**
+ * Alerts in the 24 hours after any of these deploys, in the same env or
+ * service, newest first. Each is listed once, with the last deploy before it.
+ */
+export function useAlertsAfter(deploys: Event[]) {
+  return useQueries({
+    queries: deploys.map((d) => blastQuery(d.id, "24h")),
+    combine: (results) => {
+      const byAlert = new Map<string, { alert: Event; deploy: Event }>();
+      results.forEach((r, i) => {
+        for (const { event: alert, reasons } of r.data?.suspects ?? []) {
+          if (!reasons.some((reason) => reason.startsWith("same"))) continue;
+          const other = byAlert.get(alert.id)?.deploy;
+          if (!other || Date.parse(other.ts) < Date.parse(deploys[i].ts)) byAlert.set(alert.id, { alert, deploy: deploys[i] });
+        }
+      });
+      return {
+        data: [...byAlert.values()].sort((a, b) => Date.parse(b.alert.ts) - Date.parse(a.alert.ts)),
+        isLoading: results.some((r) => r.isLoading),
+        failed: results.some((r) => r.error && !r.data),
+      };
     },
   });
 }

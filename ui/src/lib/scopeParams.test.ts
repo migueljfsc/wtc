@@ -31,3 +31,8 @@ test("old Changes and Where links land on the board with their filters", () => {
   assert.equal(oldLink("?ref=ghcr.io%2Facme%2Fapi%3A1.2"), "/?change=ghcr.io%2Facme%2Fapi%3A1.2");
   assert.equal(oldLink(""), "/");
 });
+
+test("a link to a service drops a service filter that would hide it", () => {
+  assert.equal(scopedPath("?service=web&env=prod", "/services", { svc: "catalog" }), "/services?env=prod&svc=catalog");
+  assert.equal(scopedPath("?service=web,api", "/services", { svc: "api" }), "/services?service=web%2Capi&svc=api");
+});

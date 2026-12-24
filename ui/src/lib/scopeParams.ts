@@ -18,6 +18,8 @@ export function scopedPath(search: string, path: string, own: Record<string, str
     params.delete("q");
     params.delete("repo");
   }
+  // Services only offers what the filter allows, so it would open another one.
+  if (own.svc && !params.get("service")?.split(",").includes(own.svc)) params.delete("service");
   for (const [k, v] of Object.entries(own)) params.set(k, v);
   const query = params.toString();
   return query ? `${path}?${query}` : path;
