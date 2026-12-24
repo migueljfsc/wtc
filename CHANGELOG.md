@@ -4,7 +4,25 @@ Notable changes to wtc. Format loosely follows [Keep a Changelog](https://keepac
 
 ## [Unreleased]
 
+### Changed
+
+- **The portal has a new look and a new logo.** Color now shows how recent a
+  change is, on one fixed scale across every page. Yellow is reserved for open
+  alerts and red for failures.
+- Navigation moved to a top bar that also works on phones, and every page fits a
+  phone screen without sideways scrolling.
+- Diff and Services draw one bar across environments that run the same version,
+  so whatever is behind stands out. Where and Changes draw a commit's route.
+- The dashboard opens with your environments in promotion order, and an alert's
+  details rank its likely causes.
+
 ### Fixed
+
+- **Portal filters were lost when switching pages.** Environment, service and
+  time range now stay in place.
+- **New events never appeared in the timeline until a reload.** The live refresh
+  kept asking for a window that ended when the page was opened. Changes, delivery
+  metrics and Where now refresh live too.
 
 - **The scope bar's custom range end was ignored on Dashboard and Changes.** Both
   pages sent only `since`, so a custom window ending in the past silently

@@ -9,3 +9,12 @@ export function scopeSearch(search: string): string {
   const kept = [...new URLSearchParams(search)].filter(([k]) => SCOPE_KEYS.includes(k));
   return kept.length > 0 ? `?${new URLSearchParams(kept)}` : "";
 }
+
+/**
+ * The end to send with a query. Preset ranges end "now", which the server
+ * assumes when it's left out; sending the page-load time would hide every
+ * event that arrives afterwards.
+ */
+export function windowEnd(scope: { range: string; until: string }): string | undefined {
+  return scope.range === "custom" ? scope.until : undefined;
+}

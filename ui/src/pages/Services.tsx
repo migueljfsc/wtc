@@ -4,6 +4,7 @@ import { Search } from "lucide-react";
 import { useFacets } from "@/lib/queries";
 import { ServiceDetail } from "@/components/services/ServiceDetail";
 import { useScope } from "@/lib/scope";
+import { windowEnd } from "@/lib/scopeParams";
 import { Input } from "@/components/ui/input";
 import { HeatKey } from "@/components/HeatKey";
 import { Notice, PageHead } from "@/components/Page";
@@ -109,8 +110,8 @@ export function Services() {
                   env: scope.env,
                   owner: scope.owner,
                   since: scope.since,
-                  until: scope.until,
-                  at: scope.range === "custom" ? scope.until : undefined,
+                  until: windowEnd(scope),
+                  at: windowEnd(scope),
                 }}
               />
             )}

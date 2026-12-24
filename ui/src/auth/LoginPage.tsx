@@ -1,15 +1,9 @@
 import { useState } from "react";
-import { Activity } from "lucide-react";
 import { useAuth } from "@/auth/AuthProvider";
+import { Logo } from "@/components/Logo";
+import { Notice } from "@/components/Page";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import {
-  Card,
-  CardContent,
-  CardDescription,
-  CardHeader,
-  CardTitle,
-} from "@/components/ui/card";
 import { config } from "@/lib/config";
 
 export function LoginPage() {
@@ -24,10 +18,10 @@ export function LoginPage() {
     setBusy(true);
     try {
       const ok = await login(token.trim());
-      if (!ok) setError("Token rejected by the server.");
+      if (!ok) setError("The server didn’t accept this token. Check that you copied all of it.");
     } catch {
       setError(
-        `Could not reach the wtc API at ${config.apiBaseUrl || "the current origin"}. Check the URL and CORS config.`,
+        `Can’t reach the wtc server at ${config.apiBaseUrl || "this address"}. Check that it’s running and allows this page in its CORS settings.`,
       );
     } finally {
       setBusy(false);
@@ -35,36 +29,30 @@ export function LoginPage() {
   }
 
   return (
-    <div className="flex min-h-screen items-center justify-center p-4">
-      <Card className="w-full max-w-sm">
-        <CardHeader>
-          <div className="mb-1 flex items-center gap-2">
-            <Activity className="size-5 text-primary" />
-            <span className="text-lg font-semibold tracking-tight">wtc portal</span>
-          </div>
-          <CardTitle className="text-xl">Sign in</CardTitle>
-          <CardDescription>
-            Enter an API token (a value from the server's{" "}
-            <code className="text-xs">auth.api_tokens</code>).
-          </CardDescription>
-        </CardHeader>
-        <CardContent>
-          <form onSubmit={onSubmit} className="flex flex-col gap-3">
-            <Input
-              type="password"
-              autoFocus
-              placeholder="API token"
-              value={token}
-              onChange={(e) => setToken(e.target.value)}
-              aria-label="API token"
-            />
-            {error && <p className="text-sm text-destructive">{error}</p>}
-            <Button type="submit" disabled={!token.trim() || busy}>
-              {busy ? "Verifying…" : "Continue"}
-            </Button>
-          </form>
-        </CardContent>
-      </Card>
-    </div>
+    <main className="mx-auto flex min-h-screen w-full max-w-xs flex-col justify-center gap-8 p-4">
+      <Logo />
+      <div>
+        <h1 className="text-[22px] leading-tight font-semibold tracking-tight">See what changed, and where</h1>
+        <p className="mt-2 text-muted-foreground">
+          Sign in with an API token. Whoever runs this wtc server sets them in its config, under{" "}
+          <span className="font-medium text-foreground">auth.api_tokens</span>.
+        </p>
+      </div>
+      <form onSubmit={onSubmit} className="flex flex-col gap-3">
+        <Input
+          type="password"
+          autoFocus
+          autoComplete="current-password"
+          placeholder="API token"
+          value={token}
+          onChange={(e) => setToken(e.target.value)}
+          aria-label="API token"
+        />
+        {error && <Notice tone="failed">{error}</Notice>}
+        <Button type="submit" disabled={!token.trim() || busy}>
+          {busy ? "Signing in…" : "Sign in"}
+        </Button>
+      </form>
+    </main>
   );
 }

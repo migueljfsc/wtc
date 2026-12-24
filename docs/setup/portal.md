@@ -114,11 +114,11 @@ The SPA's dev API URL is `http://localhost:8484` (`ui/public/config.js`).
 
 ## Troubleshooting
 
-- **Login says "Could not reach the API / CORS":** the SPA origin is not in
+- **Sign-in says "Can't reach the wtc server":** the SPA origin is not in
   `server.cors.allowed_origins`, or `WTC_API_BASE_URL` points at the wrong
   host. Both must be set and consistent (§1). Confirm with:
   `curl -i -H 'Origin: <spa-origin>' -H 'Authorization: Bearer <token>' <api>/api/v1/auth/verify`
   — a correct setup returns `200` with an `Access-Control-Allow-Origin` header.
-- **Token rejected (401):** it is not in `auth.api_tokens`.
+- **Sign-in says "The server didn't accept this token":** it is not in `auth.api_tokens`.
 - **Blank page after a deploy:** a stale `config.js`/`index.html` cache — both
   are served `no-store`, but check any CDN in front of the SPA.

@@ -16,7 +16,7 @@ const Configuration = lazy(() => import("@/pages/Configuration").then((m) => ({ 
 const Settings = lazy(() => import("@/pages/Settings").then((m) => ({ default: m.Settings })));
 
 function PageFallback() {
-  return <p className="p-6 text-sm text-muted-foreground">Loading…</p>;
+  return <p className="text-muted-foreground">Loading…</p>;
 }
 
 export function App() {

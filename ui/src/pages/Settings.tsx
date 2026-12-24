@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { PageHead } from "@/components/Page";
 import { Button } from "@/components/ui/button";
 import { useTheme } from "@/components/ThemeProvider";
 import { useAuth } from "@/auth/AuthProvider";
@@ -10,9 +11,9 @@ import { deleteFilter, loadSavedFilters } from "@/lib/savedFilters";
 /** One label/value line, matching the Configuration tab's row style. */
 function KV({ k, v, mono = true }: { k: string; v: string; mono?: boolean }) {
   return (
-    <div className="flex items-baseline gap-2 text-xs">
+    <div className="flex items-baseline gap-3 text-[13px]">
       <span className="w-32 shrink-0 text-muted-foreground">{k}</span>
-      <span className={mono ? "font-mono break-all" : ""}>{v}</span>
+      <span className={mono ? "break-all" : ""}>{v}</span>
     </div>
   );
 }
@@ -21,22 +22,22 @@ function About() {
   const version = useVersion();
   const apiVersion = version.isLoading
     ? "…"
-    : (version.data?.version ?? "unreachable");
+    : (version.data?.version ?? "Unknown");
 
   return (
     <Card>
       <CardHeader className="pb-3">
-        <CardTitle className="text-sm">About</CardTitle>
+        <CardTitle className="text-base">About</CardTitle>
       </CardHeader>
       <CardContent className="space-y-1.5">
-        <KV k="API version" v={apiVersion} />
+        <KV k="Server version" v={apiVersion} />
         {/* package.json holds the bare semver; render with the same v-prefix
             the API's build stamp carries so the two read consistently. */}
-        <KV k="UI version" v={`v${__WTC_UI_VERSION__}`} />
-        <div className="flex items-baseline gap-2 text-xs">
-          <span className="w-32 shrink-0 text-muted-foreground">project</span>
+        <KV k="Portal version" v={`v${__WTC_UI_VERSION__}`} />
+        <div className="flex items-baseline gap-3 text-[13px]">
+          <span className="w-32 shrink-0 text-muted-foreground">Project</span>
           <a
-            className="font-mono underline-offset-2 hover:underline"
+            className="text-primary underline-offset-4 hover:underline"
             href="https://github.com/migueljfsc/wtc"
             target="_blank"
             rel="noreferrer"
@@ -52,19 +53,19 @@ function About() {
 function Connection() {
   const version = useVersion();
   const status = version.isLoading
-    ? "checking…"
+    ? "Checking…"
     : version.error
-      ? "unreachable or unauthorized"
-      : "connected";
+      ? "Not connected. Check the address, or log out and enter a new token."
+      : "Connected";
 
   return (
     <Card>
       <CardHeader className="pb-3">
-        <CardTitle className="text-sm">Connection</CardTitle>
+        <CardTitle className="text-base">Connection</CardTitle>
       </CardHeader>
       <CardContent className="space-y-1.5">
-        <KV k="API endpoint" v={config.apiBaseUrl || "same origin"} />
-        <KV k="status" v={status} mono={false} />
+        <KV k="Server address" v={config.apiBaseUrl || "Same as this page"} />
+        <KV k="Status" v={status} mono={false} />
       </CardContent>
     </Card>
   );
@@ -77,7 +78,7 @@ function Appearance() {
   return (
     <Card>
       <CardHeader className="pb-3">
-        <CardTitle className="text-sm">Appearance</CardTitle>
+        <CardTitle className="text-base">Appearance</CardTitle>
       </CardHeader>
       <CardContent>
         <div className="flex gap-2">
@@ -85,15 +86,15 @@ function Appearance() {
             <Button
               key={t}
               size="sm"
-              variant={theme === t ? "default" : "outline"}
+              variant={theme === t ? "default" : "secondary"}
               onClick={() => setTheme(t)}
             >
-              {t}
+              <span className="capitalize">{t}</span>
             </Button>
           ))}
         </div>
-        <p className="mt-2 text-xs text-muted-foreground">
-          Stored in this browser; “system” follows your OS preference.
+        <p className="mt-3 text-[13px] text-muted-foreground">
+          Saved in this browser. System follows your computer’s setting.
         </p>
       </CardContent>
     </Card>
@@ -112,24 +113,24 @@ function SessionData() {
   return (
     <Card>
       <CardHeader className="pb-3">
-        <CardTitle className="text-sm">Session &amp; local data</CardTitle>
+        <CardTitle className="text-base">This browser</CardTitle>
       </CardHeader>
       <CardContent className="space-y-3">
         <div className="flex items-center justify-between gap-2">
-          <p className="text-xs text-muted-foreground">
+          <p className="text-[13px] text-muted-foreground">
             {filters.length === 0
-              ? "No saved timeline filters in this browser."
-              : `${filters.length} saved timeline filter(s) in this browser.`}
+              ? "No saved timeline filters."
+              : `${filters.length} saved timeline ${filters.length === 1 ? "filter" : "filters"}.`}
           </p>
-          <Button size="sm" variant="outline" onClick={clearFilters} disabled={filters.length === 0}>
-            Clear filters
+          <Button size="sm" variant="secondary" onClick={clearFilters} disabled={filters.length === 0}>
+            Delete filters
           </Button>
         </div>
         <div className="flex items-center justify-between gap-2">
-          <p className="text-xs text-muted-foreground">
+          <p className="text-[13px] text-muted-foreground">
             Logging out removes the API token from this browser.
           </p>
-          <Button size="sm" variant="outline" onClick={logout}>
+          <Button size="sm" variant="secondary" onClick={logout}>
             Log out
           </Button>
         </div>
@@ -140,16 +141,10 @@ function SessionData() {
 
 export function Settings() {
   return (
-    <div className="mx-auto max-w-5xl space-y-8">
-      <div>
-        <h1 className="text-2xl font-semibold tracking-tight">Settings</h1>
-        <p className="text-sm text-muted-foreground">
-          Versions, connection, and this browser’s preferences. Server-side
-          configuration lives in the Configuration tab.
-        </p>
-      </div>
+    <div className="max-w-5xl">
+      <PageHead title="Settings" note="Your preferences in this browser. The server’s own setup is under Configuration." />
 
-      <div className="grid gap-3 lg:grid-cols-2">
+      <div className="grid gap-1.5 lg:grid-cols-2">
         <About />
         <Connection />
         <Appearance />

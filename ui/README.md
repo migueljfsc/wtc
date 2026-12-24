@@ -7,25 +7,36 @@ deployed independently of the Go binary — its own toolchain, never touches
 
 ## Stack
 
-React 18 · TypeScript · Vite · Tailwind + shadcn-style components · TanStack
+React 19 · TypeScript · Vite · Tailwind + shadcn-style components · TanStack
 Query · React Router · Recharts (dashboard charts) · a typed client generated
 from the server's OpenAPI spec.
 
 ## Views
 
-- **Dashboard** — activity chart + per-env deploy health, from `/api/v1/stats/*`.
-- **Timeline** — faceted filters + full-text search, infinite scroll, saved
-  filters, and an event-detail drawer with the inline `where`-journey; alert
-  events also show correlated preceding changes.
-- **Where** — trace a ref through its per-env BUILD→INTENT→APPLIED pipeline.
-- **Diff** — services × environments matrix, drift and not-yet-promoted flagged.
-- **Services** — per-service current versions, deploy freq / failure rate /
-  MTBF, recent failures, deploy history.
-- **Settings** — source health (from `/doctor`) + edit the normalization rules
-  and tag patterns, hot-reloaded server-side (no restart).
+- **Dashboard**: health per environment in promotion order, activity, delivery
+  metrics (DORA) and the latest events.
+- **Changes**: one row per commit, showing how far it has got.
+- **Timeline**: every event, with filters, search and saved filters. Open alerts
+  and failures stand out; opening an alert ranks its likely causes.
+- **Where**: trace a commit from build to merge to deploy in each environment.
+- **Diff**: which environments run the same version, and which are behind.
+- **Services**: current versions, deploy metrics and history per service.
+- **Configuration**: the server's setup and source health, plus editing for the
+  inference rules and tag patterns (applied without a restart).
+- **Settings**: theme, connection and saved data in this browser.
 
-The timeline and dashboard update **live** over SSE (`/api/v1/stream`); a header
-indicator shows the connection state.
+Pages update live over SSE (`/api/v1/stream`); the header shows whether the
+connection is up.
+
+## Design rules
+
+- Color shows age: pink is fresh, then violet, then blue, then grey at four days.
+  The scale is fixed, so a color means the same thing on every page.
+- Yellow is only for open alerts and red only for failures. Success has no color.
+- Color never carries meaning alone; there is always a word or an age beside it.
+- Tokens live in `src/index.css`, the age scale in `src/lib/heat.ts`.
+- The typeface, Instrument Sans, is served from `public/fonts` (OFL license
+  included), so the portal makes no outside requests.
 
 Routes are code-split, so Recharts loads only with the dashboard.
 
@@ -59,6 +70,7 @@ Sign in with any value from the server's `auth.api_tokens`.
 | `npm run build` | typecheck (`tsc -b`) + production build to `dist/` |
 | `npm run typecheck` | types only, no emit |
 | `npm run lint` | ESLint |
+| `npm test` | unit tests with Node's built-in runner (Node 22.18 or newer) |
 | `npm run gen:api` | regenerate the typed client from the OpenAPI spec |
 
 `src/api/schema.ts` is generated and committed so `build` is hermetic (no

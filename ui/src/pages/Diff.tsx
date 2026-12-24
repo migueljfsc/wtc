@@ -1,6 +1,7 @@
 import { useMemo, useState } from "react";
 import { useFacets, useMatrix } from "@/lib/queries";
 import { useScope } from "@/lib/scope";
+import { windowEnd } from "@/lib/scopeParams";
 import { isEphemeral, orderEnvs } from "@/lib/envOrder";
 import { diffTitle } from "@/lib/versions";
 import { dateTime } from "@/lib/format";
@@ -23,7 +24,7 @@ export function Diff() {
 
   // Point-in-time comes from the global time range: a custom range ending in the
   // past reconstructs the state as of then; the presets end "now" (current).
-  const at = scope.range === "custom" ? scope.until : undefined;
+  const at = windowEnd(scope);
 
   const matrix = useMatrix(selected, at, { service: scope.service, owner: scope.owner });
 

@@ -6,6 +6,7 @@ import { HeatKey } from "@/components/HeatKey";
 import { Figures, Notice, PageHead, SectionTitle } from "@/components/Page";
 import { useActivity, useDeployStats, useDORA, useRecentEvents } from "@/lib/queries";
 import { useScope } from "@/lib/scope";
+import { windowEnd } from "@/lib/scopeParams";
 import { isEphemeral, orderEnvs } from "@/lib/envOrder";
 import { duration, pct } from "@/lib/format";
 
@@ -21,7 +22,7 @@ export function Dashboard() {
   const since = scope.since;
   // Only a custom range carries a real end; the presets end "now", which is
   // what the server assumes when `until` is omitted.
-  const until = scope.range === "custom" ? scope.until : undefined;
+  const until = windowEnd(scope);
   const facets = { env: scope.env, cluster: scope.cluster, service: scope.service, owner: scope.owner };
 
   const activity = useActivity(since, until, "day", facets);

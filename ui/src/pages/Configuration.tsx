@@ -1,7 +1,8 @@
 import { useState } from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import type { components } from "@/api/schema";
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Figures, Notice, PageHead, SectionTitle } from "@/components/Page";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
 import {
@@ -20,28 +21,21 @@ type SourceHealthRow = components["schemas"]["SourceHealth"];
 
 // ---------- shared bits ----------
 
-function Tile({ label, value }: { label: string; value: string }) {
-  return (
-    <Card>
-      <CardHeader className="pb-2">
-        <CardDescription>{label}</CardDescription>
-        <CardTitle className="text-2xl tabular-nums">{value}</CardTitle>
-      </CardHeader>
-    </Card>
-  );
+/** "api token" → "API token": config keys read as labels. */
+function label(k: string): string {
+  const text = k.replace(/\b(api|hmac|dsn|cors|url|db)\b/g, (w) => w.toUpperCase());
+  return text.charAt(0).toUpperCase() + text.slice(1);
 }
 
-/** Ingest-mode badge: green when at least one path is live. */
+/** How a source reaches wtc, or that it is off. */
 function ModeBadge({ modes }: { modes: string[] }) {
   if (modes.length === 0)
     return (
-      <span className="rounded-full bg-muted px-2 py-0.5 text-[10px] font-medium uppercase text-muted-foreground">
-        off
-      </span>
+      <span className="text-[13px] text-muted-foreground">Off</span>
     );
   return (
-    <span className="rounded-full bg-emerald-500/15 px-2 py-0.5 text-[10px] font-medium uppercase text-emerald-600 dark:text-emerald-500">
-      {modes.join(" + ")}
+    <span className="rounded-full bg-background px-2.5 py-0.5 text-[13px] font-medium capitalize">
+      {modes.join(" and ")}
     </span>
   );
 }
@@ -50,8 +44,8 @@ function ModeBadge({ modes }: { modes: string[] }) {
 function HealthChip({ health }: { health?: SourceHealthRow }) {
   if (!health) return null;
   return (
-    <span className="ml-auto text-[11px] text-muted-foreground">
-      last event {relativeTime(health.last_ts)} · {health.count_24h} in 24h
+    <span className="ml-auto text-right text-[13px] text-muted-foreground">
+      Last event {relativeTime(health.last_ts)}, {health.count_24h} in 24h
     </span>
   );
 }
@@ -60,8 +54,8 @@ function HealthChip({ health }: { health?: SourceHealthRow }) {
 function KV({ k, v, mono = true }: { k: string; v: string; mono?: boolean }) {
   if (!v) return null;
   return (
-    <div className="flex items-baseline gap-2 text-xs">
-      <span className="w-32 shrink-0 text-muted-foreground">{k}</span>
+    <div className="flex items-baseline gap-3 text-[13px]">
+      <span className="w-32 shrink-0 text-muted-foreground">{label(k)}</span>
       <span className={mono ? "font-mono break-all" : ""}>{v}</span>
     </div>
   );
@@ -84,8 +78,8 @@ function ScopeKV({ scope }: { scope: components["schemas"]["ConfigScope"] }) {
   if (allow.length === 0 && deny.length === 0) return null;
   return (
     <>
-      {allow.length > 0 && <KV k="scope allow" v={allow.map(scopeMatch).join("  ·  ")} />}
-      {deny.length > 0 && <KV k="scope deny" v={deny.map(scopeMatch).join("  ·  ")} />}
+      {allow.length > 0 && <KV k="scope allow" v={allow.map(scopeMatch).join(", ")} />}
+      {deny.length > 0 && <KV k="scope deny" v={deny.map(scopeMatch).join(", ")} />}
     </>
   );
 }
@@ -105,7 +99,7 @@ function SourceCard({
     <Card>
       <CardHeader className="pb-3">
         <div className="flex items-center gap-2">
-          <CardTitle className="font-mono text-sm">{name}</CardTitle>
+          <CardTitle className="text-base">{name}</CardTitle>
           <ModeBadge modes={modes} />
           <HealthChip health={health} />
         </div>
@@ -126,7 +120,7 @@ function Sources({ cfg }: { cfg: ConfigResponse }) {
   const argo = cfg.sources.argocd;
 
   return (
-    <div className="grid gap-3 lg:grid-cols-2">
+    <div className="grid gap-1.5 lg:grid-cols-2">
       <SourceCard
         name="github"
         modes={[gh.poller_enabled && "poller", gh.webhook_secret && "webhook"].filter(Boolean) as string[]}
@@ -193,10 +187,10 @@ function StorageServer({ cfg }: { cfg: ConfigResponse }) {
   const s = cfg.storage;
   const location = s.host ? `${s.host}:${s.port}/${s.database}` : "";
   return (
-    <div className="grid gap-3 lg:grid-cols-2">
+    <div className="grid gap-1.5 lg:grid-cols-2">
       <Card>
         <CardHeader className="pb-3">
-          <CardTitle className="text-sm">Storage</CardTitle>
+          <CardTitle className="text-base">Storage</CardTitle>
         </CardHeader>
         <CardContent className="space-y-1.5">
           <KV k="backend" v={s.backend} />
@@ -206,7 +200,7 @@ function StorageServer({ cfg }: { cfg: ConfigResponse }) {
       </Card>
       <Card>
         <CardHeader className="pb-3">
-          <CardTitle className="text-sm">Server</CardTitle>
+          <CardTitle className="text-base">Server</CardTitle>
         </CardHeader>
         <CardContent className="space-y-1.5">
           <KV k="listen" v={cfg.server.listen} />
@@ -214,8 +208,8 @@ function StorageServer({ cfg }: { cfg: ConfigResponse }) {
           <KV k="api tokens" v={`${cfg.auth.api_tokens.length} configured`} mono={false} />
           {cfg.metrics.listen && <KV k="metrics listener" v={`${cfg.metrics.listen} (unauthenticated)`} />}
           {cfg.server.capture_enabled && (
-            <p className="rounded-md bg-amber-500/10 px-2 py-1 text-xs text-amber-600 dark:text-amber-500">
-              Capture mode is ON — raw ingest bodies are written to disk (dev only).
+            <p className="rounded-lg bg-background px-3 py-2 text-[13px] font-medium">
+              Capture mode is on: raw incoming events are written to disk. Use it for development only.
             </p>
           )}
         </CardContent>
@@ -226,11 +220,11 @@ function StorageServer({ cfg }: { cfg: ConfigResponse }) {
 
 function Jobs({ cfg }: { cfg: ConfigResponse }) {
   return (
-    <div className="grid gap-3 lg:grid-cols-2">
+    <div className="grid gap-1.5 lg:grid-cols-2">
       <Card>
         <CardHeader className="pb-3">
           <div className="flex items-center gap-2">
-            <CardTitle className="text-sm">Retention</CardTitle>
+            <CardTitle className="text-base">Retention</CardTitle>
             <ModeBadge modes={cfg.retention.enabled ? ["on"] : []} />
           </div>
         </CardHeader>
@@ -238,18 +232,18 @@ function Jobs({ cfg }: { cfg: ConfigResponse }) {
           {cfg.retention.enabled ? (
             <>
               <KV k="keep" v={cfg.retention.keep} />
-              <KV k="ephemeral envs" v={`${cfg.retention.ephemeral_env_pattern} → keep ${cfg.retention.ephemeral_keep}`} />
+              <KV k="ephemeral envs" v={`${cfg.retention.ephemeral_env_pattern}, kept ${cfg.retention.ephemeral_keep}`} />
               <KV k="prune every" v={cfg.retention.interval ?? ""} />
             </>
           ) : (
-            <p className="text-xs text-muted-foreground">Off — nothing is pruned.</p>
+            <p className="text-[13px] text-muted-foreground">Events are kept forever.</p>
           )}
         </CardContent>
       </Card>
       <Card>
         <CardHeader className="pb-3">
           <div className="flex items-center gap-2">
-            <CardTitle className="text-sm">Slack digest</CardTitle>
+            <CardTitle className="text-base">Slack digest</CardTitle>
             <ModeBadge modes={cfg.digest.enabled ? ["on"] : []} />
           </div>
         </CardHeader>
@@ -261,7 +255,7 @@ function Jobs({ cfg }: { cfg: ConfigResponse }) {
               <KV k="slack webhook" v={cfg.digest.slack_webhook} />
             </>
           ) : (
-            <p className="text-xs text-muted-foreground">Off.</p>
+            <p className="text-[13px] text-muted-foreground">No digest is sent.</p>
           )}
         </CardContent>
       </Card>
@@ -273,42 +267,44 @@ function Jobs({ cfg }: { cfg: ConfigResponse }) {
 
 function SourceHealth() {
   const doctor = useDoctor();
-  if (doctor.isLoading) return <p className="text-sm text-muted-foreground">Loading…</p>;
+  if (doctor.isLoading) return <Notice>Loading…</Notice>;
   if (doctor.error || !doctor.data)
-    return <p className="text-sm text-destructive">Couldn’t load source health.</p>;
+    return <Notice tone="failed">Source health didn’t load. Reload the page to try again.</Notice>;
   const d = doctor.data;
 
   return (
     <div className="space-y-3">
-      <div className="grid gap-3 sm:grid-cols-4">
-        <Tile label="Total events" value={d.total_events.toLocaleString()} />
-        <Tile label="DB size" value={bytes(d.db_size_bytes)} />
-        <Tile label="Unmapped (24h)" value={d.unmapped_24h.toLocaleString()} />
-        <Tile label="Clock skew (24h)" value={d.clock_skew_24h.toLocaleString()} />
-      </div>
+      <Figures
+        items={[
+          { label: "Events stored", value: d.total_events.toLocaleString() },
+          { label: "Database size", value: bytes(d.db_size_bytes) },
+          { label: "Events without an env, 24h", value: d.unmapped_24h.toLocaleString() },
+          { label: "Events with a wrong clock, 24h", value: d.clock_skew_24h.toLocaleString() },
+        ]}
+      />
 
-      <div className="overflow-x-auto rounded-lg border">
-        <table className="w-full text-sm">
+      <div className="mt-5 overflow-x-auto">
+        <table className="w-full max-w-3xl">
           <thead>
-            <tr className="border-b bg-muted/40 text-left">
-              <th className="px-3 py-2 font-medium">Source</th>
-              <th className="px-3 py-2 font-medium">Events (24h)</th>
-              <th className="px-3 py-2 font-medium">Last event</th>
+            <tr className="text-left text-[13px] text-muted-foreground">
+              <th className="py-1.5 pr-4 font-medium">Source</th>
+              <th className="py-1.5 pr-4 font-medium">Events (24h)</th>
+              <th className="py-1.5 pr-4 font-medium">Last event</th>
             </tr>
           </thead>
           <tbody>
             {d.sources.length === 0 ? (
               <tr>
-                <td colSpan={3} className="px-3 py-2 text-muted-foreground">
+                <td colSpan={3} className="py-1.5 pr-4 text-muted-foreground">
                   No sources have reported yet.
                 </td>
               </tr>
             ) : (
               d.sources.map((s) => (
-                <tr key={s.source} className="border-b last:border-0">
-                  <td className="px-3 py-2 font-mono">{s.source}</td>
-                  <td className="px-3 py-2 tabular-nums">{s.count_24h}</td>
-                  <td className="px-3 py-2 text-muted-foreground">{relativeTime(s.last_ts)}</td>
+                <tr key={s.source} >
+                  <td className="py-1.5 pr-4 font-semibold">{s.source}</td>
+                  <td className="py-1.5 pr-4">{s.count_24h}</td>
+                  <td className="py-1.5 pr-4 text-muted-foreground">{relativeTime(s.last_ts)}</td>
                 </tr>
               ))
             )}
@@ -317,8 +313,8 @@ function SourceHealth() {
       </div>
 
       {d.unmapped_samples && d.unmapped_samples.length > 0 && (
-        <p className="text-xs text-muted-foreground">
-          Unmapped samples: {d.unmapped_samples.join(" · ")}
+        <p className="text-[13px] text-muted-foreground">
+          Recent events without an env: {d.unmapped_samples.join(", ")}
         </p>
       )}
     </div>
@@ -331,20 +327,20 @@ function RuleView({ rule }: { rule: Rule }) {
   const match = Object.entries(rule.match).filter(([, v]) => v != null && String(v).length > 0);
   const set = Object.entries(rule.set).filter(([, v]) => v != null && String(v).length > 0);
   return (
-    <div className="flex flex-wrap items-center gap-2 rounded-md border px-3 py-2 text-xs">
-      <span className="text-muted-foreground">when</span>
+    <div className="flex flex-wrap items-center gap-2 py-1 text-[13px]">
+      <span className="text-muted-foreground">When</span>
       {match.length === 0 ? (
-        <span className="italic text-muted-foreground">any</span>
+        <span>anything matches</span>
       ) : (
         match.map(([k, v]) => (
-          <span key={k} className="rounded bg-muted px-1.5 py-0.5 font-mono">
+          <span key={k} className="rounded-md bg-background px-2 py-0.5 font-mono text-xs break-all">
             {k}={Array.isArray(v) ? v.join("|") : String(v)}
           </span>
         ))
       )}
-      <span className="text-muted-foreground">→ set</span>
+      <span className="text-muted-foreground">set</span>
       {set.map(([k, v]) => (
-        <span key={k} className="rounded bg-secondary px-1.5 py-0.5 font-mono text-secondary-foreground">
+        <span key={k} className="rounded-md bg-band-strong px-2 py-0.5 font-mono text-xs break-all">
           {k}={String(v)}
         </span>
       ))}
@@ -354,11 +350,9 @@ function RuleView({ rule }: { rule: Rule }) {
 
 function OverrideBadge({ on }: { on: boolean }) {
   return on ? (
-    <span className="rounded-full bg-amber-500/15 px-2 py-0.5 text-[10px] font-medium uppercase text-amber-600 dark:text-amber-500">
-      overridden
-    </span>
+    <span className="rounded-full bg-background px-2.5 py-0.5 text-[13px] font-medium">Edited here</span>
   ) : (
-    <span className="text-[10px] uppercase text-muted-foreground">from file</span>
+    <span className="text-[13px] text-muted-foreground">From the config file</span>
   );
 }
 
@@ -383,15 +377,15 @@ function Normalization() {
       try {
         rules = JSON.parse(rulesText);
       } catch {
-        throw new Error("Rules: invalid JSON");
+        throw new Error("The rules aren’t valid JSON. Check for a missing comma or quote.");
       }
       try {
         tags = JSON.parse(tagsText);
       } catch {
-        throw new Error("Tag patterns: invalid JSON");
+        throw new Error("The tag patterns aren’t valid JSON. Check for a missing comma or quote.");
       }
       if (!Array.isArray(rules) || !Array.isArray(tags))
-        throw new Error("Rules and tag patterns must be JSON arrays");
+        throw new Error("Rules and tag patterns must each be a JSON list, starting with [ and ending with ].");
       await putRules(rules);
       await putTagPatterns(tags as string[]);
     },
@@ -412,25 +406,25 @@ function Normalization() {
     },
   });
 
-  if (cfg.isLoading) return <p className="text-sm text-muted-foreground">Loading…</p>;
+  if (cfg.isLoading) return <Notice>Loading…</Notice>;
   if (cfg.error || !cfg.data)
-    return <p className="text-sm text-destructive">Couldn’t load config.</p>;
+    return <Notice tone="failed">The rules didn’t load. Reload the page to try again.</Notice>;
 
   if (editing) {
     return (
       <div className="space-y-4">
         <div>
-          <h3 className="mb-1 text-sm font-medium">Inference rules</h3>
-          <Textarea rows={12} value={rulesText} onChange={(e) => setRulesText(e.target.value)} />
+          <h3 className="mb-2 font-semibold">Inference rules</h3>
+          <Textarea aria-label="Inference rules" className="bg-background" rows={12} value={rulesText} onChange={(e) => setRulesText(e.target.value)} />
         </div>
         <div>
-          <h3 className="mb-1 text-sm font-medium">Tag patterns</h3>
-          <Textarea rows={4} value={tagsText} onChange={(e) => setTagsText(e.target.value)} />
+          <h3 className="mb-2 font-semibold">Tag patterns</h3>
+          <Textarea aria-label="Tag patterns" className="bg-background" rows={4} value={tagsText} onChange={(e) => setTagsText(e.target.value)} />
         </div>
-        {save.error && <p className="text-sm text-destructive">{(save.error as Error).message}</p>}
+        {save.error && <p role="alert" className="text-failed">{(save.error as Error).message}</p>}
         <div className="flex gap-2">
           <Button size="sm" onClick={() => save.mutate()} disabled={save.isPending}>
-            {save.isPending ? "Saving…" : "Save & apply"}
+            {save.isPending ? "Saving…" : "Save rules"}
           </Button>
           <Button size="sm" variant="ghost" onClick={() => setEditing(false)}>
             Cancel
@@ -445,9 +439,8 @@ function Normalization() {
             Reset to file
           </Button>
         </div>
-        <p className="text-xs text-muted-foreground">
-          Saved rules are validated, persisted, and hot-reloaded — the next ingested
-          event is routed by them, no restart.
+        <p className="text-[13px] text-muted-foreground">
+          Saved rules apply to the next event that arrives. No restart is needed.
         </p>
       </div>
     );
@@ -457,16 +450,16 @@ function Normalization() {
     <div className="space-y-4">
       <div className="flex items-center justify-between">
         <div className="flex items-center gap-2">
-          <h3 className="text-sm font-medium">Inference rules ({cfg.data.rules.length})</h3>
+          <h3 className="font-semibold">Inference rules ({cfg.data.rules.length})</h3>
           <OverrideBadge on={cfg.data.rules_overridden} />
         </div>
-        <Button size="sm" variant="outline" onClick={startEdit}>
+        <Button size="sm" variant="secondary" onClick={startEdit}>
           Edit
         </Button>
       </div>
       {cfg.data.rules.length === 0 ? (
-        <p className="text-sm text-muted-foreground">
-          No rules configured — events land with <code>env=""</code> (see source health).
+        <p className="text-muted-foreground">
+          No rules yet, so events that don’t name an environment arrive without one.
         </p>
       ) : (
         <div className="space-y-1.5">
@@ -477,12 +470,12 @@ function Normalization() {
       )}
 
       <div className="flex items-center gap-2">
-        <h3 className="text-sm font-medium">Tag patterns ({cfg.data.tag_patterns.length})</h3>
+        <h3 className="font-semibold">Tag patterns ({cfg.data.tag_patterns.length})</h3>
         <OverrideBadge on={cfg.data.tag_patterns_overridden} />
       </div>
       <ul className="space-y-1">
         {cfg.data.tag_patterns.map((p, i) => (
-          <li key={i} className="rounded bg-muted px-2 py-1 font-mono text-xs">
+          <li key={i} className="rounded-md bg-background px-2.5 py-1.5 font-mono text-xs break-all">
             {p}
           </li>
         ))}
@@ -497,49 +490,44 @@ export function Configuration() {
   const cfg = useConfig();
 
   return (
-    <div className="mx-auto max-w-7xl space-y-8">
-      <div>
-        <h1 className="text-2xl font-semibold tracking-tight">Configuration</h1>
-        <p className="text-sm text-muted-foreground">
-          What this wtc has configured — ingest sources, storage, jobs, and the
-          normalization rules in use. Secrets are masked by the server and never
-          leave it.
-        </p>
-      </div>
+    <div className="max-w-6xl space-y-10">
+      <PageHead title="Configuration" note="How this wtc server is set up. Secrets are masked before they leave it." />
 
-      {cfg.isLoading && <p className="text-sm text-muted-foreground">Loading…</p>}
+      {cfg.isLoading && <Notice>Loading configuration…</Notice>}
       {(cfg.error || (!cfg.isLoading && !cfg.data)) && (
-        <p className="text-sm text-destructive">Couldn’t load configuration.</p>
+        <Notice tone="failed">
+          Configuration didn’t load. Check that the wtc server is reachable, then reload the page.
+        </Notice>
       )}
 
       {cfg.data && (
         <>
           <section>
-            <h2 className="mb-3 text-sm font-medium text-muted-foreground">Sources</h2>
+            <SectionTitle>Sources</SectionTitle>
             <Sources cfg={cfg.data} />
           </section>
 
           <section>
-            <h2 className="mb-3 text-sm font-medium text-muted-foreground">Storage &amp; server</h2>
+            <SectionTitle>Storage and server</SectionTitle>
             <StorageServer cfg={cfg.data} />
           </section>
 
           <section>
-            <h2 className="mb-3 text-sm font-medium text-muted-foreground">Retention &amp; jobs</h2>
+            <SectionTitle>Retention and digest</SectionTitle>
             <Jobs cfg={cfg.data} />
           </section>
 
           <section>
-            <h2 className="mb-3 text-sm font-medium text-muted-foreground">Normalization</h2>
+            <SectionTitle>How events are labelled</SectionTitle>
             <Card>
-              <CardContent className="pt-6">
+              <CardContent className="pt-5">
                 <Normalization />
               </CardContent>
             </Card>
           </section>
 
           <section>
-            <h2 className="mb-3 text-sm font-medium text-muted-foreground">Source health</h2>
+            <SectionTitle>Source health</SectionTitle>
             <SourceHealth />
           </section>
         </>

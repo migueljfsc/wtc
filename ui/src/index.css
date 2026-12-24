@@ -146,3 +146,16 @@
     -webkit-font-smoothing: antialiased;
   }
 }
+
+/* Routes draw themselves once, in the direction a change travels. */
+@media (prefers-reduced-motion: no-preference) {
+  .route-line {
+    transform-origin: left;
+    animation: route-draw 0.45s cubic-bezier(0.3, 0.7, 0.2, 1) both;
+  }
+}
+@keyframes route-draw {
+  from {
+    scale: 0 1;
+  }
+}

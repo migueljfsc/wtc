@@ -10,6 +10,7 @@ import { Notice, PageHead } from "@/components/Page";
 import { Button } from "@/components/ui/button";
 import { useEventsInfinite, useFacets, type EventFilters } from "@/lib/queries";
 import { useScope } from "@/lib/scope";
+import { windowEnd } from "@/lib/scopeParams";
 import {
   deleteFilter,
   loadSavedFilters,
@@ -48,7 +49,7 @@ export function Timeline() {
       repo: scope.repo || undefined,
       q: scope.q || undefined,
       since: scope.since,
-      until: scope.until,
+      until: windowEnd(scope),
       ref,
       ...advanced,
     }),

@@ -6,6 +6,7 @@ import { useChangesets } from "@/lib/queries";
 import { isEphemeral, orderEnvs } from "@/lib/envOrder";
 import { dateTime, relativeTime } from "@/lib/format";
 import { useScope } from "@/lib/scope";
+import { windowEnd } from "@/lib/scopeParams";
 import { useHeat } from "@/lib/useHeat";
 import { useScopedLink } from "@/lib/useScopedLink";
 import { cn } from "@/lib/utils";
@@ -58,7 +59,7 @@ function ChangeRow({ change: cs }: { change: Changeset }) {
       <div className="flex flex-wrap items-center gap-y-1.5" style={heat(cs.last_ts)}>
         {envs.map((env, i) => (
           <span key={env} className="flex items-center">
-            {i > 0 && <span aria-hidden className="h-[3px] w-6 bg-(--heat) opacity-60" />}
+            {i > 0 && <span aria-hidden className="route-line h-[3px] w-6 bg-(--heat) opacity-60" />}
             <span
               className={cn(
                 "rounded-full px-3 py-0.5 text-[13px] font-semibold",
@@ -91,7 +92,7 @@ export function Changes() {
   const { scope } = useScope();
   // Only a custom range carries a real end; the presets end "now", which is
   // what the server assumes when `until` is omitted.
-  const until = scope.range === "custom" ? scope.until : undefined;
+  const until = windowEnd(scope);
   const changes = useChangesets(scope.since, until, {
     env: scope.env,
     cluster: scope.cluster,

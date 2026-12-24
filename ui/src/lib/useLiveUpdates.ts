@@ -3,8 +3,8 @@ import { useQueryClient } from "@tanstack/react-query";
 import { openEventStream } from "@/lib/liveStream";
 
 /**
- * Subscribes to the SSE feed and refreshes event/stats queries as new events
- * land, so the timeline and dashboard update without polling. Invalidations are
+ * Subscribes to the SSE feed and refreshes everything built from events as
+ * new ones land, so pages update without polling. Invalidations are
  * coalesced (bursts of events → one refetch) and the stream auto-reconnects.
  * Returns the live-connection state for a header indicator.
  */
@@ -21,9 +21,9 @@ export function useLiveUpdates(): boolean {
       if (coalesce) return; // already scheduled
       coalesce = setTimeout(() => {
         coalesce = undefined;
-        qc.invalidateQueries({ queryKey: ["events"] });
-        qc.invalidateQueries({ queryKey: ["stats"] });
-        qc.invalidateQueries({ queryKey: ["matrix"] });
+        for (const key of ["events", "stats", "matrix", "changesets", "dora", "where"]) {
+          qc.invalidateQueries({ queryKey: [key] });
+        }
       }, 1500);
     };
 

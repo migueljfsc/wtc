@@ -14,7 +14,7 @@ export interface ServiceScope {
   env: string;
   owner: string;
   since: string;
-  until: string;
+  until?: string;
   at?: string;
 }
 
