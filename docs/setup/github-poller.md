@@ -64,12 +64,13 @@ window only affects the **first** sweep of each repo (the watermark takes over
 after that), but it costs proportional pagination and PR-diff enrichment calls
 up front — on a large org start modest and widen if needed. Each poll then
 re-reads a 1h overlap window so runs that were in progress get their terminal
-status — duplicates are impossible by design (`dedup_key` upsert).
+status — duplicates are impossible by design (`dedup_key` upsert). Runs that
+take longer, or wait for an approval, are looked up one by one until they end.
 
 ## Notes
 
 - Build/push events land with `env=""` — REST payloads carry no changed-file
   lists, and wtc never guesses (see `wtc doctor`). Env inference comes from
-  Flux events (cluster→env) and PR-diff enrichment in later phases.
+  Flux events (cluster→env) and PR-diff enrichment.
 - A repo with zero recent activity stores nothing; the watermark only
   advances when events are stored.

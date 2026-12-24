@@ -1,12 +1,14 @@
 package server
 
 import (
+	"cmp"
 	stdcsv "encoding/csv"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
 	"net/http"
+	"slices"
 	"strconv"
 	"time"
 
@@ -89,7 +91,7 @@ func (s *Server) handleExplain(w http.ResponseWriter, r *http.Request) {
 var exportColumns = []string{
 	"id", "ts", "ingested_at", "source", "kind", "status", "env", "cluster",
 	"namespace", "service", "repo", "actor", "ref", "artifact", "title", "url",
-	"duration_ms", "dedup_key",
+	"duration_ms", "dedup_key", "owner",
 }
 
 func exportRow(ev *model.Event) []string {
@@ -101,8 +103,28 @@ func exportRow(ev *model.Event) []string {
 		ev.ID, model.FormatTS(ev.TS), model.FormatTS(ev.IngestedAt),
 		string(ev.Source), string(ev.Kind), string(ev.Status), ev.Env, ev.Cluster,
 		ev.Namespace, ev.Service, ev.Repo, ev.Actor, ev.Ref, ev.Artifact,
-		ev.Title, ev.URL, dur, ev.DedupKey,
+		ev.Title, ev.URL, dur, ev.DedupKey, ev.Owner,
 	}
+}
+
+// exportPageSize is how many events an export reads at a time, not a cap.
+const exportPageSize = 1000
+
+// attachment is a Content-Disposition with a timestamped file name.
+func attachment(name, ext string) string {
+	return fmt.Sprintf(`attachment; filename="%s-%s.%s"`, name, time.Now().UTC().Format("20060102-150405"), ext)
+}
+
+// dropConnection cuts a response off halfway, once its status can't change
+// anymore. The client sees a failed transfer instead of a file that looks
+// complete.
+func (s *Server) dropConnection(w http.ResponseWriter) {
+	conn, _, err := http.NewResponseController(w).Hijack()
+	if err != nil {
+		s.log.Error("drop connection", "error", err)
+		return
+	}
+	_ = conn.Close()
 }
 
 // handleExport streams the filtered ledger out — "every prod change in Q3".
@@ -111,51 +133,32 @@ func exportRow(ev *model.Event) []string {
 // (payload + facts included). Pages internally so a large range never
 // buffers server-side.
 func (s *Server) handleExport(w http.ResponseWriter, r *http.Request) {
-	q := r.URL.Query()
-	f := store.Filter{
-		Sources:  csv(q.Get("source")),
-		Envs:     csv(q.Get("env")),
-		Clusters: csv(q.Get("cluster")),
-		Services: csv(q.Get("service")),
-		Repos:    csv(q.Get("repo")),
-		Owners:   csv(q.Get("owner")),
-		Kinds:    csv(q.Get("kind")),
-		Statuses: csv(q.Get("status")),
-		Actors:   csv(q.Get("actor")),
-		Refs:     csv(q.Get("ref")),
-		Query:    q.Get("q"),
-		Limit:    1000, // page size, not a cap — the loop drains the range
+	f, ok := s.eventFilter(w, r)
+	if !ok {
+		return
 	}
-	if v := q.Get("since"); v != "" {
-		ts, err := model.ParseTS(v)
-		if err != nil {
-			s.writeError(w, http.StatusBadRequest, "since: "+err.Error())
-			return
-		}
-		f.Since = ts
-	}
-	if v := q.Get("until"); v != "" {
-		ts, err := model.ParseTS(v)
-		if err != nil {
-			s.writeError(w, http.StatusBadRequest, "until: "+err.Error())
-			return
-		}
-		f.Until = ts
+	f.Limit = exportPageSize
+	format := cmp.Or(r.URL.Query().Get("format"), "csv")
+	if !slices.Contains([]string{"csv", "ndjson", "json"}, format) {
+		s.writeError(w, http.StatusBadRequest, "format must be csv, ndjson or json")
+		return
 	}
 
-	format := q.Get("format")
-	if format == "" {
-		format = "csv"
+	// The first page is read before anything is sent, while a failure can still
+	// get a proper answer.
+	events, next, err := s.store.ListEvents(r.Context(), f)
+	if err != nil {
+		s.queryFailed(w, "export", err)
+		return
 	}
 
-	stamp := time.Now().UTC().Format("20060102-150405")
+	w.Header().Set("Content-Disposition", attachment("wtc-export", format))
 	var write func(*model.Event) error
 	var finish func() error
 
 	switch format {
 	case "csv":
 		w.Header().Set("Content-Type", "text/csv; charset=utf-8")
-		w.Header().Set("Content-Disposition", `attachment; filename="wtc-export-`+stamp+`.csv"`)
 		cw := stdcsv.NewWriter(w)
 		if err := cw.Write(exportColumns); err != nil {
 			return // client went away
@@ -164,13 +167,11 @@ func (s *Server) handleExport(w http.ResponseWriter, r *http.Request) {
 		finish = func() error { cw.Flush(); return cw.Error() }
 	case "ndjson":
 		w.Header().Set("Content-Type", "application/x-ndjson")
-		w.Header().Set("Content-Disposition", `attachment; filename="wtc-export-`+stamp+`.ndjson"`)
 		enc := json.NewEncoder(w)
 		write = func(ev *model.Event) error { return enc.Encode(ev) }
 		finish = func() error { return nil }
 	case "json":
 		w.Header().Set("Content-Type", "application/json")
-		w.Header().Set("Content-Disposition", `attachment; filename="wtc-export-`+stamp+`.json"`)
 		first := true
 		if _, err := io.WriteString(w, "["); err != nil {
 			return
@@ -188,20 +189,9 @@ func (s *Server) handleExport(w http.ResponseWriter, r *http.Request) {
 			return err
 		}
 		finish = func() error { _, err := io.WriteString(w, "]\n"); return err }
-	default:
-		s.writeError(w, http.StatusBadRequest, "format must be csv, ndjson or json")
-		return
 	}
 
-	// Headers are sent with the first page — errors after that can only be
-	// logged and the stream cut short; the CSV/JSON tail makes truncation
-	// detectable client-side.
 	for {
-		events, next, err := s.store.ListEvents(r.Context(), f)
-		if err != nil {
-			s.log.Error("export", "error", err)
-			return
-		}
 		for i := range events {
 			if err := write(&events[i]); err != nil {
 				return // client went away
@@ -211,6 +201,11 @@ func (s *Server) handleExport(w http.ResponseWriter, r *http.Request) {
 			break
 		}
 		f.Cursor = next
+		if events, next, err = s.store.ListEvents(r.Context(), f); err != nil {
+			s.log.Error("export", "error", err)
+			s.dropConnection(w)
+			return
+		}
 	}
 	if err := finish(); err != nil {
 		s.log.Error("export finish", "error", err)
@@ -243,8 +238,7 @@ func (s *Server) handleBackup(w http.ResponseWriter, r *http.Request) {
 
 	w.Header().Set("Content-Type", "application/octet-stream")
 	w.Header().Set("Content-Length", strconv.FormatInt(info.Size(), 10))
-	w.Header().Set("Content-Disposition",
-		`attachment; filename="wtc-`+time.Now().UTC().Format("20060102-150405")+`.db"`)
+	w.Header().Set("Content-Disposition", attachment("wtc", "db"))
 	if _, err := io.Copy(w, snapshot); err != nil {
 		s.log.Error("backup stream", "error", err) // client went away mid-copy
 	}

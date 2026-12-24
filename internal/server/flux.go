@@ -1,18 +1,12 @@
 package server
 
 import (
-	"crypto/hmac"
-	"crypto/sha256"
-	"encoding/hex"
-	"errors"
-	"io"
 	"net/http"
 	"strings"
 	"time"
 
 	"github.com/migueljfsc/wtc/internal/ingest/flux"
-	"github.com/migueljfsc/wtc/internal/metrics"
-	"github.com/migueljfsc/wtc/internal/store"
+	"github.com/migueljfsc/wtc/internal/normalize"
 )
 
 // handleIngestFlux verifies the notification-controller generic-hmac
@@ -24,21 +18,23 @@ func (s *Server) handleIngestFlux(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	body, err := io.ReadAll(http.MaxBytesReader(w, r.Body, maxBodyBytes))
-	if err != nil {
-		s.writeError(w, http.StatusRequestEntityTooLarge, "body too large or unreadable")
+	body, ok := s.readBody(w, r)
+	if !ok {
 		return
 	}
 
-	if !validFluxSignature(s.fluxHMACKey, r.Header.Get("X-Signature"), body) {
+	// The generic-hmac provider signs the raw body; accept the hex signature with
+	// or without its "sha256=" prefix.
+	sig := strings.TrimPrefix(r.Header.Get("X-Signature"), "sha256=")
+	if !validHexHMAC("sha256", s.fluxHMACKey, sig, body) {
 		// Capture even rejected deliveries (marked) so a mistaken assumption
 		// about the header format is visible in the capture dir instead of
 		// silently dropping everything. Auth still fails closed.
-		s.captureFlux(r, "unverified", body)
+		s.capture(r, "flux", "unverified", body, "X-Signature", "Gotk-Component")
 		s.writeError(w, http.StatusUnauthorized, "invalid flux signature")
 		return
 	}
-	s.captureFlux(r, "event", body)
+	s.capture(r, "flux", "event", body, "X-Signature", "Gotk-Component")
 
 	fe, err := flux.Parse(body)
 	if err != nil {
@@ -49,79 +45,8 @@ func (s *Server) handleIngestFlux(w http.ResponseWriter, r *http.Request) {
 	if ev == nil {
 		// Progressing pre-events carry no outcome; the reconcile result
 		// arrives seconds later.
-		s.writeJSON(w, http.StatusAccepted, map[string]string{"status": "ignored"})
+		s.writeStatus(w, "ignored")
 		return
 	}
-	// Ingest scope: drop reconciles outside the configured allow/deny before
-	// any rules/storage — third-party controllers never enter the ledger.
-	// Matches raw facts only, so the decision is independent of inference.
-	if !s.fluxScope.Permit(facts) {
-		metrics.Filtered.WithLabelValues("flux").Inc()
-		s.writeJSON(w, http.StatusAccepted, map[string]string{"status": "filtered"})
-		return
-	}
-	if err := s.engine.Apply(ev, facts); err != nil {
-		// Rules failing must not drop the event; it lands unenriched.
-		s.log.Error("rules apply", "dedup_key", ev.DedupKey, "error", err)
-	}
-
-	// Trap #1: reconcile re-emits inside the window are shed before the
-	// write path; the strict-rank upsert guarantees one row regardless.
-	if s.fluxSuppressor.Suppress(ev.DedupKey, time.Now()) {
-		metrics.Suppressed.WithLabelValues("flux").Inc()
-		s.writeJSON(w, http.StatusAccepted, map[string]string{"status": flux.ResultSuppressed})
-		return
-	}
-
-	id, deduped, err := s.store.Ingest(r.Context(), ev)
-	if err != nil {
-		switch {
-		case errors.Is(err, r.Context().Err()):
-			return
-		case errors.Is(err, store.ErrStoreClosed):
-			s.writeError(w, http.StatusServiceUnavailable, "server is shutting down")
-		default:
-			s.log.Error("ingest flux", "error", err)
-			s.writeError(w, http.StatusInternalServerError, "storage error")
-		}
-		return
-	}
-	s.log.Info("flux event", "object", ev.Title, "deduped", deduped)
-	code := http.StatusCreated
-	if deduped {
-		code = http.StatusOK
-	}
-	s.writeJSON(w, code, IngestResponse{ID: id, Deduped: deduped})
-}
-
-func (s *Server) captureFlux(r *http.Request, name string, body []byte) {
-	if s.captureDir == "" {
-		return
-	}
-	headers := map[string]string{}
-	for _, h := range []string{"Content-Type", "X-Signature", "User-Agent", "Gotk-Component"} {
-		if v := r.Header.Get(h); v != "" {
-			headers[h] = v
-		}
-	}
-	if err := CaptureBody(s.captureDir, "flux", name, headers, body); err != nil {
-		s.log.Error("capture", "source", "flux", "error", err)
-	}
-}
-
-// validFluxSignature checks the generic-hmac provider's X-Signature header:
-// HMAC-SHA256 over the raw body, hex-encoded, with or without a "sha256="
-// prefix (accept both until the real format is pinned by fixtures).
-func validFluxSignature(key, header string, body []byte) bool {
-	sig := strings.TrimPrefix(header, "sha256=")
-	if sig == "" {
-		return false
-	}
-	got, err := hex.DecodeString(sig)
-	if err != nil {
-		return false
-	}
-	mac := hmac.New(sha256.New, []byte(key))
-	mac.Write(body)
-	return hmac.Equal(got, mac.Sum(nil))
+	s.ingestReconcile(w, r, "flux", normalize.EventFacts{Event: ev, Facts: facts}, s.fluxScope, s.fluxSuppressor, ev.DedupKey)
 }

@@ -47,12 +47,15 @@ var blastKindWeight = map[model.Kind]int{
 }
 
 const (
-	blastDefaultWindow = 2 * time.Hour
-	blastDefaultLimit  = 20
-	blastMaxLimit      = 100
-	blastCandidateCap  = 1000 // store maxLimit — one page of candidates
-	blastLaterPages    = 5    // pages of alerts resolved after the window
+	blastDefaultLimit = 20
+	blastMaxLimit     = 100
+	blastCandidateCap = 1000 // store maxLimit — one page of candidates
+	blastLaterPages   = 5    // pages of alerts resolved after the window
 )
+
+// DefaultBlastWindow is how far a blast query looks: back for causes, forward for
+// effects.
+const DefaultBlastWindow = 2 * time.Hour
 
 // BlastInput anchors a blast query. Anchor is the resolved anchor event (nil
 // when anchored on a bare timestamp); TS is the anchor instant either way — for
@@ -95,7 +98,7 @@ type BlastReport struct {
 func Blast(ctx context.Context, st *store.Store, in BlastInput) (*BlastReport, error) {
 	window := in.Window
 	if window <= 0 {
-		window = blastDefaultWindow
+		window = DefaultBlastWindow
 	}
 	limit := in.Limit
 	if limit <= 0 {

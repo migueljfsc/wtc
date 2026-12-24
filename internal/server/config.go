@@ -31,37 +31,52 @@ type ConfigResponse struct {
 // baseline at startup, swapping the holders before ingest begins. Best-effort:
 // a bad or absent override leaves the (already-installed) baseline in place.
 func (s *Server) loadConfigOverrides() {
-	ctx := context.Background()
+	loadOverride(s, cfgKeyRules, s.useRules)
+	loadOverride(s, cfgKeyTags, s.useTagPatterns)
+}
 
-	if raw, ok, err := s.store.GetConfigOverride(ctx, cfgKeyRules); err != nil {
-		s.log.Error("load rules override", "error", err)
-	} else if ok {
-		var rules []normalize.Rule
-		if err := json.Unmarshal([]byte(raw), &rules); err != nil {
-			s.log.Error("parse rules override", "error", err)
-		} else if eng, err := normalize.NewEngine(rules, normalize.WithOwnerResolver(s.ownerResolver)); err != nil {
-			s.log.Error("compile rules override", "error", err)
-		} else {
-			s.engine.Swap(eng)
-			s.curRules, s.rulesFromDB = rules, true
-			s.log.Info("rules loaded from DB override", "count", len(rules))
-		}
+func loadOverride[T any](s *Server, key string, use func(v []T, overridden bool) error) {
+	raw, ok, err := s.store.GetConfigOverride(context.Background(), key)
+	if err != nil {
+		s.log.Error("load config override", "key", key, "error", err)
+		return
 	}
+	if !ok {
+		return
+	}
+	var v []T
+	if err := json.Unmarshal([]byte(raw), &v); err != nil {
+		s.log.Error("parse config override", "key", key, "error", err)
+		return
+	}
+	if err := use(v, true); err != nil {
+		s.log.Error("apply config override", "key", key, "error", err)
+		return
+	}
+	s.log.Info("config override loaded from the database", "key", key, "count", len(v))
+}
 
-	if raw, ok, err := s.store.GetConfigOverride(ctx, cfgKeyTags); err != nil {
-		s.log.Error("load tag_patterns override", "error", err)
-	} else if ok {
-		var pats []string
-		if err := json.Unmarshal([]byte(raw), &pats); err != nil {
-			s.log.Error("parse tag_patterns override", "error", err)
-		} else if res, err := normalize.NewTagResolver(pats); err != nil {
-			s.log.Error("compile tag_patterns override", "error", err)
-		} else {
-			s.tags.Swap(res)
-			s.curTags, s.tagsFromDB = pats, true
-			s.log.Info("tag_patterns loaded from DB override", "count", len(pats))
-		}
+// useRules compiles rules and puts them to work. cfgMu must be held once the
+// server is running.
+func (s *Server) useRules(rules []normalize.Rule, overridden bool) error {
+	eng, err := normalize.NewEngine(rules, normalize.WithOwnerResolver(s.ownerResolver))
+	if err != nil {
+		return err
 	}
+	s.engine.Swap(eng)
+	s.curRules, s.rulesFromDB = rules, overridden
+	return nil
+}
+
+// useTagPatterns is useRules for tag_patterns.
+func (s *Server) useTagPatterns(patterns []string, overridden bool) error {
+	res, err := normalize.NewTagResolver(patterns)
+	if err != nil {
+		return err
+	}
+	s.tags.Swap(res)
+	s.curTags, s.tagsFromDB = patterns, overridden
+	return nil
 }
 
 func (s *Server) snapshotConfig() ConfigResponse {
@@ -98,45 +113,16 @@ func (s *Server) handlePutRules(w http.ResponseWriter, r *http.Request) {
 	if !s.decodeBody(w, r, &body) {
 		return
 	}
-	eng, err := normalize.NewEngine(body.Rules, normalize.WithOwnerResolver(s.ownerResolver))
-	if err != nil {
+	if _, err := normalize.NewEngine(body.Rules); err != nil {
 		s.writeError(w, http.StatusBadRequest, "invalid rules: "+err.Error())
 		return
 	}
-	raw, err := json.Marshal(body.Rules)
-	if err != nil {
-		s.writeError(w, http.StatusInternalServerError, "encode rules")
-		return
-	}
-	if err := s.store.SetConfigOverride(r.Context(), cfgKeyRules, string(raw)); err != nil {
-		s.log.Error("persist rules override", "error", err)
-		s.writeError(w, http.StatusInternalServerError, "storage error")
-		return
-	}
-	s.cfgMu.Lock()
-	s.engine.Swap(eng)
-	s.curRules, s.rulesFromDB = body.Rules, true
-	s.cfgMu.Unlock()
-	s.writeJSON(w, http.StatusOK, s.snapshotConfig())
+	overrideConfig(s, w, r, cfgKeyRules, body.Rules, s.useRules)
 }
 
 // handleResetRules drops the override and reloads the YAML baseline.
 func (s *Server) handleResetRules(w http.ResponseWriter, r *http.Request) {
-	if err := s.store.DeleteConfigOverride(r.Context(), cfgKeyRules); err != nil {
-		s.log.Error("reset rules override", "error", err)
-		s.writeError(w, http.StatusInternalServerError, "storage error")
-		return
-	}
-	eng, err := normalize.NewEngine(s.fileRules, normalize.WithOwnerResolver(s.ownerResolver)) // valid at startup
-	if err != nil {
-		s.writeError(w, http.StatusInternalServerError, "rebuild baseline rules")
-		return
-	}
-	s.cfgMu.Lock()
-	s.engine.Swap(eng)
-	s.curRules, s.rulesFromDB = s.fileRules, false
-	s.cfgMu.Unlock()
-	s.writeJSON(w, http.StatusOK, s.snapshotConfig())
+	resetConfig(s, w, r, cfgKeyRules, s.fileRules, s.useRules)
 }
 
 func (s *Server) handlePutTagPatterns(w http.ResponseWriter, r *http.Request) {
@@ -146,44 +132,55 @@ func (s *Server) handlePutTagPatterns(w http.ResponseWriter, r *http.Request) {
 	if !s.decodeBody(w, r, &body) {
 		return
 	}
-	res, err := normalize.NewTagResolver(body.TagPatterns)
-	if err != nil {
+	if _, err := normalize.NewTagResolver(body.TagPatterns); err != nil {
 		s.writeError(w, http.StatusBadRequest, "invalid tag_patterns: "+err.Error())
 		return
 	}
-	raw, err := json.Marshal(body.TagPatterns)
-	if err != nil {
-		s.writeError(w, http.StatusInternalServerError, "encode tag_patterns")
-		return
-	}
-	if err := s.store.SetConfigOverride(r.Context(), cfgKeyTags, string(raw)); err != nil {
-		s.log.Error("persist tag_patterns override", "error", err)
-		s.writeError(w, http.StatusInternalServerError, "storage error")
-		return
-	}
-	s.cfgMu.Lock()
-	s.tags.Swap(res)
-	s.curTags, s.tagsFromDB = body.TagPatterns, true
-	s.cfgMu.Unlock()
-	s.writeJSON(w, http.StatusOK, s.snapshotConfig())
+	overrideConfig(s, w, r, cfgKeyTags, body.TagPatterns, s.useTagPatterns)
 }
 
 func (s *Server) handleResetTagPatterns(w http.ResponseWriter, r *http.Request) {
-	if err := s.store.DeleteConfigOverride(r.Context(), cfgKeyTags); err != nil {
-		s.log.Error("reset tag_patterns override", "error", err)
-		s.writeError(w, http.StatusInternalServerError, "storage error")
-		return
-	}
-	res, err := normalize.NewTagResolver(s.fileTags)
+	resetConfig(s, w, r, cfgKeyTags, s.fileTags, s.useTagPatterns)
+}
+
+// overrideConfig stores v, which the caller has validated, and puts it to work.
+func overrideConfig[T any](s *Server, w http.ResponseWriter, r *http.Request, key string, v []T, use func([]T, bool) error) {
+	raw, err := json.Marshal(v)
 	if err != nil {
-		s.writeError(w, http.StatusInternalServerError, "rebuild baseline tag_patterns")
+		s.configFailed(w, key, err)
 		return
 	}
+	s.changeConfig(w, key,
+		func() error { return s.store.SetConfigOverride(r.Context(), key, string(raw)) },
+		func() error { return use(v, true) })
+}
+
+// resetConfig drops the stored override and goes back to the YAML baseline.
+func resetConfig[T any](s *Server, w http.ResponseWriter, r *http.Request, key string, baseline []T, use func([]T, bool) error) {
+	s.changeConfig(w, key,
+		func() error { return s.store.DeleteConfigOverride(r.Context(), key) },
+		func() error { return use(baseline, false) })
+}
+
+// changeConfig persists a change and applies it as one step: of two edits at the
+// same time, the one that is stored last is also the one that runs.
+func (s *Server) changeConfig(w http.ResponseWriter, key string, persist, apply func() error) {
 	s.cfgMu.Lock()
-	s.tags.Swap(res)
-	s.curTags, s.tagsFromDB = s.fileTags, false
+	err := persist()
+	if err == nil {
+		err = apply()
+	}
 	s.cfgMu.Unlock()
+	if err != nil {
+		s.configFailed(w, key, err)
+		return
+	}
 	s.writeJSON(w, http.StatusOK, s.snapshotConfig())
+}
+
+func (s *Server) configFailed(w http.ResponseWriter, key string, err error) {
+	s.log.Error("change config", "key", key, "error", err)
+	s.writeError(w, http.StatusInternalServerError, "storage error")
 }
 
 // decodeBody reads a bounded JSON request body into v, writing a 400 on

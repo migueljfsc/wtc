@@ -1,16 +1,13 @@
 package server
 
 import (
-	"crypto/subtle"
 	"encoding/xml"
 	"fmt"
 	"net/http"
-	"strconv"
 	"strings"
 	"time"
 
 	"github.com/migueljfsc/wtc/internal/model"
-	"github.com/migueljfsc/wtc/internal/store"
 )
 
 // Atom feed (pull-based awareness): a read-only subscription surface for
@@ -21,8 +18,10 @@ import (
 // reader config/history — acceptable for the same reason bearer tokens in CI
 // config are: rotate api_tokens to revoke.
 
-const feedDefaultLimit = 50
-const feedMaxLimit = 200
+const (
+	feedDefaultLimit = 50
+	feedMaxLimit     = 200
+)
 
 type atomFeed struct {
 	XMLName xml.Name    `xml:"feed"`
@@ -57,52 +56,30 @@ func (s *Server) feedAuthorized(r *http.Request) bool {
 	if !ok || token == "" {
 		token = r.URL.Query().Get("token")
 	}
-	if token == "" {
-		return false
-	}
-	for _, want := range s.tokens {
-		if subtle.ConstantTimeCompare([]byte(token), []byte(want)) == 1 {
-			return true
-		}
-	}
-	return false
+	return s.validToken(token)
 }
 
 // handleFeed serves recent events as Atom. Filters mirror the /events facet
-// params (env, service, repo, kind, status, source) plus limit.
+// params, plus limit.
 func (s *Server) handleFeed(w http.ResponseWriter, r *http.Request) {
 	if !s.feedAuthorized(r) {
 		s.writeError(w, http.StatusUnauthorized, "missing or invalid token (Authorization header or ?token=)")
 		return
 	}
 
-	q := r.URL.Query()
-	f := store.Filter{Limit: feedDefaultLimit}
-	if v := q.Get("limit"); v != "" {
-		n, err := strconv.Atoi(v)
-		if err != nil || n <= 0 {
-			s.writeError(w, http.StatusBadRequest, "limit must be a positive integer")
-			return
-		}
-		f.Limit = min(n, feedMaxLimit)
+	f, ok := s.eventFilter(w, r)
+	if !ok {
+		return
 	}
-	set := func(dst *[]string, key string) {
-		if v := q.Get(key); v != "" {
-			*dst = []string{v}
-		}
+	limit, ok := s.limitParam(w, r, feedDefaultLimit)
+	if !ok {
+		return
 	}
-	set(&f.Envs, "env")
-	set(&f.Clusters, "cluster")
-	set(&f.Services, "service")
-	set(&f.Repos, "repo")
-	set(&f.Kinds, "kind")
-	set(&f.Statuses, "status")
-	set(&f.Sources, "source")
+	f.Limit = min(limit, feedMaxLimit)
 
 	events, _, err := s.store.ListEvents(r.Context(), f)
 	if err != nil {
-		s.log.Error("feed: list events", "error", err)
-		s.writeError(w, http.StatusInternalServerError, "query failed")
+		s.queryFailed(w, "feed: list events", err)
 		return
 	}
 

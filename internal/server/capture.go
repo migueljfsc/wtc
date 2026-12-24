@@ -6,30 +6,23 @@ import (
 	"github.com/migueljfsc/wtc/internal/capture"
 )
 
-// Capture mode (the fixture-first workflow): when a capture directory
-// is configured, every raw ingest body plus its headers is dumped to disk so
-// real payloads can be frozen into testdata/ fixtures. Dev-only by design.
-
-// CaptureBody is retained as the server-side spelling of capture.Body; the
-// implementation lives in internal/capture so ingest packages can capture
-// without importing server (avoiding an import cycle).
-func CaptureBody(dir, source, name string, headers map[string]string, body []byte) error {
-	return capture.Body(dir, source, name, headers, body)
-}
-
-// capture dumps an incoming ingest request's body and interesting headers.
-// Never fails the request.
-func (s *Server) capture(r *http.Request, source, name string, body []byte) {
+// capture dumps an incoming ingest request's body and headers when a capture
+// directory is configured, so real payloads can be frozen into testdata/ fixtures.
+// Dev-only by design; never fails the request.
+//
+// Only Content-Type, User-Agent and the headers named are written. Never name one
+// that carries a secret as is (X-Gitlab-Token, X-WTC-Token).
+func (s *Server) capture(r *http.Request, source, name string, body []byte, headers ...string) {
 	if s.captureDir == "" {
 		return
 	}
-	headers := map[string]string{}
-	for _, h := range []string{"Content-Type", "X-GitHub-Event", "X-GitHub-Delivery", "X-GitHub-Hook-ID", "User-Agent"} {
+	kept := map[string]string{}
+	for _, h := range append([]string{"Content-Type", "User-Agent"}, headers...) {
 		if v := r.Header.Get(h); v != "" {
-			headers[h] = v
+			kept[h] = v
 		}
 	}
-	if err := CaptureBody(s.captureDir, source, name, headers, body); err != nil {
-		s.log.Error("capture", "source", source, "error", err)
+	if err := capture.Body(s.captureDir, source, name, kept, body); err != nil {
+		s.log.Error("capture", "source", source, "name", name, "error", err)
 	}
 }

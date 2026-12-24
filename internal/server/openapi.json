@@ -482,7 +482,7 @@
         "required": ["anchor_ts", "direction", "window_ms", "suspects"],
         "properties": {
           "anchor": { "$ref": "#/components/schemas/Event" },
-          "anchor_ts": { "type": "string", "format": "date-time" },
+          "anchor_ts": { "type": "string", "format": "date-time", "description": "The instant looked back or forward from. For a resolved alert, when it began." },
           "direction": { "type": "string", "enum": ["causes", "effects"], "description": "causes: changes before an alert/instant. effects: alerts after a change." },
           "env": { "type": "string", "description": "Env used for the same-env signal; absent when unknown (signal disabled, noted)." },
           "service": { "type": "string", "description": "Service used for the same-service signal." },

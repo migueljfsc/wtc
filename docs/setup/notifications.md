@@ -95,8 +95,9 @@ instead — the ledger itself is the durable record.
 ## Atom feed (pull)
 
 `GET /feed` serves the latest events as Atom for feed readers — no sink
-config needed. Filters: `env`, `service`, `repo`, `kind`, `status`, `source`,
-`limit` (default 50, max 200). Auth is the regular api_token, accepted as a
+config needed. It takes the same filters as `/api/events` (`env`, `service`,
+`repo`, `kind`, `status`, …, each a comma-separated list, plus `since` and
+`until`) and `limit` (default 50, max 200). Auth is the regular api_token, accepted as a
 `?token=` query parameter because feed readers can't set headers:
 
 ```

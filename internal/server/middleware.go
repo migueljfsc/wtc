@@ -1,7 +1,6 @@
 package server
 
 import (
-	"crypto/subtle"
 	"net/http"
 	"strconv"
 	"strings"
@@ -19,13 +18,11 @@ func (s *Server) requireBearer(next http.Handler) http.Handler {
 			s.writeError(w, http.StatusUnauthorized, "missing bearer token")
 			return
 		}
-		for _, want := range s.tokens {
-			if subtle.ConstantTimeCompare([]byte(token), []byte(want)) == 1 {
-				next.ServeHTTP(w, r)
-				return
-			}
+		if !s.validToken(token) {
+			s.writeError(w, http.StatusUnauthorized, "invalid bearer token")
+			return
 		}
-		s.writeError(w, http.StatusUnauthorized, "invalid bearer token")
+		next.ServeHTTP(w, r)
 	})
 }
 
@@ -74,6 +71,9 @@ func (r *statusRecorder) WriteHeader(code int) {
 	r.status = code
 	r.ResponseWriter.WriteHeader(code)
 }
+
+// Unwrap lets http.ResponseController reach the underlying writer.
+func (r *statusRecorder) Unwrap() http.ResponseWriter { return r.ResponseWriter }
 
 // Flush forwards to the underlying writer so SSE handlers (which type-assert
 // http.Flusher) work through the logging wrapper.

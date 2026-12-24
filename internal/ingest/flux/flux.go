@@ -156,8 +156,10 @@ func (s *Suppressor) Suppress(key string, now time.Time) bool {
 	return false
 }
 
-// Strings that make suppressed-vs-stored observable in handler responses.
-const (
-	ResultStored     = "stored"
-	ResultSuppressed = "suppressed"
-)
+// Forget lets the next event with key through, for one that wasn't stored after
+// all.
+func (s *Suppressor) Forget(key string) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	delete(s.seen, key)
+}

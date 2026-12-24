@@ -2,11 +2,8 @@ package server
 
 import (
 	"database/sql"
-	"encoding/json"
 	"errors"
 	"net/http"
-	"strconv"
-	"strings"
 	"time"
 
 	"github.com/migueljfsc/wtc/internal/ingest/generic"
@@ -15,8 +12,6 @@ import (
 	"github.com/migueljfsc/wtc/internal/query"
 	"github.com/migueljfsc/wtc/internal/store"
 )
-
-const maxBodyBytes = 1 << 20 // 1 MiB
 
 func (s *Server) handleHealthz(w http.ResponseWriter, _ *http.Request) {
 	s.writeJSON(w, http.StatusOK, map[string]string{"status": "ok"})
@@ -41,20 +36,11 @@ func (s *Server) handleVersion(w http.ResponseWriter, _ *http.Request) {
 	s.writeJSON(w, http.StatusOK, VersionResponse{Version: s.version})
 }
 
-// IngestResponse is returned by all ingest endpoints.
-type IngestResponse struct {
-	ID      string `json:"id"`
-	Deduped bool   `json:"deduped"`
-}
-
 func (s *Server) handleIngestGeneric(w http.ResponseWriter, r *http.Request) {
 	var req generic.Request
-	body := http.MaxBytesReader(w, r.Body, maxBodyBytes)
-	if err := json.NewDecoder(body).Decode(&req); err != nil {
-		s.writeError(w, http.StatusBadRequest, "invalid JSON body: "+err.Error())
+	if !s.decodeBody(w, r, &req) {
 		return
 	}
-
 	ev, err := req.ToEvent(time.Now())
 	if err != nil {
 		s.writeError(w, http.StatusBadRequest, err.Error())
@@ -69,52 +55,24 @@ func (s *Server) handleIngestGeneric(w http.ResponseWriter, r *http.Request) {
 	// Redaction before storage — hard rule, every ingest path.
 	normalize.RedactEvent(ev)
 
-	id, deduped, err := s.store.Ingest(r.Context(), ev)
-	if err != nil {
-		switch {
-		case errors.Is(err, r.Context().Err()):
-			return // client went away; nobody to answer
-		case errors.Is(err, store.ErrStoreClosed):
-			s.writeError(w, http.StatusServiceUnavailable, "server is shutting down")
-		default:
-			s.log.Error("ingest generic", "error", err)
-			s.writeError(w, http.StatusInternalServerError, "storage error")
-		}
-		return
+	if id, deduped, ok := s.storeEvent(w, r, string(ev.Source), ev); ok {
+		s.writeStored(w, id, deduped)
 	}
-	code := http.StatusCreated
-	if deduped {
-		code = http.StatusOK
-	}
-	s.writeJSON(w, code, IngestResponse{ID: id, Deduped: deduped})
+}
+
+// queryFailed answers for a read that failed on our side.
+func (s *Server) queryFailed(w http.ResponseWriter, what string, err error) {
+	s.log.Error(what, "error", err)
+	s.writeError(w, http.StatusInternalServerError, "query error")
 }
 
 func (s *Server) handleWhere(w http.ResponseWriter, r *http.Request) {
 	report, err := query.Where(r.Context(), s.store, s.tags.Load(), r.PathValue("ref"))
-	if err != nil {
-		// Unresolvable refs are no longer errors — Where returns an empty
-		// journey with a note. A remaining error is an internal (store) fault.
-		s.log.Error("where", "error", err)
-		s.writeError(w, http.StatusInternalServerError, "query error")
+	if err != nil { // an unresolvable ref is an empty journey, not an error
+		s.queryFailed(w, "where", err)
 		return
 	}
 	s.writeJSON(w, http.StatusOK, report)
-}
-
-// parseAt reads the optional ?at= point-in-time param (RFC3339). The zero
-// time means "now" (no upper bound). Writes a 400 and returns ok=false on a
-// malformed value.
-func (s *Server) parseAt(w http.ResponseWriter, r *http.Request) (at time.Time, ok bool) {
-	v := r.URL.Query().Get("at")
-	if v == "" {
-		return time.Time{}, true
-	}
-	ts, err := model.ParseTS(v)
-	if err != nil {
-		s.writeError(w, http.StatusBadRequest, "at: "+err.Error())
-		return time.Time{}, false
-	}
-	return ts, true
 }
 
 func (s *Server) handleDiff(w http.ResponseWriter, r *http.Request) {
@@ -123,33 +81,26 @@ func (s *Server) handleDiff(w http.ResponseWriter, r *http.Request) {
 		s.writeError(w, http.StatusBadRequest, "diff needs two distinct envs: ?a=staging&b=prod")
 		return
 	}
-	at, ok := s.parseAt(w, r)
+	at, ok := s.timeParam(w, r, "at", time.Time{}) // zero: now
 	if !ok {
 		return
 	}
 	report, err := query.Diff(r.Context(), s.store, a, b, at, scopeSvcOwner(r))
 	if err != nil {
-		s.log.Error("diff", "error", err)
-		s.writeError(w, http.StatusInternalServerError, "query error")
+		s.queryFailed(w, "diff", err)
 		return
 	}
 	s.writeJSON(w, http.StatusOK, report)
 }
 
 func (s *Server) handleHandoff(w http.ResponseWriter, r *http.Request) {
-	since := time.Now().Add(-7 * 24 * time.Hour)
-	if v := r.URL.Query().Get("since"); v != "" {
-		ts, err := model.ParseTS(v)
-		if err != nil {
-			s.writeError(w, http.StatusBadRequest, "since: "+err.Error())
-			return
-		}
-		since = ts
+	since, ok := s.timeParam(w, r, "since", time.Now().Add(-defaultHandoffWindow))
+	if !ok {
+		return
 	}
 	report, err := query.Handoff(r.Context(), s.store, since)
 	if err != nil {
-		s.log.Error("handoff", "error", err)
-		s.writeError(w, http.StatusInternalServerError, "query error")
+		s.queryFailed(w, "handoff", err)
 		return
 	}
 	s.writeJSON(w, http.StatusOK, report)
@@ -162,19 +113,13 @@ func (s *Server) handleDORA(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	window := query.DefaultDORAWindow
-	if v := r.URL.Query().Get("window"); v != "" {
-		d, err := time.ParseDuration(v)
-		if err != nil || d <= 0 {
-			s.writeError(w, http.StatusBadRequest, "window: expected a positive duration like 60m")
-			return
-		}
-		window = d
+	window, ok := s.windowParam(w, r, query.DefaultDORAWindow)
+	if !ok {
+		return
 	}
 	report, err := query.DORA(r.Context(), s.store, s.tags.Load(), since, until, window, scopeFrom(r))
 	if err != nil {
-		s.log.Error("dora", "error", err)
-		s.writeError(w, http.StatusInternalServerError, "query error")
+		s.queryFailed(w, "dora", err)
 		return
 	}
 	s.writeJSON(w, http.StatusOK, report)
@@ -189,8 +134,7 @@ func (s *Server) handleChangesets(w http.ResponseWriter, r *http.Request) {
 	}
 	report, err := query.Changesets(r.Context(), s.store, s.tags.Load(), since, until, scopeFrom(r))
 	if err != nil {
-		s.log.Error("changesets", "error", err)
-		s.writeError(w, http.StatusInternalServerError, "query error")
+		s.queryFailed(w, "changesets", err)
 		return
 	}
 	s.writeJSON(w, http.StatusOK, report)
@@ -204,8 +148,7 @@ func (s *Server) eventByID(w http.ResponseWriter, r *http.Request, id string) (*
 		s.writeError(w, http.StatusNotFound, "no event with id "+id)
 		return nil, false
 	case err != nil:
-		s.log.Error("event by id", "error", err)
-		s.writeError(w, http.StatusInternalServerError, "query error")
+		s.queryFailed(w, "event by id", err)
 		return nil, false
 	}
 	return ev, true
@@ -225,29 +168,12 @@ func (s *Server) resolveAnchor(w http.ResponseWriter, r *http.Request) (anchor t
 		}
 		return ev.Began(), ev, true
 	case q.Get("ts") != "":
-		ts, err := model.ParseTS(q.Get("ts"))
-		if err != nil {
-			s.writeError(w, http.StatusBadRequest, "ts: "+err.Error())
-			return time.Time{}, nil, false
-		}
-		return ts, nil, true
+		ts, ok := s.timeParam(w, r, "ts", time.Time{})
+		return ts, nil, ok
 	default:
 		s.writeError(w, http.StatusBadRequest, "anchor needs ?ts= or ?id=")
 		return time.Time{}, nil, false
 	}
-}
-
-// parseWindow reads a ?window= duration, writing a 400 on a bad value.
-func (s *Server) parseWindow(w http.ResponseWriter, q string, def time.Duration) (time.Duration, bool) {
-	if q == "" {
-		return def, true
-	}
-	d, err := time.ParseDuration(q)
-	if err != nil || d <= 0 {
-		s.writeError(w, http.StatusBadRequest, "window must be a positive duration")
-		return 0, false
-	}
-	return d, true
 }
 
 // handleAround returns the changes in a window BEFORE an instant — the
@@ -258,7 +184,7 @@ func (s *Server) handleAround(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	window, ok := s.parseWindow(w, r.URL.Query().Get("window"), 30*time.Minute)
+	window, ok := s.windowParam(w, r, defaultAroundWindow)
 	if !ok {
 		return
 	}
@@ -268,8 +194,7 @@ func (s *Server) handleAround(w http.ResponseWriter, r *http.Request) {
 		Until: anchor,
 	})
 	if err != nil {
-		s.log.Error("around", "error", err)
-		s.writeError(w, http.StatusInternalServerError, "query error")
+		s.queryFailed(w, "around", err)
 		return
 	}
 	s.writeJSON(w, http.StatusOK, EventsResponse{Events: events, NextCursor: next})
@@ -284,18 +209,13 @@ func (s *Server) handleBlast(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	q := r.URL.Query()
-	window, ok := s.parseWindow(w, q.Get("window"), 2*time.Hour)
+	window, ok := s.windowParam(w, r, query.DefaultBlastWindow)
 	if !ok {
 		return
 	}
-	limit := 0
-	if v := q.Get("limit"); v != "" {
-		n, err := strconv.Atoi(v)
-		if err != nil || n <= 0 {
-			s.writeError(w, http.StatusBadRequest, "limit must be a positive integer")
-			return
-		}
-		limit = n
+	limit, ok := s.limitParam(w, r, 0) // zero: the query's default
+	if !ok {
+		return
 	}
 	report, err := query.Blast(r.Context(), s.store, query.BlastInput{
 		Anchor:  anchorEv,
@@ -306,8 +226,7 @@ func (s *Server) handleBlast(w http.ResponseWriter, r *http.Request) {
 		Limit:   limit,
 	})
 	if err != nil {
-		s.log.Error("blast", "error", err)
-		s.writeError(w, http.StatusInternalServerError, "query error")
+		s.queryFailed(w, "blast", err)
 		return
 	}
 	s.writeJSON(w, http.StatusOK, report)
@@ -316,8 +235,7 @@ func (s *Server) handleBlast(w http.ResponseWriter, r *http.Request) {
 func (s *Server) handleDoctor(w http.ResponseWriter, r *http.Request) {
 	report, err := s.store.Doctor(r.Context(), time.Now())
 	if err != nil {
-		s.log.Error("doctor", "error", err)
-		s.writeError(w, http.StatusInternalServerError, "doctor query error")
+		s.queryFailed(w, "doctor", err)
 		return
 	}
 	// Merge in-memory mapping-webhook eval errors — they live on the
@@ -332,92 +250,23 @@ type EventsResponse struct {
 	NextCursor string        `json:"next_cursor,omitempty"`
 }
 
-// csv splits a comma-separated query value into trimmed, non-empty parts.
-func csv(v string) []string {
-	if v == "" {
-		return nil
-	}
-	var out []string
-	for _, p := range strings.Split(v, ",") {
-		if p = strings.TrimSpace(p); p != "" {
-			out = append(out, p)
-		}
-	}
-	return out
-}
-
-// scopeFrom reads the global scope facets (env/cluster/service/owner) shared by
-// the dashboard, changesets and DORA endpoints.
-func scopeFrom(r *http.Request) store.AggScope {
-	q := r.URL.Query()
-	return store.AggScope{
-		Envs:     csv(q.Get("env")),
-		Clusters: csv(q.Get("cluster")),
-		Services: csv(q.Get("service")),
-		Owners:   csv(q.Get("owner")),
-	}
-}
-
-// scopeSvcOwner reads only service/owner — for diff/matrix, where env is the
-// comparison axis (columns), not a scope filter.
-func scopeSvcOwner(r *http.Request) store.AggScope {
-	q := r.URL.Query()
-	return store.AggScope{
-		Services: csv(q.Get("service")),
-		Owners:   csv(q.Get("owner")),
-	}
-}
-
 func (s *Server) handleListEvents(w http.ResponseWriter, r *http.Request) {
-	q := r.URL.Query()
-	f := store.Filter{
-		Sources:  csv(q.Get("source")),
-		Envs:     csv(q.Get("env")),
-		Clusters: csv(q.Get("cluster")),
-		Services: csv(q.Get("service")),
-		Repos:    csv(q.Get("repo")),
-		Owners:   csv(q.Get("owner")),
-		Kinds:    csv(q.Get("kind")),
-		Statuses: csv(q.Get("status")),
-		Actors:   csv(q.Get("actor")),
-		Refs:     csv(q.Get("ref")),
-		Query:    q.Get("q"),
-		Cursor:   q.Get("cursor"),
+	f, ok := s.eventFilter(w, r)
+	if !ok {
+		return
 	}
-
-	if v := q.Get("since"); v != "" {
-		ts, err := model.ParseTS(v)
-		if err != nil {
-			s.writeError(w, http.StatusBadRequest, "since: "+err.Error())
-			return
-		}
-		f.Since = ts
+	if f.Limit, ok = s.limitParam(w, r, 0); !ok { // zero: the store's default
+		return
 	}
-	if v := q.Get("until"); v != "" {
-		ts, err := model.ParseTS(v)
-		if err != nil {
-			s.writeError(w, http.StatusBadRequest, "until: "+err.Error())
-			return
-		}
-		f.Until = ts
-	}
-	if v := q.Get("limit"); v != "" {
-		limit, err := strconv.Atoi(v)
-		if err != nil || limit < 1 {
-			s.writeError(w, http.StatusBadRequest, "limit must be a positive integer")
-			return
-		}
-		f.Limit = limit
-	}
+	f.Cursor = r.URL.Query().Get("cursor")
 
 	events, next, err := s.store.ListEvents(r.Context(), f)
+	if errors.Is(err, store.ErrInvalidCursor) {
+		s.writeError(w, http.StatusBadRequest, err.Error())
+		return
+	}
 	if err != nil {
-		if errors.Is(err, store.ErrInvalidCursor) {
-			s.writeError(w, http.StatusBadRequest, err.Error())
-			return
-		}
-		s.log.Error("list events", "error", err)
-		s.writeError(w, http.StatusInternalServerError, "query error")
+		s.queryFailed(w, "list events", err)
 		return
 	}
 	s.writeJSON(w, http.StatusOK, EventsResponse{Events: events, NextCursor: next})
