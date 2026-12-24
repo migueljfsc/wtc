@@ -5,18 +5,30 @@
 package wrap
 
 import (
+	"bufio"
+	"cmp"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"os"
 	"os/exec"
+	"os/signal"
 	"strings"
+	"syscall"
 	"time"
 
 	"github.com/migueljfsc/wtc/internal/client"
 	"github.com/migueljfsc/wtc/internal/ingest/generic"
 	"github.com/migueljfsc/wtc/internal/model"
+)
+
+const (
+	// reportTimeout bounds each call to the server, so one that hangs can't
+	// hold up the operation.
+	reportTimeout = 5 * time.Second
+	maxTitleRunes = 120
 )
 
 // Options carry operator overrides; sniffed values fill the gaps.
@@ -156,17 +168,7 @@ func Run(ctx context.Context, c *client.Client, opts Options, args []string, std
 	}
 	sniffed := Sniff(args)
 
-	service := opts.Service
-	if service == "" {
-		service = sniffed.Service
-	}
-	title := opts.Title
-	if title == "" {
-		title = strings.Join(args, " ")
-		if len(title) > 120 {
-			title = title[:117] + "..."
-		}
-	}
+	title := cmp.Or(opts.Title, truncate(strings.Join(args, " "), maxTitleRunes))
 
 	dedupKey := "local:" + model.NewID()
 	req := generic.Request{
@@ -174,7 +176,7 @@ func Run(ctx context.Context, c *client.Client, opts Options, args []string, std
 		Kind:      sniffed.Kind,
 		Status:    string(model.StatusStarted),
 		Env:       opts.Env,
-		Service:   service,
+		Service:   cmp.Or(opts.Service, sniffed.Service),
 		Namespace: sniffed.Namespace,
 		Artifact:  sniffed.Artifact,
 		Title:     title,
@@ -182,9 +184,7 @@ func Run(ctx context.Context, c *client.Client, opts Options, args []string, std
 	}
 
 	// Best effort: a dead wtc server must never block the operation.
-	reachable := true
-	if _, err := c.IngestGeneric(ctx, req); err != nil {
-		reachable = false
+	if err := report(ctx, c, req); err != nil {
 		_, _ = fmt.Fprintf(stderr, "wtc wrap: server unreachable, running anyway: %v\n", err)
 	}
 
@@ -209,7 +209,7 @@ func Run(ctx context.Context, c *client.Client, opts Options, args []string, std
 	}
 
 	start := time.Now()
-	err := cmd.Run()
+	err := runForwardingSignals(cmd)
 	durationMS := time.Since(start).Milliseconds()
 	finishScan() // join the scanner before reading summary (no race)
 
@@ -217,10 +217,7 @@ func Run(ctx context.Context, c *client.Client, opts Options, args []string, std
 	status := model.StatusSucceeded
 	if err != nil {
 		status = model.StatusFailed
-		exitCode = 1
-		if ee, ok := err.(*exec.ExitError); ok {
-			exitCode = ee.ExitCode()
-		}
+		exitCode = exitCodeOf(err)
 	}
 
 	if summary.seen {
@@ -240,12 +237,65 @@ func Run(ctx context.Context, c *client.Client, opts Options, args []string, std
 		req.Artifacts = []string{sniffed.Artifact + ":" + sniffed.ImageTag}
 	}
 
-	if reachable {
-		if _, err := c.IngestGeneric(ctx, req); err != nil {
-			_, _ = fmt.Fprintf(stderr, "wtc wrap: failed to report completion: %v\n", err)
-		}
+	// Tried even when the first report failed: the server may be back by now.
+	if err := report(ctx, c, req); err != nil {
+		_, _ = fmt.Fprintf(stderr, "wtc wrap: failed to report completion: %v\n", err)
 	}
 	return exitCode
+}
+
+func report(ctx context.Context, c *client.Client, req generic.Request) error {
+	ctx, cancel := context.WithTimeout(ctx, reportTimeout)
+	defer cancel()
+	_, err := c.IngestGeneric(ctx, req)
+	return err
+}
+
+// runForwardingSignals runs cmd and keeps wtc alive until it exits, so an
+// interrupted operation is still recorded. SIGTERM is sent to wtc alone and gets
+// passed on. Ctrl-C already reaches the whole process group, and a second
+// SIGINT makes terraform abort without saving its state, so that one is not.
+func runForwardingSignals(cmd *exec.Cmd) error {
+	signals := make(chan os.Signal, 1)
+	signal.Notify(signals, os.Interrupt, syscall.SIGTERM)
+	defer signal.Stop(signals)
+
+	if err := cmd.Start(); err != nil {
+		return err
+	}
+	done := make(chan error, 1)
+	go func() { done <- cmd.Wait() }()
+	for {
+		select {
+		case err := <-done:
+			return err
+		case sig := <-signals:
+			if sig == syscall.SIGTERM {
+				_ = cmd.Process.Signal(sig) // fails only when it already exited
+			}
+		}
+	}
+}
+
+// exitCodeOf follows the shell: 128+n for a command killed by signal n, and 1
+// when it could not run at all.
+func exitCodeOf(err error) int {
+	var exit *exec.ExitError
+	if !errors.As(err, &exit) {
+		return 1
+	}
+	if ws, ok := exit.Sys().(syscall.WaitStatus); ok && ws.Signaled() {
+		return 128 + int(ws.Signal())
+	}
+	return exit.ExitCode()
+}
+
+func truncate(s string, limit int) string {
+	r := []rune(s)
+	if len(r) <= limit {
+		return s
+	}
+	return string(r[:limit-3]) + "..."
 }
 
 func hasJSONFlag(args []string) bool {
@@ -258,9 +308,12 @@ func hasJSONFlag(args []string) bool {
 }
 
 // scanTFStream picks the change_summary line out of terraform's -json output.
+// It reads to the end whatever the lines hold: the command's own output blocks
+// as soon as nobody reads this pipe.
 func scanTFStream(r io.Reader, out *tfSummary) {
-	dec := json.NewDecoder(r)
+	lines := bufio.NewReader(r)
 	for {
+		raw, err := lines.ReadBytes('\n')
 		var line struct {
 			Type    string `json:"type"`
 			Changes struct {
@@ -269,12 +322,12 @@ func scanTFStream(r io.Reader, out *tfSummary) {
 				Remove int `json:"remove"`
 			} `json:"changes"`
 		}
-		if err := dec.Decode(&line); err != nil {
-			return
-		}
-		if line.Type == "change_summary" {
+		if json.Unmarshal(raw, &line) == nil && line.Type == "change_summary" {
 			out.Add, out.Change, out.Remove = line.Changes.Add, line.Changes.Change, line.Changes.Remove
 			out.seen = true
+		}
+		if err != nil {
+			return
 		}
 	}
 }

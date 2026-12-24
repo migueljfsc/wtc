@@ -4,11 +4,13 @@ import (
 	"bytes"
 	"context"
 	"log/slog"
+	"net/http"
 	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/migueljfsc/wtc/internal/client"
 	"github.com/migueljfsc/wtc/internal/model"
@@ -195,4 +197,110 @@ echo '{"type":"change_summary","changes":{"add":3,"change":1,"remove":2}}'`
 
 func writeShim(path, body string) error {
 	return os.WriteFile(path, []byte("#!/bin/sh\n"+body+"\n"), 0o755) //nolint:gosec // test shim must be executable
+}
+
+// fakeTerraform puts a script named terraform on disk, so Run sniffs it as one.
+func fakeTerraform(t *testing.T, script string) string {
+	t.Helper()
+	path := filepath.Join(t.TempDir(), "terraform")
+	if err := os.WriteFile(path, []byte("#!/bin/sh\n"+script), 0o755); err != nil { //nolint:gosec // must be executable
+		t.Fatal(err)
+	}
+	return path
+}
+
+// runWithin fails the test instead of hanging it when Run never returns.
+func runWithin(t *testing.T, limit time.Duration, c *client.Client, args []string) int {
+	t.Helper()
+	done := make(chan int, 1)
+	go func() {
+		var out, errBuf bytes.Buffer
+		done <- Run(context.Background(), c, Options{}, args, &out, &errBuf)
+	}()
+	select {
+	case code := <-done:
+		return code
+	case <-time.After(limit):
+		t.Fatalf("Run did not return within %s", limit)
+		return 0
+	}
+}
+
+func onlyEvent(t *testing.T, st *store.Store) model.Event {
+	t.Helper()
+	events, _, err := st.ListEvents(context.Background(), store.Filter{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(events) != 1 {
+		t.Fatalf("got %d events, want 1", len(events))
+	}
+	return events[0]
+}
+
+// Terraform mixes plain lines into its -json output (provider warnings, wrapper
+// scripts). They must neither block the command nor hide the change summary.
+func TestRunTerraformPlainLinesDoNotBlock(t *testing.T) {
+	c, st := newTestBackend(t)
+	tf := fakeTerraform(t, `echo 'Warning: not json'
+sleep 0.1
+echo 'still not json'
+sleep 0.1
+echo '{"type":"change_summary","changes":{"add":2,"change":1,"remove":0}}'
+`)
+	if code := runWithin(t, 5*time.Second, c, []string{tf, "apply", "-json"}); code != 0 {
+		t.Fatalf("exit code = %d, want 0", code)
+	}
+	if ev := onlyEvent(t, st); !strings.HasSuffix(ev.Title, "(+2 ~1 -0)") {
+		t.Errorf("title = %q, want the change counts", ev.Title)
+	}
+}
+
+// Ctrl-C reaches the command and wtc alike. wtc has to outlive it, or the event
+// stays "started" forever.
+func TestRunInterruptedReportsFailure(t *testing.T) {
+	c, st := newTestBackend(t)
+	code := runWithin(t, 5*time.Second, c, []string{"sh", "-c", "kill -INT $PPID; sleep 0.2; exit 130"})
+	if code != 130 {
+		t.Fatalf("exit code = %d, want 130", code)
+	}
+	if ev := onlyEvent(t, st); ev.Status != model.StatusFailed {
+		t.Errorf("status = %s, want failed", ev.Status)
+	}
+}
+
+// A CI runner cancelling a job signals only wtc, which must pass it on.
+func TestRunForwardsTerm(t *testing.T) {
+	c, st := newTestBackend(t)
+	code := runWithin(t, 5*time.Second, c, []string{"sh", "-c", "kill -TERM $PPID; exec sleep 30"})
+	if code != 143 {
+		t.Fatalf("exit code = %d, want 143 (128 + SIGTERM)", code)
+	}
+	if ev := onlyEvent(t, st); ev.Status != model.StatusFailed {
+		t.Errorf("status = %s, want failed", ev.Status)
+	}
+}
+
+// The server can come back while a long command runs.
+func TestRunReportsWhenServerRecovers(t *testing.T) {
+	st, err := store.Open(filepath.Join(t.TempDir(), "wtc.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = st.Close() }()
+	api := server.New(st, server.Options{Tokens: []string{"t"}}, slog.New(slog.DiscardHandler)).Handler()
+	calls := 0
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if calls++; calls == 1 {
+			http.Error(w, "restarting", http.StatusBadGateway)
+			return
+		}
+		api.ServeHTTP(w, r)
+	}))
+	defer srv.Close()
+
+	runWithin(t, 5*time.Second, client.New(srv.URL, "t"), []string{"true"})
+	if ev := onlyEvent(t, st); ev.Status != model.StatusSucceeded {
+		t.Errorf("status = %s, want succeeded", ev.Status)
+	}
 }
