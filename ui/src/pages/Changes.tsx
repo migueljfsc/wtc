@@ -1,35 +1,93 @@
-import { Link, useNavigate } from "react-router-dom";
-import { Card, CardContent } from "@/components/ui/card";
+import { Link } from "react-router-dom";
+import type { components } from "@/api/schema";
+import { HeatKey } from "@/components/HeatKey";
+import { Notice, PageHead } from "@/components/Page";
 import { useChangesets } from "@/lib/queries";
+import { isEphemeral, orderEnvs } from "@/lib/envOrder";
+import { dateTime, relativeTime } from "@/lib/format";
 import { useScope } from "@/lib/scope";
+import { useHeat } from "@/lib/useHeat";
+import { useScopedLink } from "@/lib/useScopedLink";
+import { cn } from "@/lib/utils";
 
-function Chips({ values, to }: { values: string[]; to?: (v: string) => string }) {
-  if (values.length === 0) return <span className="text-muted-foreground">—</span>;
-  const cls = "rounded-full border px-1.5 py-0.5 font-mono text-xs";
+type Changeset = components["schemas"]["Changeset"];
+
+/** The people behind a change; automation only when nobody else is listed. */
+function people(actors: string[]): string {
+  const humans = actors.filter((a) => !/bot(\])?$/i.test(a));
+  return (humans.length > 0 ? humans : actors).join(", ");
+}
+
+/** Preview envs first, then promotion order, so the furthest stop is last. */
+function reached(envs: string[]): string[] {
+  return [...envs.filter(isEphemeral), ...orderEnvs(envs.filter((e) => !isEphemeral(e)))];
+}
+
+function ChangeRow({ change: cs }: { change: Changeset }) {
+  const heat = useHeat();
+  const link = useScopedLink();
+  const envs = reached(cs.envs);
+  const by = people(cs.actors);
+  // The timeline narrows to exactly this change by its refs (app sha first, so
+  // the filter chip shows the sha people know).
+  const refs = [cs.sha, ...cs.refs.filter((r) => r !== cs.sha)].join(",");
   return (
-    <span className="flex flex-wrap gap-1">
-      {values.map((v) =>
-        to ? (
+    <li className="relative grid items-center gap-x-6 gap-y-2 rounded-xl -mx-3 px-3 py-2.5 transition-colors hover:bg-band sm:grid-cols-[minmax(0,1.1fr)_minmax(0,1.3fr)_5rem]">
+      <div className="min-w-0 leading-snug">
+        {/* Stretched over the row, so the whole row opens the change's events. */}
+        <Link
+          to={link("/timeline", { ref: refs })}
+          title={cs.title}
+          className="block truncate text-[15px] font-semibold after:absolute after:inset-0 after:rounded-xl focus-visible:outline-none focus-visible:after:outline-2 focus-visible:after:outline-ring"
+        >
+          {cs.services.join(", ") || cs.title || cs.sha.slice(0, 7)}
+        </Link>
+        <p className="truncate text-[13px] text-muted-foreground">
           <Link
-            key={v}
-            to={to(v)}
-            onClick={(e) => e.stopPropagation()}
-            className={cls + " hover:bg-accent"}
+            to={link("/where", { ref: cs.sha })}
+            title="Trace this commit"
+            className="relative z-1 text-primary underline-offset-4 hover:underline"
           >
-            {v}
+            {cs.sha.slice(0, 7)}
           </Link>
-        ) : (
-          <span key={v} className={cls}>
-            {v}
+          {by && ` by ${by}`}
+          {cs.owners.length > 0 && `, ${cs.owners.join(", ")}`}
+        </p>
+      </div>
+
+      <div className="flex flex-wrap items-center gap-y-1.5" style={heat(cs.last_ts)}>
+        {envs.map((env, i) => (
+          <span key={env} className="flex items-center">
+            {i > 0 && <span aria-hidden className="h-[3px] w-6 bg-(--heat) opacity-60" />}
+            <span
+              className={cn(
+                "rounded-full px-3 py-0.5 text-[13px] font-semibold",
+                i === envs.length - 1 && !cs.failed
+                  ? "bg-(--heat) text-(--heat-text)"
+                  : "bg-[color-mix(in_srgb,var(--heat)_24%,var(--background))]",
+              )}
+            >
+              {env}
+            </span>
           </span>
-        ),
-      )}
-    </span>
+        ))}
+        {cs.failed ? (
+          <span className={cn("rounded-full bg-failed-bg px-3 py-0.5 text-[13px] font-semibold text-failed", envs.length > 0 && "ml-3")}>
+            Failed
+          </span>
+        ) : (
+          !cs.deployed && <span className="text-[13px] text-muted-foreground">In progress</span>
+        )}
+      </div>
+
+      <time dateTime={cs.last_ts} title={dateTime(cs.last_ts)} className="text-[13px] text-muted-foreground sm:text-right">
+        {relativeTime(cs.last_ts)}
+      </time>
+    </li>
   );
 }
 
 export function Changes() {
-  const navigate = useNavigate();
   const { scope } = useScope();
   // Only a custom range carries a real end; the presets end "now", which is
   // what the server assumes when `until` is omitted.
@@ -40,89 +98,25 @@ export function Changes() {
     service: scope.service,
     owner: scope.owner,
   });
+  const list = changes.data?.changesets ?? [];
 
   return (
-    <div className="mx-auto max-w-7xl space-y-4">
-      <div className="flex items-start justify-between">
-        <div>
-          <h1 className="text-2xl font-semibold tracking-tight">Changes</h1>
-          <p className="text-sm text-muted-foreground">
-            Every build → merge → per-env deploy carrying one commit, collapsed into
-            a single change. A change spans all the envs it reached.
-          </p>
-        </div>
-      </div>
-
-      {changes.isLoading && <p className="text-sm text-muted-foreground">Loading…</p>}
-      {changes.error && <p className="text-sm text-destructive">Couldn’t load changes.</p>}
-      {changes.data && changes.data.changesets.length === 0 && (
-        <p className="text-sm text-muted-foreground">
-          No changes with a resolvable commit sha in this window.
-        </p>
+    <>
+      <PageHead title="Changes" note="Each row is one commit and how far it has got.">
+        <HeatKey />
+      </PageHead>
+      {changes.isLoading && <Notice>Loading changes…</Notice>}
+      {changes.error && (
+        <Notice tone="failed">Changes didn’t load. Check that the wtc server is reachable, then reload the page.</Notice>
       )}
-
-      <div className="space-y-2">
-        {changes.data?.changesets.map((cs) => {
-          const status = cs.failed ? "failed" : cs.deployed ? "deployed" : "in progress";
-          const statusClass = cs.failed
-            ? "text-red-600 dark:text-red-500"
-            : cs.deployed
-              ? "text-emerald-600 dark:text-emerald-500"
-              : "text-muted-foreground";
-          // Open the timeline filtered precisely to this change's events by its
-          // exact refs (app sha first, for the scope-bar chip's label).
-          const refs = [cs.sha, ...cs.refs.filter((r) => r !== cs.sha)];
-          const timelineTo = `/timeline?ref=${refs.join(",")}`;
-          return (
-            <Card
-              key={cs.sha}
-              role="button"
-              tabIndex={0}
-              onClick={() => navigate(timelineTo)}
-              onKeyDown={(e) => {
-                if (e.key === "Enter" || e.key === " ") {
-                  e.preventDefault();
-                  navigate(timelineTo);
-                }
-              }}
-              className="cursor-pointer transition-colors hover:bg-accent/50"
-            >
-              <CardContent className="space-y-2 py-3">
-                <div className="flex flex-wrap items-baseline justify-between gap-2">
-                  <div className="flex min-w-0 items-baseline gap-2">
-                    <Link
-                      to={`/where?ref=${cs.sha}`}
-                      onClick={(e) => e.stopPropagation()}
-                      title="Trace this change's journey"
-                      className="font-mono text-sm text-primary hover:underline"
-                    >
-                      {cs.sha.slice(0, 7)}
-                    </Link>
-                    <span className="truncate text-sm">{cs.title || "—"}</span>
-                  </div>
-                  <span className={"text-xs font-medium " + statusClass}>{status}</span>
-                </div>
-                <div className="grid gap-2 text-xs text-muted-foreground sm:grid-cols-[auto_1fr] sm:gap-x-4">
-                  <span className="pt-0.5">services</span>
-                  <Chips values={cs.services} to={(s) => `/services?svc=${encodeURIComponent(s)}`} />
-                  <span className="pt-0.5">envs</span>
-                  <Chips values={cs.envs} />
-                  {cs.owners.length > 0 && (
-                    <>
-                      <span className="pt-0.5">teams</span>
-                      <Chips values={cs.owners} />
-                    </>
-                  )}
-                </div>
-                <p className="text-xs text-muted-foreground">
-                  {cs.events} events · latest {new Date(cs.last_ts).toLocaleString()} · click
-                  to open its events in the timeline
-                </p>
-              </CardContent>
-            </Card>
-          );
-        })}
-      </div>
-    </div>
+      {changes.data && list.length === 0 && (
+        <Notice>No changes match. Try a longer time range or fewer filters.</Notice>
+      )}
+      <ul className="space-y-0.5">
+        {list.map((cs) => (
+          <ChangeRow key={cs.sha} change={cs} />
+        ))}
+      </ul>
+    </>
   );
 }
