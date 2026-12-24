@@ -31,6 +31,11 @@ spec:
         prometheus.io/path: /metrics
         {{- end }}
     spec:
+      automountServiceAccountToken: false   # wtc never talks to the cluster API
+      {{- with .Values.podSecurityContext }}
+      securityContext:
+{{ toYaml . | indent 8 }}
+      {{- end }}
       {{- if .Values.postgresql.enabled }}
       # Hold wtc until the bundled postgres accepts connections, so first boot
       # doesn't burn restart backoffs racing the database.
@@ -47,6 +52,10 @@ spec:
           image: "{{ .Values.image.repository }}:{{ .Values.image.tag }}"
           imagePullPolicy: {{ .Values.image.pullPolicy }}
           args: ["serve", "--config", "/etc/wtc/wtc.yaml"]
+          {{- with .Values.securityContext }}
+          securityContext:
+{{ toYaml . | indent 12 }}
+          {{- end }}
           ports:
             - name: http
               containerPort: 8484

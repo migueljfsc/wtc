@@ -96,6 +96,21 @@ existingSecret: ""
 #         key: token
 env: []
 
+# The pod needs no privileges. It still runs as root by default, because volumes
+# written by earlier versions belong to root. To run as another user on a new
+# install, or after a chown of the volume:
+# podSecurityContext:
+#   runAsNonRoot: true
+#   runAsUser: 65532
+#   fsGroup: 65532
+podSecurityContext:
+  seccompProfile:
+    type: RuntimeDefault
+securityContext:
+  allowPrivilegeEscalation: false
+  capabilities:
+    drop: [ALL]
+
 resources:
   requests:
     cpu: 50m
