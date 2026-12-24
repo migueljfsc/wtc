@@ -1,8 +1,6 @@
 import { useState } from "react";
 import { Link } from "react-router-dom";
-import { AlertTriangle } from "lucide-react";
 import type { components } from "@/api/schema";
-import { StatusDot } from "@/components/StatusBadge";
 import { useBlast } from "@/lib/queries";
 import { useScopedLink } from "@/lib/useScopedLink";
 import { duration } from "@/lib/format";
@@ -25,18 +23,17 @@ export function AroundPanel({ alert, onNavigate }: { alert: Event; onNavigate?: 
   const suspects = blast.data?.suspects ?? [];
 
   return (
-    <div>
-      <div className="mb-2 flex items-center justify-between">
-        <h3 className="text-sm font-semibold">Likely causes</h3>
-        <div className="flex gap-0.5 rounded-md border p-0.5">
+    <section>
+      <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
+        <h3 className="font-semibold">Likely causes</h3>
+        <div className="flex gap-0.5 rounded-lg bg-band p-0.5" role="group" aria-label="How far back to look">
           {WINDOWS.map((w) => (
             <button
               key={w}
+              type="button"
+              aria-pressed={w === window}
               onClick={() => setWindow(w)}
-              className={cn(
-                "rounded px-2 py-0.5 text-xs transition-colors",
-                w === window ? "bg-secondary font-medium" : "text-muted-foreground hover:bg-accent",
-              )}
+              className="rounded-md px-2 py-0.5 text-[13px] font-medium text-muted-foreground transition-colors hover:text-foreground aria-pressed:bg-band-strong aria-pressed:text-foreground"
             >
               {w}
             </button>
@@ -44,75 +41,55 @@ export function AroundPanel({ alert, onNavigate }: { alert: Event; onNavigate?: 
         </div>
       </div>
 
-      {blast.isLoading && <p className="text-sm text-muted-foreground">Loading…</p>}
-      {blast.error && <p className="text-sm text-muted-foreground">Couldn’t rank suspects.</p>}
-      {blast.data && (
-        <div>
-          {suspects.length === 0 ? (
-            <p className="text-sm text-muted-foreground">
-              No changes in the {window} before this alert.
-            </p>
-          ) : (
-            <ul className="border-l pl-3">
-              {suspects.map((s, i) => {
-                const e = s.event;
-                const before = new Date(alert.ts).getTime() - new Date(e.ts).getTime();
-                const title = e.ref ? (
+      {blast.isLoading && <p className="text-muted-foreground">Ranking changes…</p>}
+      {blast.error && (
+        <p className="text-failed">wtc couldn’t rank the changes. Close this panel and open it again to retry.</p>
+      )}
+      {blast.data && suspects.length === 0 && (
+        <p className="text-muted-foreground">
+          Nothing changed in the {window} before this alert. Try looking further back.
+        </p>
+      )}
+      <ol>
+        {suspects.map((s, i) => {
+          const e = s.event;
+          const before = new Date(alert.ts).getTime() - new Date(e.ts).getTime();
+          return (
+            <li key={e.id} className="py-2.5">
+              <div className="flex justify-between gap-4 font-medium">
+                {e.ref ? (
                   <Link
                     to={link("/where", { ref: e.ref })}
                     onClick={onNavigate}
-                    title="Trace this change in Where"
-                    className="underline-offset-4 hover:underline"
+                    title="Trace this change"
+                    className="min-w-0 truncate underline-offset-4 hover:underline"
                   >
                     {e.title}
                   </Link>
                 ) : (
-                  e.title
-                );
-                return (
-                  <li
-                    key={e.id}
-                    title={s.reasons.join(" · ")}
-                    className={cn(
-                      "relative flex items-center gap-2 py-1.5 text-sm",
-                      i === 0 && "font-medium",
-                    )}
-                  >
-                    <span className="absolute -left-[17px] size-2 rounded-full bg-border" />
-                    <span
-                      className={cn(
-                        "w-8 shrink-0 rounded bg-secondary px-1 py-0.5 text-center font-mono text-xs",
-                        i === 0 && "bg-primary text-primary-foreground",
-                      )}
-                    >
-                      {s.score}
-                    </span>
-                    <StatusDot status={e.status} />
-                    <span className="min-w-0 flex-1 truncate">{title}</span>
-                    {e.env && (
-                      <span className="shrink-0 rounded bg-secondary px-1.5 py-0.5 font-mono text-xs">
-                        {e.env}
-                      </span>
-                    )}
-                    <span className="w-20 shrink-0 text-right text-xs text-muted-foreground">
-                      {duration(before)} before
-                    </span>
-                  </li>
-                );
-              })}
-            </ul>
-          )}
-          <div className="mt-1 flex items-center gap-2 border-l border-destructive pl-3 text-sm text-destructive">
-            <AlertTriangle className="size-4" />
-            <span className="font-medium">alert fired</span>
-          </div>
-          {(blast.data.notes ?? []).map((n) => (
-            <p key={n} className="mt-1 text-xs italic text-muted-foreground">
-              {n}
-            </p>
-          ))}
-        </div>
-      )}
-    </div>
+                  <span className="min-w-0 truncate" title={e.title}>{e.title}</span>
+                )}
+                <span title="How strongly this change is linked to the alert">{s.score}</span>
+              </div>
+              <div aria-hidden className="my-1.5 h-1 overflow-hidden rounded-full bg-border">
+                <div
+                  className={cn("h-full rounded-full", i === 0 ? "bg-alert" : "bg-wait")}
+                  style={{ width: `${Math.min(100, Math.max(2, s.score))}%` }}
+                />
+              </div>
+              <p className="text-[13px] text-muted-foreground">
+                {[`${duration(before)} before`, e.env && `in ${e.env}`, ...s.reasons.filter((r) => r.startsWith("same"))]
+                  .filter(Boolean)
+                  .join(", ")}
+                {e.status === "failed" && <span className="font-semibold text-failed">, failed</span>}
+              </p>
+            </li>
+          );
+        })}
+      </ol>
+      {(blast.data?.notes ?? []).map((n) => (
+        <p key={n} className="mt-1 text-[13px] text-muted-foreground">{n}</p>
+      ))}
+    </section>
   );
 }

@@ -5,6 +5,8 @@ import type { components } from "@/api/schema";
 import { FilterBar } from "@/components/timeline/FilterBar";
 import { EventRow } from "@/components/timeline/EventRow";
 import { EventDrawer } from "@/components/timeline/EventDrawer";
+import { HeatKey } from "@/components/HeatKey";
+import { Notice, PageHead } from "@/components/Page";
 import { Button } from "@/components/ui/button";
 import { useEventsInfinite, useFacets, type EventFilters } from "@/lib/queries";
 import { useScope } from "@/lib/scope";
@@ -104,7 +106,7 @@ export function Timeline() {
   );
 
   const onSave = useCallback(() => {
-    const name = window.prompt("Name this refinement:")?.trim();
+    const name = window.prompt("Name these filters")?.trim();
     if (name) setSaved(saveFilter(name, advanced));
   }, [advanced]);
 
@@ -117,27 +119,17 @@ export function Timeline() {
     [patchParams],
   );
 
+  const closeDrawer = useCallback(() => setSelected(null), []);
+
   const onDelete = useCallback((name: string) => setSaved(deleteFilter(name)), []);
 
   return (
-    <div className="mx-auto max-w-7xl space-y-4">
-      <div className="flex items-center justify-between gap-4">
-        <div>
-          <h1 className="text-2xl font-semibold tracking-tight">Timeline</h1>
-          <p className="text-sm text-muted-foreground">Every change in scope, newest first.</p>
-        </div>
-        {refineActive && (
-          <div className="flex items-center gap-2">
-            <Button variant="ghost" size="sm" onClick={onClear}>
-              <X className="mr-1 size-3.5" /> Clear
-            </Button>
-            <Button variant="outline" size="sm" onClick={onSave}>
-              <Star className="mr-1 size-3.5" /> Save
-            </Button>
-          </div>
-        )}
-      </div>
+    <>
+      <PageHead title="Timeline">
+        <HeatKey />
+      </PageHead>
 
+      <div className="mb-4 flex flex-wrap items-start gap-2">
       <FilterBar
         filters={advanced}
         onSelect={onSelect}
@@ -146,32 +138,41 @@ export function Timeline() {
         onApply={onApply}
         onDelete={onDelete}
       />
-
-      <div className="rounded-lg border">
-        {events.isLoading ? (
-          <p className="p-4 text-sm text-muted-foreground">Loading…</p>
-        ) : events.error ? (
-          <p className="p-4 text-sm text-destructive">Couldn’t load events.</p>
-        ) : rows.length === 0 ? (
-          <p className="p-4 text-sm text-muted-foreground">No events match the current scope.</p>
-        ) : (
-          <div className="divide-y">
-            {rows.map((e) => (
-              <EventRow key={e.id} event={e} onSelect={setSelected} />
-            ))}
-          </div>
-        )}
-
-        {hasNextPage && (
-          <div ref={sentinel} className="p-3 text-center">
-            <Button variant="ghost" size="sm" onClick={() => fetchNextPage()} disabled={isFetchingNextPage}>
-              {isFetchingNextPage ? "Loading…" : "Load more"}
+        {refineActive && (
+          <>
+            <Button variant="outline" size="sm" onClick={onSave}>
+              <Star /> Save these filters
             </Button>
-          </div>
+            <Button variant="ghost" size="sm" onClick={onClear}>
+              <X /> Clear
+            </Button>
+          </>
         )}
       </div>
 
-      <EventDrawer event={selected} onClose={() => setSelected(null)} />
-    </div>
+      {events.isLoading ? (
+        <Notice>Loading events…</Notice>
+      ) : events.error ? (
+        <Notice tone="failed">Events didn’t load. Check that the wtc server is reachable, then reload the page.</Notice>
+      ) : rows.length === 0 ? (
+        <Notice>No events match. Try a longer time range or fewer filters.</Notice>
+      ) : (
+        <div className="-mx-3 space-y-0.5">
+          {rows.map((e) => (
+            <EventRow key={e.id} event={e} onSelect={setSelected} />
+          ))}
+        </div>
+      )}
+
+      {hasNextPage && (
+        <div ref={sentinel} className="p-3 text-center">
+          <Button variant="ghost" size="sm" onClick={() => fetchNextPage()} disabled={isFetchingNextPage}>
+            {isFetchingNextPage ? "Loading…" : "Load more"}
+          </Button>
+        </div>
+      )}
+
+      <EventDrawer event={selected} onClose={closeDrawer} />
+    </>
   );
 }

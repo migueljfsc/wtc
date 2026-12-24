@@ -6,13 +6,14 @@ import { WhereJourney } from "@/components/timeline/WhereJourney";
 import { AroundPanel } from "@/components/timeline/AroundPanel";
 import { useWhere } from "@/lib/queries";
 import { useScopedLink } from "@/lib/useScopedLink";
+import { kindLabel } from "@/lib/status";
 import { dateTime } from "@/lib/format";
 
 type Event = components["schemas"]["Event"];
 
 function Field({ label, children }: { label: string; children: React.ReactNode }) {
   return (
-    <div className="grid grid-cols-[7rem_1fr] gap-2 py-1 text-sm">
+    <div className="grid grid-cols-[6rem_1fr] gap-3 py-1">
       <dt className="text-muted-foreground">{label}</dt>
       <dd className="min-w-0 break-words">{children}</dd>
     </div>
@@ -38,38 +39,37 @@ export function EventDrawer({ event, onClose }: { event: Event | null; onClose: 
       {event && (
         <div className="space-y-6">
           <section>
-            <div className="mb-2 flex items-center gap-3">
-              <StatusBadge status={event.status} />
-              <span className="text-xs uppercase tracking-wide text-muted-foreground">
-                {event.kind.replace("_", " ")} · {event.source}
-              </span>
+            <div className="mb-3 flex flex-wrap items-center gap-x-4 gap-y-1">
+              <StatusBadge kind={event.kind} status={event.status} />
+              <span className="text-muted-foreground">{dateTime(event.ts)}</span>
             </div>
-            <dl className="divide-y">
-              {event.env && <Field label="env">{event.env}</Field>}
-              {event.service && <Field label="service">{event.service}</Field>}
-              {event.owner && <Field label="owner">{event.owner}</Field>}
-              {event.repo && <Field label="repo">{event.repo}</Field>}
-              {event.cluster && <Field label="cluster">{event.cluster}</Field>}
-              {event.namespace && <Field label="namespace">{event.namespace}</Field>}
-              {event.actor && <Field label="actor">{event.actor}</Field>}
+            <dl>
+              <Field label="Kind">{kindLabel(event.kind)}</Field>
+              {event.env && <Field label="Env">{event.env}</Field>}
+              {event.service && <Field label="Service">{event.service}</Field>}
+              {event.owner && <Field label="Owner">{event.owner}</Field>}
+              {event.repo && <Field label="Repo">{event.repo}</Field>}
+              {event.cluster && <Field label="Cluster">{event.cluster}</Field>}
+              {event.namespace && <Field label="Namespace">{event.namespace}</Field>}
+              {event.actor && <Field label="By">{event.actor}</Field>}
               {event.ref && (
-                <Field label="ref">
+                <Field label="Commit">
                   <Link
                     to={link("/where", { ref: event.ref })}
                     onClick={onClose}
-                    title="Trace this ref in Where"
+                    title="Trace this commit"
                     className="text-primary underline-offset-4 hover:underline"
                   >
-                    <code className="text-xs">{event.ref}</code>
+                    <span className="break-all">{event.ref}</span>
                   </Link>
                 </Field>
               )}
-              {event.artifact && <Field label="artifact"><code className="text-xs break-all">{event.artifact}</code></Field>}
-              <Field label="time">{dateTime(event.ts)}</Field>
+              {event.artifact && <Field label="Artifact"><span className="break-all">{event.artifact}</span></Field>}
+              <Field label="Source">{event.source}</Field>
               {event.url && (
-                <Field label="source">
+                <Field label="Link">
                   <a href={event.url} target="_blank" rel="noreferrer" className="text-primary underline-offset-4 hover:underline">
-                    open ↗
+                    Open in {event.source === "generic" ? "its source" : event.source}
                   </a>
                 </Field>
               )}
@@ -80,17 +80,17 @@ export function EventDrawer({ event, onClose }: { event: Event | null; onClose: 
 
           {ref && event.kind !== "alert" && (
             <section>
-              <h3 className="mb-2 text-sm font-semibold">Journey</h3>
-              {where.isLoading && <p className="text-sm text-muted-foreground">Loading…</p>}
-              {where.error && <p className="text-sm text-muted-foreground">Couldn’t resolve journey.</p>}
+              <h3 className="mb-3 font-semibold">Where it has got to</h3>
+              {where.isLoading && <p className="text-muted-foreground">Tracing…</p>}
+              {where.error && <p className="text-muted-foreground">wtc couldn’t trace this change.</p>}
               {where.data && <WhereJourney report={where.data} />}
             </section>
           )}
 
           {event.payload && (
             <section>
-              <h3 className="mb-2 text-sm font-semibold">Payload (redacted)</h3>
-              <pre className="max-h-80 overflow-auto rounded-md border bg-muted/40 p-3 text-xs">
+              <h3 className="mb-3 font-semibold">Payload, with secrets removed</h3>
+              <pre className="max-h-80 overflow-auto rounded-xl bg-band p-3 font-mono text-xs">
                 {prettyPayload(event.payload)}
               </pre>
             </section>

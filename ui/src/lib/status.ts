@@ -1,14 +1,30 @@
-// Reserved status palette (dataviz): state, not series identity — always
-// rendered with a label/dot, never color alone. Tailwind classes stay
-// theme-aware.
-const STATUS: Record<string, { dot: string; text: string; label: string }> = {
-  succeeded: { dot: "bg-emerald-500", text: "text-emerald-600 dark:text-emerald-500", label: "succeeded" },
-  failed: { dot: "bg-red-500", text: "text-red-600 dark:text-red-500", label: "failed" },
-  started: { dot: "bg-blue-500", text: "text-blue-600 dark:text-blue-500", label: "started" },
-  degraded: { dot: "bg-amber-500", text: "text-amber-600 dark:text-amber-500", label: "degraded" },
-  unknown: { dot: "bg-zinc-400", text: "text-muted-foreground", label: "unknown" },
+import { eventTone, type EventTone } from "@/lib/tone";
+
+const LABELS: Record<string, string> = {
+  succeeded: "Succeeded",
+  failed: "Failed",
+  started: "In progress",
+  degraded: "Degraded",
 };
 
-export function statusStyle(status: string) {
-  return STATUS[status] ?? STATUS.unknown;
+/** What to call an event's state. An alert fires and resolves, it doesn't succeed. */
+export function statusLabel(kind: string, status: string): string {
+  if (kind === "alert") return eventTone(kind, status) === "alert" ? "Firing" : "Resolved";
+  return LABELS[status] ?? "Unknown status";
+}
+
+export const TONE_TEXT: Record<EventTone, string> = {
+  alert: "text-alert-text",
+  failed: "text-failed",
+  progress: "text-primary",
+  normal: "text-muted-foreground",
+};
+
+const KIND_LABELS: Record<string, string> = {
+  config_change: "Config",
+  infra_change: "Infra",
+};
+
+export function kindLabel(kind: string): string {
+  return KIND_LABELS[kind] ?? kind.charAt(0).toUpperCase() + kind.slice(1).replace("_", " ");
 }

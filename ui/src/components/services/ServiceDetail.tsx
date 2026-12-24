@@ -2,7 +2,8 @@ import { useMemo } from "react";
 import { AgePill } from "@/components/AgePill";
 import { Figures, Notice, SectionTitle } from "@/components/Page";
 import { VersionBars } from "@/components/VersionBars";
-import { statusStyle } from "@/lib/status";
+import { statusLabel, TONE_TEXT } from "@/lib/status";
+import { eventTone } from "@/lib/tone";
 import { versionLabel } from "@/lib/versions";
 import { useMatrix, useServiceDeploys, useFacets } from "@/lib/queries";
 import { serviceMetrics } from "@/lib/serviceMetrics";
@@ -105,8 +106,8 @@ export function ServiceDetail({ service, scope }: { service: string; scope: Serv
                   {e.artifact || e.ref ? versionLabel(e) : e.title}
                 </span>
                 {e.status !== "succeeded" && (
-                  <span className={e.status === "failed" ? "font-semibold text-failed" : "text-muted-foreground"}>
-                    {statusStyle(e.status).label}
+                  <span className={TONE_TEXT[eventTone(e.kind, e.status)]}>
+                    {statusLabel(e.kind, e.status)}
                   </span>
                 )}
               </li>

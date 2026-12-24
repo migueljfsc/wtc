@@ -1,37 +1,48 @@
 import type { components } from "@/api/schema";
+import { AgePill } from "@/components/AgePill";
 import { SourceIcon } from "@/components/SourceIcon";
-import { StatusDot } from "@/components/StatusBadge";
-import { relativeTime } from "@/lib/format";
+import { StatusBadge } from "@/components/StatusBadge";
+import { kindLabel } from "@/lib/status";
+import { eventTone } from "@/lib/tone";
+import { cn } from "@/lib/utils";
 
 type Event = components["schemas"]["Event"];
 
+/** One event. Routine ones stay quiet; open alerts and failures are tinted and named. */
 export function EventRow({ event, onSelect }: { event: Event; onSelect: (e: Event) => void }) {
+  const tone = eventTone(event.kind, event.status);
+  const loud = tone === "alert" || tone === "failed";
   return (
     <button
+      type="button"
       onClick={() => onSelect(event)}
-      className="flex w-full items-center gap-3 px-2 py-2.5 text-left text-sm transition-colors hover:bg-accent"
+      className={cn(
+        "flex w-full items-center gap-x-4 gap-y-1 rounded-xl px-3 py-2 text-left transition-colors max-sm:flex-wrap",
+        tone === "alert" && "bg-alert-bg",
+        tone === "failed" && "bg-failed-bg",
+        !loud && "hover:bg-band",
+      )}
     >
-      <StatusDot status={event.status} />
-      {/* Fixed-width slot so titles align whether or not a mark exists. */}
-      <span className="flex w-3.5 shrink-0 justify-center">
+      <AgePill ts={event.ts} tone={loud ? tone : undefined} className="shrink-0" />
+      <span className="flex w-20 shrink-0 items-center gap-2 text-muted-foreground">
+        {kindLabel(event.kind)}
         <SourceIcon source={event.source} />
       </span>
-      <span className="w-16 shrink-0 text-xs uppercase tracking-wide text-muted-foreground">
-        {event.kind.replace("_", " ")}
+      <span className="min-w-0 flex-1 truncate font-medium max-sm:order-last max-sm:basis-full" title={event.title}>
+        {event.title}
       </span>
-      <span className="min-w-0 flex-1 truncate">{event.title}</span>
-      {event.service && (
-        <span className="hidden shrink-0 font-mono text-xs text-muted-foreground sm:inline">
-          {event.service}
-        </span>
-      )}
-      {event.env && (
-        <span className="shrink-0 rounded bg-secondary px-1.5 py-0.5 font-mono text-xs text-secondary-foreground">
-          {event.env}
-        </span>
-      )}
-      <span className="w-16 shrink-0 text-right text-xs text-muted-foreground">
-        {relativeTime(event.ts)}
+      {tone !== "normal" && <StatusBadge kind={event.kind} status={event.status} />}
+      <span className="hidden w-28 shrink-0 truncate text-right text-muted-foreground md:inline" title={event.service}>
+        {event.service}
+      </span>
+      <span
+        className={cn(
+          "w-20 shrink-0 truncate text-right max-sm:ml-auto",
+          event.env ? "font-medium" : "text-muted-foreground",
+        )}
+        title={event.env}
+      >
+        {event.env}
       </span>
     </button>
   );

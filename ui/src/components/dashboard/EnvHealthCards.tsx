@@ -24,7 +24,7 @@ function EnvCard({ env }: { env: EnvDeployStats }) {
       <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-3">
         <CardTitle className="font-mono text-base">{env.env}</CardTitle>
         {env.last_status ? (
-          <StatusBadge status={env.last_status} />
+          <StatusBadge kind="deploy" status={env.last_status} />
         ) : (
           <span className="text-xs text-muted-foreground">no deploys</span>
         )}

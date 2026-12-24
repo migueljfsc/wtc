@@ -1,45 +1,24 @@
+import { useCallback, useState } from "react";
 import type { components } from "@/api/schema";
-import { StatusDot } from "@/components/StatusBadge";
-import { relativeTime } from "@/lib/format";
+import { Notice } from "@/components/Page";
+import { EventDrawer } from "@/components/timeline/EventDrawer";
+import { EventRow } from "@/components/timeline/EventRow";
 
 type Event = components["schemas"]["Event"];
 
-const KIND_LABEL: Record<string, string> = {
-  build: "build",
-  merge: "merge",
-  push: "push",
-  deploy: "deploy",
-  config_change: "config",
-  infra_change: "infra",
-  rollback: "rollback",
-  alert: "alert",
-  manual: "manual",
-};
-
-/** Compact recent-activity feed. Rows open the timeline event drawer. */
+/** The latest events, same rows and details panel as the timeline. */
 export function RecentChanges({ events }: { events: Event[] }) {
+  const [selected, setSelected] = useState<Event | null>(null);
+  const close = useCallback(() => setSelected(null), []);
   if (events.length === 0) {
-    return <p className="text-sm text-muted-foreground">No recent events.</p>;
+    return <Notice>Nothing has happened yet. Events appear here as soon as a source sends one.</Notice>;
   }
   return (
-    <ul className="divide-y">
+    <div className="-mx-3 space-y-0.5">
       {events.map((e) => (
-        <li key={e.id} className="flex items-center gap-3 py-2.5 text-sm">
-          <StatusDot status={e.status} />
-          <span className="w-16 shrink-0 text-xs uppercase tracking-wide text-muted-foreground">
-            {KIND_LABEL[e.kind] ?? e.kind}
-          </span>
-          <span className="min-w-0 flex-1 truncate">{e.title}</span>
-          {e.env && (
-            <span className="shrink-0 rounded bg-secondary px-1.5 py-0.5 font-mono text-xs text-secondary-foreground">
-              {e.env}
-            </span>
-          )}
-          <span className="w-16 shrink-0 text-right text-xs text-muted-foreground">
-            {relativeTime(e.ts)}
-          </span>
-        </li>
+        <EventRow key={e.id} event={e} onSelect={setSelected} />
       ))}
-    </ul>
+      <EventDrawer event={selected} onClose={close} />
+    </div>
   );
 }

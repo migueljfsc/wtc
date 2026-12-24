@@ -32,9 +32,8 @@ export function FilterBar({
   onDelete: (name: string) => void;
 }) {
   return (
-    <div className="space-y-3">
+    <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
       <div className="flex flex-wrap items-center gap-2">
-        <span className="text-xs text-muted-foreground">Refine:</span>
         <MultiSelect label="source" value={filters.source} options={facets?.sources ?? []} onChange={(v) => onSelect("source", v)} />
         <MultiSelect label="kind" value={filters.kind} options={KINDS} onChange={(v) => onSelect("kind", v)} />
         <MultiSelect label="status" value={filters.status} options={STATUSES} onChange={(v) => onSelect("status", v)} />
@@ -43,11 +42,11 @@ export function FilterBar({
 
       {saved.length > 0 && (
         <div className="flex flex-wrap items-center gap-1.5">
-          <span className="text-xs text-muted-foreground">Saved:</span>
+          <span className="text-[13px] text-muted-foreground">Saved</span>
           {saved.map((f) => (
             <span
               key={f.name}
-              className="inline-flex items-center gap-1 rounded-full border bg-secondary py-0.5 pl-2.5 pr-1 text-xs"
+              className="inline-flex items-center gap-1 rounded-full bg-band-strong py-1 pl-3 pr-1.5 text-[13px] font-medium"
             >
               <button className="hover:underline" onClick={() => onApply(f)}>
                 {f.name}
