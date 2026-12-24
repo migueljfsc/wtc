@@ -4,6 +4,7 @@ import { AlertTriangle } from "lucide-react";
 import type { components } from "@/api/schema";
 import { StatusDot } from "@/components/StatusBadge";
 import { useBlast } from "@/lib/queries";
+import { useScopedLink } from "@/lib/useScopedLink";
 import { duration } from "@/lib/format";
 import { cn } from "@/lib/utils";
 
@@ -20,6 +21,7 @@ const WINDOWS = ["30m", "2h", "6h", "24h"];
 export function AroundPanel({ alert, onNavigate }: { alert: Event; onNavigate?: () => void }) {
   const [window, setWindow] = useState("6h");
   const blast = useBlast(alert.id, window);
+  const link = useScopedLink();
   const suspects = blast.data?.suspects ?? [];
 
   return (
@@ -57,7 +59,7 @@ export function AroundPanel({ alert, onNavigate }: { alert: Event; onNavigate?: 
                 const before = new Date(alert.ts).getTime() - new Date(e.ts).getTime();
                 const title = e.ref ? (
                   <Link
-                    to={`/where?ref=${encodeURIComponent(e.ref)}`}
+                    to={link("/where", { ref: e.ref })}
                     onClick={onNavigate}
                     title="Trace this change in Where"
                     className="underline-offset-4 hover:underline"

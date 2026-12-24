@@ -1,127 +1,102 @@
-import { NavLink, Outlet, useLocation } from "react-router-dom";
-import {
-  Activity,
-  GitCompareArrows,
-  Layers,
-  LayoutDashboard,
-  ListTree,
-  LogOut,
-  Moon,
-  Route,
-  Server,
-  Settings,
-  SlidersHorizontal,
-  Sun,
-} from "lucide-react";
-import { Button } from "@/components/ui/button";
+import { Link, NavLink, Outlet, useLocation } from "react-router-dom";
+import { LogOut, Menu as MenuIcon, Moon, Settings, SlidersHorizontal, Sun } from "lucide-react";
+import { Logo } from "@/components/Logo";
+import { Menu } from "@/components/Menu";
 import { ScopeBar } from "@/components/ScopeBar";
 import { useTheme } from "@/components/ThemeProvider";
 import { useAuth } from "@/auth/AuthProvider";
 import { useLiveUpdates } from "@/lib/useLiveUpdates";
+import { useScopedLink } from "@/lib/useScopedLink";
 import { cn } from "@/lib/utils";
 
 const NAV = [
-  { to: "/", label: "Dashboard", icon: LayoutDashboard, end: true },
-  { to: "/changes", label: "Changes", icon: Layers },
-  { to: "/timeline", label: "Timeline", icon: ListTree },
-  { to: "/where", label: "Where", icon: Route },
-  { to: "/diff", label: "Diff", icon: GitCompareArrows },
-  { to: "/services", label: "Services", icon: Server },
-  { to: "/configuration", label: "Configuration", icon: SlidersHorizontal },
-  { to: "/settings", label: "Settings", icon: Settings },
+  { to: "/", label: "Dashboard" },
+  { to: "/changes", label: "Changes" },
+  { to: "/timeline", label: "Timeline" },
+  { to: "/where", label: "Where" },
+  { to: "/diff", label: "Diff" },
+  { to: "/services", label: "Services" },
 ];
 
-function ThemeToggle() {
-  const { theme, setTheme } = useTheme();
-  const isDark =
-    theme === "dark" ||
-    (theme === "system" &&
-      window.matchMedia("(prefers-color-scheme: dark)").matches);
-  return (
-    <Button
-      variant="ghost"
-      size="icon"
-      aria-label="Toggle theme"
-      onClick={() => setTheme(isDark ? "light" : "dark")}
-    >
-      {isDark ? <Sun /> : <Moon />}
-    </Button>
-  );
-}
+// Pages the shared filters don't apply to.
+const NO_SCOPE = ["/where", "/configuration", "/settings"];
+
+const menuItem =
+  "flex items-center gap-2.5 rounded-lg px-3 py-2 text-left font-medium text-muted-foreground transition-colors hover:bg-band-strong hover:text-foreground aria-[current=page]:bg-band-strong aria-[current=page]:text-foreground [&_svg]:size-4";
 
 function LiveIndicator({ connected }: { connected: boolean }) {
   return (
     <span
-      className="flex items-center gap-1.5 text-xs text-muted-foreground"
-      title={connected ? "Live — updating in real time" : "Reconnecting…"}
+      className="flex items-center gap-1.5 px-2 text-[13px] text-muted-foreground"
+      title={connected ? "New events appear as they happen" : "Reconnecting to the server"}
     >
-      <span
-        className={cn(
-          "size-2 rounded-full",
-          connected ? "bg-emerald-500 animate-pulse" : "bg-zinc-400",
-        )}
-      />
-      {connected ? "Live" : "Offline"}
+      <span className={cn("size-2 rounded-full", connected ? "bg-primary" : "border-2 border-wait")} />
+      {connected ? "Live" : "Reconnecting"}
     </span>
   );
 }
 
-// Pages that don't filter by the global scope — the bar is shown greyed there
-// so the active scope stays visible.
-const SCOPE_OPT_OUT = ["/where", "/configuration", "/settings"];
-
 export function AppShell() {
   const { logout } = useAuth();
+  const { resolvedTheme, setTheme } = useTheme();
   const connected = useLiveUpdates();
   const { pathname } = useLocation();
-  const scopeDisabled = SCOPE_OPT_OUT.some((p) => pathname.startsWith(p));
+  const link = useScopedLink();
+  const dark = resolvedTheme === "dark";
+
   return (
-    <div className="flex min-h-screen">
-      <aside className="hidden w-56 shrink-0 flex-col border-r bg-card px-3 py-4 sm:flex">
-        <div className="mb-6 flex items-center gap-2 px-2">
-          <Activity className="size-5 text-primary" />
-          <span className="text-lg font-semibold tracking-tight">wtc</span>
-        </div>
-        <nav className="flex flex-1 flex-col gap-1">
-          {NAV.map(({ to, label, icon: Icon, end }) => (
+    <div className="flex min-h-screen flex-col">
+      <header className="flex items-center gap-2 px-4 py-3 sm:px-6 lg:gap-7">
+        <Link to={link("/")} aria-label="wtc dashboard" className="rounded-lg">
+          <Logo />
+        </Link>
+        <nav aria-label="Pages" className="hidden gap-1 min-[1000px]:flex">
+          {NAV.map(({ to, label }) => (
             <NavLink
               key={to}
-              to={to}
-              end={end}
-              className={({ isActive }) =>
-                cn(
-                  "flex items-center gap-3 rounded-md px-3 py-2 text-sm font-medium transition-colors",
-                  isActive
-                    ? "bg-secondary text-secondary-foreground"
-                    : "text-muted-foreground hover:bg-accent hover:text-accent-foreground",
-                )
-              }
+              to={link(to)}
+              end={to === "/"}
+              className="rounded-lg px-3 py-1.5 font-medium text-muted-foreground transition-colors hover:text-foreground aria-[current=page]:bg-band-strong aria-[current=page]:text-foreground"
             >
-              <Icon className="size-4" />
               {label}
             </NavLink>
           ))}
         </nav>
-      </aside>
-
-      <div className="flex min-w-0 flex-1 flex-col">
-        <header className="flex h-14 items-center justify-between border-b px-4">
-          <span className="text-sm text-muted-foreground">
-            git log for production
-          </span>
-          <div className="flex items-center gap-3">
-            <LiveIndicator connected={connected} />
-            <ThemeToggle />
-            <Button variant="ghost" size="icon" aria-label="Log out" onClick={logout}>
-              <LogOut />
-            </Button>
-          </div>
-        </header>
-        <ScopeBar disabled={scopeDisabled} />
-        <main className="flex-1 overflow-auto p-6">
-          <Outlet />
-        </main>
-      </div>
+        <div className="ml-auto flex items-center gap-1">
+          <LiveIndicator connected={connected} />
+          <button
+            type="button"
+            aria-label={dark ? "Use light theme" : "Use dark theme"}
+            title={dark ? "Use light theme" : "Use dark theme"}
+            onClick={() => setTheme(dark ? "light" : "dark")}
+            className="flex size-9 items-center justify-center rounded-lg text-muted-foreground transition-colors hover:bg-band hover:text-foreground [&_svg]:size-4.5"
+          >
+            {dark ? <Sun /> : <Moon />}
+          </button>
+          <Menu label="Settings menu" icon={<Settings />}>
+            <NavLink to={link("/configuration")} className={menuItem}>
+              <SlidersHorizontal /> Configuration
+            </NavLink>
+            <NavLink to={link("/settings")} className={menuItem}>
+              <Settings /> Settings
+            </NavLink>
+            <button type="button" onClick={logout} className={menuItem}>
+              <LogOut /> Log out
+            </button>
+          </Menu>
+          <Menu label="Pages" icon={<MenuIcon />} className="min-[1000px]:hidden">
+            {NAV.map(({ to, label }) => (
+              <NavLink key={to} to={link(to)} end={to === "/"} className={menuItem}>
+                {label}
+              </NavLink>
+            ))}
+          </Menu>
+        </div>
+      </header>
+      {!NO_SCOPE.some((p) => pathname.startsWith(p)) && <ScopeBar />}
+      <main className="flex-1 px-4 pt-4 pb-12 sm:px-6">
+        <Outlet />
+      </main>
     </div>
   );
 }

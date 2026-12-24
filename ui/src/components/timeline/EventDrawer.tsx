@@ -5,6 +5,7 @@ import { StatusBadge } from "@/components/StatusBadge";
 import { WhereJourney } from "@/components/timeline/WhereJourney";
 import { AroundPanel } from "@/components/timeline/AroundPanel";
 import { useWhere } from "@/lib/queries";
+import { useScopedLink } from "@/lib/useScopedLink";
 import { dateTime } from "@/lib/format";
 
 type Event = components["schemas"]["Event"];
@@ -30,6 +31,7 @@ export function EventDrawer({ event, onClose }: { event: Event | null; onClose: 
   // Resolve the where-journey by the event's git ref (fallback: artifact).
   const ref = event ? event.ref || event.artifact || null : null;
   const where = useWhere(event ? ref : null);
+  const link = useScopedLink();
 
   return (
     <Drawer open={!!event} onClose={onClose} title={event?.title ?? ""}>
@@ -53,7 +55,7 @@ export function EventDrawer({ event, onClose }: { event: Event | null; onClose: 
               {event.ref && (
                 <Field label="ref">
                   <Link
-                    to={`/where?ref=${encodeURIComponent(event.ref)}`}
+                    to={link("/where", { ref: event.ref })}
                     onClick={onClose}
                     title="Trace this ref in Where"
                     className="text-primary underline-offset-4 hover:underline"

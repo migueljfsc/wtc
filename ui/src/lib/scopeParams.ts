@@ -1,0 +1,11 @@
+// The query params every page shares. Everything else (ref, svc, kind, …)
+// belongs to one page and must not leak into another.
+export const SCOPE_KEYS = [
+  "env", "cluster", "service", "owner", "repo", "q", "range", "since", "until",
+];
+
+/** The shared filters and time range of a query string, ready to append to a link. */
+export function scopeSearch(search: string): string {
+  const kept = [...new URLSearchParams(search)].filter(([k]) => SCOPE_KEYS.includes(k));
+  return kept.length > 0 ? `?${new URLSearchParams(kept)}` : "";
+}

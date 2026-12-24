@@ -59,15 +59,16 @@ export function MultiSelect({
     <div ref={ref} className="relative">
       <button
         type="button"
+        aria-expanded={open}
         onClick={() => setOpen((v) => !v)}
         className={cn(
-          "flex h-8 items-center gap-1.5 rounded-md border border-input bg-transparent px-2.5 text-sm shadow-sm transition-colors hover:bg-accent",
-          selected.size > 0 && "border-primary",
+          "flex h-8 items-center gap-1.5 rounded-lg bg-band px-3 font-medium transition-colors hover:bg-band-strong aria-expanded:bg-band-strong",
+          selected.size > 0 && "bg-band-strong",
         )}
       >
-        <span className={cn(selected.size === 0 && "text-muted-foreground")}>{label}</span>
+        <span className={cn("capitalize", selected.size === 0 && "text-muted-foreground")}>{label}</span>
         {selected.size > 0 && (
-          <span className="rounded-full bg-primary px-1.5 text-[10px] font-medium leading-4 text-primary-foreground">
+          <span className="rounded-full bg-primary px-1.5 text-xs font-semibold leading-5 text-primary-foreground">
             {selected.size}
           </span>
         )}
@@ -75,18 +76,18 @@ export function MultiSelect({
       </button>
 
       {open && (
-        <div className="absolute left-0 z-20 mt-1 max-h-72 w-max min-w-full max-w-[12rem] overflow-auto rounded-md border bg-background p-1 shadow-md">
+        <div className="absolute left-0 z-20 mt-1 max-h-72 w-max min-w-full max-w-[16rem] overflow-auto rounded-2xl bg-raised p-2 shadow-float">
           {searchable && (
             <input
               autoFocus
               value={q}
               onChange={(e) => setQ(e.target.value)}
               placeholder={`Filter ${label}…`}
-              className="mb-1 w-full rounded border border-input bg-transparent px-2 py-1 text-xs outline-none focus-visible:ring-1 focus-visible:ring-ring"
+              className="mb-1 w-full rounded-lg bg-band px-2.5 py-1.5 text-[13px]"
             />
           )}
           {filtered.length === 0 ? (
-            <p className="px-2 py-1 text-xs text-muted-foreground">No match.</p>
+            <p className="px-2.5 py-1.5 text-[13px] text-muted-foreground">No match.</p>
           ) : (
             filtered.map((o) => {
               const on = selected.has(o);
@@ -96,11 +97,11 @@ export function MultiSelect({
                   type="button"
                   onClick={() => toggle(o)}
                   className={cn(
-                    "flex w-full items-center justify-between gap-2 rounded px-2 py-1 text-left text-xs transition-colors hover:bg-accent",
+                    "flex w-full items-center justify-between gap-2 rounded-lg px-2.5 py-1.5 text-left text-[13px] transition-colors hover:bg-band-strong",
                     on ? "text-foreground" : "text-muted-foreground",
                   )}
                 >
-                  <span className="min-w-0 truncate font-mono">{o}</span>
+                  <span className="min-w-0 truncate">{o}</span>
                   {on && <Check className="size-3.5 shrink-0" />}
                 </button>
               );

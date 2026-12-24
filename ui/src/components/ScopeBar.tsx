@@ -12,12 +12,14 @@ import { cn } from "@/lib/utils";
 /**
  * The global scope bar: one shared filter (time range + facets + search) that
  * every analytical page reads from the URL. Rendered once in the app shell.
- * `disabled` greys it on pages that don't scope (Where / Configuration /
- * Settings) so the active filter is still visible but not editable.
+ * Pages the filters don't apply to leave it out.
  */
-export function ScopeBar({ disabled = false }: { disabled?: boolean }) {
+export function ScopeBar() {
   const { scope, setScope, clearFacets, hasFacets } = useScope();
   const facets = useFacets();
+
+  const [showFacets, setShowFacets] = useState(false);
+  const activeFacets = [scope.env, scope.cluster, scope.service, scope.owner, scope.repo].filter(Boolean).length;
 
   // The changeset drill-in (?ref=…, exact match) surfaces here as a clearable
   // chip so it reads as one of the top-bar filters, not a hidden one.
@@ -47,32 +49,39 @@ export function ScopeBar({ disabled = false }: { disabled?: boolean }) {
   }, [debounced]);
 
   return (
-    <div
-      aria-disabled={disabled}
-      className={cn(
-        "flex flex-wrap items-center gap-2 border-b bg-card/40 px-4 py-2",
-        disabled && "pointer-events-none select-none opacity-50",
-      )}
-    >
-      <div className="relative w-56 max-w-full">
+    <div className="flex flex-wrap items-center gap-2 px-4 py-2 sm:px-6">
+      <div className="relative w-56 max-[620px]:w-auto max-[620px]:flex-1">
         <Search className="pointer-events-none absolute left-2.5 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
         <Input
           className="h-8 pl-8"
-          placeholder="Search all changes…"
+          aria-label="Search changes"
+          placeholder="Search changes"
           value={search}
           onChange={(e) => setSearch(e.target.value)}
         />
       </div>
 
+      {/* On phones the facets fold behind one button so the page starts higher. */}
+      <button
+        type="button"
+        aria-expanded={showFacets}
+        onClick={() => setShowFacets((v) => !v)}
+        className="h-8 rounded-lg bg-band px-3 font-medium text-muted-foreground aria-expanded:bg-band-strong aria-expanded:text-foreground min-[621px]:hidden"
+      >
+        Filters{activeFacets > 0 && ` (${activeFacets})`}
+      </button>
+
+      <div className={cn("flex-wrap items-center gap-2 min-[621px]:flex", showFacets ? "flex max-[620px]:order-1 max-[620px]:w-full" : "hidden")}>
       <MultiSelect label="env" value={scope.env} options={facets.data?.envs ?? []} onChange={(v) => setScope({ env: v })} />
       <MultiSelect label="cluster" value={scope.cluster} options={facets.data?.clusters ?? []} onChange={(v) => setScope({ cluster: v })} searchable />
       <MultiSelect label="service" value={scope.service} options={facets.data?.services ?? []} onChange={(v) => setScope({ service: v })} searchable />
       <MultiSelect label="owner" value={scope.owner} options={facets.data?.owners ?? []} onChange={(v) => setScope({ owner: v })} searchable />
       <MultiSelect label="repo" value={scope.repo} options={facets.data?.repos ?? []} onChange={(v) => setScope({ repo: v })} searchable />
+      </div>
 
       {ref && (
-        <span className="inline-flex items-center gap-1 rounded-full border bg-secondary py-0.5 pl-2.5 pr-1 text-xs">
-          change&nbsp;<span className="font-mono">{ref.split(",")[0].slice(0, 7)}</span>
+        <span className="inline-flex items-center gap-1 rounded-full bg-band-strong py-1 pl-3 pr-1.5 text-[13px]">
+          Change <span className="font-semibold">{ref.split(",")[0].slice(0, 7)}</span>
           <button
             aria-label="Clear change filter"
             onClick={clearRef}
@@ -86,27 +95,27 @@ export function ScopeBar({ disabled = false }: { disabled?: boolean }) {
       {hasFacets && (
         <button
           onClick={clearFacets}
-          className="text-xs text-muted-foreground underline-offset-2 hover:text-foreground hover:underline"
+          className="text-[13px] text-muted-foreground underline-offset-2 hover:text-foreground hover:underline"
         >
-          Clear
+          Clear filters
         </button>
       )}
 
       {/* Time range — right-aligned, Grafana-style. Custom reveals two
           datetime inputs; a custom range ending in the past drives the
           point-in-time views (Diff "as of"). */}
-      <div className="ml-auto flex flex-wrap items-center justify-end gap-1.5">
-        <div className="flex items-center gap-0.5 rounded-md border p-0.5">
+      <div className="flex flex-wrap items-center gap-1.5 min-[621px]:ml-auto min-[621px]:justify-end">
+        <div className="flex items-center gap-0.5 rounded-lg bg-band p-0.5">
           <Clock className="mx-1 size-3.5 text-muted-foreground" />
           {RANGE_PRESETS.map((p) => (
             <button
               key={p.key}
               onClick={() => setScope({ range: p.key })}
               className={cn(
-                "rounded px-2 py-0.5 text-xs font-medium transition-colors",
+                "rounded-md px-2 py-1 text-[13px] font-medium transition-colors",
                 scope.range === p.key
-                  ? "bg-secondary text-secondary-foreground"
-                  : "text-muted-foreground hover:bg-accent",
+                  ? "bg-raised text-foreground"
+                  : "text-muted-foreground hover:text-foreground",
               )}
             >
               {p.label}
@@ -115,10 +124,10 @@ export function ScopeBar({ disabled = false }: { disabled?: boolean }) {
           <button
             onClick={() => setScope({ range: "custom", since: scope.since, until: scope.until })}
             className={cn(
-              "rounded px-2 py-0.5 text-xs font-medium transition-colors",
+              "rounded-md px-2 py-1 text-[13px] font-medium transition-colors",
               scope.range === "custom"
-                ? "bg-secondary text-secondary-foreground"
-                : "text-muted-foreground hover:bg-accent",
+                ? "bg-raised text-foreground"
+                : "text-muted-foreground hover:text-foreground",
             )}
           >
             Custom
@@ -126,21 +135,21 @@ export function ScopeBar({ disabled = false }: { disabled?: boolean }) {
         </div>
 
         {scope.range === "custom" && (
-          <div className="flex items-center gap-1 text-xs text-muted-foreground">
+          <div className="flex flex-wrap items-center gap-1.5 text-[13px] text-muted-foreground">
             <input
               type="datetime-local"
               aria-label="From"
               value={toLocalInput(scope.since)}
               onChange={(e) => e.target.value && setScope({ range: "custom", since: fromLocalInput(e.target.value) })}
-              className="h-7 rounded border bg-transparent px-2 text-foreground [color-scheme:light] dark:[color-scheme:dark] [&::-webkit-calendar-picker-indicator]:cursor-pointer"
+              className="h-8 min-w-0 rounded-lg bg-band px-2 text-foreground [&::-webkit-calendar-picker-indicator]:cursor-pointer"
             />
-            <span aria-hidden>→</span>
+            <span>to</span>
             <input
               type="datetime-local"
               aria-label="To"
               value={toLocalInput(scope.until)}
               onChange={(e) => e.target.value && setScope({ range: "custom", until: fromLocalInput(e.target.value) })}
-              className="h-7 rounded border bg-transparent px-2 text-foreground [color-scheme:light] dark:[color-scheme:dark] [&::-webkit-calendar-picker-indicator]:cursor-pointer"
+              className="h-8 min-w-0 rounded-lg bg-band px-2 text-foreground [&::-webkit-calendar-picker-indicator]:cursor-pointer"
             />
           </div>
         )}
