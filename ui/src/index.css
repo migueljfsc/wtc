@@ -8,69 +8,114 @@
 /* `inline` keeps the utilities referencing the vars below rather than
    snapshotting their light-mode values, so the .dark overrides apply. */
 @theme inline {
-  --color-border: hsl(var(--border));
-  --color-input: hsl(var(--input));
-  --color-ring: hsl(var(--ring));
-  --color-background: hsl(var(--background));
-  --color-foreground: hsl(var(--foreground));
-  --color-primary: hsl(var(--primary));
-  --color-primary-foreground: hsl(var(--primary-foreground));
-  --color-secondary: hsl(var(--secondary));
-  --color-secondary-foreground: hsl(var(--secondary-foreground));
-  --color-destructive: hsl(var(--destructive));
-  --color-destructive-foreground: hsl(var(--destructive-foreground));
-  --color-muted: hsl(var(--muted));
-  --color-muted-foreground: hsl(var(--muted-foreground));
-  --color-accent: hsl(var(--accent));
-  --color-accent-foreground: hsl(var(--accent-foreground));
-  --color-card: hsl(var(--card));
-  --color-card-foreground: hsl(var(--card-foreground));
+  --color-border: var(--border);
+  --color-input: var(--input);
+  --color-ring: var(--ring);
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-primary: var(--primary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-secondary: var(--secondary);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-destructive: var(--destructive);
+  --color-destructive-foreground: var(--destructive-foreground);
+  --color-muted: var(--muted);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-accent: var(--accent);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-card: var(--card);
+  --color-card-foreground: var(--card-foreground);
+  --color-band: var(--band);
+  --color-band-strong: var(--band-strong);
+  --color-raised: var(--raised);
+  --color-wait: var(--wait);
+  --color-alert: var(--alert);
+  --color-alert-foreground: var(--alert-foreground);
+  --color-alert-text: var(--alert-text);
+  --color-alert-bg: var(--alert-bg);
+  --color-failed: var(--failed);
+  --color-failed-bg: var(--failed-bg);
+
+  --font-sans: "Instrument Sans", ui-sans-serif, system-ui, sans-serif;
+  --shadow-float: var(--float);
 
   --radius-lg: var(--radius);
   --radius-md: calc(var(--radius) - 2px);
   --radius-sm: calc(var(--radius) - 4px);
 }
 
+/* Vendored (OFL, public/fonts/OFL.txt) so private networks need no font CDN. */
+@font-face {
+  font-family: "Instrument Sans";
+  font-weight: 400 700;
+  font-display: swap;
+  src: url("/fonts/instrument-sans.woff2") format("woff2");
+}
+
 @layer base {
   :root {
-    --background: 0 0% 100%;
-    --foreground: 222.2 84% 4.9%;
-    --card: 0 0% 100%;
-    --card-foreground: 222.2 84% 4.9%;
-    --primary: 222.2 47.4% 11.2%;
-    --primary-foreground: 210 40% 98%;
-    --secondary: 210 40% 96.1%;
-    --secondary-foreground: 222.2 47.4% 11.2%;
-    --muted: 210 40% 96.1%;
-    --muted-foreground: 215.4 16.3% 46.9%;
-    --accent: 210 40% 96.1%;
-    --accent-foreground: 222.2 47.4% 11.2%;
-    --destructive: 0 84.2% 60.2%;
-    --destructive-foreground: 210 40% 98%;
-    --border: 214.3 31.8% 91.4%;
-    --input: 214.3 31.8% 91.4%;
-    --ring: 222.2 84% 4.9%;
-    --radius: 0.5rem;
+    color-scheme: light;
+    --background: #f5f6fb;
+    --band: #eceef6;
+    --band-strong: #e2e6f4;
+    --raised: #ffffff;
+    --foreground: #181c30;
+    --card: #eceef6;
+    --card-foreground: #181c30;
+    --primary: #2b4bdb;
+    --primary-foreground: #ffffff;
+    --secondary: #e2e6f4;
+    --secondary-foreground: #181c30;
+    --muted: #eceef6;
+    --muted-foreground: #5b627c;
+    --accent: #e2e6f4;
+    --accent-foreground: #181c30;
+    --destructive: #c81e3a;
+    --destructive-foreground: #f5f6fb;
+    --failed: #c81e3a;
+    --failed-bg: #fce1e5;
+    --alert: #ffc72c;
+    --alert-foreground: #2a2000;
+    --alert-text: #6b4e00;
+    --alert-bg: #fff1c7;
+    --border: #d9ddea;
+    --input: #d9ddea;
+    --ring: #2b4bdb;
+    --wait: #7a829c;
+    --float: 0 12px 40px rgb(38 48 96 / 0.13);
+    --radius: 0.625rem;
   }
 
   .dark {
-    --background: 222.2 84% 4.9%;
-    --foreground: 210 40% 98%;
-    --card: 222.2 84% 4.9%;
-    --card-foreground: 210 40% 98%;
-    --primary: 210 40% 98%;
-    --primary-foreground: 222.2 47.4% 11.2%;
-    --secondary: 217.2 32.6% 17.5%;
-    --secondary-foreground: 210 40% 98%;
-    --muted: 217.2 32.6% 17.5%;
-    --muted-foreground: 215 20.2% 65.1%;
-    --accent: 217.2 32.6% 17.5%;
-    --accent-foreground: 210 40% 98%;
-    --destructive: 0 62.8% 30.6%;
-    --destructive-foreground: 210 40% 98%;
-    --border: 217.2 32.6% 17.5%;
-    --input: 217.2 32.6% 17.5%;
-    --ring: 212.7 26.8% 83.9%;
+    color-scheme: dark;
+    --background: #171a2c;
+    --band: #1d2136;
+    --band-strong: #252a45;
+    --raised: #22273f;
+    --foreground: #eef0fa;
+    --card: #1d2136;
+    --card-foreground: #eef0fa;
+    --primary: #93a8ff;
+    --primary-foreground: #171a2c;
+    --secondary: #252a45;
+    --secondary-foreground: #eef0fa;
+    --muted: #1d2136;
+    --muted-foreground: #a3aac6;
+    --accent: #252a45;
+    --accent-foreground: #eef0fa;
+    --destructive: #ff8c9b;
+    --destructive-foreground: #171a2c;
+    --failed: #ff8c9b;
+    --failed-bg: #45243a;
+    --alert: #ffc72c;
+    --alert-foreground: #2a2000;
+    --alert-text: #ffd766;
+    --alert-bg: #3d3522;
+    --border: #343a58;
+    --input: #343a58;
+    --ring: #93a8ff;
+    --wait: #737b9c;
+    --float: 0 16px 48px rgb(5 7 20 / 0.4);
   }
 }
 
@@ -85,13 +130,19 @@
     /* v4 no longer sets this, so every button fell back to the arrow cursor. */
     cursor: pointer;
   }
+  :focus-visible {
+    outline: 2px solid var(--ring);
+    outline-offset: 2px;
+  }
   ::placeholder {
     /* v4 defaults to currentColor at 50%; inputs that don't set
        placeholder:text-muted-foreground themselves need this. */
-    color: hsl(var(--muted-foreground));
+    color: var(--muted-foreground);
   }
   body {
     @apply bg-background text-foreground;
-    font-feature-settings: "rlig" 1, "calt" 1;
+    font-size: 0.875rem;
+    font-variant-numeric: tabular-nums;
+    -webkit-font-smoothing: antialiased;
   }
 }

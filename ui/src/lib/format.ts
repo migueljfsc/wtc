@@ -22,12 +22,18 @@ export function dateTime(iso: string): string {
 }
 
 /** "just now" / "5m ago" / "3h ago" / "2d ago". */
-export function relativeTime(iso: string): string {
-  const diff = Date.now() - new Date(iso).getTime();
+export function relativeTime(iso: string, now = Date.now()): string {
+  const diff = now - new Date(iso).getTime();
   if (diff < 60_000) return "just now";
   if (diff < 3_600_000) return `${Math.floor(diff / 60_000)}m ago`;
   if (diff < DAY) return `${Math.floor(diff / 3_600_000)}h ago`;
   return `${Math.floor(diff / DAY)}d ago`;
+}
+
+/** "now" / "5m" / "6h" / "2d", for age pills. */
+export function shortAge(iso: string, now = Date.now()): string {
+  const text = relativeTime(iso, now);
+  return text === "just now" ? "now" : text.replace(" ago", "");
 }
 
 /** Percentage from a ratio, no decimals: pct(2, 8) => "25%". */

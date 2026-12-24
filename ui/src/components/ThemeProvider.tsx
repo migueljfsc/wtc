@@ -1,25 +1,23 @@
-import { createContext, useContext, useEffect, useMemo, useState } from "react";
+import type { ResolvedTheme } from "@/lib/heat";
+import { createContext, useContext, useLayoutEffect, useMemo, useState, useSyncExternalStore } from "react";
 
 type Theme = "dark" | "light" | "system";
 
 interface ThemeState {
   theme: Theme;
+  /** What is actually on screen once "system" is resolved. */
+  resolvedTheme: ResolvedTheme;
   setTheme: (t: Theme) => void;
 }
 
 const ThemeContext = createContext<ThemeState | null>(null);
 const STORAGE_KEY = "wtc.theme";
 
-function apply(theme: Theme) {
-  const root = window.document.documentElement;
-  root.classList.remove("light", "dark");
-  const resolved =
-    theme === "system"
-      ? window.matchMedia("(prefers-color-scheme: dark)").matches
-        ? "dark"
-        : "light"
-      : theme;
-  root.classList.add(resolved);
+const darkQuery = window.matchMedia("(prefers-color-scheme: dark)");
+
+function subscribeSystem(onChange: () => void) {
+  darkQuery.addEventListener("change", onChange);
+  return () => darkQuery.removeEventListener("change", onChange);
 }
 
 export function ThemeProvider({ children }: { children: React.ReactNode }) {
@@ -27,19 +25,26 @@ export function ThemeProvider({ children }: { children: React.ReactNode }) {
     () => (localStorage.getItem(STORAGE_KEY) as Theme) || "system",
   );
 
-  useEffect(() => {
-    apply(theme);
-  }, [theme]);
+  const systemDark = useSyncExternalStore(subscribeSystem, () => darkQuery.matches);
+  const resolvedTheme: ResolvedTheme =
+    theme === "system" ? (systemDark ? "dark" : "light") : theme;
+
+  useLayoutEffect(() => {
+    const { classList } = window.document.documentElement;
+    classList.remove("light", "dark");
+    classList.add(resolvedTheme);
+  }, [resolvedTheme]);
 
   const value = useMemo<ThemeState>(
     () => ({
       theme,
+      resolvedTheme,
       setTheme: (t: Theme) => {
         localStorage.setItem(STORAGE_KEY, t);
         setThemeState(t);
       },
     }),
-    [theme],
+    [theme, resolvedTheme],
   );
 
   return <ThemeContext.Provider value={value}>{children}</ThemeContext.Provider>;

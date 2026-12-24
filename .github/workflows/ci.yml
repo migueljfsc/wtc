@@ -71,6 +71,7 @@ jobs:
             echo "::error::src/api/schema.ts is stale — run 'npm run gen:api' and commit it"; exit 1;
           }
       - run: npm run lint
+      - run: npm run test
       - run: npm run typecheck
       - run: npm run build
 
