@@ -162,9 +162,11 @@ export function matchesScope(c: Change, f: Filters, waitingFor?: string): boolea
   );
 }
 
+export const isBot = (actor: string) => /bot(\])?$/i.test(actor);
+
 /** The people behind a change; automation only when nobody else is listed. */
 export function people(actors: string[]): string {
-  const humans = actors.filter((a) => !/bot(\])?$/i.test(a));
+  const humans = actors.filter((a) => !isBot(a));
   return (humans.length > 0 ? humans : actors).join(", ");
 }
 

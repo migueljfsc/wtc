@@ -20,7 +20,8 @@ from the server's OpenAPI spec.
 - **Timeline**: every event, with filters, search and saved filters. Open alerts
   and failures stand out; opening an alert ranks its likely causes.
 - **Diff**: which environments run the same version, and which are behind.
-- **Services**: current versions, deploy metrics and history per service.
+- **Services**: one service's versions, deploys and alerts on a time axis, delivery
+  time, what is waiting, and history.
 - **Insights**: health per environment, activity and delivery metrics (DORA).
 - **Configuration**: the server's setup and source health, plus editing for the
   inference rules and tag patterns (applied without a restart).
@@ -34,9 +35,10 @@ connection is up.
 
 ## Design rules
 
-- Color shows age: pink is fresh, then violet, then blue, then grey at four days.
-  The scale is fixed, so a color means the same thing on every page.
-- Yellow is only for open alerts and red only for failures. Success has no color.
+- Color shows age, hot to cold: yellow is fresh, then orange, pink, violet, blue
+  and grey at four days. The scale is fixed, so a color means the same thing on every page.
+- Red means trouble: solid with a diamond for an open alert, tinted for a failure.
+  Success has no color.
 - Color never carries meaning alone; there is always a word or an age beside it.
 - Tokens live in `src/index.css`, the age scale in `src/lib/heat.ts`.
 - The typeface, Instrument Sans, is served from `public/fonts` (OFL license

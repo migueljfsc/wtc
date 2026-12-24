@@ -249,26 +249,31 @@ export function useMatrix(envs: string[], at?: string, scope?: AggScope) {
 }
 
 /** Recent deploys for one service, for the service-detail page + its metrics. */
-export function useServiceDeploys(
-  service: string | null,
-  opts?: { env?: string; since?: string; until?: string },
-) {
+export function useServiceDeploys(service: string | null, opts?: ServiceEventOpts) {
+  return useServiceEvents("deploy", service, 500, opts);
+}
+
+export function useServiceAlerts(service: string | null, opts?: ServiceEventOpts) {
+  return useServiceEvents("alert", service, 100, opts);
+}
+
+interface ServiceEventOpts {
+  env?: string;
+  since?: string;
+  until?: string;
+}
+
+function useServiceEvents(kind: string, service: string | null, limit: number, opts?: ServiceEventOpts) {
   return useQuery({
-    queryKey: ["events", "service-deploys", service, opts],
+    queryKey: ["events", "service", kind, service, opts],
     enabled: !!service,
     queryFn: async () => {
-      const query: Record<string, string | number> = {
-        service: service!,
-        kind: "deploy",
-        limit: 100,
-      };
+      const query: Record<string, string | number> = { service: service!, kind, limit };
       if (opts?.env) query.env = opts.env;
       if (opts?.since) query.since = opts.since;
       if (opts?.until) query.until = opts.until;
-      const { data, error } = await api.GET("/api/v1/events", {
-        params: { query },
-      });
-      if (error) throw new Error("service deploys request failed");
+      const { data, error } = await api.GET("/api/v1/events", { params: { query } });
+      if (error) throw new Error(`service ${kind} request failed`);
       return data.events ?? [];
     },
   });

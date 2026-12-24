@@ -1,14 +1,27 @@
 import { useEffect, useMemo, useState } from "react";
 import { useSearchParams } from "react-router-dom";
 import { Search } from "lucide-react";
-import { useFacets } from "@/lib/queries";
+import { useFacets, useMatrix } from "@/lib/queries";
 import { ServiceDetail } from "@/components/services/ServiceDetail";
+import { narrow } from "@/lib/narrow";
 import { useScope } from "@/lib/scope";
-import { dateTime } from "@/lib/format";
+import { isEphemeral } from "@/lib/envOrder";
+import { useHeat } from "@/lib/useHeat";
+import { dateTime, shortAge } from "@/lib/format";
 import { windowEnd } from "@/lib/scopeParams";
 import { Input } from "@/components/ui/input";
 import { HeatKey } from "@/components/HeatKey";
 import { Notice, PageHead } from "@/components/Page";
+
+function Freshness({ ts, now }: { ts: string; now?: number }) {
+  const heat = useHeat(now);
+  return (
+    <span style={heat(ts)} title={`Last deploy ${dateTime(ts)}`} className="flex items-center gap-1.5 text-[13px] font-normal">
+      <span aria-hidden className="size-2 rounded-full bg-(--heat)" />
+      {shortAge(ts, now)}
+    </span>
+  );
+}
 
 export function Services() {
   const facets = useFacets();
@@ -19,10 +32,24 @@ export function Services() {
   // (this page's own param) picks the one whose detail is open — the two don't
   // collide. env/owner/time from the bar flow into the detail below.
   const services = useMemo(() => {
-    const all = facets.data?.services ?? [];
+    const all = facets.data ? narrow(facets.data, { owner: scope.owner, repo: scope.repo }).services : [];
     const pick = new Set(scope.service ? scope.service.split(",").filter(Boolean) : []);
     return pick.size === 0 ? all : all.filter((s) => pick.has(s));
-  }, [facets.data, scope.service]);
+  }, [facets.data, scope.service, scope.owner, scope.repo]);
+
+  // When each service last changed anywhere, to spot the busy ones.
+  const envs = useMemo(() => (facets.data?.envs ?? []).filter((e) => !isEphemeral(e)), [facets.data]);
+  const matrix = useMatrix(envs, at, { owner: scope.owner });
+  const newest = useMemo(
+    () =>
+      new Map(
+        (matrix.data?.services ?? []).map((s) => [
+          s.service,
+          Object.values(s.cells).reduce((a, c) => (Date.parse(c.ts) > Date.parse(a) ? c.ts : a), new Date(0).toISOString()),
+        ]),
+      ),
+    [matrix.data],
+  );
 
   const [params, setParams] = useSearchParams();
   const selected = params.get("svc");
@@ -64,7 +91,11 @@ export function Services() {
         <Notice tone="failed">Services didn’t load. Check that the wtc server is reachable, then reload the page.</Notice>
       )}
       {facets.data && services.length === 0 && (
-        <Notice>No services yet. They appear here once their first event arrives.</Notice>
+        <Notice>
+          {facets.data.services.length > 0
+            ? "No services match these filters."
+            : "No services yet. They appear here once their first event arrives."}
+        </Notice>
       )}
 
       {services.length > 0 && (
@@ -93,9 +124,10 @@ export function Services() {
                         onClick={() => selectService(s)}
                         title={s}
                         aria-current={s === selected}
-                        className="block w-full truncate rounded-lg px-3 py-1.5 text-left font-medium text-muted-foreground transition-colors hover:text-foreground aria-[current=true]:bg-band-strong aria-[current=true]:text-foreground"
+                        className="flex w-full items-center gap-2.5 rounded-lg px-3 py-1.5 text-left font-medium text-muted-foreground transition-colors hover:text-foreground aria-[current=true]:bg-band-strong aria-[current=true]:text-foreground"
                       >
-                        {s}
+                        <span className="min-w-0 flex-1 truncate">{s}</span>
+                        {newest.has(s) && <Freshness ts={newest.get(s)!} now={at ? Date.parse(at) : undefined} />}
                       </button>
                     </li>
                   ))}

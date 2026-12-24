@@ -1,5 +1,5 @@
-// How loudly an event should speak. Yellow is reserved for open alerts and red
-// for trouble; everything routine stays quiet.
+// How loudly an event should speak. Red is reserved for
+// trouble, loudest for open alerts; everything routine stays quiet.
 export type EventTone = "alert" | "failed" | "progress" | "normal";
 
 export function eventTone(kind: string, status: string): EventTone {

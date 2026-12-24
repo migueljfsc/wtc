@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { useSearchParams } from "react-router-dom";
 import { Clock, Search, X } from "lucide-react";
 import { useScope, RANGE_PRESETS } from "@/lib/scope";
+import { narrow, prune } from "@/lib/narrow";
 import { useFacets } from "@/lib/queries";
 import { useDebouncedValue } from "@/lib/useDebouncedValue";
 import { toLocalInput, fromLocalInput } from "@/lib/format";
@@ -17,6 +18,8 @@ import { cn } from "@/lib/utils";
 export function ScopeBar() {
   const { scope, setScope, clearFacets, hasFacets } = useScope();
   const facets = useFacets();
+
+  const offered = facets.data ? narrow(facets.data, scope) : { repos: [], services: [] };
 
   const [showFacets, setShowFacets] = useState(false);
   const activeFacets = [scope.env, scope.cluster, scope.service, scope.owner, scope.repo].filter(Boolean).length;
@@ -74,9 +77,10 @@ export function ScopeBar() {
       <div className={cn("flex-wrap items-center gap-2 min-[621px]:flex", showFacets ? "flex max-[620px]:order-1 max-[620px]:w-full" : "hidden")}>
       <MultiSelect label="env" value={scope.env} options={facets.data?.envs ?? []} onChange={(v) => setScope({ env: v })} />
       <MultiSelect label="cluster" value={scope.cluster} options={facets.data?.clusters ?? []} onChange={(v) => setScope({ cluster: v })} searchable />
-      <MultiSelect label="service" value={scope.service} options={facets.data?.services ?? []} onChange={(v) => setScope({ service: v })} searchable />
-      <MultiSelect label="owner" value={scope.owner} options={facets.data?.owners ?? []} onChange={(v) => setScope({ owner: v })} searchable />
-      <MultiSelect label="repo" value={scope.repo} options={facets.data?.repos ?? []} onChange={(v) => setScope({ repo: v })} searchable />
+      {/* Widest first: an owner has repos, a repo has services. Each narrows the next. */}
+      <MultiSelect label="owner" value={scope.owner} options={facets.data?.owners ?? []} onChange={(v) => setScope(prune(facets.data, scope, { owner: v }))} searchable />
+      <MultiSelect label="repo" value={scope.repo} options={offered.repos} onChange={(v) => setScope(prune(facets.data, scope, { repo: v }))} searchable />
+      <MultiSelect label="service" value={scope.service} options={offered.services} onChange={(v) => setScope({ service: v })} searchable />
       </div>
 
       {ref && (

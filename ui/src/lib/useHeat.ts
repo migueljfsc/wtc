@@ -15,11 +15,13 @@ export function useHeat(now?: number): (iso: string) => CSSProperties {
   const { resolvedTheme } = useTheme();
   useSyncExternalStore(everyMinute, thisMinute);
   return useCallback(
-    (iso) =>
-      ({
-        "--heat": heatColor((now ?? Date.now()) - new Date(iso).getTime(), resolvedTheme),
-        "--heat-text": heatText(resolvedTheme),
-      }) as CSSProperties,
+    (iso) => {
+      const age = (now ?? Date.now()) - new Date(iso).getTime();
+      return {
+        "--heat": heatColor(age, resolvedTheme),
+        "--heat-text": heatText(age, resolvedTheme),
+      } as CSSProperties;
+    },
     [now, resolvedTheme],
   );
 }

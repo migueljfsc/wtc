@@ -9,7 +9,7 @@ export function HeatKey() {
       Just now
       <span
         aria-hidden
-        className="h-1.5 w-24 rounded-full"
+        className="h-1.5 w-32 rounded-full"
         style={{ background: `linear-gradient(90deg, ${heatStops(resolvedTheme).join(", ")})` }}
       />
       4 days or older

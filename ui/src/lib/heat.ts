@@ -4,12 +4,14 @@
 export type ResolvedTheme = "light" | "dark";
 
 const HOUR = 3_600_000;
-const HOURS = [0, 12, 36, 96];
+// Orange turns pink quickly: the way there passes red, which means trouble.
+const HOURS = [0, 8, 12, 30, 60, 96];
+// Hot to cold: yellow, orange, pink, violet, blue, grey.
 const SCALE: Record<ResolvedTheme, number[][]> = {
-  // #D91C84 #8F3BD6 #3355E0 #66708F
-  light: [[217, 28, 132], [143, 59, 214], [51, 85, 224], [102, 112, 143]],
-  // #FF4FA8 #A968F5 #5F7DFF #7C88B4
-  dark: [[255, 79, 168], [169, 104, 245], [95, 125, 255], [124, 136, 180]],
+  // #F7B500 #F2762E #D91C84 #8F3BD6 #3355E0 #66708F
+  light: [[247, 181, 0], [242, 118, 46], [217, 28, 132], [143, 59, 214], [51, 85, 224], [102, 112, 143]],
+  // #FFD84D #FF9D45 #FF5CA0 #B06CF5 #6482FF #7C88B4
+  dark: [[255, 216, 77], [255, 157, 69], [255, 92, 160], [176, 108, 245], [100, 130, 255], [124, 136, 180]],
 };
 
 /** The scale's anchor colours, newest first, for drawing a legend. */
@@ -26,7 +28,15 @@ export function heatColor(ageMs: number, theme: ResolvedTheme): string {
   return `rgb(${from.map((v, j) => Math.round(v + (to[j] - v) * k)).join(", ")})`;
 }
 
-/** Text on a heat colour. One value per theme keeps AA contrast at every age. */
-export function heatText(theme: ResolvedTheme): string {
-  return theme === "light" ? "#FFFFFF" : "#14172A";
+/**
+ * Text on a heat colour: dark on the hot end, white on the cold end of the light
+ * theme, whichever keeps AA contrast. The dark theme's colours all take dark text.
+ */
+export function heatText(ageMs: number, theme: ResolvedTheme): string {
+  if (theme === "dark") return "#14172A";
+  const [r, g, b] = heatColor(ageMs, theme).match(/\d+/g)!.map((v) => {
+    const s = Number(v) / 255;
+    return s <= 0.03928 ? s / 12.92 : ((s + 0.055) / 1.055) ** 2.4;
+  });
+  return 0.2126 * r + 0.7152 * g + 0.0722 * b > 0.18 ? "#000000" : "#FFFFFF";
 }

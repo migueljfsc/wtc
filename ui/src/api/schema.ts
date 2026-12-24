@@ -797,6 +797,14 @@ export interface components {
             repos: string[];
             owners: string[];
             actors: string[];
+            /** @description Service, repo and owner combinations seen on one event, for narrowing one filter by another. Servers up to v0.35.0 omit it. */
+            links?: components["schemas"]["FacetLink"][];
+        };
+        /** @description Any of the three can be empty. */
+        FacetLink: {
+            service: string;
+            repo: string;
+            owner: string;
         };
         MatrixCell: {
             /** @description Deploy event id, for deep-linking. */

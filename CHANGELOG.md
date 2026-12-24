@@ -16,14 +16,23 @@ Notable changes to wtc. Format loosely follows [Keep a Changelog](https://keepac
   what a newer change replaced. Alerts that are still firing stay on top whatever
   the time range is. Selecting a change shows its journey and the alerts that
   followed it; selecting an alert ranks its likely causes.
+- **The Services page shows a service's whole story**: deploys and alerts on a
+  time axis per environment, how long changes take from build to prod, what is
+  waiting, recent alerts and the people behind its changes.
+- **Filters narrow each other.** The order is now Owner, Repo, Service; choosing
+  an owner or repo leaves only the repos and services that belong to it. Insights
+  and Diff now follow the Repo filter too. `GET /api/v1/facets` returns the
+  combinations in a new `links` field.
+- **`wtc demo` tells a fuller story**: real-looking commit titles, a failed
+  rollout, a change stuck before prod and an alert that came and went.
 - **⌘K (Ctrl+K) search in the portal** finds services, changes and pages, and
   traces any commit or image tag.
 
 ### Changed
 
 - **The portal has a new look and a new logo.** Color now shows how recent a
-  change is, on one fixed scale across every page. Yellow is reserved for open
-  alerts and red for failures.
+  change is, hot to cold from yellow to blue, on one fixed scale across every
+  page. Red is reserved for open alerts and failures.
 - Navigation moved to a top bar that also works on phones, and every page fits a
   phone screen without sideways scrolling.
 - Diff and Services draw one bar across environments that run the same version,

@@ -8,7 +8,8 @@ export function Hint({ text, children }: { text: string; children: React.ReactNo
   const id = useId();
   const [at, setAt] = useState<{ x: number; y: number } | null>(null);
   const show = (e: React.SyntheticEvent<HTMLElement>) => {
-    const box = e.currentTarget.getBoundingClientRect();
+    // The content itself: the wrapper has no box when that is positioned.
+    const box = (e.currentTarget.firstElementChild ?? e.currentTarget).getBoundingClientRect();
     setAt({ x: Math.max(8, Math.min(box.left, window.innerWidth - 328)), y: box.top - 6 });
   };
   const hide = () => setAt(null);

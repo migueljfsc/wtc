@@ -1,5 +1,6 @@
 import { useMemo, useState } from "react";
 import { useFacets, useMatrix } from "@/lib/queries";
+import { useAggScope } from "@/lib/useAggScope";
 import { useScope } from "@/lib/scope";
 import { windowEnd } from "@/lib/scopeParams";
 import { isEphemeral, orderEnvs } from "@/lib/envOrder";
@@ -11,6 +12,7 @@ import { VersionBars } from "@/components/VersionBars";
 
 export function Diff() {
   const { scope } = useScope();
+  const agg = useAggScope(scope);
   const facets = useFacets();
   const allEnvs = useMemo(
     () => orderEnvs((facets.data?.envs ?? []).filter((e) => !isEphemeral(e))),
@@ -26,7 +28,7 @@ export function Diff() {
   // past reconstructs the state as of then; the presets end "now" (current).
   const at = windowEnd(scope);
 
-  const matrix = useMatrix(selected, at, { service: scope.service, owner: scope.owner });
+  const matrix = useMatrix(selected, at, { service: agg.service, owner: agg.owner });
 
   function toggle(env: string) {
     const set = new Set(selected);

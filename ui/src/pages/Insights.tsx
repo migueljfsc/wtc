@@ -4,6 +4,7 @@ import { EnvHealthCards } from "@/components/dashboard/EnvHealthCards";
 import { HeatKey } from "@/components/HeatKey";
 import { Figures, Notice, PageHead, SectionTitle } from "@/components/Page";
 import { useActivity, useDeployStats, useDORA } from "@/lib/queries";
+import { useAggScope } from "@/lib/useAggScope";
 import { useScope } from "@/lib/scope";
 import { windowEnd } from "@/lib/scopeParams";
 import { isEphemeral, orderEnvs, targetEnv } from "@/lib/envOrder";
@@ -22,7 +23,7 @@ export function Insights() {
   // Only a custom range carries a real end; the presets end "now", which is
   // what the server assumes when `until` is omitted.
   const until = windowEnd(scope);
-  const facets = { env: scope.env, cluster: scope.cluster, service: scope.service, owner: scope.owner };
+  const facets = useAggScope(scope);
 
   const activity = useActivity(since, until, "day", facets);
   const deploys = useDeployStats(since, until, facets);
