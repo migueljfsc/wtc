@@ -476,7 +476,10 @@ export interface components {
         };
         BlastReport: {
             anchor?: components["schemas"]["Event"];
-            /** Format: date-time */
+            /**
+             * Format: date-time
+             * @description The instant looked back or forward from. For a resolved alert, when it began.
+             */
             anchor_ts: string;
             /**
              * @description causes: changes before an alert/instant. effects: alerts after a change.
