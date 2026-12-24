@@ -5,7 +5,8 @@ import { useFacets } from "@/lib/queries";
 import { ServiceDetail } from "@/components/services/ServiceDetail";
 import { useScope } from "@/lib/scope";
 import { Input } from "@/components/ui/input";
-import { cn } from "@/lib/utils";
+import { HeatKey } from "@/components/HeatKey";
+import { Notice, PageHead } from "@/components/Page";
 
 export function Services() {
   const facets = useFacets();
@@ -49,48 +50,46 @@ export function Services() {
   }, [selected, services]);
 
   return (
-    <div className="mx-auto max-w-7xl space-y-4">
-      <div>
-        <h1 className="text-2xl font-semibold tracking-tight">Services</h1>
-        <p className="text-sm text-muted-foreground">
-          Where each service is deployed, how often, and how it fails.
-        </p>
-      </div>
+    <>
+      <PageHead title="Services">
+        <HeatKey />
+      </PageHead>
 
-      {facets.isLoading && <p className="text-sm text-muted-foreground">Loading…</p>}
-      {services.length === 0 && !facets.isLoading && (
-        <p className="text-sm text-muted-foreground">No services seen yet.</p>
+      {facets.isLoading && <Notice>Loading services…</Notice>}
+      {facets.error && (
+        <Notice tone="failed">Services didn’t load. Check that the wtc server is reachable, then reload the page.</Notice>
+      )}
+      {facets.data && services.length === 0 && (
+        <Notice>No services yet. They appear here once their first event arrives.</Notice>
       )}
 
       {services.length > 0 && (
-        <div className="grid gap-4 md:grid-cols-[16rem_minmax(0,1fr)]">
-          {/* Searchable, scrollable list — scales past a wrapping pill wall. */}
+        <div className="grid gap-x-8 gap-y-6 md:grid-cols-[13rem_minmax(0,1fr)]">
+          {/* Searchable, scrollable list: scales past a wrapping pill wall. */}
           <aside className="space-y-2">
             <div className="relative">
               <Search className="pointer-events-none absolute left-2.5 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
               <Input
                 className="h-8 pl-8"
-                placeholder={`Filter ${services.length} services…`}
+                aria-label="Find a service"
+                placeholder={`Find in ${services.length} services`}
                 value={query}
                 onChange={(e) => setQuery(e.target.value)}
               />
             </div>
-            <div className="max-h-[70vh] overflow-auto rounded-md border">
+            <div className="max-h-48 overflow-auto md:max-h-[70vh]">
               {filtered.length === 0 ? (
-                <p className="px-3 py-2 text-sm text-muted-foreground">No match.</p>
+                <p className="px-3 py-2 text-muted-foreground">No service matches “{query}”.</p>
               ) : (
                 <ul>
                   {filtered.map((s) => (
                     <li key={s}>
                       <button
+                        type="button"
                         onClick={() => selectService(s)}
                         title={s}
-                        className={cn(
-                          "block w-full truncate px-3 py-1.5 text-left text-sm transition-colors",
-                          s === selected
-                            ? "bg-primary text-primary-foreground"
-                            : "text-muted-foreground hover:bg-accent hover:text-accent-foreground",
-                        )}
+                        aria-current={s === selected}
+                        className="block w-full truncate rounded-lg px-3 py-1.5 text-left font-medium text-muted-foreground transition-colors hover:text-foreground aria-[current=true]:bg-band-strong aria-[current=true]:text-foreground"
                       >
                         {s}
                       </button>
@@ -118,6 +117,6 @@ export function Services() {
           </div>
         </div>
       )}
-    </div>
+    </>
   );
 }

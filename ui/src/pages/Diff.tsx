@@ -2,8 +2,11 @@ import { useMemo, useState } from "react";
 import { useFacets, useMatrix } from "@/lib/queries";
 import { useScope } from "@/lib/scope";
 import { isEphemeral, orderEnvs } from "@/lib/envOrder";
-import { DiffMatrix } from "@/components/diff/DiffMatrix";
-import { cn } from "@/lib/utils";
+import { diffTitle } from "@/lib/versions";
+import { dateTime } from "@/lib/format";
+import { HeatKey } from "@/components/HeatKey";
+import { Notice, PageHead } from "@/components/Page";
+import { VersionBars } from "@/components/VersionBars";
 
 export function Diff() {
   const { scope } = useScope();
@@ -31,66 +34,59 @@ export function Diff() {
     setChosen(orderEnvs([...set]));
   }
 
+  const rows = matrix.data?.services ?? [];
+  const now = at ? new Date(at).getTime() : undefined;
+
   return (
-    <div className="mx-auto max-w-7xl space-y-4">
-      <div>
-        <h1 className="text-2xl font-semibold tracking-tight">Diff</h1>
-        <p className="text-sm text-muted-foreground">
-          {at ? "The version of every service that was running" : "Current version of every service"}{" "}
-          across environments. Drift and not-yet-promoted services are flagged;
-          the rightmost column is the promotion target.
-        </p>
-      </div>
+    <>
+      <PageHead
+        title={matrix.data ? diffTitle(matrix.data.envs, rows) : "Diff"}
+        note={at ? `As it was on ${dateTime(at)}` : undefined}
+      >
+        <HeatKey />
+      </PageHead>
 
       {allEnvs.length > 0 && (
-        <div className="flex flex-wrap items-center gap-1.5">
-          <span className="text-xs text-muted-foreground">Environments:</span>
-          {allEnvs.map((e) => {
-            const on = selected.includes(e);
-            return (
-              <button
-                key={e}
-                onClick={() => toggle(e)}
-                className={cn(
-                  "rounded-full border px-2.5 py-0.5 font-mono text-xs transition-colors",
-                  on
-                    ? "border-primary bg-primary text-primary-foreground"
-                    : "text-muted-foreground hover:bg-accent",
-                )}
-              >
-                {e}
-              </button>
-            );
-          })}
+        <div className="mb-5 flex flex-wrap items-center gap-1.5" role="group" aria-label="Environments to compare">
+          <span className="mr-1 text-[13px] text-muted-foreground">Compare</span>
+          {allEnvs.map((e) => (
+            <button
+              key={e}
+              type="button"
+              aria-pressed={selected.includes(e)}
+              onClick={() => toggle(e)}
+              className="rounded-full bg-band px-3 py-1 text-[13px] font-medium text-muted-foreground transition-colors hover:text-foreground aria-pressed:bg-band-strong aria-pressed:text-foreground aria-pressed:shadow-[inset_0_0_0_1.5px_var(--ring)]"
+            >
+              {e}
+            </button>
+          ))}
         </div>
       )}
 
-      {matrix.isLoading && <p className="text-sm text-muted-foreground">Loading…</p>}
-      {matrix.error && <p className="text-sm text-destructive">Couldn’t load the matrix.</p>}
-      {matrix.data && selected.length > 0 ? (
-        <DiffMatrix matrix={matrix.data} />
+      {matrix.isLoading || facets.isLoading ? (
+        <Notice>Loading versions…</Notice>
+      ) : matrix.error || facets.error ? (
+        <Notice tone="failed">Versions didn’t load. Check that the wtc server is reachable, then reload the page.</Notice>
+      ) : selected.length === 0 ? (
+        <Notice>
+          {allEnvs.length === 0
+            ? "No environments yet. They appear here after their first deploy."
+            : "Choose at least one environment to compare."}
+        </Notice>
+      ) : rows.length === 0 ? (
+        <Notice>No deploys match these filters.</Notice>
       ) : (
-        !matrix.isLoading && (
-          <p className="text-sm text-muted-foreground">Select at least one environment.</p>
-        )
+        <>
+          <VersionBars
+            envs={matrix.data?.envs ?? []}
+            rows={rows.map((r) => ({ name: r.service, cells: r.cells }))}
+            now={now}
+          />
+          <p className="mt-4 text-[13px] text-muted-foreground">
+            A joined bar means those environments run the same version. An outlined one is behind the newest deploy.
+          </p>
+        </>
       )}
-
-      <div className="space-y-1 text-xs text-muted-foreground">
-        <p>
-          An <span className="text-amber-600 dark:text-amber-500">amber</span> cell is behind
-          the newest deploy in its row — the laggard to promote.
-        </p>
-        <p>
-          State:{" "}
-          <span className="text-emerald-600 dark:text-emerald-500">in sync</span> (all match) ·{" "}
-          <span className="text-amber-600 dark:text-amber-500">drift</span> (versions differ) ·{" "}
-          partial (not deployed in every env).
-        </p>
-        <p>
-          <sup>rev</sup> = revision-only (no artifact reported). Click a version to trace it —
-          OCI-artifact and chart-version cells carry no git lineage and aren’t linked.
-        </p>
-      </div>
-    </div>
+    </>
   );
 }
