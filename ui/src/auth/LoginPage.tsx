@@ -35,7 +35,7 @@ export function LoginPage() {
         <h1 className="text-[22px] leading-tight font-semibold tracking-tight">See what changed, and where</h1>
         <p className="mt-2 text-muted-foreground">
           Sign in with an API token. Whoever runs this wtc server sets them in its config, under{" "}
-          <span className="font-medium text-foreground">auth.api_tokens</span>.
+          <span className="font-medium text-foreground">auth</span>.
         </p>
       </div>
       <form onSubmit={onSubmit} className="flex flex-col gap-3">

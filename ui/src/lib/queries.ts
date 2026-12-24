@@ -172,6 +172,20 @@ export function useConfig() {
   });
 }
 
+/** May this browser's token change things? False until the server has said so. */
+export function useCanEdit(): boolean {
+  const { data } = useQuery({
+    queryKey: ["access"],
+    queryFn: async () => {
+      const { data, error } = await api.GET("/api/v1/auth/verify", {});
+      if (error) throw new Error("access request failed");
+      return data;
+    },
+    staleTime: Infinity,
+  });
+  return data !== undefined && !data.read_only; // servers up to v0.40.0 don't say, and have no read-only tokens
+}
+
 /** Server build version — static per process, cache aggressively. */
 export function useVersion() {
   return useQuery({

@@ -1,4 +1,4 @@
-// The bearer token is a value from the server's auth.api_tokens. v1 has no
+// The bearer token is a value from the server's auth.api_tokens or auth.read_tokens. v1 has no
 // user login — the token IS the credential — so it lives in localStorage and
 // rides every API request as a bearer header.
 const TOKEN_KEY = "wtc.token";

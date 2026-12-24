@@ -10,6 +10,7 @@ import {
   putTagPatterns,
   resetRules,
   resetTagPatterns,
+  useCanEdit,
   useConfig,
   useDoctor,
 } from "@/lib/queries";
@@ -205,6 +206,10 @@ function StorageServer({ cfg }: { cfg: ConfigResponse }) {
           <KV k="cors origins" v={cfg.server.cors_origins.join(", ")} />
           <KV k="promotion order" v={cfg.env_order?.join(", ") || "By name: dev, staging, prod and similar"} mono={false} />
           <KV k="api tokens" v={`${cfg.auth.api_tokens.length} configured`} mono={false} />
+          {/* servers up to v0.40.0 send none */}
+          {cfg.auth.read_tokens?.length > 0 && (
+            <KV k="read-only tokens" v={`${cfg.auth.read_tokens.length} configured`} mono={false} />
+          )}
           {cfg.metrics.listen && <KV k="metrics listener" v={`${cfg.metrics.listen} (unauthenticated)`} />}
           {cfg.server.capture_enabled && (
             <p className="rounded-lg bg-background px-3 py-2 text-[13px] font-medium">
@@ -358,6 +363,7 @@ function OverrideBadge({ on }: { on: boolean }) {
 function Normalization() {
   const qc = useQueryClient();
   const cfg = useConfig();
+  const canEdit = useCanEdit();
   const [editing, setEditing] = useState(false);
   const [rulesText, setRulesText] = useState("");
   const [tagsText, setTagsText] = useState("");
@@ -451,9 +457,11 @@ function Normalization() {
           <h3 className="font-semibold">Inference rules ({cfg.data.rules.length})</h3>
           <OverrideBadge on={cfg.data.rules_overridden} />
         </div>
-        <Button size="sm" variant="secondary" onClick={startEdit}>
-          Edit
-        </Button>
+        {canEdit && (
+          <Button size="sm" variant="secondary" onClick={startEdit}>
+            Edit
+          </Button>
+        )}
       </div>
       {cfg.data.rules.length === 0 ? (
         <p className="text-muted-foreground">

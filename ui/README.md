@@ -69,7 +69,8 @@ server:
       - "http://localhost:5173"
 ```
 
-Sign in with any value from the server's `auth.api_tokens`.
+Sign in with any value from the server's `auth.api_tokens` or `auth.read_tokens`;
+with a read-only one the Edit buttons are left out.
 
 ## Scripts
 

@@ -878,6 +878,8 @@ export interface components {
         ConfigAuth: {
             /** @description One mask per configured token — count visible, values never. */
             api_tokens: components["schemas"]["MaskedSecret"][];
+            /** @description One mask per read-only token. */
+            read_tokens: components["schemas"]["MaskedSecret"][];
         };
         ConfigGitHub: {
             webhook_secret: components["schemas"]["MaskedSecret"];
@@ -1000,6 +1002,15 @@ export interface components {
                 "application/json": components["schemas"]["ErrorResponse"];
             };
         };
+        /** @description The token is read-only. */
+        Forbidden: {
+            headers: {
+                [name: string]: unknown;
+            };
+            content: {
+                "application/json": components["schemas"]["ErrorResponse"];
+            };
+        };
         /** @description Missing or invalid bearer token. */
         Unauthorized: {
             headers: {
@@ -1066,6 +1077,8 @@ export interface operations {
                 content: {
                     "application/json": {
                         ok: boolean;
+                        /** @description The token may look but not change rules, post events or download a backup. */
+                        read_only: boolean;
                     };
                 };
             };
@@ -1387,6 +1400,7 @@ export interface operations {
                 };
             };
             401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
             /** @description Not supported by the postgres backend. */
             501: {
                 headers: {
@@ -1662,6 +1676,7 @@ export interface operations {
             };
             400: components["responses"]["BadRequest"];
             401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
         };
     };
     resetRules: {
@@ -1683,6 +1698,7 @@ export interface operations {
                 };
             };
             401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
         };
     };
     putTagPatterns: {
@@ -1711,6 +1727,7 @@ export interface operations {
             };
             400: components["responses"]["BadRequest"];
             401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
         };
     };
     resetTagPatterns: {
@@ -1732,6 +1749,7 @@ export interface operations {
                 };
             };
             401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
         };
     };
     stream: {
