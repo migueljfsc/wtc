@@ -260,3 +260,17 @@ func TestFailClosedWithoutTokens(t *testing.T) {
 		t.Fatalf("no-token server must fail closed, got %d", resp.StatusCode)
 	}
 }
+
+// The embedded UI can change the config once a token is entered, so no other
+// site may frame it.
+func TestSecurityHeaders(t *testing.T) {
+	ts := newTestServer(t)
+	resp, _ := doRequest(t, http.MethodGet, ts.URL+"/", "", nil)
+	for header, want := range map[string]string{
+		"X-Content-Type-Options": "nosniff", "X-Frame-Options": "DENY", "Referrer-Policy": "no-referrer",
+	} {
+		if got := resp.Header.Get(header); got != want {
+			t.Errorf("%s = %q, want %q", header, got, want)
+		}
+	}
+}

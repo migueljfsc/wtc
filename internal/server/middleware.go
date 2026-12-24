@@ -26,6 +26,18 @@ func (s *Server) requireBearer(next http.Handler) http.Handler {
 	})
 }
 
+// withSecurityHeaders keeps browsers from framing the embedded UI, guessing
+// content types, and passing on a feed URL with its token.
+func withSecurityHeaders(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		h := w.Header()
+		h.Set("X-Content-Type-Options", "nosniff")
+		h.Set("X-Frame-Options", "DENY")
+		h.Set("Referrer-Policy", "no-referrer")
+		next.ServeHTTP(w, r)
+	})
+}
+
 // withCORS emits cross-origin headers for the portal SPA and answers
 // preflight OPTIONS requests. Off (no headers) when no origins are configured;
 // a lone "*" allows any origin. The Origin is always echoed (never a literal
