@@ -8,6 +8,7 @@ const statusEl = $("status");
 
 let nextCursor = "";
 let refreshTimer = null;
+let loads = 0; // only the latest request may draw
 
 const token = $("token");
 token.value = localStorage.getItem("wtc-token") || "";
@@ -42,6 +43,7 @@ function params(cursor) {
 }
 
 async function load(reset) {
+  const mine = ++loads;
   if (reset) nextCursor = "";
   statusEl.textContent = "loading…";
   statusEl.className = "";
@@ -51,10 +53,12 @@ async function load(reset) {
       headers: { Authorization: "Bearer " + token.value },
     });
   } catch (e) {
+    if (mine !== loads) return;
     statusEl.textContent = "server unreachable";
     statusEl.className = "err";
     return;
   }
+  if (mine !== loads) return;
   if (resp.status === 401) {
     statusEl.textContent = "unauthorized — set the API token";
     statusEl.className = "err";
@@ -68,6 +72,7 @@ async function load(reset) {
     return;
   }
   const body = await resp.json();
+  if (mine !== loads) return;
   if (reset) {
     timeline.replaceChildren();
     delete timeline.dataset.day;
@@ -105,7 +110,8 @@ function row(ev, ts) {
   r.append(el("span", "chip kind", ev.kind + (ev.status === "failed" ? " ✗" : ev.status === "started" ? " …" : ev.status === "degraded" ? " ⚠" : "")));
 
   const title = el("span", "title");
-  if (ev.url) {
+  // Payloads come from outside: a javascript: link would run with the token.
+  if (/^https?:\/\//i.test(ev.url || "")) {
     const a = document.createElement("a");
     a.href = ev.url;
     a.target = "_blank";
