@@ -30,23 +30,17 @@ type alert struct {
 	Fingerprint  string            `json:"fingerprint"`
 }
 
-// EventFacts pairs a normalized event with its rule facts.
-type EventFacts struct {
-	Event *model.Event
-	Facts normalize.Facts
-}
-
 // Normalize maps every alert in a delivery onto one Event per alert EPISODE:
 // firing → started, resolved → succeeded, upserting the same
 // am:<fingerprint>:<startsAt> row — so an episode is one row whose status
 // closes when the alert resolves, with duration = endsAt - startsAt.
-func Normalize(raw []byte, now time.Time) ([]EventFacts, error) {
+func Normalize(raw []byte, now time.Time) ([]normalize.EventFacts, error) {
 	var p payload
 	if err := json.Unmarshal(raw, &p); err != nil {
 		return nil, fmt.Errorf("decode alertmanager payload: %w", err)
 	}
 
-	var out []EventFacts
+	var out []normalize.EventFacts
 	for _, a := range p.Alerts {
 		if a.Fingerprint == "" {
 			return nil, fmt.Errorf("alert missing fingerprint (payload version?)")
@@ -93,7 +87,7 @@ func Normalize(raw []byte, now time.Time) ([]EventFacts, error) {
 			ObjectName: name,
 			Reason:     a.Labels["severity"],
 		}
-		out = append(out, EventFacts{Event: ev, Facts: facts})
+		out = append(out, normalize.EventFacts{Event: ev, Facts: facts})
 	}
 	return out, nil
 }

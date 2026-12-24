@@ -6,18 +6,25 @@ package github
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
 	"net/url"
 	"strconv"
 	"time"
+
+	"github.com/migueljfsc/wtc/internal/ingest/enrich"
+	"github.com/migueljfsc/wtc/internal/ingest/poll"
 )
 
 const apiBase = "https://api.github.com"
 
-// Client is a minimal hand-rolled GitHub REST client. Three endpoints, one
-// token — a full SDK dependency isn't justified.
+// errNotFound marks an HTTP 404: the item was deleted, or the token can't see it.
+var errNotFound = errors.New("not found")
+
+// Client is a minimal hand-rolled GitHub REST client. A handful of
+// endpoints, one token — a full SDK dependency isn't justified.
 type Client struct {
 	base  string
 	token string
@@ -64,34 +71,82 @@ func (c *Client) Get(ctx context.Context, path string, params url.Values) ([]byt
 	if err != nil {
 		return nil, fmt.Errorf("github api %s: read body: %w", path, err)
 	}
+	if resp.StatusCode == http.StatusNotFound {
+		return nil, fmt.Errorf("github api %s: HTTP 404: %w", path, errNotFound)
+	}
 	if resp.StatusCode != http.StatusOK {
 		return nil, fmt.Errorf("github api %s: HTTP %d: %.200s", path, resp.StatusCode, body)
 	}
 	return body, nil
 }
 
-// The three poller resources (SPEC §7).
+// The three poller resources (SPEC §7). Every list is newest first.
 
-// ListWorkflowRuns returns raw JSON of workflow runs created since the given
-// time (GitHub supports created>= filtering server-side).
-func (c *Client) ListWorkflowRuns(ctx context.Context, repo string, since time.Time) ([]byte, error) {
-	params := url.Values{
-		"per_page": {"100"},
-		"created":  {">=" + since.UTC().Format("2006-01-02T15:04:05Z")},
+const createdFmt = "2006-01-02T15:04:05Z"
+
+// ListWorkflowRuns returns raw JSON of one page of the workflow runs created
+// between since and until; a zero until means no end.
+func (c *Client) ListWorkflowRuns(ctx context.Context, repo string, since, until time.Time, page int) ([]byte, error) {
+	created := ">=" + since.UTC().Format(createdFmt)
+	if !until.IsZero() {
+		created = since.UTC().Format(createdFmt) + ".." + until.UTC().Format(createdFmt)
 	}
+	params := pageParams(page)
+	params.Set("created", created)
 	return c.Get(ctx, "/repos/"+repo+"/actions/runs", params)
 }
 
-// ListClosedPRs returns raw JSON of recently updated closed PRs; the poller
-// filters merged_at > watermark client-side (no server-side merged filter).
-func (c *Client) ListClosedPRs(ctx context.Context, repo string) ([]byte, error) {
-	params := url.Values{
-		"state":     {"closed"},
-		"sort":      {"updated"},
-		"direction": {"desc"},
-		"per_page":  {"50"},
-	}
+// GetWorkflowRunAttempt returns raw JSON of one attempt of a workflow run.
+func (c *Client) GetWorkflowRunAttempt(ctx context.Context, repo string, id int64, attempt int) ([]byte, error) {
+	return c.Get(ctx, fmt.Sprintf("/repos/%s/actions/runs/%d/attempts/%d", repo, id, attempt), nil)
+}
+
+// ListClosedPRs returns raw JSON of one page of the closed PRs, last updated
+// first. GitHub can filter neither by date nor by merged.
+func (c *Client) ListClosedPRs(ctx context.Context, repo string, page int) ([]byte, error) {
+	params := pageParams(page)
+	params.Set("state", "closed")
+	params.Set("sort", "updated")
+	params.Set("direction", "desc")
 	return c.Get(ctx, "/repos/"+repo+"/pulls", params)
+}
+
+// ListCommits returns raw JSON of one page of the default-branch commits since
+// the given time.
+func (c *Client) ListCommits(ctx context.Context, repo string, since time.Time, page int) ([]byte, error) {
+	params := pageParams(page)
+	params.Set("since", since.UTC().Format(time.RFC3339))
+	return c.Get(ctx, "/repos/"+repo+"/commits", params)
+}
+
+// prFile is one item of GET /repos/{repo}/pulls/{n}/files — shape verified
+// against testdata/github/rest/pull_request_files.json.
+type prFile struct {
+	Filename string `json:"filename"`
+	Status   string `json:"status"`
+	Patch    string `json:"patch"` // absent for binary/huge files
+}
+
+// ListPRFiles fetches one page of a merged PR's changed files. truncated
+// reports a full page — callers must treat the path list as incomplete,
+// exactly like GitHub's own push-payload cap.
+func (c *Client) ListPRFiles(ctx context.Context, repo string, number int) (files []enrich.File, truncated bool, err error) {
+	raw, err := c.Get(ctx, fmt.Sprintf("/repos/%s/pulls/%d/files", repo, number), pageParams(1))
+	if err != nil {
+		return nil, false, err
+	}
+	var list []prFile
+	if err := json.Unmarshal(raw, &list); err != nil {
+		return nil, false, fmt.Errorf("decode pr files: %w", err)
+	}
+	for _, f := range list {
+		files = append(files, enrich.File{Name: f.Filename, Diff: f.Patch})
+	}
+	return files, len(list) >= poll.PerPage, nil
+}
+
+func pageParams(page int) url.Values {
+	return url.Values{"per_page": {strconv.Itoa(poll.PerPage)}, "page": {strconv.Itoa(page)}}
 }
 
 // ListAccessibleRepos returns every non-archived repo the token can see
@@ -99,15 +154,12 @@ func (c *Client) ListClosedPRs(ctx context.Context, repo string) ([]byte, error)
 // sources.github.repos is left empty ("watch everything the token can see").
 // Pages via ?page= since Get doesn't surface Link headers.
 func (c *Client) ListAccessibleRepos(ctx context.Context) ([]string, error) {
-	const perPage = 100
 	var repos []string
 	for page := 1; ; page++ {
-		body, err := c.Get(ctx, "/user/repos", url.Values{
-			"per_page":    {strconv.Itoa(perPage)},
-			"page":        {strconv.Itoa(page)},
-			"affiliation": {"owner,collaborator,organization_member"},
-			"sort":        {"full_name"},
-		})
+		params := pageParams(page)
+		params.Set("affiliation", "owner,collaborator,organization_member")
+		params.Set("sort", "full_name")
+		body, err := c.Get(ctx, "/user/repos", params)
 		if err != nil {
 			return nil, fmt.Errorf("list accessible repos: %w", err)
 		}
@@ -123,17 +175,8 @@ func (c *Client) ListAccessibleRepos(ctx context.Context) ([]string, error) {
 				repos = append(repos, r.FullName)
 			}
 		}
-		if len(batch) < perPage {
+		if len(batch) < poll.PerPage {
 			return repos, nil
 		}
 	}
-}
-
-// ListCommits returns raw JSON of default-branch commits since the given time.
-func (c *Client) ListCommits(ctx context.Context, repo string, since time.Time) ([]byte, error) {
-	params := url.Values{
-		"per_page": {"100"},
-		"since":    {since.UTC().Format(time.RFC3339)},
-	}
-	return c.Get(ctx, "/repos/"+repo+"/commits", params)
 }

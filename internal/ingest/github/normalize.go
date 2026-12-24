@@ -48,6 +48,7 @@ type restRepo struct {
 type restPullRequest struct {
 	Number         int        `json:"number"`
 	Title          string     `json:"title"`
+	UpdatedAt      time.Time  `json:"updated_at"`
 	MergedAt       *time.Time `json:"merged_at"`
 	MergeCommitSHA string     `json:"merge_commit_sha"`
 	HTMLURL        string     `json:"html_url"`
@@ -92,6 +93,17 @@ func runStatus(status, conclusion string) model.Status {
 	return model.StatusUnknown
 }
 
+// runKey is a run's dedup key: one row per attempt.
+func runKey(repo string, id int64, attempt int) string {
+	return fmt.Sprintf("gh:run:%s:%d:%d", repo, id, attempt)
+}
+
+// parseRunKey reads the run and attempt back out of a runKey of repo.
+func parseRunKey(key, repo string) (id int64, attempt int, ok bool) {
+	n, err := fmt.Sscanf(strings.TrimPrefix(key, "gh:run:"+repo+":"), "%d:%d", &id, &attempt)
+	return id, attempt, err == nil && n == 2
+}
+
 // NormalizeWorkflowRun maps one REST workflow run onto an Event + facts.
 // dedup gh:run:<repo>:<id>:<attempt> — one row per attempt, status upserted
 // across queued→in_progress→completed.
@@ -133,7 +145,7 @@ func NormalizeWorkflowRun(run restWorkflowRun, now time.Time) (*model.Event, nor
 		Title:      fmt.Sprintf("%s #%d %s (%s)", run.Name, run.RunNumber, statusWord, run.HeadBranch),
 		URL:        run.HTMLURL,
 		DurationMS: durationMS,
-		DedupKey:   fmt.Sprintf("gh:run:%s:%d:%d", repo, run.ID, run.RunAttempt),
+		DedupKey:   runKey(repo, run.ID, run.RunAttempt),
 	}
 	facts := normalize.Facts{
 		Source:   "github",

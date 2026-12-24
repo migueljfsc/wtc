@@ -40,6 +40,13 @@ type Facts struct {
 	PathsTruncated bool `json:"paths_truncated,omitempty"`
 }
 
+// EventFacts pairs a normalized event with its facts. Every parser returns these,
+// so webhooks and pollers run through the same rules and storage.
+type EventFacts struct {
+	Event *model.Event
+	Facts Facts
+}
+
 // RuleMatch selects events. Empty fields are unconstrained; strings support
 // * and ** globs; Paths matches when ANY changed path matches ANY pattern.
 type RuleMatch struct {

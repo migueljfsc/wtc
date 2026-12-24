@@ -86,13 +86,6 @@ type Mapper struct {
 // AuthConfig exposes the compiled auth so the server can verify a request.
 func (m *Mapper) AuthConfig() Auth { return m.auth }
 
-// EventFacts pairs a normalized event with its rule facts, matching the shape
-// the other ingest packages hand to the server pipeline.
-type EventFacts struct {
-	Event *model.Event
-	Facts normalize.Facts
-}
-
 // tmplFuncs reuses the rules-engine funcs and adds `default` for the common
 // "fall back when a payload field is absent" case.
 var tmplFuncs = func() template.FuncMap {
@@ -226,11 +219,11 @@ func parse(name, expr string) (*template.Template, error) {
 	return t, nil
 }
 
-// Normalize renders a delivery body into one EventFacts. root is the parsed
+// Normalize renders a delivery body into one normalize.EventFacts. root is the parsed
 // JSON body. A template evaluation error, an empty rendered dedup_key, or an
 // empty title are returned as errors so the server surfaces them (doctor) and
 // never guesses — an unstable or empty key silently breaks idempotency.
-func (m *Mapper) Normalize(root any, now time.Time) (EventFacts, error) {
+func (m *Mapper) Normalize(root any, now time.Time) (normalize.EventFacts, error) {
 	render := func(field string, t *template.Template) (string, error) {
 		var b strings.Builder
 		if err := t.Execute(&b, root); err != nil {
@@ -245,22 +238,22 @@ func (m *Mapper) Normalize(root any, now time.Time) (EventFacts, error) {
 
 	dedup, err := render("dedup_key", m.dedup)
 	if err != nil {
-		return EventFacts{}, err
+		return normalize.EventFacts{}, err
 	}
 	if dedup == "" {
-		return EventFacts{}, fmt.Errorf("mapping %s: dedup_key rendered empty (unstable key breaks idempotency)", m.name)
+		return normalize.EventFacts{}, fmt.Errorf("mapping %s: dedup_key rendered empty (unstable key breaks idempotency)", m.name)
 	}
 
 	vals := map[string]string{}
 	for field, t := range m.fields {
 		v, verr := render(field, t)
 		if verr != nil {
-			return EventFacts{}, verr
+			return normalize.EventFacts{}, verr
 		}
 		vals[field] = v
 	}
 	if vals["title"] == "" {
-		return EventFacts{}, fmt.Errorf("mapping %s: title rendered empty", m.name)
+		return normalize.EventFacts{}, fmt.Errorf("mapping %s: title rendered empty", m.name)
 	}
 
 	ev := &model.Event{
@@ -286,7 +279,7 @@ func (m *Mapper) Normalize(root any, now time.Time) (EventFacts, error) {
 	if ts := vals["ts"]; ts != "" {
 		parsed, terr := model.ParseTS(ts)
 		if terr != nil {
-			return EventFacts{}, fmt.Errorf("mapping %s: ts %q: %w", m.name, ts, terr)
+			return normalize.EventFacts{}, fmt.Errorf("mapping %s: ts %q: %w", m.name, ts, terr)
 		}
 		ev.TS = parsed
 	} else {
@@ -295,7 +288,7 @@ func (m *Mapper) Normalize(root any, now time.Time) (EventFacts, error) {
 	if d := vals["duration_ms"]; d != "" {
 		ms, cerr := strconv.ParseInt(d, 10, 64)
 		if cerr != nil {
-			return EventFacts{}, fmt.Errorf("mapping %s: duration_ms %q: %w", m.name, d, cerr)
+			return normalize.EventFacts{}, fmt.Errorf("mapping %s: duration_ms %q: %w", m.name, d, cerr)
 		}
 		ev.DurationMS = &ms
 	}
@@ -304,10 +297,10 @@ func (m *Mapper) Normalize(root any, now time.Time) (EventFacts, error) {
 	for fact, t := range m.facts {
 		v, verr := render("facts."+fact, t)
 		if verr != nil {
-			return EventFacts{}, verr
+			return normalize.EventFacts{}, verr
 		}
 		factSetters[fact](&facts, v)
 	}
 
-	return EventFacts{Event: ev, Facts: facts}, nil
+	return normalize.EventFacts{Event: ev, Facts: facts}, nil
 }

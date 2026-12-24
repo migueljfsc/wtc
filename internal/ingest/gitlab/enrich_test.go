@@ -3,6 +3,8 @@ package gitlab
 import (
 	"encoding/json"
 	"testing"
+
+	"github.com/migueljfsc/wtc/internal/ingest/enrich"
 )
 
 // Golden: the MR-changes fixture yields the real changed path plus the
@@ -16,11 +18,11 @@ func TestGoldenExtractBumps(t *testing.T) {
 	if len(mc.Changes) == 0 {
 		t.Fatal("no changes in fixture")
 	}
-	var bumps []ImageBump
+	var bumps []enrich.ImageBump
 	var paths []string
-	for _, ch := range mc.Changes {
-		paths = append(paths, ch.NewPath)
-		bumps = append(bumps, extractBumps(ch.NewPath, ch.Diff)...)
+	for _, f := range mc.files() {
+		paths = append(paths, f.Name)
+		bumps = append(bumps, enrich.Bumps(f)...)
 	}
 	if len(paths) != 1 || paths[0] != "infrastructure/overlays/dev/kustomization.yaml" {
 		t.Errorf("paths = %v", paths)
@@ -56,15 +58,5 @@ func TestMergeEnvInferenceFromEnrichedPaths(t *testing.T) {
 	}
 	if ev.Env != "dev" {
 		t.Errorf("env = %q, want dev", ev.Env)
-	}
-}
-
-// Non-yaml or empty diffs produce no bumps.
-func TestExtractBumpsIgnoresNonYAML(t *testing.T) {
-	if b := extractBumps("main.go", "+\tnewTag: nope\n"); b != nil {
-		t.Errorf("non-yaml yielded bumps: %+v", b)
-	}
-	if b := extractBumps("k.yaml", ""); b != nil {
-		t.Errorf("empty diff yielded bumps: %+v", b)
 	}
 }

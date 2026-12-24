@@ -6,7 +6,6 @@ import (
 	"strings"
 	"time"
 
-	"github.com/migueljfsc/wtc/internal/model"
 	"github.com/migueljfsc/wtc/internal/normalize"
 )
 
@@ -19,13 +18,6 @@ import (
 // stays the idempotent loss-recovery sweeper. Shapes verified against captured
 // fixtures under testdata/github/webhook/ (real deliveries read back from the
 // hook-deliveries API).
-
-// EventFacts pairs a normalized event with its inference facts so the webhook
-// handler runs them through the same engine.Apply + store.Ingest as the poller.
-type EventFacts struct {
-	Event *model.Event
-	Facts normalize.Facts
-}
 
 type workflowRunHook struct {
 	Action      string          `json:"action"`
@@ -63,7 +55,7 @@ type pushHook struct {
 // the poller's per-commit push). A non-merge PR action, an unmerged close, or
 // an unhandled event yields no events — acknowledged, not errored, so the
 // endpoint returns 2xx for deliveries it deliberately ignores.
-func ParseWebhook(event string, raw []byte, now time.Time) ([]EventFacts, error) {
+func ParseWebhook(event string, raw []byte, now time.Time) ([]normalize.EventFacts, error) {
 	switch event {
 	case "workflow_run":
 		var h workflowRunHook
@@ -71,7 +63,7 @@ func ParseWebhook(event string, raw []byte, now time.Time) ([]EventFacts, error)
 			return nil, fmt.Errorf("decode workflow_run hook: %w", err)
 		}
 		ev, facts := NormalizeWorkflowRun(h.WorkflowRun, now)
-		return []EventFacts{{ev, facts}}, nil
+		return []normalize.EventFacts{{Event: ev, Facts: facts}}, nil
 
 	case "pull_request":
 		var h pullRequestHook
@@ -89,7 +81,7 @@ func ParseWebhook(event string, raw []byte, now time.Time) ([]EventFacts, error)
 		if ev == nil {
 			return nil, nil
 		}
-		return []EventFacts{{ev, facts}}, nil
+		return []normalize.EventFacts{{Event: ev, Facts: facts}}, nil
 
 	case "push":
 		var h pushHook
@@ -97,7 +89,7 @@ func ParseWebhook(event string, raw []byte, now time.Time) ([]EventFacts, error)
 			return nil, fmt.Errorf("decode push hook: %w", err)
 		}
 		repo := h.Repository.FullName
-		var out []EventFacts
+		var out []normalize.EventFacts
 		for _, c := range h.Commits {
 			actor := c.Author.Username
 			if actor == "" {
@@ -114,7 +106,7 @@ func ParseWebhook(event string, raw []byte, now time.Time) ([]EventFacts, error)
 			// commit the webhook missed (idempotent by dedup key), so a capped
 			// push under-reports at worst, never misroutes.
 			ev, facts := pushEvent(repo, c.ID, title, c.URL, actor, paths, false, c.Timestamp, now)
-			out = append(out, EventFacts{ev, facts})
+			out = append(out, normalize.EventFacts{Event: ev, Facts: facts})
 		}
 		return out, nil
 	}

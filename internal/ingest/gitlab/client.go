@@ -11,6 +11,9 @@ import (
 	"strconv"
 	"strings"
 	"time"
+
+	"github.com/migueljfsc/wtc/internal/ingest/enrich"
+	"github.com/migueljfsc/wtc/internal/ingest/poll"
 )
 
 // errNotFound marks an HTTP 404 so ListNamespaceProjects can fall back from
@@ -120,16 +123,12 @@ func (c *Client) ListNamespaceProjects(ctx context.Context, namespace string) ([
 }
 
 func (c *Client) listProjects(ctx context.Context, path string, extra url.Values) ([]string, error) {
-	const perPage = 100
 	var all []string
 	for page := 1; ; page++ {
-		params := url.Values{
-			"per_page": {strconv.Itoa(perPage)},
-			"page":     {strconv.Itoa(page)},
-			"archived": {"false"},
-			"order_by": {"path"},
-			"sort":     {"asc"},
-		}
+		params := pageParams(page)
+		params.Set("archived", "false")
+		params.Set("order_by", "path")
+		params.Set("sort", "asc")
 		for k, v := range extra {
 			params[k] = v
 		}
@@ -142,7 +141,7 @@ func (c *Client) listProjects(ctx context.Context, path string, extra url.Values
 			return nil, fmt.Errorf("gitlab api %s: %w", path, err)
 		}
 		all = append(all, paths...)
-		if total < perPage {
+		if total < poll.PerPage {
 			return all, nil
 		}
 	}
@@ -150,16 +149,15 @@ func (c *Client) listProjects(ctx context.Context, path string, extra url.Values
 
 // The three poller resources (SPEC §7 analog).
 
-// ListPipelines returns raw JSON of pipelines updated at/after since, oldest
-// first (so the watermark advances monotonically). The list items are sparse
-// — the poller fetches per-pipeline detail for finished_at/duration/actor.
-func (c *Client) ListPipelines(ctx context.Context, project string, since time.Time) ([]byte, error) {
-	return c.get(ctx, "/projects/"+encodeProject(project)+"/pipelines", url.Values{
-		"updated_after": {since.UTC().Format(time.RFC3339)},
-		"order_by":      {"updated_at"},
-		"sort":          {"asc"},
-		"per_page":      {"100"},
-	})
+// ListPipelines returns raw JSON of one page of the pipelines updated at/after
+// since, oldest first. The list items are sparse — the poller fetches
+// per-pipeline detail for finished_at/duration/actor.
+func (c *Client) ListPipelines(ctx context.Context, project string, since time.Time, page int) ([]byte, error) {
+	params := pageParams(page)
+	params.Set("updated_after", since.UTC().Format(time.RFC3339))
+	params.Set("order_by", "updated_at")
+	params.Set("sort", "asc")
+	return c.get(ctx, "/projects/"+encodeProject(project)+"/pipelines", params)
 }
 
 // GetPipeline returns raw JSON of a single pipeline (the rich object:
@@ -168,34 +166,59 @@ func (c *Client) GetPipeline(ctx context.Context, project string, id int64) ([]b
 	return c.get(ctx, fmt.Sprintf("/projects/%s/pipelines/%d", encodeProject(project), id), nil)
 }
 
-// ListMergedMRs returns raw JSON of merged MRs updated at/after since. GitLab
-// supports state=merged server-side (unlike GitHub's closed-then-filter).
-func (c *Client) ListMergedMRs(ctx context.Context, project string, since time.Time) ([]byte, error) {
-	return c.get(ctx, "/projects/"+encodeProject(project)+"/merge_requests", url.Values{
-		"state":         {"merged"},
-		"updated_after": {since.UTC().Format(time.RFC3339)},
-		"order_by":      {"updated_at"},
-		"sort":          {"asc"},
-		"per_page":      {"100"},
-	})
+// ListMergedMRs returns raw JSON of one page of the merged MRs updated at/after
+// since. GitLab supports state=merged server-side (unlike GitHub's
+// closed-then-filter).
+func (c *Client) ListMergedMRs(ctx context.Context, project string, since time.Time, page int) ([]byte, error) {
+	params := pageParams(page)
+	params.Set("state", "merged")
+	params.Set("updated_after", since.UTC().Format(time.RFC3339))
+	params.Set("order_by", "updated_at")
+	params.Set("sort", "asc")
+	return c.get(ctx, "/projects/"+encodeProject(project)+"/merge_requests", params)
 }
 
-// ListCommits returns raw JSON of default-branch commits since the given time
-// (no ref_name ⇒ the project's default branch).
-func (c *Client) ListCommits(ctx context.Context, project string, since time.Time) ([]byte, error) {
-	return c.get(ctx, "/projects/"+encodeProject(project)+"/repository/commits", url.Values{
-		"since":    {since.UTC().Format(time.RFC3339)},
-		"per_page": {"100"},
-	})
+// ListCommits returns raw JSON of one page of the default-branch commits since
+// the given time (no ref_name ⇒ the project's default branch).
+func (c *Client) ListCommits(ctx context.Context, project string, since time.Time, page int) ([]byte, error) {
+	params := pageParams(page)
+	params.Set("since", since.UTC().Format(time.RFC3339))
+	return c.get(ctx, "/projects/"+encodeProject(project)+"/repository/commits", params)
 }
 
-// GetMRChanges returns raw JSON of an MR's changed files with diffs (the
-// MR-diff enrichment source: real paths + image-tag bumps).
-func (c *Client) GetMRChanges(ctx context.Context, project string, iid int) ([]byte, error) {
-	return c.get(ctx, fmt.Sprintf("/projects/%s/merge_requests/%d/changes", encodeProject(project), iid), nil)
+// mrChanges is GET /projects/:id/merge_requests/:iid/changes — shape verified
+// against testdata/gitlab/api/merge_request_changes.json.
+type mrChanges struct {
+	Changes []struct {
+		NewPath string `json:"new_path"`
+		OldPath string `json:"old_path"`
+		Diff    string `json:"diff"` // unified diff for this file, no +++/--- headers
+	} `json:"changes"`
+	Overflow bool `json:"overflow"` // GitLab truncated the change set
 }
 
-// decodeInto is a small helper for the poller: decode a raw body into v.
-func decodeInto(raw []byte, v any) error {
-	return json.Unmarshal(raw, v)
+func (m mrChanges) files() []enrich.File {
+	files := make([]enrich.File, 0, len(m.Changes))
+	for _, ch := range m.Changes {
+		files = append(files, enrich.File{Name: ch.NewPath, Diff: ch.Diff})
+	}
+	return files
+}
+
+// ListMRFiles returns an MR's changed files; truncated reports that GitLab cut
+// the list short.
+func (c *Client) ListMRFiles(ctx context.Context, project string, iid int) (files []enrich.File, truncated bool, err error) {
+	raw, err := c.get(ctx, fmt.Sprintf("/projects/%s/merge_requests/%d/changes", encodeProject(project), iid), nil)
+	if err != nil {
+		return nil, false, err
+	}
+	var mc mrChanges
+	if err := json.Unmarshal(raw, &mc); err != nil {
+		return nil, false, fmt.Errorf("decode mr changes: %w", err)
+	}
+	return mc.files(), mc.Overflow, nil
+}
+
+func pageParams(page int) url.Values {
+	return url.Values{"per_page": {strconv.Itoa(poll.PerPage)}, "page": {strconv.Itoa(page)}}
 }

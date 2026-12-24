@@ -3,29 +3,28 @@ package github
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"log/slog"
 	"regexp"
 	"time"
 
-	"github.com/migueljfsc/wtc/internal/capture"
-	"github.com/migueljfsc/wtc/internal/metrics"
+	"github.com/migueljfsc/wtc/internal/ingest/enrich"
+	"github.com/migueljfsc/wtc/internal/ingest/poll"
 	"github.com/migueljfsc/wtc/internal/model"
 	"github.com/migueljfsc/wtc/internal/normalize"
 	"github.com/migueljfsc/wtc/internal/store"
 )
 
 const (
-	// defaultBackfill bounds the first poll of a repo with no stored
-	// watermark so a fresh install doesn't ingest the repo's whole history.
-	// Overridable via sources.github.backfill — GitHub retains
-	// workflow runs ~90 days, and a deep window costs pagination + PR
-	// enrichment calls on the first sweep.
-	defaultBackfill = 24 * time.Hour
-	// overlap is subtracted from the watermark on every query so runs that
-	// were still in progress when last seen get their terminal state, and
-	// borderline timestamps are never skipped. Dedup makes re-ingest free.
-	overlap = time.Hour
+	// maxRunPages is how far GitHub pages one `created` search: 1000 runs.
+	maxRunPages = 10
+
+	// openRunMaxAge is how long an unfinished run is looked up again. GitHub ends
+	// a run after 35 days, waiting for approvals included.
+	openRunMaxAge = 35 * 24 * time.Hour
+	// maxOpenRuns bounds those lookups per repo and sweep, one request each.
+	maxOpenRuns = 50
 )
 
 // Poller periodically pulls workflow runs, merged PRs, and default-branch
@@ -33,16 +32,11 @@ const (
 // pipeline. Idempotent by dedup_key, so it doubles as the webhook-loss
 // sweeper and can run alongside webhooks.
 type Poller struct {
-	client     *Client
-	store      *store.Store
-	engine     *normalize.EngineHolder
-	repos      []string
-	exact      []string         // scope entries without globs
-	globs      []*regexp.Regexp // compiled glob entries, rules dialect
-	interval   time.Duration
-	backfill   time.Duration // first-poll history window; <=0 = defaultBackfill
-	captureDir string
-	log        *slog.Logger
+	poll.Poller
+	client *Client
+	repos  []string
+	exact  []string         // scope entries without globs
+	globs  []*regexp.Regexp // compiled glob entries, rules dialect
 }
 
 // NewPoller wires a poller; captureDir "" disables capture. The engine is a
@@ -54,21 +48,16 @@ func NewPoller(client *Client, st *store.Store, engine *normalize.EngineHolder, 
 	if log == nil {
 		log = slog.Default()
 	}
-	if backfill <= 0 {
-		backfill = defaultBackfill
-	}
 	exact, globs := normalize.SplitScope(repos)
 	return &Poller{
-		client:     client,
-		store:      st,
-		engine:     engine,
-		repos:      repos,
-		exact:      exact,
-		globs:      globs,
-		interval:   interval,
-		backfill:   backfill,
-		captureDir: captureDir,
-		log:        log,
+		Poller: poll.Poller{
+			Source: string(model.SourceGitHub), Store: st, Engine: engine,
+			Interval: interval, Backfill: backfill, CaptureDir: captureDir, Log: log,
+		},
+		client: client,
+		repos:  repos,
+		exact:  exact,
+		globs:  globs,
 	}
 }
 
@@ -78,19 +67,8 @@ func (p *Poller) Run(ctx context.Context) {
 	if len(p.repos) > 0 {
 		scope = fmt.Sprintf("%v", p.repos)
 	}
-	p.log.Info("github poller starting", "repos", scope, "interval", p.interval)
-	ticker := time.NewTicker(p.interval)
-	defer ticker.Stop()
-
-	for {
-		p.Sweep(ctx)
-		select {
-		case <-ctx.Done():
-			p.log.Info("github poller stopping")
-			return
-		case <-ticker.C:
-		}
-	}
+	p.Log.Info("github poller starting", "repos", scope, "interval", p.Interval)
+	p.Poller.Run(ctx, p.Sweep)
 }
 
 // Sweep polls every (repo, resource) pair once. Failures are logged and
@@ -99,154 +77,175 @@ func (p *Poller) Run(ctx context.Context) {
 // is (re)discovered each sweep, so repos added to/removed from the token —
 // or newly created ones matching a pattern — are picked up automatically.
 func (p *Poller) Sweep(ctx context.Context) {
-	repos := p.exact
-	if len(p.repos) == 0 || len(p.globs) > 0 {
-		discovered, err := p.client.ListAccessibleRepos(ctx)
-		if err != nil {
-			if ctx.Err() != nil {
-				return
-			}
-			p.log.Error("github repo discovery failed", "error", err)
-			if len(p.repos) == 0 {
-				return
-			}
-			// Glob resolution failed but exact entries are still pollable.
-		} else if len(p.repos) == 0 {
-			repos = discovered
-			p.log.Info("github poller discovered repos", "count", len(repos))
-		} else {
-			repos = normalize.ResolveScope(p.exact, p.globs, discovered)
-			p.log.Info("github poller resolved scope", "patterns", len(p.globs), "repos", len(repos))
-		}
-	}
-	for _, repo := range repos {
-		for _, res := range []string{"runs", "prs", "commits"} {
-			if err := p.pollResource(ctx, repo, res); err != nil {
+	for _, repo := range p.resolveScope(ctx) {
+		for _, res := range []struct {
+			name string
+			read func(context.Context, string) error
+		}{
+			{"runs", p.pollRuns},
+			{"open runs", p.refreshOpenRuns},
+			{"prs", p.pollPRs},
+			{"commits", p.pollCommits},
+		} {
+			if err := res.read(ctx, repo); err != nil {
 				if ctx.Err() != nil {
 					return
 				}
-				p.log.Error("poll failed", "repo", repo, "resource", res, "error", err)
+				p.Log.Error("poll failed", "repo", repo, "resource", res.name, "error", err)
 			}
 		}
 	}
 }
 
-func (p *Poller) pollResource(ctx context.Context, repo, resource string) error {
-	watermark, err := p.store.PollWatermark(ctx, repo, resource)
-	if err != nil {
-		return err
+func (p *Poller) resolveScope(ctx context.Context) []string {
+	if len(p.repos) > 0 && len(p.globs) == 0 {
+		return p.exact
 	}
-	if watermark.IsZero() {
-		watermark = time.Now().Add(-p.backfill)
-	}
-	since := watermark.Add(-overlap)
-
-	var raw []byte
-	switch resource {
-	case "runs":
-		raw, err = p.client.ListWorkflowRuns(ctx, repo, since)
-	case "prs":
-		raw, err = p.client.ListClosedPRs(ctx, repo)
-	case "commits":
-		raw, err = p.client.ListCommits(ctx, repo, since)
-	}
-	if err != nil {
-		return err
-	}
-
-	if p.captureDir != "" {
-		if err := capture.Body(p.captureDir, "github-api", repo+"-"+resource, nil, raw); err != nil {
-			p.log.Error("poller capture", "repo", repo, "resource", resource, "error", err)
+	discovered, err := p.client.ListAccessibleRepos(ctx)
+	switch {
+	case err != nil:
+		if ctx.Err() != nil {
+			return nil
 		}
+		p.Log.Error("github repo discovery failed", "error", err)
+		return p.exact // still pollable without discovery
+	case len(p.repos) == 0:
+		p.Log.Info("github poller discovered repos", "count", len(discovered))
+		return discovered
+	default:
+		repos := normalize.ResolveScope(p.exact, p.globs, discovered)
+		p.Log.Info("github poller resolved scope", "patterns", len(p.globs), "repos", len(repos))
+		return repos
 	}
+}
 
-	newest, stored, err := p.ingest(ctx, repo, resource, raw, since)
+func (p *Poller) pollRuns(ctx context.Context, repo string) error {
+	var until time.Time // end of the current search; zero = now
+	first := 1          // page number the current search began at
+	return p.Resource(ctx, repo, "runs", "runs", func(ctx context.Context, since time.Time, page int) (poll.Page, error) {
+		raw, err := p.client.ListWorkflowRuns(ctx, repo, since, until, page-first+1)
+		if err != nil {
+			return poll.Page{}, err
+		}
+		var list restWorkflowRunList
+		if err := json.Unmarshal(raw, &list); err != nil {
+			return poll.Page{}, fmt.Errorf("decode runs: %w", err)
+		}
+		out := poll.Page{Raw: raw, More: len(list.WorkflowRuns) >= poll.PerPage}
+		for _, run := range list.WorkflowRuns {
+			ev, facts := NormalizeWorkflowRun(run, time.Now())
+			out.Events = append(out.Events, normalize.EventFacts{Event: ev, Facts: facts})
+		}
+		if out.More && page-first+1 == maxRunPages {
+			// Past the last page of one search the rest is reached by a new
+			// search that ends at the oldest run seen.
+			oldest := list.WorkflowRuns[len(list.WorkflowRuns)-1].CreatedAt
+			out.More = !oldest.Equal(until)
+			until, first = oldest, page+1
+		}
+		return out, nil
+	})
+}
+
+// refreshOpenRuns looks up the runs still marked as started that are too old for
+// pollRuns to list. Runs waiting for an approval, and long ones, end there.
+func (p *Poller) refreshOpenRuns(ctx context.Context, repo string) error {
+	now := time.Now()
+	open, _, err := p.Store.ListEvents(ctx, store.Filter{
+		Sources:  []string{string(model.SourceGitHub)},
+		Repos:    []string{repo},
+		Kinds:    []string{string(model.KindBuild)},
+		Statuses: []string{string(model.StatusStarted)},
+		Since:    now.Add(-openRunMaxAge),
+		Until:    now.Add(-poll.Overlap),
+		Limit:    maxOpenRuns,
+	})
 	if err != nil {
 		return err
 	}
-	// Lag alerts derive from time() minus this gauge.
-	metrics.PollLastSuccess.WithLabelValues("github", repo, resource).SetToCurrentTime()
-	if stored > 0 {
-		p.log.Info("polled", "repo", repo, "resource", resource, "stored", stored)
-	}
-	if newest.After(watermark) {
-		return p.store.SetPollWatermark(ctx, repo, resource, newest)
+	for _, ev := range open {
+		id, attempt, ok := parseRunKey(ev.DedupKey, repo)
+		if !ok {
+			continue
+		}
+		raw, err := p.client.GetWorkflowRunAttempt(ctx, repo, id, attempt)
+		if errors.Is(err, errNotFound) {
+			continue // deleted; its outcome is gone
+		}
+		if err != nil {
+			return err
+		}
+		var run restWorkflowRun
+		if err := json.Unmarshal(raw, &run); err != nil {
+			return fmt.Errorf("decode run: %w", err)
+		}
+		if run.Status != "completed" {
+			continue
+		}
+		done, facts := NormalizeWorkflowRun(run, now)
+		if err := p.Ingest(ctx, normalize.EventFacts{Event: done, Facts: facts}); err != nil {
+			return err
+		}
 	}
 	return nil
 }
 
-// ingest decodes raw, normalizes every item through the shared parsers +
-// rules engine, and stores them. Returns the newest source timestamp seen so
-// the watermark can advance.
-func (p *Poller) ingest(ctx context.Context, repo, resource string, raw []byte, since time.Time) (newest time.Time, stored int, err error) {
-	var pairs []eventFacts
-	switch resource {
-	case "runs":
-		var list restWorkflowRunList
-		if err := json.Unmarshal(raw, &list); err != nil {
-			return newest, 0, fmt.Errorf("decode runs: %w", err)
+func (p *Poller) pollPRs(ctx context.Context, repo string) error {
+	return p.Resource(ctx, repo, "prs", "prs", func(ctx context.Context, since time.Time, page int) (poll.Page, error) {
+		raw, err := p.client.ListClosedPRs(ctx, repo, page)
+		if err != nil {
+			return poll.Page{}, err
 		}
-		for _, run := range list.WorkflowRuns {
-			ev, facts := NormalizeWorkflowRun(run, time.Now())
-			pairs = append(pairs, eventFacts{ev, facts})
-		}
-	case "prs":
 		var list []restPullRequest
 		if err := json.Unmarshal(raw, &list); err != nil {
-			return newest, 0, fmt.Errorf("decode prs: %w", err)
+			return poll.Page{}, fmt.Errorf("decode prs: %w", err)
 		}
+		out := poll.Page{Raw: raw, More: len(list) >= poll.PerPage}
 		for _, pr := range list {
-			// No server-side merged/since filter exists: drop unmerged and
-			// pre-window PRs here.
+			// Last updated first, and merging updates a PR: everything after this
+			// one was merged even earlier.
+			if pr.UpdatedAt.Before(since) {
+				out.More = false
+				break
+			}
 			if pr.MergedAt == nil || pr.MergedAt.Before(since) {
 				continue
 			}
 			ev, facts := NormalizeMergedPR(pr, repo, time.Now())
-			if ev == nil {
-				continue
+			ef := normalize.EventFacts{Event: ev, Facts: facts}
+			// Failing to read the files degrades to an unenriched event, never a drop.
+			if err := p.enrich(ctx, &ef, repo, pr.Number); err != nil {
+				p.Log.Error("pr enrichment", "repo", repo, "pr", pr.Number, "error", err)
 			}
-			// PR-diff enrichment (SPEC §7): real paths facts (env inference
-			// for promotion PRs) + image-bump payload (the tag↔revision
-			// link). Failure degrades to an unenriched event, never a drop.
-			if enr, err := p.client.EnrichPR(ctx, repo, pr.Number); err != nil {
-				p.log.Error("pr enrichment", "repo", repo, "pr", pr.Number, "error", err)
-			} else {
-				facts.Paths = enr.Paths
-				facts.PathsTruncated = enr.PathsTruncated
-				if enr.Payload != "" {
-					ev.Payload = enr.Payload
-				}
-			}
-			pairs = append(pairs, eventFacts{ev, facts})
+			out.Events = append(out.Events, ef)
 		}
-	case "commits":
-		var list []restCommit
-		if err := json.Unmarshal(raw, &list); err != nil {
-			return newest, 0, fmt.Errorf("decode commits: %w", err)
-		}
-		for _, c := range list {
-			ev, facts := NormalizeCommit(c, repo, time.Now())
-			pairs = append(pairs, eventFacts{ev, facts})
-		}
-	}
-
-	for _, pf := range pairs {
-		if err := p.engine.Apply(pf.ev, pf.facts); err != nil {
-			p.log.Error("rules apply", "dedup_key", pf.ev.DedupKey, "error", err)
-			// Rules failing must not drop the event; it lands unenriched.
-		}
-		if _, _, err := p.store.Ingest(ctx, pf.ev); err != nil {
-			return newest, stored, fmt.Errorf("ingest %s: %w", pf.ev.DedupKey, err)
-		}
-		stored++
-		if pf.ev.TS.After(newest) {
-			newest = pf.ev.TS
-		}
-	}
-	return newest, stored, nil
+		return out, nil
+	})
 }
 
-type eventFacts struct {
-	ev    *model.Event
-	facts normalize.Facts
+func (p *Poller) enrich(ctx context.Context, ef *normalize.EventFacts, repo string, number int) error {
+	files, truncated, err := p.client.ListPRFiles(ctx, repo, number)
+	if err != nil {
+		return err
+	}
+	return enrich.Apply(ef, files, truncated)
+}
+
+func (p *Poller) pollCommits(ctx context.Context, repo string) error {
+	return p.Resource(ctx, repo, "commits", "commits", func(ctx context.Context, since time.Time, page int) (poll.Page, error) {
+		raw, err := p.client.ListCommits(ctx, repo, since, page)
+		if err != nil {
+			return poll.Page{}, err
+		}
+		var list []restCommit
+		if err := json.Unmarshal(raw, &list); err != nil {
+			return poll.Page{}, fmt.Errorf("decode commits: %w", err)
+		}
+		out := poll.Page{Raw: raw, More: len(list) >= poll.PerPage}
+		for _, c := range list {
+			ev, facts := NormalizeCommit(c, repo, time.Now())
+			out.Events = append(out.Events, normalize.EventFacts{Event: ev, Facts: facts})
+		}
+		return out, nil
+	})
 }

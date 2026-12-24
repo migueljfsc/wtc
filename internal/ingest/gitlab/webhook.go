@@ -6,7 +6,6 @@ import (
 	"strings"
 	"time"
 
-	"github.com/migueljfsc/wtc/internal/model"
 	"github.com/migueljfsc/wtc/internal/normalize"
 )
 
@@ -97,7 +96,7 @@ type pushHook struct {
 // per commit (each coalescing with the poller's per-commit push event). A
 // non-merge MR action or an unknown kind yields no events — dropped, not
 // errored, so the endpoint acknowledges deliveries it deliberately ignores.
-func ParseWebhook(raw []byte, now time.Time) ([]EventFacts, error) {
+func ParseWebhook(raw []byte, now time.Time) ([]normalize.EventFacts, error) {
 	var env struct {
 		ObjectKind string `json:"object_kind"`
 	}
@@ -113,7 +112,7 @@ func ParseWebhook(raw []byte, now time.Time) ([]EventFacts, error) {
 		project := h.Project.PathWithNamespace
 		oa := h.ObjectAttributes
 		ev, facts := pipelineEvent(project, oa.ID, oa.SHA, oa.Ref, oa.Status, oa.URL, oa.CreatedAt.Time, oa.FinishedAt.Time, oa.Duration, h.User.actor(), now)
-		return []EventFacts{{ev, facts}}, nil
+		return []normalize.EventFacts{{Event: ev, Facts: facts}}, nil
 	case "merge_request":
 		var h mergeRequestHook
 		if err := json.Unmarshal(raw, &h); err != nil {
@@ -124,7 +123,7 @@ func ParseWebhook(raw []byte, now time.Time) ([]EventFacts, error) {
 			return nil, nil // only the merge transition is a change intent
 		}
 		ev, facts := mergedMREvent(h.Project.PathWithNamespace, oa.IID, oa.Title, oa.MergeCommitSHA, oa.TargetBranch, oa.URL, h.User.actor(), oa.UpdatedAt.Time, now)
-		return []EventFacts{{ev, facts}}, nil
+		return []normalize.EventFacts{{Event: ev, Facts: facts}}, nil
 	case "push":
 		var h pushHook
 		if err := json.Unmarshal(raw, &h); err != nil {
@@ -134,7 +133,7 @@ func ParseWebhook(raw []byte, now time.Time) ([]EventFacts, error) {
 		if actor == "" {
 			actor = h.UserName
 		}
-		var out []EventFacts
+		var out []normalize.EventFacts
 		for _, c := range h.Commits {
 			paths := append(append(append([]string{}, c.Added...), c.Modified...), c.Removed...)
 			title := c.Title
@@ -145,16 +144,9 @@ func ParseWebhook(raw []byte, now time.Time) ([]EventFacts, error) {
 			// are known (not truncated) even when empty — a real "touched
 			// nothing under an env path" push resolves to env="" honestly.
 			ev, facts := pushEvent(h.Project.PathWithNamespace, c.ID, title, c.URL, actor, paths, false, c.Timestamp.Time, now)
-			out = append(out, EventFacts{ev, facts})
+			out = append(out, normalize.EventFacts{Event: ev, Facts: facts})
 		}
 		return out, nil
 	}
 	return nil, nil
-}
-
-// EventFacts pairs a normalized event with its inference facts, so the webhook
-// handler and poller run them through the same engine.Apply + store.Ingest.
-type EventFacts struct {
-	Event *model.Event
-	Facts normalize.Facts
 }
