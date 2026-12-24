@@ -181,10 +181,3 @@ func pushEvent(project, sha, title, url, actor string, paths []string, truncated
 func isTerminal(s model.Status) bool {
 	return s == model.StatusSucceeded || s == model.StatusFailed
 }
-
-// Strings that make suppressed-vs-stored observable in handler responses
-// (mirrors flux/argocd; kept per-package so ingest packages stay independent).
-const (
-	ResultStored     = "stored"
-	ResultSuppressed = "suppressed"
-)

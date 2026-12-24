@@ -7,11 +7,13 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
+	"io"
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/migueljfsc/wtc/internal/ingest/mapping"
@@ -186,5 +188,27 @@ func TestWebhookMappingErrorInDoctor(t *testing.T) {
 	}
 	if doc.WebhookMappingErrors[0].Count != 1 {
 		t.Errorf("error count = %d, want 1", doc.WebhookMappingErrors[0].Count)
+	}
+}
+
+// A template that renders something the ledger doesn't know is the mapping's
+// fault too. The sender and doctor must hear which value it was.
+func TestWebhookInvalidValuesInDoctor(t *testing.T) {
+	wh := mapping.Webhook{Name: "typo", Auth: mapping.Auth{Token: "s"},
+		DedupKey: "{{ .id }}", Mapping: mapping.FieldTemplates{Kind: "{{ .kind }}", Title: "t"}}
+	ts, _ := webhookTestServer(t, []mapping.Webhook{wh})
+
+	req, _ := http.NewRequest(http.MethodPost, ts.URL+"/ingest/webhook/typo", strings.NewReader(`{"id":"1","kind":"deployment"}`))
+	req.Header.Set(wtcTokenHeader, "s")
+	resp, err := http.DefaultClient.Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = resp.Body.Close() }()
+	if body, _ := io.ReadAll(resp.Body); resp.StatusCode != http.StatusUnprocessableEntity || !strings.Contains(string(body), "deployment") {
+		t.Errorf("unknown kind = %d %s, want 422 naming it", resp.StatusCode, body)
+	}
+	if _, body := doRequest(t, http.MethodGet, ts.URL+"/api/doctor", testToken, nil); !strings.Contains(string(body), `"source":"typo"`) {
+		t.Errorf("doctor doesn't mention the failing webhook: %s", body)
 	}
 }

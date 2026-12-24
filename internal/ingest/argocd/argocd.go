@@ -236,10 +236,3 @@ func mustPayload(n *Notification) string {
 	}
 	return string(b)
 }
-
-// Strings that make suppressed-vs-stored observable in handler responses
-// (mirrors flux; kept per-package so ingest packages stay independent).
-const (
-	ResultStored     = "stored"
-	ResultSuppressed = "suppressed"
-)

@@ -276,6 +276,12 @@ func (m *Mapper) Normalize(root any, now time.Time) (normalize.EventFacts, error
 	if ev.Status == "" {
 		ev.Status = model.StatusUnknown
 	}
+	if !model.ValidKind(ev.Kind) {
+		return normalize.EventFacts{}, fmt.Errorf("mapping %s: kind rendered %q, which is not a known kind", m.name, ev.Kind)
+	}
+	if !model.ValidStatus(ev.Status) {
+		return normalize.EventFacts{}, fmt.Errorf("mapping %s: status rendered %q, which is not a known status", m.name, ev.Status)
+	}
 	if ts := vals["ts"]; ts != "" {
 		parsed, terr := model.ParseTS(ts)
 		if terr != nil {
