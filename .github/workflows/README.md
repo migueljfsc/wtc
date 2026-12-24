@@ -2,9 +2,10 @@
 
 | File | What it does |
 |---|---|
-| `ci.yml` | Checks only, on every push/PR: `test` (go build + vet + test), `lint` (golangci-lint), `ui` (npm ci + client-drift check + lint + typecheck + build), `commits` (commitizen conventional-commit check over the PR range, PR-only). No image builds or version bumps here. |
+| `ci.yml` | Checks only, on every push/PR: `test` (go build + vet + test), `lint` (golangci-lint), `ui` (npm ci + client-drift check + lint + typecheck + build), `live-demo` (the server built for browsers, tested under Node), `commits` (commitizen conventional-commit check over the PR range, PR-only). No image builds or version bumps here. |
 | `build-publish.yml` | wtc binary image. On main push (independent of `ci`, like the demo publishers) + `workflow_dispatch`: commitizen-bumps the wtc version when wtc's own code changed (tag `vX.Y.Z`, updates root `.cz.yaml` + Helm `appVersion`), then pushes `ghcr.io/migueljfsc/wtc:{sha-<sha7>,X.Y.Z,vX.Y.Z,latest}` (semver tags only on a bump). |
 | `build-publish-ui.yml` | Portal image, with its own cz lifecycle (`ui/.cz.yaml`, tags `wtc-ui-vX.Y.Z`, bumps `ui/package.json`), independent of the wtc version — mirrors the demo services. Push touching `ui/**` (a `paths` filter scopes the bump): cz bumps the ui version ([skip ci]), pushes `ghcr.io/migueljfsc/wtc-ui:{sha-<sha7>,X.Y.Z,vX.Y.Z,latest}`. `workflow_dispatch` builds without bumping. |
+| `live-demo.yml` | The browser-only demo at <https://wtc.migueljfsc.dev>. Push touching the server, `ui/**` or `deploy/demo/**`: builds it and deploys the files to Cloudflare. Needs `CLOUDFLARE_ACCOUNT_ID` and `CLOUDFLARE_API_TOKEN` ([deploy/demo](../../deploy/demo/README.md)). |
 | `demo-api.yml` / `demo-web.yml` / `demo-worker.yml` | one per dummy service (split so each `workflow_run` event attributes to a service in wtc). Push touching `demo/<svc>/**` (manifests excluded): commitizen bumps `demo-<svc>-vX.Y.Z` and pushes the version commit, image lands in GHCR tagged `sha-<sha7>` + `<version>-<sha7>`. Staggered crons + a coin flip generate background events. |
 
 ## Demo-pipeline requirements (learned the hard way)

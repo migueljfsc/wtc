@@ -6,6 +6,9 @@ Notable changes to wtc. Format loosely follows [Keep a Changelog](https://keepac
 
 ### Added
 
+- **A live demo at [wtc.migueljfsc.dev](https://wtc.migueljfsc.dev).** The portal
+  and the real server run in the visitor's browser on made-up data, so there is
+  nothing to install or sign in to.
 - **`GET /api/v1/changesets` says where each change stands per environment.** New
   `stages` (env, status, time and link of its latest deploy) and `build` fields;
   existing fields are unchanged. When an environment has several clusters or

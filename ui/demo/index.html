@@ -1,0 +1,63 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>wtc live demo</title>
+    <meta name="description" content="Git log for production: see what changed, where a commit is and what probably broke it. The whole server runs in your browser." />
+    <meta property="og:title" content="wtc live demo" />
+    <meta property="og:description" content="Git log for production: see what changed, where a commit is and what probably broke it. The whole server runs in your browser." />
+    <meta property="og:type" content="website" />
+    <meta property="og:url" content="https://wtc.migueljfsc.dev/" />
+    <link rel="stylesheet" href="./demo.css" />
+  </head>
+  <body>
+    <div id="loading" role="status">
+      <svg viewBox="0 0 280 40" width="280" height="40" aria-hidden="true">
+        <defs>
+          <linearGradient id="demo-route">
+            <stop stop-color="#5B7BFF" />
+            <stop offset=".35" stop-color="#B06CF5" />
+            <stop offset=".6" stop-color="#FF5CA0" />
+            <stop offset="1" stop-color="#FFA63D" />
+          </linearGradient>
+          <mask id="demo-done"><rect class="done" width="280" height="40" fill="#fff" /></mask>
+        </defs>
+        <g class="track">
+          <rect x="8" y="18" width="248" height="4" />
+          <circle cx="8" cy="20" r="7" />
+          <circle cx="90" cy="20" r="7" />
+          <circle cx="172" cy="20" r="7" />
+          <circle cx="260" cy="20" r="18" />
+        </g>
+        <g mask="url(#demo-done)">
+          <rect x="8" y="18" width="248" height="4" fill="url(#demo-route)" />
+          <circle cx="8" cy="20" r="7" fill="#5B7BFF" />
+          <circle cx="90" cy="20" r="7" fill="#B06CF5" />
+          <circle cx="172" cy="20" r="7" fill="#FF5CA0" />
+          <circle cx="260" cy="20" r="18" fill="#FFA63D" />
+        </g>
+      </svg>
+      <h1>Starting wtc in your browser</h1>
+      <p id="loading-note" aria-live="off">Downloading the server</p>
+      <noscript><p>The demo needs JavaScript.</p></noscript>
+    </div>
+
+    <main id="failure" hidden>
+      <h1>The demo didn’t start</h1>
+      <p>Reload the page to try again. If this browser is old or blocks WebAssembly, you can run the same demo with Docker:</p>
+      <pre><code>git clone https://github.com/migueljfsc/wtc
+cd wtc
+docker compose up --build</code></pre>
+      <p><a href="https://github.com/migueljfsc/wtc">See wtc on GitHub</a></p>
+    </main>
+
+    <aside id="demo-bar" aria-label="About this demo" hidden>
+      <p>Demo with made-up data, running only in this tab. <span>Reload to start over.</span></p>
+      <a href="https://github.com/migueljfsc/wtc#readme" target="_blank" rel="noreferrer">Run your own</a>
+    </aside>
+    <div id="root"></div>
+    <script type="module" src="./main.ts"></script>
+  </body>
+</html>

@@ -14,7 +14,9 @@ whatever tool it came from, and tells you what changed, where, and what it broke
 [![Release](https://img.shields.io/github/v/release/migueljfsc/wtc?color=FFA63D)](https://github.com/migueljfsc/wtc/releases)
 [![License](https://img.shields.io/badge/license-Apache--2.0-5B7BFF)](LICENSE)
 
-[Try it](#try-it-in-one-command) ·
+**[Open the live demo](https://wtc.migueljfsc.dev)**
+
+[Try it](#try-it) ·
 [What it answers](#what-it-answers) ·
 [Sources](#what-it-listens-to) ·
 [Run it for real](#run-it-for-real) ·
@@ -29,7 +31,13 @@ whatever tool it came from, and tells you what changed, where, and what it broke
 
 <p align="center"><sub>The board: every change on its way to prod. Color is age, from yellow (just now) to blue (days ago).</sub></p>
 
-## Try it in one command
+## Try it
+
+**[wtc.migueljfsc.dev](https://wtc.migueljfsc.dev)** opens on a week of made-up
+history, with no sign-in. The real server runs [inside your browser](deploy/demo/README.md),
+so you can change anything and nobody else sees it.
+
+Or run it on your machine:
 
 ```bash
 git clone https://github.com/migueljfsc/wtc && cd wtc
@@ -203,7 +211,7 @@ server opens the database. The schema and the API are described in
 | [Build reports from CI](docs/setup/gha-report-step.md) | [Schema and API](docs/SPEC.md) | [Postgres](docs/setup/postgres.md) |
 
 Working on wtc itself: the [engine](internal/README.md), the
-[portal](ui/README.md), the [demo services](demo/README.md), the
+[portal](ui/README.md), the [live demo](deploy/demo/README.md), the [demo services](demo/README.md), the
 [test fixtures](testdata/README.md) and the
 [workflows](.github/workflows/README.md) each have their own README. `make test`
 and `make lint` must pass.

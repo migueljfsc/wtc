@@ -42,6 +42,11 @@ coverage.html
 # portal SPA (ui/) — build artifacts, never commit these
 /ui/node_modules/
 /ui/dist/
+/ui/dist-demo/
+/ui/demo/server/
 /ui/.vite/
 /ui/*.tsbuildinfo
 npm-debug.log*
+
+# Local Cloudflare runtime (deploy/demo)
+.wrangler/

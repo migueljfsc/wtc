@@ -7,9 +7,10 @@
   "scripts": {
     "dev": "vite",
     "build": "tsc -b && vite build",
+    "build:demo": "tsc -p tsconfig.demo.json && vite build -c vite.demo.config.ts",
     "preview": "vite preview",
     "lint": "eslint .",
-    "test": "node --test src/lib/*.test.ts",
+    "test": "node --test src/lib/*.test.ts demo/*.test.ts",
     "typecheck": "tsc -b --noEmit",
     "gen:api": "openapi-typescript ../internal/server/openapi.json -o src/api/schema.ts"
   },
@@ -27,6 +28,7 @@
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",
+    "@sqlite.org/sqlite-wasm": "^3.55.0-build1",
     "@tailwindcss/postcss": "^4.3.5",
     "@types/node": "^26.6.11",
     "@types/react": "^19.3.3",

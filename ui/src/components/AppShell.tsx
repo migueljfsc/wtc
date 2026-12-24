@@ -7,6 +7,7 @@ import { Menu } from "@/components/Menu";
 import { ScopeBar } from "@/components/ScopeBar";
 import { useTheme } from "@/components/ThemeProvider";
 import { useAuth } from "@/auth/AuthProvider";
+import { config } from "@/lib/config";
 import { DEFAULT_EPHEMERAL, setEnvOrder, setEphemeralPattern } from "@/lib/envOrder";
 import { useConfig } from "@/lib/queries";
 import { useLiveUpdates } from "@/lib/useLiveUpdates";
@@ -115,9 +116,11 @@ export function AppShell() {
             <NavLink to={link("/settings")} className={menuItem}>
               <Settings /> Settings
             </NavLink>
-            <button type="button" onClick={logout} className={menuItem}>
-              <LogOut /> Log out
-            </button>
+            {!config.demo && (
+              <button type="button" onClick={logout} className={menuItem}>
+                <LogOut /> Log out
+              </button>
+            )}
           </Menu>
           <Menu label="Pages" icon={<MenuIcon />} className="min-[1000px]:hidden">
             {NAV.map(({ to, label }) => (

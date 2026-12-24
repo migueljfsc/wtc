@@ -75,6 +75,32 @@ jobs:
       - run: npm run typecheck
       - run: npm run build
 
+  # The live demo runs the server in a browser. This builds it that way and runs
+  # it, under Node, so it can't quietly stop working.
+  live-demo:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7.1.0
+        with:
+          go-version-file: go.mod
+      - uses: actions/setup-node@v7.1.0
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: ui/package-lock.json
+      - run: npm ci
+        working-directory: ui
+      - run: go vet ./cmd/wtc-demo ./internal/store ./internal/config
+        env:
+          GOOS: js
+          GOARCH: wasm
+      - run: go test -exec "$PWD/deploy/demo/go-js-exec.sh" ./cmd/wtc-demo ./internal/store
+        env:
+          GOOS: js
+          GOARCH: wasm
+      - run: ./deploy/demo/build.sh
+
   commits:
     # Conventional-commit check via commitizen (same ruleset as the release
     # bump, cz_conventional_commits). PR-only: on main the commits are already

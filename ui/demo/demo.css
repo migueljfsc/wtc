@@ -1,0 +1,118 @@
+/* Only what surrounds the portal: the loading screen, the bar on top and the
+   message for browsers that can't run the server. Shown before the portal's own
+   styles arrive, so the few colours they share are repeated here. */
+@font-face {
+  font-family: "Instrument Sans";
+  font-weight: 400 700;
+  font-display: swap;
+  src: url("/fonts/instrument-sans.woff2") format("woff2");
+}
+
+:root {
+  --demo-page: #f5f6fb;
+  --demo-ink: #181c30;
+  --demo-quiet: #5b627c;
+  --demo-track: #d9ddea;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --demo-page: #171a2c;
+    --demo-ink: #eef0fa;
+    --demo-quiet: #a3aac6;
+    --demo-track: #343a58;
+  }
+}
+
+body {
+  margin: 0;
+}
+
+#loading,
+#failure {
+  font: 16px/1.5 "Instrument Sans", system-ui, sans-serif;
+  color: var(--demo-ink);
+  background: var(--demo-page);
+}
+#loading h1,
+#failure h1 {
+  margin: 0;
+  font-size: 22px;
+  font-weight: 650;
+  letter-spacing: -0.01em;
+}
+#loading {
+  position: fixed;
+  inset: 0;
+  z-index: 100;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 24px;
+  text-align: center;
+}
+#loading svg {
+  max-width: 80vw;
+  margin-bottom: 20px;
+}
+#loading p {
+  margin: 0;
+  color: var(--demo-quiet);
+  font-variant-numeric: tabular-nums;
+}
+#loading .track {
+  fill: var(--demo-track);
+}
+#loading .done {
+  transform: scaleX(var(--done, 0));
+  transition: transform 0.2s ease-out;
+}
+
+#failure {
+  box-sizing: border-box;
+  min-height: 100vh;
+  padding: 18vh max(24px, 50vw - 300px) 24px;
+}
+#failure p {
+  max-width: 60ch;
+}
+#failure pre {
+  overflow-x: auto;
+  padding: 16px 20px;
+  border-radius: 10px;
+  color: #eef0fa;
+  background: #1d2136;
+}
+#failure a {
+  color: inherit;
+}
+
+#demo-bar:not([hidden]) {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 2px 16px;
+  padding: 7px 16px;
+  font: 14px/1.4 "Instrument Sans", system-ui, sans-serif;
+  text-align: center;
+  color: #eef0fa;
+  background: #252a45;
+}
+#demo-bar p {
+  margin: 0;
+}
+#demo-bar a {
+  font-weight: 600;
+  color: #ffc27a;
+  text-underline-offset: 4px;
+}
+#demo-bar a:hover {
+  text-decoration: underline;
+}
+@media (max-width: 600px) {
+  #demo-bar span {
+    display: none;
+  }
+}

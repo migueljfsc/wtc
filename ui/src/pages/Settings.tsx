@@ -126,14 +126,16 @@ function SessionData() {
             Delete filters
           </Button>
         </div>
-        <div className="flex items-center justify-between gap-2">
-          <p className="text-[13px] text-muted-foreground">
-            Logging out removes the API token from this browser.
-          </p>
-          <Button size="sm" variant="secondary" onClick={logout}>
-            Log out
-          </Button>
-        </div>
+        {!config.demo && (
+          <div className="flex items-center justify-between gap-2">
+            <p className="text-[13px] text-muted-foreground">
+              Logging out removes the API token from this browser.
+            </p>
+            <Button size="sm" variant="secondary" onClick={logout}>
+              Log out
+            </Button>
+          </div>
+        )}
       </CardContent>
     </Card>
   );

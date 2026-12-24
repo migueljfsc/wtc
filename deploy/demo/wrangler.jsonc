@@ -1,0 +1,18 @@
+{
+  // The live demo: static files only, no Worker code. The server runs in the
+  // visitor's browser. Deployed by .github/workflows/live-demo.yml.
+  "$schema": "https://unpkg.com/wrangler/config-schema.json",
+  "name": "wtc",
+  "compatibility_date": "2026-09-26",
+
+  // The custom domain brings its own DNS record and certificate.
+  "routes": [{ "pattern": "wtc.migueljfsc.dev", "custom_domain": true }],
+  "workers_dev": false,
+
+  "assets": {
+    "directory": "../../ui/dist-demo",
+    "not_found_handling": "single-page-application"
+  },
+
+  "observability": { "enabled": true }
+}
