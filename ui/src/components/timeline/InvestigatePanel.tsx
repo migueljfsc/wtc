@@ -28,6 +28,7 @@ export function InvestigatePanel({ alert, start, causes, lookBack, onLookBack, t
   onClose: () => void;
 }) {
   const suspects = causes.data?.suspects ?? [];
+  const quiet = causes.data?.last_quiet_version;
   const place = [alert.service, alert.env].filter(Boolean).join(" in ");
   return (
     <aside aria-label="Investigate alert" className="h-fit rounded-[18px] bg-raised p-5 shadow-float lg:sticky lg:top-4 lg:max-h-[calc(100dvh-2rem)] lg:overflow-auto">
@@ -91,6 +92,15 @@ export function InvestigatePanel({ alert, start, causes, lookBack, onLookBack, t
                 .join(", ")}
               {e.status === "failed" && <span className="font-semibold text-failed">, failed</span>}
             </p>
+            {i === 0 && quiet && (
+              <p className="mt-1 text-[13px]">
+                Last version without alerts:{" "}
+                <button type="button" onClick={() => onSelect(quiet.event)} className="font-medium underline-offset-4 hover:underline">
+                  {quiet.version}
+                </button>
+                , ran {duration(quiet.ran_ms)}
+              </p>
+            )}
           </li>
         ))}
       </ol>

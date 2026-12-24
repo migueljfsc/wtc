@@ -494,8 +494,20 @@ export interface components {
             window_ms: number;
             /** @description Ranked best-first. Always an array, never null. */
             suspects: components["schemas"]["BlastSuspect"][];
+            last_quiet_version?: components["schemas"]["QuietVersion"];
             /** @description Explicit caveats — disabled signals, truncation, empty windows. */
             notes?: string[];
+        };
+        /** @description When the first suspect is a deploy: the newest earlier version of that service that ran in the environment without an alert on the service beginning. Absent when there is none. Nobody checked that it was good. */
+        QuietVersion: {
+            /** @description Image tag, or the short revision when the deploy names no image. */
+            version: string;
+            event: components["schemas"]["Event"];
+            /**
+             * Format: int64
+             * @description How long it ran, until the next version replaced it.
+             */
+            ran_ms: number;
         };
         FieldTrace: {
             /** @description env | cluster | namespace | service | kind | actor. */
@@ -865,6 +877,8 @@ export interface components {
             cors_origins: string[];
             /** @description Raw ingest bodies are being written to disk (dev capture mode) — surface as a warning. */
             capture_enabled: boolean;
+            /** @description Where people open the portal; notifications about alerts link to it. Absent when not set. */
+            portal_url?: string;
         };
         /** @description Storage backend; for postgres the DSN's location parts with credentials stripped (absent when the DSN does not parse). */
         ConfigStorage: {

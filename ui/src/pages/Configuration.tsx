@@ -204,6 +204,7 @@ function StorageServer({ cfg }: { cfg: ConfigResponse }) {
         <CardContent className="space-y-1.5">
           <KV k="listen" v={cfg.server.listen} />
           <KV k="cors origins" v={cfg.server.cors_origins.join(", ")} />
+          {cfg.server.portal_url && <KV k="portal url" v={cfg.server.portal_url} />}
           <KV k="promotion order" v={cfg.env_order?.join(", ") || "By name: dev, staging, prod and similar"} mono={false} />
           <KV k="api tokens" v={`${cfg.auth.api_tokens.length} configured`} mono={false} />
           {/* servers up to v0.40.0 send none */}
