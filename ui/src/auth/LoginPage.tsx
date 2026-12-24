@@ -7,7 +7,7 @@ import { Input } from "@/components/ui/input";
 import { config } from "@/lib/config";
 
 export function LoginPage() {
-  const { login } = useAuth();
+  const { login, rejected } = useAuth();
   const [token, setToken] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -48,6 +48,7 @@ export function LoginPage() {
           onChange={(e) => setToken(e.target.value)}
           aria-label="API token"
         />
+        {rejected && !error && <Notice tone="failed">The server no longer accepts the token you were using.</Notice>}
         {error && <Notice tone="failed">{error}</Notice>}
         <Button type="submit" disabled={!token.trim() || busy}>
           {busy ? "Signing in…" : "Sign in"}

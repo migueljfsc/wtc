@@ -14,3 +14,25 @@ export function setToken(token: string): void {
 export function clearToken(): void {
   localStorage.removeItem(TOKEN_KEY);
 }
+
+const listeners = new Set<() => void>();
+
+/** Calls `listener` when the server stops accepting the stored token. */
+export function onTokenRejected(listener: () => void): () => void {
+  listeners.add(listener);
+  return () => void listeners.delete(listener);
+}
+
+/** The server answered 401 to a request sent with `sent`. */
+export function rejectToken(sent: string | null): void {
+  if (sent === null || sent !== getToken()) return; // already replaced or gone
+  clearToken();
+  listeners.forEach((listener) => listener());
+}
+
+/** Reads the answer to a token check. Anything but yes or no is the server's trouble. */
+export function tokenAccepted(status: number): boolean {
+  if (status >= 200 && status < 300) return true;
+  if (status === 401) return false;
+  throw new Error(`token check failed: ${status}`);
+}

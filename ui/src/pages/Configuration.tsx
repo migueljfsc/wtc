@@ -368,6 +368,7 @@ function Normalization() {
     setRulesText(JSON.stringify(cfg.data.rules, null, 2));
     setTagsText(JSON.stringify(cfg.data.tag_patterns, null, 2));
     save.reset();
+    reset.reset();
     setEditing(true);
   }
 
@@ -389,10 +390,9 @@ function Normalization() {
       await putRules(rules);
       await putTagPatterns(tags as string[]);
     },
-    onSuccess: () => {
-      qc.invalidateQueries({ queryKey: ["config"] });
-      setEditing(false);
-    },
+    // Rules are saved first, so they may be in place even when this fails.
+    onSettled: () => qc.invalidateQueries({ queryKey: ["config"] }),
+    onSuccess: () => setEditing(false),
   });
 
   const reset = useMutation({
@@ -400,10 +400,8 @@ function Normalization() {
       await resetRules();
       await resetTagPatterns();
     },
-    onSuccess: () => {
-      qc.invalidateQueries({ queryKey: ["config"] });
-      setEditing(false);
-    },
+    onSettled: () => qc.invalidateQueries({ queryKey: ["config"] }),
+    onSuccess: () => setEditing(false),
   });
 
   if (cfg.isLoading) return <Notice>Loading…</Notice>;
@@ -422,6 +420,7 @@ function Normalization() {
           <Textarea aria-label="Tag patterns" className="bg-background" rows={4} value={tagsText} onChange={(e) => setTagsText(e.target.value)} />
         </div>
         {save.error && <p role="alert" className="text-failed">{(save.error as Error).message}</p>}
+        {reset.error && <p role="alert" className="text-failed">The rules weren’t reset: {(reset.error as Error).message}</p>}
         <div className="flex gap-2">
           <Button size="sm" onClick={() => save.mutate()} disabled={save.isPending}>
             {save.isPending ? "Saving…" : "Save rules"}
