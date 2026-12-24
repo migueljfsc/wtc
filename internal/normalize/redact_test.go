@@ -1,8 +1,11 @@
 package normalize
 
 import (
+	"encoding/json"
 	"strings"
 	"testing"
+
+	"github.com/migueljfsc/wtc/internal/model"
 )
 
 func TestRedact(t *testing.T) {
@@ -49,6 +52,63 @@ func TestRedact(t *testing.T) {
 			wantKept: []string{"app:v1"},
 		},
 		{
+			name:     "prefixed key names",
+			in:       `DB_PASSWORD=hunter2 terraform apply -var db_password=hunter3 {"client_secret":"hunter4","accessToken":"hunter5"}`,
+			wantGone: []string{"hunter2", "hunter3", "hunter4", "hunter5"},
+			wantKept: []string{"DB_PASSWORD", "terraform apply", "client_secret", "accessToken"},
+		},
+		{
+			name:     "flag with a separate value",
+			in:       "helm upgrade api ./chart --password hunter2 --wait",
+			wantGone: []string{"hunter2"},
+			wantKept: []string{"helm upgrade api ./chart --password", "--wait"},
+		},
+		{
+			name:     "quoted value with spaces",
+			in:       `password: "correct horse hunter2" next`,
+			wantGone: []string{"horse", "hunter2"},
+			wantKept: []string{"password", "next"},
+		},
+		{
+			name:     "json inside a json string",
+			in:       `{"body":"{\"password\":\"hunter2\",\"env\":\"prod\"}"}`,
+			wantGone: []string{"hunter2"},
+			wantKept: []string{"prod"},
+		},
+		{
+			name:     "other vendor tokens",
+			in:       "ghs_abcdefghijklmnopqrstuvwxyz0123456789 glpat-abcdefghij1234567890 xoxb-123456789012-abcdefghijkl ASIAIOSFODNN7EXAMPLE",
+			wantGone: []string{"ghs_a", "glpat-a", "xoxb-1", "ASIAIO"},
+		},
+		{
+			name:     "credentials in a url",
+			in:       "cloned https://bot:hunter2@git.example.com/acme/api.git",
+			wantGone: []string{"hunter2"},
+			wantKept: []string{"cloned https://", "@git.example.com/acme/api.git"},
+		},
+		{
+			name:     "slack webhook url",
+			in:       "posted to https://hooks.slack.com/services/T000/B000/XXXXXXXX today",
+			wantGone: []string{"T000", "XXXXXXXX"},
+			wantKept: []string{"posted to", "today"},
+		},
+		{
+			name:     "private key block",
+			in:       "key -----BEGIN RSA PRIVATE KEY-----\nMIIEabc\n-----END RSA PRIVATE KEY----- done",
+			wantGone: []string{"MIIEabc"},
+			wantKept: []string{"key ", " done"},
+		},
+		{
+			name:     "words that only mention a secret",
+			in:       "fix(auth): rotate the token used by secret-sync, see https://example.com/a@b",
+			wantKept: []string{"fix(auth): rotate the token used by secret-sync, see https://example.com/a@b"},
+		},
+		{
+			name:     "long names that look like token prefixes",
+			in:       "Reconciled global-accelerator-controller-prod and glance-registry-replication-v2",
+			wantKept: []string{"global-accelerator-controller-prod", "glance-registry-replication-v2"},
+		},
+		{
 			name:     "clean text untouched",
 			in:       "deploy api sha-abc1234 to prod",
 			wantKept: []string{"deploy api sha-abc1234 to prod"},
@@ -75,5 +135,49 @@ func TestRedact(t *testing.T) {
 				t.Errorf("Redact(\"\") = %q, want empty", got)
 			}
 		})
+	}
+}
+
+// Payloads and facts are JSON that wtc reads back; redaction must not break it.
+func TestRedactKeepsJSONValid(t *testing.T) {
+	for _, in := range []string{
+		`{"password":"hunter2","n":2}`,
+		`{"token":"a\"hunter2","x":1}`,
+		`{"api_key": 12345, "x": 1}`,
+		`{"secret":null,"token":true}`,
+		`{"note":"set password=hunter2","image_bumps":[{"new":"sha-abc1234"}]}`,
+		`{"cmd":"deploy --token hunter2"}`,
+		`{"body":"{\"password\":\"hunter2\"}"}`,
+		`{"hdr":"Bearer abcdefghijkl","tokens":["a"]}`,
+	} {
+		got := Redact(in)
+		if !json.Valid([]byte(got)) {
+			t.Errorf("Redact(%s) = %s, which is not valid JSON", in, got)
+		}
+		if strings.Contains(got, "hunter2") {
+			t.Errorf("Redact(%s) = %s, still holds the secret", in, got)
+		}
+		if again := Redact(got); again != got {
+			t.Errorf("redacting twice changed %s to %s", got, again)
+		}
+	}
+}
+
+func TestRedactEventCoversLinksAndArtifacts(t *testing.T) {
+	ev := &model.Event{
+		URL:      "https://git.example.com/x?private_token=hunter2",
+		Artifact: "https://bot:hunter2@charts.example.com/api",
+	}
+	RedactEvent(ev)
+	if strings.Contains(ev.URL, "hunter2") || strings.Contains(ev.Artifact, "hunter2") {
+		t.Errorf("url = %q, artifact = %q", ev.URL, ev.Artifact)
+	}
+
+	// An image tag is not a key/value pair: this artifact is what `wtc where` joins on.
+	image := "ghcr.io/acme/auth-token:sha-abc1234"
+	ev = &model.Event{Artifact: image}
+	RedactEvent(ev)
+	if ev.Artifact != image {
+		t.Errorf("artifact = %q, want it unchanged", ev.Artifact)
 	}
 }

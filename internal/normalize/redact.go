@@ -5,34 +5,91 @@ package normalize
 
 import (
 	"regexp"
+	"strings"
 
 	"github.com/migueljfsc/wtc/internal/model"
 )
 
 const redacted = "[REDACTED]"
 
-// Regex deny-list: AWS keys, GitHub tokens, bearer tokens,
-// password|secret|token key/value pairs. Order matters only for readability.
+// tokenPatterns match secrets by their own shape, whatever surrounds them.
+var tokenPatterns = []*regexp.Regexp{
+	regexp.MustCompile(`\b(?:AKIA|ASIA)[0-9A-Z]{16}\b`),                                           // AWS access key id
+	regexp.MustCompile(`\bgh[pousr]_[A-Za-z0-9]{20,}\b`),                                          // GitHub tokens (personal, OAuth, app, refresh)
+	regexp.MustCompile(`\bgithub_pat_[A-Za-z0-9_]{20,}\b`),                                        // GitHub fine-grained PAT
+	regexp.MustCompile(`\bgl(?:pat|oas|dt|rt|cbt|ptt|ft|imt|agent|soat|ffct)-[A-Za-z0-9_-]{20,}`), // GitLab tokens
+	regexp.MustCompile(`\bxox[a-z]-[A-Za-z0-9-]{10,}`),                                            // Slack tokens
+	regexp.MustCompile(`https://hooks\.slack\.com/[^\s"'\\<>|]+`),                                 // Slack webhook URLs carry their own access
+	regexp.MustCompile(`(?s)-----BEGIN [A-Z ]*PRIVATE KEY-----.*?-----END [A-Z ]*PRIVATE KEY-----`),
+	regexp.MustCompile(`(?i)\bbearer\s+[A-Za-z0-9._~+/=-]{8,}`), // Authorization header values
+}
+
+// urlUserinfo matches the credentials in scheme://user:password@host.
+var urlUserinfo = regexp.MustCompile(`(://)[^\s/@"'\\:]*:[^\s/@"'\\]+(@)`)
+
+// secretKey is a key name that ends in a secret word: password, DB_PASSWORD,
+// clientSecret, aws_secret_access_key.
+const secretKey = `[\w.-]*(?:password|passwd|secret|token|api[_-]?key|access[_-]?key|private[_-]?key)`
+
 var (
-	simplePatterns = []*regexp.Regexp{
-		regexp.MustCompile(`\bAKIA[0-9A-Z]{16}\b`),                  // AWS access key id
-		regexp.MustCompile(`\bghp_[A-Za-z0-9]{20,}\b`),              // GitHub classic PAT
-		regexp.MustCompile(`\bgithub_pat_[A-Za-z0-9_]{20,}\b`),      // GitHub fine-grained PAT
-		regexp.MustCompile(`(?i)\bbearer\s+[A-Za-z0-9._~+/=-]{8,}`), // Authorization header values
-	}
-	// key[:=]value forms; keeps the key so operators can see what was cut.
-	kvPattern = regexp.MustCompile(`(?i)\b(password|passwd|secret|token|api_key|apikey)\b["']?\s*[:=]\s*["']?[^\s"']+`)
+	// kvPattern matches key=value and key: value, quoted or not, including JSON
+	// and JSON escaped inside a JSON string. Groups: key, separator, value.
+	kvPattern = regexp.MustCompile(`(?i)(` + secretKey + `)\b(\\?["']?\s*[:=]\s*)` +
+		`("(?:[^"\\]|\\.)*"|'(?:[^'\\]|\\.)*'|\\?["']?[^\s"'\\]+)`)
+	// flagPattern matches --password value. Groups: flag and space, value.
+	flagPattern = regexp.MustCompile(`(?i)(--?` + secretKey + `\s+)([^\s"'\\-][^\s"'\\]*)`)
 )
 
-// Redact scrubs secrets from s per the deny-list.
+// Redact scrubs secrets from s per the deny-list. Key names stay, so operators
+// can see what was cut, and valid JSON stays valid.
 func Redact(s string) string {
 	if s == "" {
 		return s
 	}
-	for _, p := range simplePatterns {
+	s = redactTokens(s)
+	s = kvPattern.ReplaceAllStringFunc(s, func(match string) string {
+		m := kvPattern.FindStringSubmatch(match)
+		return m[1] + m[2] + redactValue(m[2], m[3])
+	})
+	return flagPattern.ReplaceAllString(s, "${1}"+redacted)
+}
+
+// redactTokens scrubs only what is recognizable on its own, for fields where
+// "name:value" is ordinary, like an image reference.
+func redactTokens(s string) string {
+	for _, p := range tokenPatterns {
 		s = p.ReplaceAllString(s, redacted)
 	}
-	return kvPattern.ReplaceAllString(s, "$1="+redacted)
+	return urlUserinfo.ReplaceAllString(s, "${1}"+redacted+"${2}")
+}
+
+// redactValue replaces a value but keeps the quotes around it.
+func redactValue(separator, value string) string {
+	body := strings.TrimLeft(value, `\"'`)
+	open := value[:len(value)-len(body)]
+	if open == `"` || open == `'` {
+		if len(value) > 1 && strings.HasSuffix(value, open) {
+			return open + redacted + open
+		}
+		return open + redacted
+	}
+	if open != "" { // JSON inside a JSON string; its closing quote isn't part of the match
+		return open + redacted
+	}
+	if !strings.HasPrefix(separator, `"`) {
+		return redacted
+	}
+	// A quoted key with a bare value is a JSON number, literal, list or object.
+	scalar := value
+	if i := strings.IndexAny(value, ",}]"); i >= 0 {
+		scalar = value[:i]
+	}
+	switch {
+	case scalar == "null", scalar == "true", scalar == "false", strings.IndexAny(value, "[{") == 0:
+		return value
+	default:
+		return `"` + redacted + `"` + value[len(scalar):]
+	}
 }
 
 // RedactEvent scrubs the fields that can carry free-form or raw-payload text.
@@ -41,4 +98,6 @@ func RedactEvent(ev *model.Event) {
 	ev.Title = Redact(ev.Title)
 	ev.Payload = Redact(ev.Payload)
 	ev.Facts = Redact(ev.Facts)
+	ev.URL = Redact(ev.URL)
+	ev.Artifact = redactTokens(ev.Artifact)
 }
