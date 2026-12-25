@@ -1,6 +1,7 @@
 import { keepPreviousData, queryOptions, useInfiniteQuery, useQueries, useQuery } from "@tanstack/react-query";
 import type { components } from "@/api/schema";
 import { api } from "@/lib/api";
+import { mayComeFrom } from "@/lib/alerts";
 import { LINE_KINDS } from "@/lib/timeline";
 
 /** The timeline's faceted filter state. Empty fields mean "no constraint". */
@@ -428,8 +429,8 @@ export function useAlertsAfter(deploys: Event[]) {
     combine: (results) => {
       const byAlert = new Map<string, { alert: Event; deploy: Event }>();
       results.forEach((r, i) => {
-        for (const { event: alert, reasons } of r.data?.suspects ?? []) {
-          if (!reasons.some((reason) => reason.startsWith("same"))) continue;
+        for (const { event: alert } of r.data?.suspects ?? []) {
+          if (!mayComeFrom(alert, deploys[i])) continue;
           const other = byAlert.get(alert.id)?.deploy;
           if (!other || Date.parse(other.ts) < Date.parse(deploys[i].ts)) byAlert.set(alert.id, { alert, deploy: deploys[i] });
         }

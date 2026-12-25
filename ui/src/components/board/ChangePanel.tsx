@@ -13,7 +13,7 @@ type Event = components["schemas"]["Event"];
 
 const unique = (list: (string | undefined)[]) => [...new Set(list.filter((x): x is string => !!x))];
 
-/** Alerts in the day after any of its deploys, in the same env or service. */
+/** Alerts in the day after any of its deploys that may come from it. */
 function AlertsAfter({ deploys }: { deploys: Event[] }) {
   const link = useScopedLink();
   const { data: alerts, isLoading, failed } = useAlertsAfter(deploys);
@@ -23,7 +23,7 @@ function AlertsAfter({ deploys }: { deploys: Event[] }) {
       {isLoading && <p className="text-muted-foreground">Looking for alerts…</p>}
       {failed && <p className="text-failed">Alerts didn’t load. Close this panel and open it again to retry.</p>}
       {!isLoading && !failed && alerts.length === 0 && (
-        <p className="text-muted-foreground">None in the 24 hours after each deploy, in the same env or service.</p>
+        <p className="text-muted-foreground">None in the 24 hours after each deploy. Alerts on other services aren’t listed.</p>
       )}
       <ul className="space-y-1.5">
         {alerts.map(({ alert: a, deploy }) => (
@@ -35,7 +35,7 @@ function AlertsAfter({ deploys }: { deploys: Event[] }) {
               <span className="block font-medium">{a.title}</span>
               <span className="text-[13px] text-alert-text">
                 {a.status === "succeeded" ? "Resolved" : "Still firing"}, fired{" "}
-                {duration(Date.parse(a.ts) - Date.parse(deploy.ts))} after the {deploy.env} deploy
+                {duration(Date.parse(a.ts) - Date.parse(deploy.ts))} after the {deploy.status === "failed" ? "failed " : ""}{deploy.env} deploy
               </span>
             </Link>
           </li>

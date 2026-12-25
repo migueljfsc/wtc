@@ -918,13 +918,13 @@ export interface components {
             last_ts: string;
             /** @description Events folded into the changeset. */
             events: number;
-            /** @description Any failed/degraded event. */
+            /** @description Any failed/degraded event, also when a later try worked. Where the change stands now is in stages. */
             failed: boolean;
             /** @description Any succeeded deploy. */
             deployed: boolean;
             /** @description State of this sha's builds: the latest run per workflow, a failing one first. Absent when none was ingested. */
             build?: components["schemas"]["ChangeStage"];
-            /** @description Where the change stands per env: its latest deploy, or the one still failing or running when an env has several clusters or services. Sorted by env. Servers up to v0.34.0 omit it. */
+            /** @description Where the change stands per env: its latest deploy, or the one still failing or running when an env has several clusters or services. In promotion order. Servers up to v0.34.0 omit it. */
             stages?: components["schemas"]["ChangeStage"][];
         };
         ChangeStage: {
