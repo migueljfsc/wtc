@@ -8,6 +8,7 @@ import { diffTitle } from "@/lib/versions";
 import { dateTime } from "@/lib/format";
 import { HeatKey } from "@/components/HeatKey";
 import { Notice, PageHead } from "@/components/Page";
+import { PendingChanges } from "@/components/PendingChanges";
 import { VersionBars } from "@/components/VersionBars";
 
 export function Diff() {
@@ -88,6 +89,15 @@ export function Diff() {
           <p className="mt-4 text-[13px] text-muted-foreground">
             A joined bar means those environments run the same version. An outlined one hasn’t caught up with the first environment.
           </p>
+          {selected.length > 1 && (
+            <PendingChanges
+              key={selected.join()}
+              from={selected[selected.length - 2]}
+              to={selected[selected.length - 1]}
+              at={at}
+              scope={{ service: agg.service, owner: agg.owner }}
+            />
+          )}
         </>
       )}
     </>

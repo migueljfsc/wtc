@@ -263,6 +263,20 @@ export function useMatrix(envs: string[], at?: string, scope?: AggScope) {
   });
 }
 
+/** What promoting `from` to `to` would ship. */
+export function usePending(from: string, to: string, at?: string, scope?: AggScope) {
+  return useQuery({
+    queryKey: ["matrix", "pending", from, to, at ?? "", scope],
+    queryFn: async () => {
+      const query = { ...scopeQuery(scope), from, to, ...(at ? { at } : {}) };
+      const { data, error, response } = await api.GET("/api/v1/pending", { params: { query } });
+      if (response.status === 404) return null; // a server up to v0.42.0
+      if (error) throw new Error("pending request failed");
+      return data;
+    },
+  });
+}
+
 /** Recent deploys for one service, for the service-detail page + its metrics. */
 export function useServiceDeploys(service: string | null, opts?: ServiceEventOpts) {
   return useServiceEvents("deploy", service, 500, opts);

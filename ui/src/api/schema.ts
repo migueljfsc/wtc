@@ -106,6 +106,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/pending": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** What promoting one environment to another would ship: the changes between the versions running in them, per service. */
+        get: operations["pending"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/handoff": {
         parameters: {
             query?: never;
@@ -603,6 +620,63 @@ export interface components {
             env_a: string;
             env_b: string;
             rows: components["schemas"]["DiffRow"][];
+        };
+        PendingReport: {
+            from: string;
+            to: string;
+            /** Format: date-time */
+            as_of: string;
+            /** @description Services whose version differs, by name. */
+            services: components["schemas"]["PendingService"][];
+            /** @description Services running the same version in both. */
+            same: string[];
+            /** @description Services with nothing to promote. */
+            only_in_to: string[];
+            /** @description The report as text for a pull request. */
+            markdown: string;
+        };
+        PendingService: {
+            service: string;
+            repo?: string;
+            /** @description Version running in the target environment; absent when it was never deployed there. */
+            current?: string;
+            /** @description Version that would replace it. */
+            next: string;
+            /** @description The next version is the older one, so the changes would be undone. */
+            back: boolean;
+            /** @description Newest first, 100 at most. Ordered by merge time, so a version built from another branch can mislead it. */
+            changes: components["schemas"]["PendingChange"][];
+            /** @description How many changes there are in all. */
+            total: number;
+            /** @description Commits pushed in between that aren't known to belong to one of the changes. */
+            other_commits: number;
+            /** @description False when there may be more changes than these; notes say why. */
+            complete: boolean;
+            /** @description The code host's own comparison. */
+            compare_url?: string;
+            /**
+             * Format: date-time
+             * @description When the next version reached the source environment.
+             */
+            since?: string;
+            /** @description Alerts on the service that began in the source environment since then. */
+            alerts: components["schemas"]["Event"][];
+            /** @description Builds of the next version whose latest run failed. */
+            failed_builds: components["schemas"]["Event"][];
+            failed_deploy?: components["schemas"]["Event"];
+            notes?: string[];
+        };
+        PendingChange: {
+            /** @description #212 for a pull request, !5 for a merge request, else a short sha. */
+            number: string;
+            title: string;
+            actor?: string;
+            /** Format: date-time */
+            ts: string;
+            ref: string;
+            url?: string;
+            /** @description The repo holds several services and the change names none, so it may not affect this one. */
+            unsure?: boolean;
         };
         EnvStats: {
             total: number;
@@ -1220,6 +1294,39 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["DiffReport"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+        };
+    };
+    pending: {
+        parameters: {
+            query: {
+                /** @description Scope facet OR-set (comma-separated). */
+                service?: string;
+                /** @description Scope facet OR-set (comma-separated). */
+                owner?: string;
+                /** @description Environment to promote, such as staging. */
+                from: string;
+                /** @description Environment it would go to, such as prod. */
+                to: string;
+                /** @description As of this RFC3339 instant. Omitted => now. */
+                at?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Changes per service. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PendingReport"];
                 };
             };
             400: components["responses"]["BadRequest"];

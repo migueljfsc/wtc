@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { diffTitle, versionLabel, versionSegments } from "./versions.ts";
+import { diffTitle, pendingTitle, versionLabel, versionSegments } from "./versions.ts";
 
 const c = (artifact: string, ts: string) => ({ artifact, ts });
 const A = "ghcr.io/acme/api:sha-6dc6819";
@@ -83,4 +83,13 @@ test("the title is about prod even when other envs sort after it", () => {
     tools: c(A, "2026-12-23T10:00:00Z"),
   };
   assert.equal(diffTitle(["dev", "prod", "tools"], [{ cells }]), "1 service is behind in prod");
+});
+
+test("says what a promotion ships", () => {
+  const title = (...services: [total: number, complete: boolean, back: boolean][]) =>
+    pendingTitle({ from: "staging", to: "prod", services: services.map(([total, complete, back]) => ({ total, complete, back })) });
+  assert.equal(title(), "Promoting staging to prod ships nothing new");
+  assert.equal(title([1, true, false]), "Promoting staging to prod ships 1 change");
+  assert.equal(title([2, true, false], [3, false, true]), "Promoting staging to prod ships at least 5 changes");
+  assert.equal(title([2, true, true]), "Promoting staging to prod undoes 2 changes");
 });

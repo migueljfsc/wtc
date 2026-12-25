@@ -109,3 +109,12 @@ export function diffTitle(envs: string[], rows: { cells: Cells }[]): string {
   }
   return all.every((s) => s.length === 1) ? "Every service matches" : "Diff";
 }
+
+/** "Promoting staging to prod ships 4 changes". */
+export function pendingTitle(r: { from: string; to: string; services: { total: number; complete: boolean; back: boolean }[] }): string {
+  const step = `Promoting ${r.from} to ${r.to}`;
+  if (r.services.length === 0) return `${step} ships nothing new`;
+  const n = r.services.reduce((sum, s) => sum + s.total, 0);
+  const least = r.services.some((s) => !s.complete) ? "at least " : "";
+  return `${step} ${r.services.every((s) => s.back) ? "undoes" : "ships"} ${least}${n} ${n === 1 ? "change" : "changes"}`;
+}
