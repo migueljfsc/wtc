@@ -219,6 +219,18 @@ export async function putTagPatterns(tagPatterns: string[]): Promise<void> {
   if (error) throw new Error(error.error ?? "tag patterns rejected");
 }
 
+export async function putImagePatterns(patterns: unknown[]): Promise<void> {
+  const { error } = await api.PUT("/api/v1/config/image_patterns", {
+    body: { image_patterns: patterns as components["schemas"]["ImagePattern"][] },
+  });
+  if (error) throw new Error(error.error ?? "image patterns rejected");
+}
+
+export async function resetImagePatterns(): Promise<void> {
+  const { error } = await api.DELETE("/api/v1/config/image_patterns", {});
+  if (error) throw new Error(error.error ?? "reset failed");
+}
+
 export async function resetRules(): Promise<void> {
   const { error } = await api.DELETE("/api/v1/config/rules", {});
   if (error) throw new Error(error.error ?? "reset failed");

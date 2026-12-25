@@ -8,8 +8,10 @@ import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
 import {
   putRules,
+  putImagePatterns,
   putTagPatterns,
   resetRules,
+  resetImagePatterns,
   resetTagPatterns,
   useCanEdit,
   useConfig,
@@ -18,6 +20,7 @@ import {
 import { bytes, dateTime, relativeTime } from "@/lib/format";
 
 type Rule = components["schemas"]["Rule"];
+type ImagePattern = components["schemas"]["ImagePattern"];
 type ConfigResponse = components["schemas"]["ConfigResponse"];
 type SourceHealthRow = components["schemas"]["SourceHealth"];
 
@@ -389,11 +392,15 @@ function Normalization() {
   const [editing, setEditing] = useState(false);
   const [rulesText, setRulesText] = useState("");
   const [tagsText, setTagsText] = useState("");
+  const [imagesText, setImagesText] = useState("");
+  // Servers up to v0.55 don't have them.
+  const imagePatterns = cfg.data?.image_patterns as ImagePattern[] | undefined;
 
   function startEdit() {
     if (!cfg.data) return;
     setRulesText(JSON.stringify(cfg.data.rules, null, 2));
     setTagsText(JSON.stringify(cfg.data.tag_patterns, null, 2));
+    setImagesText(JSON.stringify(imagePatterns ?? [], null, 2));
     save.reset();
     reset.reset();
     setEditing(true);
@@ -401,7 +408,7 @@ function Normalization() {
 
   const save = useMutation({
     mutationFn: async () => {
-      let rules: unknown, tags: unknown;
+      let rules: unknown, tags: unknown, images: unknown;
       try {
         rules = JSON.parse(rulesText);
       } catch {
@@ -412,10 +419,16 @@ function Normalization() {
       } catch {
         throw new Error("The tag patterns aren’t valid JSON. Check for a missing comma or quote.");
       }
-      if (!Array.isArray(rules) || !Array.isArray(tags))
-        throw new Error("Rules and tag patterns must each be a JSON list, starting with [ and ending with ].");
+      try {
+        images = JSON.parse(imagesText);
+      } catch {
+        throw new Error("The image patterns aren’t valid JSON. Check for a missing comma or quote.");
+      }
+      if (!Array.isArray(rules) || !Array.isArray(tags) || !Array.isArray(images))
+        throw new Error("Rules, tag patterns and image patterns must each be a JSON list, starting with [ and ending with ].");
       await putRules(rules);
       await putTagPatterns(tags as string[]);
+      if (imagePatterns && JSON.stringify(images) !== JSON.stringify(imagePatterns)) await putImagePatterns(images);
     },
     // Rules are saved first, so they may be in place even when this fails.
     onSettled: () => qc.invalidateQueries({ queryKey: ["config"] }),
@@ -426,6 +439,7 @@ function Normalization() {
     mutationFn: async () => {
       await resetRules();
       await resetTagPatterns();
+      if (imagePatterns) await resetImagePatterns();
     },
     onSettled: () => qc.invalidateQueries({ queryKey: ["config"] }),
     onSuccess: () => setEditing(false),
@@ -446,6 +460,18 @@ function Normalization() {
           <h3 className="mb-2 font-semibold">Tag patterns</h3>
           <Textarea aria-label="Tag patterns" className="bg-background" rows={4} value={tagsText} onChange={(e) => setTagsText(e.target.value)} />
         </div>
+        {imagePatterns && (
+          <div>
+            <h3 className="font-semibold">Image patterns</h3>
+            <p className="mb-2 text-[13px] text-muted-foreground">
+              Other ways your pull requests write an image version, such as{" "}
+              <code className="font-mono text-xs">{`{"key": "imageTag"}`}</code> or{" "}
+              <code className="font-mono text-xs break-all">{`{"regex": "release = (?P<tag>\\\\S+)", "files": ["**/*.hcl"]}`}</code>.
+              The version found is stored, so don’t name a key that holds a secret.
+            </p>
+            <Textarea aria-label="Image patterns" className="bg-background" rows={4} value={imagesText} onChange={(e) => setImagesText(e.target.value)} />
+          </div>
+        )}
         {save.error && <p role="alert" className="text-failed">{(save.error as Error).message}</p>}
         {reset.error && <p role="alert" className="text-failed">The rules weren’t reset: {(reset.error as Error).message}</p>}
         <div className="flex gap-2">
@@ -508,6 +534,31 @@ function Normalization() {
           </li>
         ))}
       </ul>
+
+      {imagePatterns && (
+        <>
+          <div className="flex items-center gap-2">
+            <h3 className="font-semibold">Image patterns ({imagePatterns.length})</h3>
+            <OverrideBadge on={cfg.data.image_patterns_overridden} />
+          </div>
+          {imagePatterns.length === 0 ? (
+            <p className="text-muted-foreground">
+              None of your own. wtc looks for <code className="font-mono text-xs">newTag</code>,{" "}
+              <code className="font-mono text-xs">tag</code>, <code className="font-mono text-xs">digest</code> and{" "}
+              <code className="font-mono text-xs">image</code> in the YAML files of merged pull requests.
+            </p>
+          ) : (
+            <ul className="space-y-1">
+              {imagePatterns.map((p, i) => (
+                <li key={i} className="rounded-md bg-background px-2.5 py-1.5 font-mono text-xs break-all">
+                  {p.key ?? p.regex}
+                  <span className="text-muted-foreground"> in {p.files?.length ? p.files.join(", ") : "all YAML files"}</span>
+                </li>
+              ))}
+            </ul>
+          )}
+        </>
+      )}
     </div>
   );
 }

@@ -446,6 +446,24 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/config/image_patterns": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Replace the image patterns (validated, persisted, hot-reloaded). */
+        put: operations["putImagePatterns"];
+        post?: never;
+        /** Drop the image-patterns override; revert to the YAML baseline. */
+        delete: operations["resetImagePatterns"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/stream": {
         parameters: {
             query?: never;
@@ -1210,7 +1228,7 @@ export interface components {
             /** @description Separate unauthenticated /metrics listener address; "" = not open. */
             listen: string;
         };
-        /** @description Effective config: live-editable normalization (rules/tag_patterns) plus the redacted static snapshot of server/storage/auth/sources/jobs. Secrets are constant "********" masks — values never leave the server. */
+        /** @description Effective config: live-editable normalization (rules, tag_patterns, image_patterns) plus the redacted static snapshot of server/storage/auth/sources/jobs. Secrets are constant "********" masks — values never leave the server. */
         ConfigResponse: {
             server: components["schemas"]["ConfigServer"];
             storage: components["schemas"]["ConfigStorage"];
@@ -1232,6 +1250,17 @@ export interface components {
             /** @description true when rules come from a DB override rather than the YAML baseline. */
             rules_overridden: boolean;
             tag_patterns_overridden: boolean;
+            image_patterns: components["schemas"]["ImagePattern"][];
+            image_patterns_overridden: boolean;
+        };
+        /** @description A way to write an image version in the files of a pull request, on top of the built-in ones. Has either a key or a regex. */
+        ImagePattern: {
+            /** @description The name before a ":" or "=". */
+            key?: string;
+            /** @description Matched against each line; the group named tag is the version. */
+            regex?: string;
+            /** @description Globs of the files to look in. Empty: all YAML files. */
+            files?: string[];
         };
     };
     responses: {
@@ -2057,6 +2086,57 @@ export interface operations {
         };
     };
     resetTagPatterns: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description New effective config. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ConfigResponse"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+        };
+    };
+    putImagePatterns: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    image_patterns: components["schemas"]["ImagePattern"][];
+                };
+            };
+        };
+        responses: {
+            /** @description New effective config. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ConfigResponse"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+        };
+    };
+    resetImagePatterns: {
         parameters: {
             query?: never;
             header?: never;

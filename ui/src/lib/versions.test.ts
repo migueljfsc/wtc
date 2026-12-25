@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { diffTitle, isUnsure, nameLabel, pendingTitle, splitRows, versionLabel, versionSegments, whereRef } from "./versions.ts";
+import { type Cell, diffTitle, isUnsure, nameLabel, pendingTitle, splitRows, versionLabel, versionSegments, whereRef } from "./versions.ts";
 
 const c = (artifact: string, ts: string) => ({ artifact, ts });
 const A = "ghcr.io/acme/api:sha-6dc6819";
@@ -159,4 +159,19 @@ test("clusters of one environment that differ are a difference", () => {
   assert.equal(splitRows(["dev", "prod"], [{ cells }]).different.length, 1);
   assert.equal(splitRows(["prod"], [{ cells }]).different.length, 1);
   assert.deepEqual(versionSegments(["prod", "tools"], { prod: cells.prod, tools: c(B, at) }).map((s) => s.behind), [false, false]);
+});
+
+test("a tag with a digest", () => {
+  const cell = (tag: string) => ({ ref: "bbb2222", tag, basis: "image", ts: "2026-07-01T10:00:00Z" });
+  assert.equal(versionLabel(cell("1.4.0@sha256:0a1b2c3d4e5f")), "1.4.0@sha256:0a1b2c3");
+  assert.equal(versionLabel(cell("sha-abc1234@sha256:0a1b2c3d4e5f")), "abc1234");
+  assert.equal(versionLabel(cell("sha256:0a1b2c3d4e5f")), "sha256:0a1b2c3");
+  assert.equal(nameLabel("sha256:0a1b2c3d4e5f"), "sha256:0a1b2c3");
+  assert.equal(nameLabel("sha-abc1234@sha256:0a1b2c3d4e5f"), "abc1234");
+  const envs = (a: Cell, b: Cell) => versionSegments(["staging", "prod"], { staging: a, prod: b }).length;
+  const full = (artifact: string) => ({ artifact, ts: "2026-07-01T10:00:00Z" });
+  assert.equal(envs(cell("main@sha256:0a1b2c3d4e5f"), cell("main@sha256:ffffffffffff")), 2);
+  assert.equal(envs(cell("1.4.0@sha256:0a1b2c3d4e5f"), full("ghcr.io/acme/api:1.4.0")), 1);
+  assert.equal(envs(cell("main@sha256:0a1b2c3d4e5f"), full(`ghcr.io/acme/api:main@sha256:0a1b2c3d4e5f${"0".repeat(52)}`)), 1);
+  assert.equal(envs(cell("sha256:0a1b2c3d4e5f"), cell("1.4.0")), 2);
 });

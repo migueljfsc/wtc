@@ -33,12 +33,24 @@ export function versionId(cell: Cell): string {
 /** The image as far as it is known, written like an artifact. */
 const image = (cell: Cell) => cell.artifact || (cell.tag ? `:${cell.tag}` : "");
 
-const tagOf = (name: string) => name.slice(name.lastIndexOf("/") + 1).replace(/^[^:]*:/, "");
+/** The tag and the digest of an image, "" for what it doesn't name. */
+function pinned(name: string): { tag: string; digest: string } {
+  const [image, digest = ""] = name.slice(name.lastIndexOf("/") + 1).split("@sha256:");
+  const tag = image.replace(/^[^:]*:/, "");
+  return tag.startsWith("sha256:") ? { tag: "", digest: tag.slice(7) } : { tag, digest };
+}
+
+/** A digest decides if both have one, since a tag like "main" can move. */
+function sameImage(a: string, b: string): boolean {
+  const x = pinned(a), y = pinned(b);
+  if (x.digest && y.digest) return x.digest.startsWith(y.digest) || y.digest.startsWith(x.digest);
+  return !!x.tag && x.tag === y.tag;
+}
 
 /** Whether two envs run the same, by the best that is known of both. */
 function same(a: Cell, b: Cell): boolean {
   if (!a.tag && !b.tag) return versionId(a) === versionId(b);
-  if (image(a) && image(b)) return tagOf(image(a)) === tagOf(image(b));
+  if (image(a) && image(b)) return sameImage(image(a), image(b));
   return !!a.ref && a.ref === b.ref;
 }
 
@@ -58,19 +70,29 @@ export function versionLabel(cell: Cell): string {
     if (!ref) return "Unknown";
     return GIT_SHA.test(ref) ? ref.slice(0, 7) : ref;
   }
+  if (!cell.artifact) {
+    const { tag, digest } = pinned(artifact);
+    const sha = shaIn(tag);
+    if (sha || !digest) return sha ?? tag;
+    return `${tag && `${tag}@`}sha256:${digest.slice(0, 7)}`;
+  }
   const name = artifact.slice(artifact.lastIndexOf("/") + 1);
   if (name.includes("@")) {
     // An OCI digest is unreadable in full; a chart version is kept as is.
     return name.replace(/(@sha256:[0-9a-f]{7})[0-9a-f]+$/, "$1");
   }
   const tag = name.includes(":") ? name.slice(name.indexOf(":") + 1) : name;
+  return shaIn(tag) ?? tag;
+}
+
+function shaIn(tag: string): string | undefined {
   const match = TAG_SHA.exec(tag);
-  return (match?.[1] ?? match?.[2])?.slice(0, 7) ?? tag;
+  return (match?.[1] ?? match?.[2])?.slice(0, 7);
 }
 
 /** versionLabel for a version as the server names it: an image, a chart, a tag or a commit. */
 export const nameLabel = (version: string) =>
-  versionLabel(/[:/@]/.test(version) ? { artifact: version, ts: "" } : { tag: version, ts: "" });
+  versionLabel(/[:/@]/.test(version) && !/^([^:/@]+@)?sha256:/.test(version) ? { artifact: version, ts: "" } : { tag: version, ts: "" });
 
 /** The ref Where should trace for this cell (ref wins over artifact). */
 export function whereRef(cell: Cell): string {
