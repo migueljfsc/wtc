@@ -444,6 +444,19 @@ export function useAlertsAfter(deploys: Event[]) {
   });
 }
 
+/** One event with why it failed and what it brought; null from a server that can't say. */
+export function useEvent(id: string) {
+  return useQuery({
+    queryKey: ["event", id],
+    queryFn: async () => {
+      const { data, response } = await api.GET("/api/v1/events/{id}", { params: { path: { id } } });
+      if (response.status === 404) return null;
+      if (!data) throw new Error("event request failed");
+      return data;
+    },
+  });
+}
+
 /** The where-journey for a ref (git sha / tag / artifact), for the drawer. */
 export function useWhere(ref: string | null) {
   return useQuery({

@@ -2,8 +2,10 @@ import { Link } from "react-router-dom";
 import type { components } from "@/api/schema";
 import { Drawer } from "@/components/Drawer";
 import { Notice } from "@/components/Page";
+import { WhatHappened } from "@/components/WhatHappened";
 import { Journey } from "@/components/board/Journey";
 import { people } from "@/lib/board";
+import { isBroken } from "@/lib/failure";
 import { dateTime, duration, shortSha } from "@/lib/format";
 import { useAlertsAfter, useWhere } from "@/lib/queries";
 import { investigate, useScopedLink } from "@/lib/useScopedLink";
@@ -110,6 +112,8 @@ export function ChangePanel({ reference, change, waitingFor, asOf, onClose }: {
                 {change && change.owners.length > 0 && `, owned by ${change.owners.join(", ")}`}
               </p>
             </section>
+
+            {deploys.filter((d) => isBroken(d.status)).map((d) => <WhatHappened key={d.id} event={d} named />)}
 
             <section>
               <h3 className="mb-3 font-semibold">Journey</h3>

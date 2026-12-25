@@ -194,6 +194,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/events/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * One event, why it failed, and what a deploy brought.
+         * @description For a deploy or rollback of a known service in a known environment, also the last one that worked there before and the changes between the two versions.
+         */
+        get: operations["getEvent"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/explain/{id}": {
         parameters: {
             query?: never;
@@ -689,6 +709,17 @@ export interface components {
             only_in_to: string[];
             /** @description The report as text for a pull request. */
             markdown: string;
+        };
+        EventReport: {
+            event: components["schemas"]["Event"];
+            /** @description Why it failed, in the source's words. Absent when it worked or the source gave none. */
+            reason?: string;
+            /** @description The last deploy that worked there before this one. */
+            previous?: components["schemas"]["Event"];
+            /** @description After a failed deploy: the first that worked there again. */
+            later?: components["schemas"]["Event"];
+            /** @description From the previous version (current) to this one (next). Its alerts are always empty. */
+            brought?: components["schemas"]["PendingService"];
         };
         PendingService: {
             service: string;
@@ -1519,6 +1550,31 @@ export interface operations {
                 };
             };
             400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    getEvent: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Event id. */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The event. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EventReport"];
+                };
+            };
             401: components["responses"]["Unauthorized"];
             404: components["responses"]["NotFound"];
         };

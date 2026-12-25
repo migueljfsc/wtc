@@ -2,8 +2,10 @@ import { Link } from "react-router-dom";
 import type { components } from "@/api/schema";
 import { Drawer } from "@/components/Drawer";
 import { StatusBadge } from "@/components/StatusBadge";
+import { WhatHappened } from "@/components/WhatHappened";
 import { changeRef } from "@/lib/board";
 import { WhereJourney } from "@/components/timeline/WhereJourney";
+import { isBroken } from "@/lib/failure";
 import { useWhere } from "@/lib/queries";
 import { useScopedLink } from "@/lib/useScopedLink";
 import { kindLabel } from "@/lib/status";
@@ -33,16 +35,18 @@ export function EventDrawer({ event, onClose }: { event: Event | null; onClose: 
   const ref = event ? changeRef(event) || event.artifact || null : null;
   const where = useWhere(event ? ref : null);
   const link = useScopedLink();
+  const broken = !!event && event.kind !== "alert" && isBroken(event.status);
 
   return (
     <Drawer open={!!event} onClose={onClose} title={event?.title ?? ""}>
       {event && (
         <div className="space-y-6">
-          <section>
-            <div className="mb-3 flex flex-wrap items-center gap-x-4 gap-y-1">
+          <div className="space-y-6">
+            <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
               <StatusBadge kind={event.kind} status={event.status} />
               <span className="text-muted-foreground">{dateTime(event.ts)}</span>
             </div>
+            {broken && <WhatHappened key={event.id} event={event} />}
             <dl>
               <Field label="Kind">{kindLabel(event.kind)}</Field>
               {event.env && <Field label="Env">{event.env}</Field>}
@@ -74,7 +78,9 @@ export function EventDrawer({ event, onClose }: { event: Event | null; onClose: 
                 </Field>
               )}
             </dl>
-          </section>
+          </div>
+
+          {event.kind !== "alert" && !broken && <WhatHappened key={event.id} event={event} />}
 
           {ref && event.kind !== "alert" && (
             <section>

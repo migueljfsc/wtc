@@ -1,0 +1,40 @@
+// What to say about an event that failed. No "@/" imports: Node's test runner
+// loads this file directly.
+import { duration } from "./format.ts";
+import { versionLabel } from "./versions.ts";
+
+interface Event {
+  ts: string;
+  status: string;
+  artifact?: string;
+  ref?: string;
+}
+
+interface Report {
+  event: Event;
+  previous?: Event;
+  later?: Event;
+  brought?: { next: string };
+}
+
+export const isBroken = (status: string) => status === "failed" || status === "degraded";
+
+/** `named` says which env it was, for places that cover several. */
+export function whyTitle(e: { status: string; env: string; kind: string }, named = false): string {
+  return `Why ${named ? `the ${e.env} ${e.kind}` : "it"} ${e.status === "degraded" ? "is degraded" : "failed"}`;
+}
+
+/** What worked in the same place before, and since. */
+export function sinceThen({ event, previous, later, brought }: Report): string[] {
+  if (!brought) return [];
+  const at = Date.parse(event.ts);
+  const out: string[] = [];
+  if (!isBroken(event.status)) return previous ? [`${versionLabel(previous)} was there before.`] : [];
+  if (previous) out.push(`${versionLabel(previous)} was the last one that worked, ${duration(at - Date.parse(previous.ts))} before.`);
+  out.push(
+    later
+      ? `${versionLabel(later)} was the first to work again, ${duration(Date.parse(later.ts) - at)} after.`
+      : "Nothing has worked there since.",
+  );
+  return out;
+}
