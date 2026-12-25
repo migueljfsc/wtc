@@ -910,10 +910,10 @@
           "first_ts": { "type": "string", "format": "date-time" },
           "last_ts": { "type": "string", "format": "date-time" },
           "events": { "type": "integer", "description": "Events folded into the changeset." },
-          "failed": { "type": "boolean", "description": "Any failed/degraded event." },
+          "failed": { "type": "boolean", "description": "Any failed/degraded event, also when a later try worked. Where the change stands now is in stages." },
           "deployed": { "type": "boolean", "description": "Any succeeded deploy." },
           "build": { "$ref": "#/components/schemas/ChangeStage", "description": "State of this sha's builds: the latest run per workflow, a failing one first. Absent when none was ingested." },
-          "stages": { "type": "array", "items": { "$ref": "#/components/schemas/ChangeStage" }, "description": "Where the change stands per env: its latest deploy, or the one still failing or running when an env has several clusters or services. Sorted by env. Servers up to v0.34.0 omit it." }
+          "stages": { "type": "array", "items": { "$ref": "#/components/schemas/ChangeStage" }, "description": "Where the change stands per env: its latest deploy, or the one still failing or running when an env has several clusters or services. In promotion order. Servers up to v0.34.0 omit it." }
         }
       },
       "ChangeStage": {

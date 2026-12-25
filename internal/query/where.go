@@ -131,8 +131,9 @@ func Where(ctx context.Context, st *store.Store, tags *normalize.TagResolver, in
 		}
 	}
 
-	// Group per env: latest deploy wins; pair with the intent whose ref
-	// matches the deploy's revision (fallback: latest intent).
+	// Group per env: latest deploy wins; pair with the merge that bumped this
+	// env to the version before the deploy, else the intent whose ref matches
+	// the deploy's revision (fallback: latest intent).
 	byEnv := map[string][]model.Event{}
 	for _, d := range deploysByID {
 		byEnv[d.Env] = append(byEnv[d.Env], d)
@@ -145,12 +146,18 @@ func Where(ctx context.Context, st *store.Store, tags *normalize.TagResolver, in
 			we.Unknown = append(we.Unknown, "deploy has no env — check rules / wtc doctor")
 		}
 
-		var intent *model.Event
-		for i := range r.Intents {
-			in := r.Intents[i]
+		var intent, promotion *model.Event
+		for i := range r.Intents { // later intents win (list is ts-ascending)
+			in := &r.Intents[i]
 			if refsMatch(in.Ref, applied.Ref) {
-				intent = &in // later intents win (list is ts-ascending)
+				intent = in
 			}
+			if env != "" && in.Env == env && !in.TS.After(applied.TS) && bumpsResolveTo(in.Payload, tags, r.Sha) {
+				promotion = in
+			}
+		}
+		if promotion != nil {
+			intent = promotion
 		}
 		if intent == nil && len(r.Intents) > 0 {
 			intent = &r.Intents[len(r.Intents)-1]
@@ -171,6 +178,11 @@ func Where(ctx context.Context, st *store.Store, tags *normalize.TagResolver, in
 		r.Notes = append(r.Notes, "not applied to any environment yet")
 	}
 	return r, nil
+}
+
+// SortEnvs puts the envs in promotion order; empty = well-known names.
+func (r *WhereReport) SortEnvs(order []string) {
+	slices.SortStableFunc(r.Envs, func(a, b WhereEnv) int { return byStage(order)(a.Env, b.Env) })
 }
 
 // bumpsResolveTo reports whether payload's image_bumps contain a new tag

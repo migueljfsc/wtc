@@ -36,7 +36,7 @@ type Changeset struct {
 	Deployed bool      `json:"deployed"` // any succeeded deploy
 
 	Build  *ChangeStage  `json:"build,omitempty"` // state of this sha's builds, nil when none was ingested
-	Stages []ChangeStage `json:"stages"`          // where the change stands per env, sorted by env
+	Stages []ChangeStage `json:"stages"`          // where the change stands per env
 }
 
 // ChangeStage is a change's current state at one stop of its journey.
@@ -75,6 +75,15 @@ type ChangesetsReport struct {
 	Since      time.Time   `json:"since"`
 	Until      time.Time   `json:"until"`
 	Changesets []Changeset `json:"changesets"`
+}
+
+// SortEnvs puts each change's envs in promotion order; empty = well-known names.
+func (r *ChangesetsReport) SortEnvs(order []string) {
+	compare := byStage(order)
+	for _, c := range r.Changesets {
+		slices.SortStableFunc(c.Envs, compare)
+		slices.SortStableFunc(c.Stages, func(a, b ChangeStage) int { return compare(a.Env, b.Env) })
+	}
 }
 
 type csAccum struct {

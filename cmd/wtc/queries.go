@@ -125,16 +125,9 @@ revision. Use "wtc where <sha>" to expand one change's full journey.`,
 			w := tabwriter.NewWriter(out, 2, 4, 2, ' ', 0)
 			_, _ = fmt.Fprintln(w, "CHANGE\tSERVICES\tENVS\tSTATUS\tLATEST\tTITLE")
 			for _, cs := range r.Changesets {
-				status := "in progress"
-				switch {
-				case cs.Failed:
-					status = "failed"
-				case cs.Deployed:
-					status = "deployed"
-				}
 				_, _ = fmt.Fprintf(w, "%s\t%s\t%s\t%s\t%s\t%s\n",
 					short7(cs.Sha), shortList(cs.Services),
-					cmp.Or(strings.Join(cs.Envs, ","), "-"), status,
+					cmp.Or(strings.Join(cs.Envs, ","), "-"), standing(cs),
 					localTime(cs.LastTS), firstLine(cs.Title))
 			}
 			return w.Flush()
@@ -486,4 +479,26 @@ func newHandoffCmd(flags *clientFlags) *cobra.Command {
 	cmd.Flags().StringVar(&slackWebhook, "slack-webhook", "", "post the digest to this Slack incoming-webhook URL instead of printing")
 	cmd.Flags().BoolVar(&asJSON, "json", false, "output JSON")
 	return cmd
+}
+
+// standing says where a change is now. An earlier try that failed doesn't count
+// once a later one worked.
+func standing(c query.Changeset) string {
+	broken := func(s model.Status) bool { return s == model.StatusFailed || s == model.StatusDegraded }
+	var failed []string
+	for _, s := range c.Stages {
+		if broken(s.Status) {
+			failed = append(failed, s.Env)
+		}
+	}
+	switch {
+	case len(failed) > 0:
+		return "failed in " + shortList(failed)
+	case c.Deployed:
+		return "deployed"
+	case c.Build != nil && broken(c.Build.Status):
+		return "build failed"
+	default:
+		return "in progress"
+	}
 }

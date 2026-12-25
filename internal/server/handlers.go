@@ -82,6 +82,7 @@ func (s *Server) handleWhere(w http.ResponseWriter, r *http.Request) {
 		s.queryFailed(w, "where", err)
 		return
 	}
+	report.SortEnvs(s.configView.EnvOrder)
 	s.writeJSON(w, http.StatusOK, report)
 }
 
@@ -147,6 +148,7 @@ func (s *Server) handleChangesets(w http.ResponseWriter, r *http.Request) {
 		s.queryFailed(w, "changesets", err)
 		return
 	}
+	report.SortEnvs(s.configView.EnvOrder)
 	s.writeJSON(w, http.StatusOK, report)
 }
 

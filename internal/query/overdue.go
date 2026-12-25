@@ -651,15 +651,29 @@ var wellKnownStages = []string{
 
 // stages sorts the environments that have a place in the promotion order.
 func stages(envs, order []string) []string {
+	envs = slices.DeleteFunc(slices.Clone(envs), func(env string) bool { return stageOfEnv(env, order) < 0 })
+	slices.SortFunc(envs, byStage(order))
+	return envs
+}
+
+// byStage compares envs by their place in the promotion order. Those without one
+// come last, by name.
+func byStage(order []string) func(a, b string) int {
+	return func(a, b string) int {
+		x, y := stageOfEnv(a, order), stageOfEnv(b, order)
+		if x < 0 || y < 0 {
+			return cmp.Or(cmp.Compare(min(y, 0), min(x, 0)), cmp.Compare(a, b))
+		}
+		return cmp.Compare(x, y)
+	}
+}
+
+// stageOfEnv is an env's place in the promotion order, or -1.
+func stageOfEnv(env string, order []string) int {
 	if len(order) == 0 {
 		order = wellKnownStages
 	}
-	at := func(env string) int {
-		return slices.IndexFunc(order, func(s string) bool { return strings.EqualFold(s, env) })
-	}
-	envs = slices.DeleteFunc(slices.Clone(envs), func(env string) bool { return at(env) < 0 })
-	slices.SortFunc(envs, func(a, b string) int { return cmp.Compare(at(a), at(b)) })
-	return envs
+	return slices.IndexFunc(order, func(s string) bool { return strings.EqualFold(s, env) })
 }
 
 // Headline sums the report up.

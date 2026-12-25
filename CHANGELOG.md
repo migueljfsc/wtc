@@ -139,6 +139,13 @@ Notable changes to wtc. Format loosely follows [Keep a Changelog](https://keepac
 
 ### Fixed
 
+- `wtc changes` says where a change stands now, such as `failed in prod` or `build
+  failed`. A deploy that worked on a second try is no longer listed as failed.
+- `wtc where` and the portal pair a Helm or `wtc wrap` deploy with the pull request that
+  promoted it to that environment. They showed the original one, and counted the time
+  since then.
+- The portal's change panel no longer lists alerts on other services after a deploy.
+- `wtc where` and `wtc changes` list environments in promotion order.
 - **`wtc doctor` only warns about real problems.** Builds, merges and pushes normally
   have no environment and no longer count as unmapped, in `wtc handoff` and the Slack
   digest neither. The wrong-clock warning also counted late deliveries and every run

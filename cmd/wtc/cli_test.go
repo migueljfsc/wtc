@@ -100,3 +100,33 @@ func TestEmptyWindowIsRefused(t *testing.T) {
 		}
 	}
 }
+
+func TestChangesSayWhereTheyStand(t *testing.T) {
+	run := cli(t)
+	record := func(kind, status, env, ref, ts string) {
+		t.Helper()
+		if out, err := run("record", "--kind", kind, "--status", status, "--env", env, "--service", "api", "--ref", ref, "--artifact", "acme/api:sha-"+ref, "--title", kind, "--ts", ts); err != nil {
+			t.Fatalf("record: %v\n%s", err, out)
+		}
+	}
+	record("deploy", "failed", "staging", "a111111", "2026-07-14T10:00:00Z")
+	record("deploy", "succeeded", "staging", "a111111", "2026-07-14T10:10:00Z")
+	record("deploy", "succeeded", "staging", "b222222", "2026-07-14T10:00:00Z")
+	record("deploy", "failed", "prod", "b222222", "2026-07-14T10:10:00Z")
+	record("build", "failed", "", "c333333", "2026-07-14T10:00:00Z")
+	record("build", "succeeded", "", "d444444", "2026-07-14T10:00:00Z")
+	record("deploy", "started", "dev", "e555555", "2026-07-14T10:00:00Z")
+	out, err := run("changes", "--since", "2026-07-14")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for ref, want := range map[string]string{
+		"a111111": " deployed ", "b222222": " failed in prod ", "c333333": " build failed ", "d444444": " in progress ", "e555555": " in progress ",
+	} {
+		_, rest, _ := strings.Cut(out, ref)
+		line, _, _ := strings.Cut(rest, "\n")
+		if !strings.Contains(line, want) {
+			t.Errorf("%s: %q, want%q", ref, line, want)
+		}
+	}
+}

@@ -4,6 +4,8 @@ import (
 	"context"
 	"fmt"
 	"path/filepath"
+	"reflect"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -350,5 +352,58 @@ func TestHandoffCountsWholeWindow(t *testing.T) {
 	}
 	if len(r.Failures) == 2 && r.Failures[0].TS.Before(r.Failures[1].TS) {
 		t.Error("failures must be newest first")
+	}
+}
+
+// helm and wtc wrap deploy a version by its app commit, not by the commit that
+// promoted it. Each env still belongs to the merge that bumped it there.
+func TestWherePairsAnEnvWithItsPromotion(t *testing.T) {
+	st := doraStore(t)
+	at := func(min int) time.Time { return t0.Add(time.Duration(min) * time.Minute) }
+	bump := func(tag string) string {
+		return `{"image_bumps":[{"file":"overlays/prod/k.yaml","new":"` + tag + `"}]}`
+	}
+	for _, e := range []*model.Event{
+		{DedupKey: "code", Kind: model.KindMerge, Ref: shaApp, TS: at(0)},
+		{DedupKey: "dev", Kind: model.KindDeploy, Env: "dev", Ref: shaApp, TS: at(5)},
+		{DedupKey: "promote staging", Kind: model.KindMerge, Env: "staging", Ref: revStaging, Payload: bump("sha-aaa1111"), TS: at(50)},
+		{DedupKey: "promote", Kind: model.KindMerge, Env: "prod", Ref: revProd, Payload: bump("sha-aaa1111"), TS: at(60)},
+		{DedupKey: "prod", Kind: model.KindDeploy, Env: "prod", Ref: shaApp, TS: at(65)},
+		{DedupKey: "again", Kind: model.KindMerge, Env: "prod", Ref: revStaging, Payload: bump("sha-aaa1111"), TS: at(90)},
+	} {
+		e.Source, e.Title = model.SourceGitHub, e.DedupKey
+		ingestEv(t, st, e)
+	}
+	r, err := Where(t.Context(), st, resolver(t), "aaa1111")
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := map[string]string{}
+	for _, e := range r.Envs {
+		got[e.Env] = fmt.Sprintf("%s, %d min", e.Intent.DedupKey, *e.LagMS/60_000)
+	}
+	if want := map[string]string{"dev": "code, 5 min", "prod": "promote, 5 min"}; !reflect.DeepEqual(got, want) {
+		t.Errorf("got %v, want %v", got, want)
+	}
+}
+
+func TestEnvsInPromotionOrder(t *testing.T) {
+	envs := []string{"dev", "pr-7", "prod", "", "staging", "eu"}
+	for _, tt := range []struct{ order, want []string }{
+		{nil, []string{"dev", "staging", "prod", "", "eu", "pr-7"}},
+		{[]string{"eu", "Prod", "dev"}, []string{"eu", "prod", "dev", "", "pr-7", "staging"}},
+	} {
+		w, c := &WhereReport{}, &ChangesetsReport{Changesets: []Changeset{{Envs: slices.Clone(envs)}}}
+		for _, e := range envs {
+			w.Envs = append(w.Envs, WhereEnv{Env: e})
+			c.Changesets[0].Stages = append(c.Changesets[0].Stages, ChangeStage{Env: e})
+		}
+		w.SortEnvs(tt.order)
+		c.SortEnvs(tt.order)
+		for i, want := range tt.want {
+			if w.Envs[i].Env != want || c.Changesets[0].Envs[i] != want || c.Changesets[0].Stages[i].Env != want {
+				t.Errorf("order %v: place %d = %q, %q, %q, want %q", tt.order, i, w.Envs[i].Env, c.Changesets[0].Envs[i], c.Changesets[0].Stages[i].Env, want)
+			}
+		}
 	}
 }
