@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { diffTitle, pendingTitle, versionLabel, versionSegments } from "./versions.ts";
+import { diffTitle, pendingTitle, splitRows, versionLabel, versionSegments } from "./versions.ts";
 
 const c = (artifact: string, ts: string) => ({ artifact, ts });
 const A = "ghcr.io/acme/api:sha-6dc6819";
@@ -53,6 +53,19 @@ test("the title reports only what is behind in the last env", () => {
   assert.equal(diffTitle(two, [same]), "Every service matches");
   assert.equal(diffTitle(["prod"], [same]), "Diff");
   assert.equal(diffTitle([], []), "Diff");
+});
+
+test("services that differ come first, those behind in the last env before the others", () => {
+  const old = "2026-12-23T15:10:00Z";
+  const recent = "2026-12-23T19:18:00Z";
+  const row = (name: string, dev: string, staging: string, prod?: string) => ({
+    name,
+    cells: { dev: c(dev, recent), staging: c(staging, old), ...(prod ? { prod: c(prod, old) } : {}) },
+  });
+  const rows = [row("a", A, A, A), row("b", A, B, A), row("c", A, A, B), row("d", A, A), row("e", A, B, B)];
+  const { different, same } = splitRows(envs, rows);
+  assert.deepEqual(different.map((r) => r.name), ["c", "e", "b", "d"]);
+  assert.deepEqual(same.map((r) => r.name), ["a"]);
 });
 
 test("a run of digits is a date or build number, not a sha", () => {

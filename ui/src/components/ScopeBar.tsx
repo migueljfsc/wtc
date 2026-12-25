@@ -5,24 +5,27 @@ import { useScope, RANGE_PRESETS } from "@/lib/scope";
 import { narrow, prune } from "@/lib/narrow";
 import { useFacets } from "@/lib/queries";
 import { useDebouncedValue } from "@/lib/useDebouncedValue";
-import { toLocalInput, fromLocalInput } from "@/lib/format";
+import { daysAgoISO, toLocalInput, fromLocalInput } from "@/lib/format";
+import { momentRange, type FilterKey, type PageFilters } from "@/lib/pageFilters";
 import { MultiSelect } from "@/components/timeline/MultiSelect";
 import { Input } from "@/components/ui/input";
 import { cn } from "@/lib/utils";
 
 /**
  * The global scope bar: one shared filter (time range + facets + search) that
- * every analytical page reads from the URL. Rendered once in the app shell.
- * Pages the filters don't apply to leave it out.
+ * every analytical page reads from the URL. Rendered once in the app shell, with
+ * the filters the current page uses. The others stay in the URL for the next page.
  */
-export function ScopeBar() {
-  const { scope, setScope, clearFacets, hasFacets } = useScope();
+export function ScopeBar({ page }: { page: PageFilters }) {
+  const { scope, setScope } = useScope();
+  const has = (key: FilterKey) => page.filters.includes(key);
+  const active = page.filters.filter((k) => scope[k] !== "");
   const facets = useFacets();
 
   const offered = facets.data ? narrow(facets.data, scope) : { repos: [], services: [] };
 
   const [showFacets, setShowFacets] = useState(false);
-  const activeFacets = [scope.env, scope.cluster, scope.service, scope.owner, scope.repo].filter(Boolean).length;
+  const activeFacets = active.filter((k) => k !== "q").length;
 
   // The changeset drill-in (?ref=…, exact match) surfaces here as a clearable
   // chip so it reads as one of the top-bar filters, not a hidden one.
@@ -53,16 +56,18 @@ export function ScopeBar() {
 
   return (
     <div className="flex flex-wrap items-center gap-2 px-4 py-2 sm:px-6">
-      <div className="relative w-56 max-[620px]:w-auto max-[620px]:flex-1">
-        <Search className="pointer-events-none absolute left-2.5 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
-        <Input
-          className="h-8 pl-8"
-          aria-label="Search changes"
-          placeholder="Search changes"
-          value={search}
-          onChange={(e) => setSearch(e.target.value)}
-        />
-      </div>
+      {has("q") && (
+        <div className="relative w-56 max-[620px]:w-auto max-[620px]:flex-1">
+          <Search className="pointer-events-none absolute left-2.5 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
+          <Input
+            className="h-8 pl-8"
+            aria-label="Search changes"
+            placeholder="Search changes"
+            value={search}
+            onChange={(e) => setSearch(e.target.value)}
+          />
+        </div>
+      )}
 
       {/* On phones the facets fold behind one button so the page starts higher. */}
       <button
@@ -75,12 +80,12 @@ export function ScopeBar() {
       </button>
 
       <div className={cn("flex-wrap items-center gap-2 min-[621px]:flex", showFacets ? "flex max-[620px]:order-1 max-[620px]:w-full" : "hidden")}>
-      <MultiSelect label="env" value={scope.env} options={facets.data?.envs ?? []} onChange={(v) => setScope({ env: v })} />
-      <MultiSelect label="cluster" value={scope.cluster} options={facets.data?.clusters ?? []} onChange={(v) => setScope({ cluster: v })} searchable />
+      {has("env") && <MultiSelect label="env" value={scope.env} options={facets.data?.envs ?? []} onChange={(v) => setScope({ env: v })} />}
+      {has("cluster") && <MultiSelect label="cluster" value={scope.cluster} options={facets.data?.clusters ?? []} onChange={(v) => setScope({ cluster: v })} searchable />}
       {/* Widest first: an owner has repos, a repo has services. Each narrows the next. */}
-      <MultiSelect label="owner" value={scope.owner} options={facets.data?.owners ?? []} onChange={(v) => setScope(prune(facets.data, scope, { owner: v }))} searchable />
-      <MultiSelect label="repo" value={scope.repo} options={offered.repos} onChange={(v) => setScope(prune(facets.data, scope, { repo: v }))} searchable />
-      <MultiSelect label="service" value={scope.service} options={offered.services} onChange={(v) => setScope({ service: v })} searchable />
+      {has("owner") && <MultiSelect label="owner" value={scope.owner} options={facets.data?.owners ?? []} onChange={(v) => setScope(prune(facets.data, scope, { owner: v }))} searchable />}
+      {has("repo") && <MultiSelect label="repo" value={scope.repo} options={offered.repos} onChange={(v) => setScope(prune(facets.data, scope, { repo: v }))} searchable />}
+      {has("service") && <MultiSelect label="service" value={scope.service} options={offered.services} onChange={(v) => setScope({ service: v })} searchable />}
       </div>
 
       {ref && (
@@ -96,68 +101,111 @@ export function ScopeBar() {
         </span>
       )}
 
-      {hasFacets && (
+      {active.length > 0 && (
         <button
-          onClick={clearFacets}
+          onClick={() => setScope(Object.fromEntries(active.map((k) => [k, ""])))}
           className="text-[13px] text-muted-foreground underline-offset-2 hover:text-foreground hover:underline"
         >
           Clear filters
         </button>
       )}
 
-      {/* Time range — right-aligned, Grafana-style. Custom reveals two
-          datetime inputs; a custom range ending in the past drives the
-          point-in-time views (Diff "as of"). */}
-      <div className="flex flex-wrap items-center gap-1.5 min-[621px]:ml-auto min-[621px]:justify-end">
-        <div className="flex items-center gap-0.5 rounded-lg bg-band p-0.5">
-          <Clock className="mx-1 size-3.5 text-muted-foreground" />
-          {RANGE_PRESETS.map((p) => (
-            <button
-              key={p.key}
-              onClick={() => setScope({ range: p.key })}
-              className={cn(
-                "rounded-md px-2 py-1 text-[13px] font-medium transition-colors",
-                scope.range === p.key
-                  ? "bg-raised text-foreground"
-                  : "text-muted-foreground hover:text-foreground",
-              )}
-            >
-              {p.label}
-            </button>
-          ))}
+      {page.time === "moment" ? <Moment /> : <Period />}
+    </div>
+  );
+}
+
+/** A stretch of time. Custom takes both ends, and one that ends in the past shows pages as of then. */
+function Period() {
+  const { scope, setScope } = useScope();
+  return (
+    <div className="flex flex-wrap items-center gap-1.5 min-[621px]:ml-auto min-[621px]:justify-end">
+      <div className="flex items-center gap-0.5 rounded-lg bg-band p-0.5">
+        <Clock className="mx-1 size-3.5 text-muted-foreground" />
+        {RANGE_PRESETS.map((p) => (
           <button
-            onClick={() => setScope({ range: "custom", since: scope.since, until: scope.until })}
+            key={p.key}
+            onClick={() => setScope({ range: p.key })}
             className={cn(
               "rounded-md px-2 py-1 text-[13px] font-medium transition-colors",
-              scope.range === "custom"
+              scope.range === p.key
                 ? "bg-raised text-foreground"
                 : "text-muted-foreground hover:text-foreground",
             )}
           >
-            Custom
+            {p.label}
           </button>
-        </div>
-
-        {scope.range === "custom" && (
-          <div className="flex flex-wrap items-center gap-1.5 text-[13px] text-muted-foreground">
-            <input
-              type="datetime-local"
-              aria-label="From"
-              value={toLocalInput(scope.since)}
-              onChange={(e) => e.target.value && setScope({ range: "custom", since: fromLocalInput(e.target.value) })}
-              className="h-8 min-w-0 rounded-lg bg-band px-2 text-foreground [&::-webkit-calendar-picker-indicator]:cursor-pointer"
-            />
-            <span>to</span>
-            <input
-              type="datetime-local"
-              aria-label="To"
-              value={toLocalInput(scope.until)}
-              onChange={(e) => e.target.value && setScope({ range: "custom", until: fromLocalInput(e.target.value) })}
-              className="h-8 min-w-0 rounded-lg bg-band px-2 text-foreground [&::-webkit-calendar-picker-indicator]:cursor-pointer"
-            />
-          </div>
-        )}
+        ))}
+        <button
+          onClick={() => setScope({ range: "custom", since: scope.since, until: scope.until })}
+          className={cn(
+            "rounded-md px-2 py-1 text-[13px] font-medium transition-colors",
+            scope.range === "custom"
+              ? "bg-raised text-foreground"
+              : "text-muted-foreground hover:text-foreground",
+          )}
+        >
+          Custom
+        </button>
       </div>
+
+      {scope.range === "custom" && (
+        <div className="flex flex-wrap items-center gap-1.5 text-[13px] text-muted-foreground">
+          <input
+            type="datetime-local"
+            aria-label="From"
+            value={toLocalInput(scope.since)}
+            onChange={(e) => e.target.value && setScope({ range: "custom", since: fromLocalInput(e.target.value) })}
+            className="h-8 min-w-0 rounded-lg bg-band px-2 text-foreground [&::-webkit-calendar-picker-indicator]:cursor-pointer"
+          />
+          <span>to</span>
+          <input
+            type="datetime-local"
+            aria-label="To"
+            value={toLocalInput(scope.until)}
+            onChange={(e) => e.target.value && setScope({ range: "custom", until: fromLocalInput(e.target.value) })}
+            className="h-8 min-w-0 rounded-lg bg-band px-2 text-foreground [&::-webkit-calendar-picker-indicator]:cursor-pointer"
+          />
+        </div>
+      )}
+    </div>
+  );
+}
+
+/** Now, or how it was: for pages that show one state and not a period. */
+function Moment() {
+  const { scope, setScope } = useScope();
+  const past = scope.range === "custom";
+  const choice = (chosen: boolean) =>
+    cn(
+      "rounded-md px-2 py-1 text-[13px] font-medium transition-colors",
+      chosen ? "bg-raised text-foreground" : "text-muted-foreground hover:text-foreground",
+    );
+  return (
+    <div className="flex flex-wrap items-center gap-1.5 min-[621px]:ml-auto min-[621px]:justify-end">
+      <div className="flex items-center gap-0.5 rounded-lg bg-band p-0.5">
+        <Clock className="mx-1 size-3.5 text-muted-foreground" />
+        <button type="button" aria-pressed={!past} onClick={() => setScope({ range: "7d" })} className={choice(!past)}>
+          Now
+        </button>
+        <button
+          type="button"
+          aria-pressed={past}
+          onClick={() => !past && setScope(momentRange(daysAgoISO(1), scope.since))}
+          className={choice(past)}
+        >
+          In the past
+        </button>
+      </div>
+      {past && (
+        <input
+          type="datetime-local"
+          aria-label="As it was on"
+          value={toLocalInput(scope.until)}
+          onChange={(e) => e.target.value && setScope(momentRange(fromLocalInput(e.target.value), scope.since))}
+          className="h-8 min-w-0 rounded-lg bg-band px-2 text-[13px] text-foreground [&::-webkit-calendar-picker-indicator]:cursor-pointer"
+        />
+      )}
     </div>
   );
 }

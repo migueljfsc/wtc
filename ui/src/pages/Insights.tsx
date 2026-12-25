@@ -76,8 +76,8 @@ export function Insights() {
               { label: "Events", value: activity.data ? totals.events.toLocaleString() : "—" },
               { label: "Deploys", value: deploys.data ? totals.deployTotal.toLocaleString() : "—" },
               {
-                label: "Deploy failure rate",
-                value: deploys.data ? pct(totals.deployFailed, totals.deployTotal) : "—",
+                label: "Failed deploys",
+                value: deploys.data ? `${totals.deployFailed.toLocaleString()} (${pct(totals.deployFailed, totals.deployTotal)})` : "—",
                 failed: totals.deployFailed > 0,
               },
             ]}
@@ -106,6 +106,10 @@ export function Insights() {
                 { label: "Incidents", value: dora.data.overall.incidents.toLocaleString() },
               ]}
             />
+            <p className="mt-3 max-w-[70ch] text-[13px] text-muted-foreground">
+              The change failure rate also counts deploys that went through but were followed by an alert or a rollback in the
+              same environment within {duration(dora.data.window_seconds * 1000)}.
+            </p>
             {doraEnvs.length > 0 && (
               <div className="mt-5 overflow-x-auto">
                 <table className="w-full max-w-3xl min-w-md text-right">
@@ -113,7 +117,7 @@ export function Insights() {
                     <tr>
                       <th scope="col" className="py-1.5 text-left font-medium">Env</th>
                       <th scope="col" className="py-1.5 font-medium">Deploys</th>
-                      <th scope="col" className="py-1.5 font-medium">Failure rate</th>
+                      <th scope="col" className="py-1.5 font-medium">Change failure rate</th>
                       <th scope="col" className="py-1.5 font-medium">Time to recover</th>
                       <th scope="col" className="py-1.5 font-medium">Lead time</th>
                     </tr>

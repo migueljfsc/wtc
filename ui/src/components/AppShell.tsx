@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { Link, NavLink, Outlet, useLocation } from "react-router-dom";
 import { LogOut, Menu as MenuIcon, Moon, Search, Settings, SlidersHorizontal, Sun } from "lucide-react";
 import { FindDialog } from "@/components/FindDialog";
+import { FirstSource } from "@/components/FirstSource";
 import { Logo } from "@/components/Logo";
 import { Menu } from "@/components/Menu";
 import { ScopeBar } from "@/components/ScopeBar";
@@ -9,7 +10,8 @@ import { useTheme } from "@/components/ThemeProvider";
 import { useAuth } from "@/auth/AuthProvider";
 import { config } from "@/lib/config";
 import { DEFAULT_EPHEMERAL, setEnvOrder, setEphemeralPattern } from "@/lib/envOrder";
-import { useConfig } from "@/lib/queries";
+import { pageFilters } from "@/lib/pageFilters";
+import { useConfig, useFacets } from "@/lib/queries";
 import { useLiveUpdates } from "@/lib/useLiveUpdates";
 import { useScopedLink } from "@/lib/useScopedLink";
 import { cn } from "@/lib/utils";
@@ -21,9 +23,6 @@ const NAV = [
   { to: "/services", label: "Services" },
   { to: "/insights", label: "Insights" },
 ];
-
-// Pages the shared filters don't apply to.
-const NO_SCOPE = ["/configuration", "/settings"];
 
 const FINDABLE = [...NAV, { to: "/configuration", label: "Configuration" }, { to: "/settings", label: "Settings" }];
 const SHORTCUT = /Mac|iPhone|iPad/.test(navigator.platform) ? "⌘K" : "Ctrl K";
@@ -56,6 +55,9 @@ export function AppShell() {
   setEphemeralPattern(ephemeral);
   setEnvOrder(envOrder);
   const link = useScopedLink();
+  const page = pageFilters(pathname);
+  // Nothing has ever arrived, so every page about changes would be empty.
+  const fresh = useFacets().data?.sources.length === 0;
   const dark = resolvedTheme === "dark";
 
   const [finding, setFinding] = useState(false);
@@ -131,9 +133,9 @@ export function AppShell() {
           </Menu>
         </div>
       </header>
-      {!NO_SCOPE.some((p) => pathname.startsWith(p)) && <ScopeBar />}
+      {page && !fresh && <ScopeBar page={page} />}
       <main className="flex-1 px-4 pt-4 pb-12 sm:px-6">
-        <Outlet key={[ephemeral, ...envOrder].join(" ")} />
+        {page && fresh ? <FirstSource /> : <Outlet key={[ephemeral, ...envOrder].join(" ")} />}
       </main>
       {finding && <FindDialog pages={FINDABLE} onClose={() => setFinding(false)} />}
     </div>

@@ -32,11 +32,6 @@ export interface Scope {
   until: string; // resolved ISO
 }
 
-/** The scope keys owned in the URL. Other params (e.g. a changeset `ref`, the
- *  Where `ref`) are preserved untouched. */
-const FACET_KEYS = ["env", "cluster", "service", "owner", "repo", "q"] as const;
-type FacetKey = (typeof FACET_KEYS)[number];
-
 function resolve(params: URLSearchParams): Scope {
   const range = ((params.get("range") as RangePreset) || DEFAULT_RANGE);
   let since: string;
@@ -103,14 +98,5 @@ export function useScope() {
     [setParams],
   );
 
-  /** Clear the facet filters but keep the time range. */
-  const clearFacets = useCallback(() => {
-    const empty: ScopePatch = {};
-    for (const k of FACET_KEYS) empty[k as FacetKey] = "";
-    setScope(empty);
-  }, [setScope]);
-
-  const hasFacets = FACET_KEYS.some((k) => scope[k] !== "");
-
-  return { scope, setScope, clearFacets, hasFacets };
+  return { scope, setScope };
 }

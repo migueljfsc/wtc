@@ -14,10 +14,13 @@ type Service = components["schemas"]["PendingService"];
 /** The version as the bars above write it. */
 const label = (version: string) => versionLabel({ artifact: `:${version}`, ts: "" });
 
+const SHOWN = 10;
+
 /** What promoting one environment to the next would ship, service by service. */
 export function PendingChanges({ from, to, at, scope }: { from: string; to: string; at?: string; scope: AggScope }) {
   const pending = usePending(from, to, at, scope);
   const [copied, setCopied] = useState<string>();
+  const [all, setAll] = useState(false);
   const report = pending.data;
   if (pending.isLoading) return null; // the bars above are there already
   if (pending.error) return <div className="mt-10"><Notice tone="failed">The changes between {from} and {to} didn’t load. Reload the page to try again.</Notice></div>;
@@ -38,7 +41,17 @@ export function PendingChanges({ from, to, at, scope }: { from: string; to: stri
           </Button>
         )}
       </div>
-      {report.services.map((s) => <Step key={s.service} step={s} from={from} to={to} now={now} />)}
+      {(all ? report.services : report.services.slice(0, SHOWN)).map((s) => <Step key={s.service} step={s} from={from} to={to} now={now} />)}
+      {report.services.length > SHOWN && (
+        <button
+          type="button"
+          aria-expanded={all}
+          onClick={() => setAll((v) => !v)}
+          className="text-[13px] font-medium text-primary underline-offset-4 hover:underline"
+        >
+          {all ? "Show fewer" : `Show all ${report.services.length} services`}
+        </button>
+      )}
     </section>
   );
 }

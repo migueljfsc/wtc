@@ -4,12 +4,12 @@ import { useAggScope } from "@/lib/useAggScope";
 import { useScope } from "@/lib/scope";
 import { windowEnd } from "@/lib/scopeParams";
 import { isEphemeral, orderEnvs } from "@/lib/envOrder";
-import { diffTitle } from "@/lib/versions";
+import { diffTitle, splitRows } from "@/lib/versions";
 import { dateTime } from "@/lib/format";
 import { HeatKey } from "@/components/HeatKey";
 import { Notice, PageHead } from "@/components/Page";
 import { PendingChanges } from "@/components/PendingChanges";
-import { VersionBars } from "@/components/VersionBars";
+import { VersionBars, type VersionRow } from "@/components/VersionBars";
 
 export function Diff() {
   const { scope } = useScope();
@@ -81,11 +81,7 @@ export function Diff() {
         <Notice>No deploys match these filters.</Notice>
       ) : (
         <>
-          <VersionBars
-            envs={matrix.data?.envs ?? []}
-            rows={rows.map((r) => ({ name: r.service, cells: r.cells }))}
-            now={now}
-          />
+          <Rows key={selected.join()} envs={matrix.data?.envs ?? []} services={rows} now={now} />
           <p className="mt-4 text-[13px] text-muted-foreground">
             A joined bar means those environments run the same version. An outlined one hasn’t caught up with the first environment.
           </p>
@@ -99,6 +95,48 @@ export function Diff() {
             />
           )}
         </>
+      )}
+    </>
+  );
+}
+
+const SHOWN = 20;
+
+/** The services that differ first. A long list keeps the rest behind a button. */
+function Rows({ envs, services, now }: {
+  envs: string[];
+  services: { service: string; cells: VersionRow["cells"] }[];
+  now?: number;
+}) {
+  const [all, setAll] = useState(false);
+  const { different, same } = useMemo(() => {
+    const rows = services.map((s) => ({ name: s.service, cells: s.cells }));
+    return splitRows(envs, rows);
+  }, [envs, services]);
+  const sorted = [...different, ...same];
+  // In a long list only what differs matters, unless nothing does.
+  const long = sorted.length > SHOWN;
+  const first = long ? (different.length > 0 ? different : same).slice(0, SHOWN) : sorted;
+  const hidden = services.length - first.length;
+  return (
+    <>
+      <VersionBars envs={envs} rows={all ? sorted : first} now={now} />
+      {hidden > 0 && (
+        <div className="mt-3 flex flex-wrap items-baseline gap-x-3 text-[13px]">
+          <button
+            type="button"
+            aria-expanded={all}
+            onClick={() => setAll((v) => !v)}
+            className="font-medium text-primary underline-offset-4 hover:underline"
+          >
+            {all ? "Show fewer" : `Show all ${services.length} services`}
+          </button>
+          {!all && different.length > 0 && same.length > 0 && (
+            <span className="text-muted-foreground">
+              {same.length} {same.length === 1 ? "service runs" : "services run"} the same version everywhere
+            </span>
+          )}
+        </div>
       )}
     </>
   );

@@ -98,6 +98,21 @@ export function versionSegments(envs: string[], cells: Cells): Segment[] {
   return segments;
 }
 
+/** The services that differ, those behind in prod (or the last stage) first, and the rest. */
+export function splitRows<R extends { cells: Cells }>(envs: string[], rows: R[]): { different: R[]; same: R[] } {
+  const target = targetEnv(envs);
+  const behind: R[] = [];
+  const other: R[] = [];
+  const same: R[] = [];
+  for (const row of rows) {
+    const segments = versionSegments(envs, row.cells);
+    if (segments.length <= 1) same.push(row);
+    else if (segments.some((s) => s.behind && s.envs.includes(target!))) behind.push(row);
+    else other.push(row);
+  }
+  return { different: [...behind, ...other], same };
+}
+
 /** States the finding for prod (or the last stage), or falls back to the page name. */
 export function diffTitle(envs: string[], rows: { cells: Cells }[]): string {
   if (envs.length < 2 || rows.length === 0) return "Diff";

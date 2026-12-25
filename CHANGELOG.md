@@ -6,6 +6,8 @@ Notable changes to wtc. Format loosely follows [Keep a Changelog](https://keepac
 
 ### Added
 
+- **A new installation shows how to connect the first source** instead of empty pages,
+  says which ones are set up already, and switches to the Board when something arrives.
 - **The CLI says what went wrong and what to do.** A name the ledger has never seen
   gets a hint (`no environment is called "prdo"; did you mean prod?`), an empty server
   points to `wtc doctor` and `wtc demo`, and a missing or wrong token names
@@ -80,6 +82,13 @@ Notable changes to wtc. Format loosely follows [Keep a Changelog](https://keepac
 
 ### Changed
 
+- **The portal's filter bar only has the filters the page uses.** Diff asks for a
+  moment (Now, or In the past) instead of a period. Filters set elsewhere are kept for
+  the next page.
+- Diff lists the services that differ first, those behind in prod at the top. Long
+  lists on Diff and the Board start with 20 entries, and the rest is one click away.
+- Insights explains why the change failure rate is higher than the share of failed
+  deploys.
 - `wtc log` and `wtc export` refuse a `--kind` or `--status` that doesn't exist, and
   commands refuse arguments they used to ignore, such as `wtc log prod`.
 - `wtc changes` lists at most three services per change; `--json` has all of them.

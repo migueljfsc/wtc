@@ -117,12 +117,12 @@ function BoardRow({ row, columns, now, selected }: {
 
 // Trouble comes before history. Long groups open on demand.
 const GROUPS: { group: Group; title: (target?: string) => string; first: number }[] = [
-  { group: "waiting", title: (t) => `Waiting for ${t}`, first: Infinity },
-  { group: "stopped", title: () => "Stopped", first: Infinity },
+  { group: "waiting", title: (t) => `Waiting for ${t}`, first: 20 },
+  { group: "stopped", title: () => "Stopped", first: 20 },
   { group: "reached", title: (t) => `Reached ${t}`, first: 12 },
   { group: "undeployed", title: () => "Not deployed yet", first: 4 },
   { group: "replaced", title: () => "Replaced by a newer change", first: 0 },
-  { group: "all", title: () => "Newest first", first: 50 },
+  { group: "all", title: () => "Newest first", first: 20 },
 ];
 
 function BoardGroup({ title, rows, first, selected, ...rest }: {
