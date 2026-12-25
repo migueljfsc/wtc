@@ -6,6 +6,15 @@ Notable changes to wtc. Format loosely follows [Keep a Changelog](https://keepac
 
 ### Added
 
+- **The CLI says what went wrong and what to do.** A name the ledger has never seen
+  gets a hint (`no environment is called "prdo"; did you mean prod?`), an empty server
+  points to `wtc doctor` and `wtc demo`, and a missing or wrong token names
+  `WTC_API_TOKEN`. Hints go to stderr and are left out with `--json`.
+- **`wtc log` and `wtc export` filter by `--source` and `--actor`**, `wtc export` also
+  by `--cluster` and `--owner`, and `wtc changes` by `--env`, `--cluster`, `--service`
+  and `--owner`.
+- `--since`, `--until` and `--at` also take `today`, `yesterday`, `2026-07-01` and
+  `"2026-07-01 09:30"`, in local time.
 - **`wtc overdue` lists what should have happened by now and didn't**: promotions
   that were merged and never deployed, runs that never finished, versions that wait
   longer than usual for the next environment, and sources that went quiet. It learns
@@ -71,6 +80,9 @@ Notable changes to wtc. Format loosely follows [Keep a Changelog](https://keepac
 
 ### Changed
 
+- `wtc log` and `wtc export` refuse a `--kind` or `--status` that doesn't exist, and
+  commands refuse arguments they used to ignore, such as `wtc log prod`.
+- `wtc changes` lists at most three services per change; `--json` has all of them.
 - **Large answers are compressed.** The API sends JSON gzipped to clients that accept
   it, which makes the Board's data about 13 times smaller.
 - The Board and `wtc changes` show the title and author of the pull request a

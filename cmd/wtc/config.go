@@ -18,6 +18,7 @@ func newConfigCmd(flags *clientFlags) *cobra.Command {
 	var asJSON bool
 	cmd := &cobra.Command{
 		Use:   "config",
+		Args:  noArgs,
 		Short: "Show the server's effective configuration (secrets masked)",
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			r, err := flags.resolve().Config(cmd.Context())

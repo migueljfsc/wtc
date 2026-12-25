@@ -19,7 +19,7 @@ nothing to run by hand.
 It can only look, whatever the token. Prefer one from auth.read_tokens, so the
 token in the assistant's config can't change anything either.`,
 		Example: `  claude mcp add wtc -e WTC_SERVER=https://wtc.example.com -e WTC_API_TOKEN=... -- wtc mcp`,
-		Args:    cobra.NoArgs,
+		Args:    noArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			return mcpserver.New(flags.resolve(), version).Run(cmd.Context(), &mcp.StdioTransport{})
 		},

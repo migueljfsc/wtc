@@ -95,7 +95,7 @@ func (s *Store) defaultMatrixEnvs(ctx context.Context, asOf time.Time, ephemeral
 		args = append(args, model.FormatTS(asOf))
 	}
 	q += ` ORDER BY env LIMIT ?`
-	args = append(args, maxFacetValues)
+	args = append(args, MaxFacetValues)
 	rows, err := s.readDB.QueryContext(ctx, q, args...)
 	if err != nil {
 		return nil, fmt.Errorf("matrix envs: %w", err)

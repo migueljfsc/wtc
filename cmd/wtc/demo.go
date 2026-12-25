@@ -18,6 +18,7 @@ func newDemoCmd(flags *clientFlags) *cobra.Command {
 
 	cmd := &cobra.Command{
 		Use:   "demo",
+		Args:  noArgs,
 		Short: "Seed a synthetic week of change events (posts to /ingest/generic)",
 		Long: `Seed a self-contained synthetic history — builds, deploys promoted
 dev → staging → prod with realistic lag, a few build failures, ephemeral

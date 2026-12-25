@@ -5,18 +5,18 @@ import (
 	"fmt"
 	"io"
 	"net/url"
+	"slices"
 	"strings"
 	"text/tabwriter"
-	"time"
 
 	"github.com/spf13/cobra"
 
-	"github.com/migueljfsc/wtc/internal/model"
 	"github.com/migueljfsc/wtc/internal/query"
 )
 
 func newPendingCmd(flags *clientFlags) *cobra.Command {
-	var service, owner, at string
+	var at string
+	var filter filters
 	var asJSON, asMarkdown bool
 	cmd := &cobra.Command{
 		Use:   "pending <from> <to>",
@@ -28,24 +28,17 @@ so far. It changes nothing.
 Pull requests that only bump an image tag are left out. Changes are found by merge
 time, so a version built from another branch can mislead the list; the compare link
 is there to check.`,
-		Args: cobra.ExactArgs(2),
+		Args: needArgs(2),
 		Example: `  wtc pending staging prod
   wtc pending staging prod --service api
   wtc pending staging prod --markdown | pbcopy   # for the promotion PR`,
 		RunE: func(cmd *cobra.Command, args []string) error {
 			params := url.Values{"from": {args[0]}, "to": {args[1]}}
-			if at != "" {
-				ts, err := model.ParseTimeRef(at, time.Now())
-				if err != nil {
-					return fmt.Errorf("--at: %w", err)
-				}
-				params.Set("at", model.FormatTS(ts))
+			if err := setWhen(params, "at", at); err != nil {
+				return err
 			}
-			if service != "" {
-				params.Set("service", service)
-			}
-			if owner != "" {
-				params.Set("owner", owner)
+			if err := filter.apply(params); err != nil {
+				return err
 			}
 			r, err := flags.resolve().Pending(cmd.Context(), params)
 			if err != nil {
@@ -59,13 +52,19 @@ is there to check.`,
 				_, err = io.WriteString(out, r.Markdown)
 				return err
 			default:
-				return printPending(out, &r.PendingReport)
+				if err := printPending(out, &r.PendingReport); err != nil {
+					return err
+				}
+				inBoth := len(r.Same) > 0 || slices.ContainsFunc(r.Services, func(s query.PendingService) bool { return s.Current != "" })
+				if !inBoth {
+					explainNothing(cmd, flags, map[string]string{"env": args[0] + "," + args[1]}, filter.values())
+				}
+				return nil
 			}
 		},
 	}
-	cmd.Flags().StringVar(&service, "service", "", "only these services (comma-separated)")
-	cmd.Flags().StringVar(&owner, "owner", "", "only services of these teams (comma-separated)")
-	cmd.Flags().StringVar(&at, "at", "", "as of a past moment: 2h, 7d, or RFC3339")
+	filter = addFilters(cmd, "service", "owner")
+	cmd.Flags().StringVar(&at, "at", "", "as of a past moment: 2h, 7d, yesterday, 2026-07-01")
 	cmd.Flags().BoolVar(&asMarkdown, "markdown", false, "output Markdown for a pull request")
 	cmd.Flags().BoolVar(&asJSON, "json", false, "output JSON")
 	cmd.MarkFlagsMutuallyExclusive("markdown", "json")

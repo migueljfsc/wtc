@@ -273,9 +273,9 @@ type FacetLink struct {
 	Owner   string `json:"owner"`
 }
 
-// maxFacetValues caps each dimension so a high-cardinality column (many
+// MaxFacetValues caps each dimension so a high-cardinality column (many
 // actors/ephemeral envs) can't return an unbounded list.
-const maxFacetValues = 500
+const MaxFacetValues = 500
 
 // maxFacetLinks caps the combinations the same way.
 const maxFacetLinks = 5000
@@ -315,7 +315,7 @@ func (s *Store) Facets(ctx context.Context) (*Facets, error) {
 		delete(seen[i], "")
 		out := slices.AppendSeq([]string{}, maps.Keys(seen[i])) // [] in JSON, never null
 		slices.Sort(out)
-		return out[:min(len(out), maxFacetValues)]
+		return out[:min(len(out), MaxFacetValues)]
 	}
 	f := &Facets{
 		Sources: values(0), Envs: values(1), Clusters: values(2), Services: values(3),

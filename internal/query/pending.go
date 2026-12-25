@@ -503,6 +503,9 @@ func (r *PendingReport) Headline() string {
 	if len(r.Services) == 0 {
 		return fmt.Sprintf("%s to %s: nothing to promote", r.From, r.To)
 	}
+	if n == 0 && atLeast {
+		return fmt.Sprintf("%s to %s: %s, with changes that aren't known", r.From, r.To, count(len(r.Services), "service"))
+	}
 	least := ""
 	if atLeast {
 		least = "at least "

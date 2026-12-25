@@ -28,7 +28,7 @@ func cli(t *testing.T) func(args ...string) (string, error) {
 		root := newRootCmd()
 		root.SetOut(&out)
 		root.SetErr(&out)
-		root.SetArgs(append(args, "--server", ts.URL, "--token", "t"))
+		root.SetArgs(append([]string{"--server", ts.URL, "--token", "t"}, args...))
 		err := root.Execute()
 		return out.String(), err
 	}

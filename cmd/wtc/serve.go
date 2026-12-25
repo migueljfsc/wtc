@@ -34,6 +34,7 @@ func newServeCmd() *cobra.Command {
 
 	cmd := &cobra.Command{
 		Use:   "serve",
+		Args:  noArgs,
 		Short: "Run the wtc daemon (ingest HTTP + query API)",
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			// A config file is optional unless --config was given explicitly.

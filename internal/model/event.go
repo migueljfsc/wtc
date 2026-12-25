@@ -4,6 +4,7 @@ package model
 
 import (
 	"fmt"
+	"slices"
 	"sync"
 	"time"
 
@@ -87,6 +88,9 @@ var validKinds = map[Kind]bool{
 	KindAlert: true, KindManual: true,
 }
 
+// Kinds lists the known kinds by name.
+func Kinds() []string { return names(validKinds) }
+
 // ValidKind reports whether k is a known kind.
 func ValidKind(k Kind) bool { return validKinds[k] }
 
@@ -104,6 +108,18 @@ const (
 var validStatuses = map[Status]bool{
 	StatusStarted: true, StatusSucceeded: true, StatusFailed: true,
 	StatusDegraded: true, StatusUnknown: true,
+}
+
+// Statuses lists the known statuses by name.
+func Statuses() []string { return names(validStatuses) }
+
+func names[T ~string](set map[T]bool) []string {
+	out := make([]string, 0, len(set))
+	for v := range set {
+		out = append(out, string(v))
+	}
+	slices.Sort(out)
+	return out
 }
 
 // ValidStatus reports whether s is a known status.

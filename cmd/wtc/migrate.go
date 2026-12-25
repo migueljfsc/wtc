@@ -17,6 +17,7 @@ func newMigrateCmd() *cobra.Command {
 
 	cmd := &cobra.Command{
 		Use:   "migrate",
+		Args:  noArgs,
 		Short: "Copy a sqlite ledger into postgres (offline, idempotent)",
 		Long: "Copies events, poller watermarks, and config overrides from the sqlite\n" +
 			"ledger into a postgres database, creating the schema if needed. Run with\n" +

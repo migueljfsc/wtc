@@ -13,7 +13,7 @@ import (
 )
 
 func newOverdueCmd(flags *clientFlags) *cobra.Command {
-	var service, owner string
+	var filter filters
 	var asJSON, exitCode bool
 	cmd := &cobra.Command{
 		Use:   "overdue",
@@ -24,14 +24,11 @@ have gone quiet.
 
 "Usual" is how long the same thing took in the last 30 days. wtc can only say what
 it has heard: a lost webhook looks like a deploy that never came.`,
-		Args: cobra.NoArgs,
+		Args: noArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			params := url.Values{}
-			if service != "" {
-				params.Set("service", service)
-			}
-			if owner != "" {
-				params.Set("owner", owner)
+			if err := filter.apply(params); err != nil {
+				return err
 			}
 			r, err := flags.resolve().Overdue(cmd.Context(), params)
 			if err != nil {
@@ -41,6 +38,9 @@ it has heard: a lost webhook looks like a deploy that never came.`,
 				err = jsonOut(cmd, r)
 			} else {
 				err = printOverdue(cmd.OutOrStdout(), &r)
+				if len(r.Items) == 0 {
+					explainNothing(cmd, flags, filter.values())
+				}
 			}
 			if err == nil && exitCode && len(r.Items) > 0 {
 				return errors.New(r.Headline())
@@ -48,8 +48,7 @@ it has heard: a lost webhook looks like a deploy that never came.`,
 			return err
 		},
 	}
-	cmd.Flags().StringVar(&service, "service", "", "only these services (comma-separated)")
-	cmd.Flags().StringVar(&owner, "owner", "", "only services of these teams (comma-separated)")
+	filter = addFilters(cmd, "service", "owner")
 	cmd.Flags().BoolVar(&exitCode, "exit-code", false, "fail when anything is overdue")
 	cmd.Flags().BoolVar(&asJSON, "json", false, "output JSON")
 	return cmd

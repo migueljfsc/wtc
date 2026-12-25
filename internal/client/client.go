@@ -6,6 +6,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -51,12 +52,21 @@ func (c *Client) send(hc *http.Client, req *http.Request) (*http.Response, error
 	}
 	resp, err := hc.Do(req)
 	if err != nil {
-		return nil, fmt.Errorf("wtc server unreachable at %s: %w", c.base, err)
+		if wrapped := (*url.Error)(nil); errors.As(err, &wrapped) {
+			err = wrapped.Err // without the whole query in the message
+		}
+		return nil, fmt.Errorf("wtc server unreachable at %s (set WTC_SERVER or --server to change it): %w", c.base, err)
 	}
 	if resp.StatusCode < http.StatusBadRequest {
 		return resp, nil
 	}
 	defer func() { _ = resp.Body.Close() }()
+	if resp.StatusCode == http.StatusUnauthorized {
+		if c.token == "" {
+			return nil, fmt.Errorf("the wtc server at %s needs an API token; set WTC_API_TOKEN or --token", c.base)
+		}
+		return nil, fmt.Errorf("the wtc server at %s doesn't accept this API token; check WTC_API_TOKEN or --token", c.base)
+	}
 	var apiErr server.ErrorResponse
 	data, _ := io.ReadAll(io.LimitReader(resp.Body, maxErrorBytes))
 	if json.Unmarshal(data, &apiErr) == nil && apiErr.Error != "" {
@@ -144,6 +154,13 @@ func (c *Client) Diff(ctx context.Context, a, b string, at time.Time) (query.Dif
 		params.Set("at", model.FormatTS(at))
 	}
 	err := c.do(ctx, http.MethodGet, "/api/diff?"+params.Encode(), nil, &out)
+	return out, err
+}
+
+// Facets lists the values the ledger knows per dimension.
+func (c *Client) Facets(ctx context.Context) (store.Facets, error) {
+	var out store.Facets
+	err := c.do(ctx, http.MethodGet, "/api/facets", nil, &out)
 	return out, err
 }
 

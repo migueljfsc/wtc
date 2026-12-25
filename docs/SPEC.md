@@ -236,7 +236,8 @@ v1 (they bootstrap auth; the RBAC non-goal stands).
 ```
 wtc init                        # scaffold wtc.yaml, print wiring checklists
 wtc serve [--config wtc.yaml]
-wtc log [--env E] [--service S] [--kind K] [--since 2h] [--until T] [-q text] [--json]
+wtc log [--env E] [--cluster C] [--service S] [--repo R] [--owner O] [--actor A] [--source S] [--kind K] [--status S]
+        [--since 2h] [--until T] [-q text] [--json]
 wtc where <sha|tag> [--json]
 wtc diff <envA> <envB> [--json]
 wtc pending <from> <to> [--service S] [--owner O] [--at T] [--markdown|--json]

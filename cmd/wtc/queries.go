@@ -4,8 +4,8 @@ import (
 	"cmp"
 	"encoding/json"
 	"fmt"
-	"net/url"
 	"regexp"
+	"slices"
 	"strings"
 	"text/tabwriter"
 	"time"
@@ -28,7 +28,7 @@ func newWhereCmd(flags *clientFlags) *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "where <sha|tag>",
 		Short: "Trace a change: build → intent (merge/push) → applied per env",
-		Args:  cobra.ExactArgs(1),
+		Args:  needArgs(1),
 		Example: `  wtc where 4f2a91c
   wtc where ghcr.io/org/app:sha-4f2a91c --json`,
 		RunE: func(cmd *cobra.Command, args []string) error {
@@ -41,6 +41,16 @@ func newWhereCmd(flags *clientFlags) *cobra.Command {
 			}
 			out := cmd.OutOrStdout()
 
+			if len(r.Builds)+len(r.Envs) == 0 {
+				if r.Sha != "" {
+					_, _ = fmt.Fprintf(out, "nothing is recorded about %s\n", r.Sha)
+					return nil
+				}
+				for _, n := range r.Notes {
+					_, _ = fmt.Fprintln(out, n)
+				}
+				return nil
+			}
 			_, _ = fmt.Fprintf(out, "%s\n", r.Sha)
 			for _, b := range r.Builds {
 				_, _ = fmt.Fprintf(out, "  BUILD    %s  %s  %s  %s\n",
@@ -80,17 +90,22 @@ func newWhereCmd(flags *clientFlags) *cobra.Command {
 func newChangesCmd(flags *clientFlags) *cobra.Command {
 	var asJSON bool
 	var since, until string
+	var filter filters
 	cmd := &cobra.Command{
 		Use:   "changes",
+		Args:  noArgs,
 		Short: "List logical changes (build → merge → per-env deploys, grouped by sha)",
 		Long: `Collapses every event carrying one app commit sha — its build, merge/push,
 and per-env deploys — into a single change, newest first. A change spans all
 the envs it reached even though each env's deploy is a distinct manifests
 revision. Use "wtc where <sha>" to expand one change's full journey.`,
-		Example: "  wtc changes --since 7d\n  wtc changes --since 24h --json",
+		Example: "  wtc changes --since 7d\n  wtc changes --service api --env prod\n  wtc changes --since 24h --json",
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			params, err := periodParams(since, until)
 			if err != nil {
+				return err
+			}
+			if err := filter.apply(params); err != nil {
 				return err
 			}
 
@@ -104,6 +119,7 @@ revision. Use "wtc where <sha>" to expand one change's full journey.`,
 			out := cmd.OutOrStdout()
 			if len(r.Changesets) == 0 {
 				_, _ = fmt.Fprintln(out, "no changes with a resolvable sha in the window")
+				explainNothing(cmd, flags, filter.values())
 				return nil
 			}
 			w := tabwriter.NewWriter(out, 2, 4, 2, ' ', 0)
@@ -117,15 +133,16 @@ revision. Use "wtc where <sha>" to expand one change's full journey.`,
 					status = "deployed"
 				}
 				_, _ = fmt.Fprintf(w, "%s\t%s\t%s\t%s\t%s\t%s\n",
-					short7(cs.Sha), cmp.Or(strings.Join(cs.Services, ","), "-"),
+					short7(cs.Sha), shortList(cs.Services),
 					cmp.Or(strings.Join(cs.Envs, ","), "-"), status,
 					localTime(cs.LastTS), firstLine(cs.Title))
 			}
 			return w.Flush()
 		},
 	}
-	cmd.Flags().StringVar(&since, "since", "7d", "window start: 2h, 7d, or RFC3339")
-	cmd.Flags().StringVar(&until, "until", "", "window end: duration ago or RFC3339 (default now)")
+	filter = addFilters(cmd, "env", "cluster", "service", "owner")
+	cmd.Flags().StringVar(&since, "since", "7d", "window start: 2h, 7d, yesterday, 2026-07-01")
+	cmd.Flags().StringVar(&until, "until", "", "window end, like --since (default now)")
 	cmd.Flags().BoolVar(&asJSON, "json", false, "output JSON")
 	return cmd
 }
@@ -149,6 +166,7 @@ func newDoraCmd(flags *clientFlags) *cobra.Command {
 	var since, until, window string
 	cmd := &cobra.Command{
 		Use:   "dora",
+		Args:  noArgs,
 		Short: "Deploy-quality metrics: change-failure rate and MTTR, by env and team",
 		Long: `Change-failure rate (deploys that failed or were followed by an alert or
 rollback in the same env within --window) and MTTR (mean alert firing→resolved),
@@ -208,8 +226,8 @@ deploy) per env. Deploy frequency is on the portal's Insights page.`,
 			return nil
 		},
 	}
-	cmd.Flags().StringVar(&since, "since", "30d", "window start: 2h, 30d, or RFC3339")
-	cmd.Flags().StringVar(&until, "until", "", "window end: duration ago or RFC3339 (default now)")
+	cmd.Flags().StringVar(&since, "since", "30d", "window start: 2h, 30d, yesterday, 2026-07-01")
+	cmd.Flags().StringVar(&until, "until", "", "window end, like --since (default now)")
 	cmd.Flags().StringVar(&window, "window", "", "deploy→failure attribution span, e.g. 60m (default 1h)")
 	cmd.Flags().BoolVar(&asJSON, "json", false, "output JSON")
 	return cmd
@@ -231,7 +249,7 @@ func newDiffCmd(flags *clientFlags) *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "diff <envA> <envB>",
 		Short: "Compare what is running in two environments",
-		Args:  cobra.ExactArgs(2),
+		Args:  needArgs(2),
 		Example: "  wtc diff staging prod\n" +
 			"  wtc diff staging prod --at 24h        # what differed a day ago\n" +
 			"  wtc diff staging prod --at 2026-07-01T00:00:00Z",
@@ -239,7 +257,7 @@ func newDiffCmd(flags *clientFlags) *cobra.Command {
 			var at time.Time
 			if atStr != "" {
 				var err error
-				if at, err = model.ParseTimeRef(atStr, time.Now()); err != nil {
+				if at, err = parseWhen(atStr, time.Now()); err != nil {
 					return fmt.Errorf("--at: %w", err)
 				}
 			}
@@ -286,11 +304,14 @@ func newDiffCmd(flags *clientFlags) *cobra.Command {
 			if len(r.Rows) == 0 {
 				_, _ = fmt.Fprintf(out, "no services with successful deploys in %s or %s\n", r.EnvA, r.EnvB)
 			}
+			if !slices.ContainsFunc(r.Rows, func(row query.DiffRow) bool { return row.OnlyIn == "" }) {
+				explainNothing(cmd, flags, map[string]string{"env": args[0] + "," + args[1]})
+			}
 			return nil
 		},
 	}
 	cmd.Flags().BoolVar(&asJSON, "json", false, "output JSON")
-	cmd.Flags().StringVar(&atStr, "at", "", "point-in-time: reconstruct state as of 2h, 7d, or RFC3339")
+	cmd.Flags().StringVar(&atStr, "at", "", "as of a past moment: 2h, 7d, yesterday, 2026-07-01")
 	return cmd
 }
 
@@ -302,19 +323,13 @@ func newAroundCmd(flags *clientFlags) *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "around <ts|event-id>",
 		Short: "What changed in the window before an instant (or an alert event)",
-		Args:  cobra.ExactArgs(1),
+		Args:  needArgs(1),
 		Example: `  wtc around 2026-07-14T13:41:34Z --window 30m
   wtc around 01KXGA0ZP6QQ9M129XYAR1KTSY     # an alert's event id`,
 		RunE: func(cmd *cobra.Command, args []string) error {
-			params := url.Values{"window": {window.String()}}
-			if ulidLike.MatchString(args[0]) {
-				params.Set("id", args[0])
-			} else {
-				ts, err := model.ParseTimeRef(args[0], time.Now())
-				if err != nil {
-					return fmt.Errorf("anchor: %w", err)
-				}
-				params.Set("ts", model.FormatTS(ts))
+			params, err := anchorParams(args[0], window)
+			if err != nil {
+				return err
 			}
 			resp, err := flags.resolve().Around(cmd.Context(), params)
 			if err != nil {
@@ -368,20 +383,14 @@ Scoring is a fixed, documented heuristic — deterministic, never ML:
 
 When the first suspect is a deploy, the last line is the newest earlier version
 that ran there without an alert on the service: a candidate to go back to.`,
-		Args: cobra.ExactArgs(1),
+		Args: needArgs(1),
 		Example: `  wtc blast 01KXGA0ZP6QQ9M129XYAR1KTSY          # an alert's event id
   wtc blast 2026-07-18T12:00:00Z --env prod   # a bare instant needs --env
   wtc blast <deploy-event-id> --window 1h     # alerts after my deploy`,
 		RunE: func(cmd *cobra.Command, args []string) error {
-			params := url.Values{"window": {window.String()}}
-			if ulidLike.MatchString(args[0]) {
-				params.Set("id", args[0])
-			} else {
-				ts, err := model.ParseTimeRef(args[0], time.Now())
-				if err != nil {
-					return fmt.Errorf("anchor: %w", err)
-				}
-				params.Set("ts", model.FormatTS(ts))
+			params, err := anchorParams(args[0], window)
+			if err != nil {
+				return err
 			}
 			if env != "" {
 				params.Set("env", env)
@@ -448,9 +457,10 @@ func newHandoffCmd(flags *clientFlags) *cobra.Command {
 	var asJSON bool
 	cmd := &cobra.Command{
 		Use:   "handoff",
+		Args:  noArgs,
 		Short: "Digest of everything that changed in a window (markdown)",
 		RunE: func(cmd *cobra.Command, _ []string) error {
-			ts, err := model.ParseTimeRef(since, time.Now())
+			ts, err := parseWhen(since, time.Now())
 			if err != nil {
 				return fmt.Errorf("--since: %w", err)
 			}
@@ -472,7 +482,7 @@ func newHandoffCmd(flags *clientFlags) *cobra.Command {
 			return nil
 		},
 	}
-	cmd.Flags().StringVar(&since, "since", "7d", "window: 2h, 7d, 1w, or RFC3339")
+	cmd.Flags().StringVar(&since, "since", "7d", "window start: 2h, 7d, yesterday, 2026-07-01")
 	cmd.Flags().StringVar(&slackWebhook, "slack-webhook", "", "post the digest to this Slack incoming-webhook URL instead of printing")
 	cmd.Flags().BoolVar(&asJSON, "json", false, "output JSON")
 	return cmd

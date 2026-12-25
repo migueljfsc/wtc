@@ -55,6 +55,7 @@ func newInitCmd() *cobra.Command {
 	var path string
 	cmd := &cobra.Command{
 		Use:   "init",
+		Args:  noArgs,
 		Short: "Scaffold a wtc.yaml and print the wiring checklist",
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			if _, err := os.Stat(path); err == nil {
@@ -78,6 +79,7 @@ func newDoctorCmd(flags *clientFlags) *cobra.Command {
 	)
 	cmd := &cobra.Command{
 		Use:   "doctor",
+		Args:  noArgs,
 		Short: "Report ingest source health, unmapped events, and poller state",
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			r, err := flags.resolve().Doctor(cmd.Context())

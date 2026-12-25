@@ -8,17 +8,15 @@ import (
 	"path/filepath"
 	"strings"
 	"text/tabwriter"
-	"time"
 
 	"github.com/spf13/cobra"
-
-	"github.com/migueljfsc/wtc/internal/model"
 )
 
 // "Harden the record" commands: export, backup, explain.
 
 func newExportCmd(flags *clientFlags) *cobra.Command {
-	var env, service, repo, kind, status, source, since, until, format, out string
+	var since, until, format, out string
+	var filter filters
 	cmd := &cobra.Command{
 		Use:   "export",
 		Short: "Export the change ledger (CSV / NDJSON / JSON) for audit or analysis",
@@ -28,29 +26,14 @@ server; large ranges never buffer. Ordering is newest first, like wtc log.`,
 		Example: `  wtc export --env prod --since 2026-04-01T00:00:00Z --until 2026-07-01T00:00:00Z > q2-prod.csv
   wtc export --format ndjson --since 30d --out changes.ndjson
   wtc export --service api --kind deploy --format json`,
-		Args: cobra.NoArgs,
+		Args: noArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			params := url.Values{"format": {format}}
-			set := func(k, v string) {
-				if v != "" {
-					params.Set(k, v)
-				}
+			if err := filter.apply(params); err != nil {
+				return err
 			}
-			set("env", env)
-			set("service", service)
-			set("repo", repo)
-			set("kind", kind)
-			set("status", status)
-			set("source", source)
-			for flag, v := range map[string]string{"since": since, "until": until} {
-				if v == "" {
-					continue
-				}
-				ts, err := model.ParseTimeRef(v, time.Now())
-				if err != nil {
-					return fmt.Errorf("--%s: %w", flag, err)
-				}
-				params.Set(flag, model.FormatTS(ts))
+			if err := cmp.Or(setWhen(params, "since", since), setWhen(params, "until", until)); err != nil {
+				return err
 			}
 
 			path := "/api/export?" + params.Encode()
@@ -73,14 +56,9 @@ server; large ranges never buffer. Ordering is newest first, like wtc log.`,
 			return nil
 		},
 	}
-	cmd.Flags().StringVar(&env, "env", "", "filter: env(s), comma-separated")
-	cmd.Flags().StringVar(&service, "service", "", "filter: service(s), comma-separated")
-	cmd.Flags().StringVar(&repo, "repo", "", "filter: repo(s), comma-separated")
-	cmd.Flags().StringVar(&kind, "kind", "", "filter: kind(s), comma-separated")
-	cmd.Flags().StringVar(&status, "status", "", "filter: status(es), comma-separated")
-	cmd.Flags().StringVar(&source, "source", "", "filter: source(s), comma-separated")
-	cmd.Flags().StringVar(&since, "since", "", "window start: 2h, 7d, 1w, or RFC3339 (default: all)")
-	cmd.Flags().StringVar(&until, "until", "", "window end: 2h, 7d, 1w, or RFC3339 (default: now)")
+	filter = addFilters(cmd, "env", "cluster", "service", "repo", "owner", "kind", "status", "source", "actor")
+	cmd.Flags().StringVar(&since, "since", "", "window start: 2h, 7d, yesterday, 2026-07-01 (default all)")
+	cmd.Flags().StringVar(&until, "until", "", "window end, like --since (default now)")
 	cmd.Flags().StringVar(&format, "format", "csv", "csv, ndjson or json")
 	cmd.Flags().StringVar(&out, "out", "", "write to this file instead of stdout")
 	return cmd
@@ -96,7 +74,7 @@ The write is atomic: a temp file next to <path>, renamed on success.
 
 Postgres deployments: back up with pg_dump instead — see docs/setup/backup.md.`,
 		Example: `  wtc backup ./wtc-$(date +%F).db`,
-		Args:    cobra.ExactArgs(1),
+		Args:    needArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			dest := args[0]
 			tmp, err := os.CreateTemp(filepath.Dir(dest), ".wtc-backup-*")
@@ -134,7 +112,7 @@ rules — after a rules edit the trace may differ from the stored row, and the
 output says so. Events ingested before the facts migration (or via
 generic/record/wrap, which set fields directly) report "facts not recorded".`,
 		Example: `  wtc explain 01KXGA0ZP6QQ9M129XYAR1KTSY   # id from wtc log --json`,
-		Args:    cobra.ExactArgs(1),
+		Args:    needArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			r, err := flags.resolve().Explain(cmd.Context(), args[0])
 			if err != nil {

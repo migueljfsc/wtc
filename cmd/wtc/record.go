@@ -17,6 +17,7 @@ func newRecordCmd(flags *clientFlags) *cobra.Command {
 
 	cmd := &cobra.Command{
 		Use:   "record",
+		Args:  noArgs,
 		Short: "Record a change event by hand (posts to /ingest/generic)",
 		Example: `  wtc record --kind manual --env prod --service api \
     --title "rotated db credentials" --actor alice`,
