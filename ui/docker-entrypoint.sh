@@ -14,4 +14,23 @@ cat > /usr/share/nginx/html/config.js <<EOF
 window.__WTC_CONFIG__ = { apiBaseUrl: "${WTC_API_BASE_URL}" };
 EOF
 
+# Same origin without a proxy in front: pass /api on to wtc ourselves.
+: "${WTC_API_UPSTREAM:=}"
+
+if [ -n "$WTC_API_UPSTREAM" ]; then
+  cat > /etc/nginx/wtc-api.conf <<EOF
+location /api/ {
+    proxy_pass ${WTC_API_UPSTREAM};
+    proxy_connect_timeout 5s;   # wtc may have just been replaced
+    proxy_http_version 1.1;
+    proxy_set_header Host \$host;
+    proxy_set_header Connection "";
+    proxy_buffering off;        # live updates are a stream
+    proxy_read_timeout 1h;
+}
+EOF
+else
+  echo 'location /api/ { return 404; }' > /etc/nginx/wtc-api.conf
+fi
+
 echo "wtc-ui: apiBaseUrl=\"${WTC_API_BASE_URL}\""

@@ -8,4 +8,5 @@ commitizen:
   version_files:
   - .cz.yaml:version
   - package.json:version
+  - ../deploy/helm/wtc/Chart.yaml:wtc-ui-version
   version_scheme: semver

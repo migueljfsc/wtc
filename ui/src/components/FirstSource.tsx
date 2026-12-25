@@ -1,4 +1,5 @@
 import { PageHead } from "@/components/Page";
+import { SourceTrouble } from "@/components/SourceTrouble";
 import { firstSources } from "@/lib/firstSource";
 import { useConfig } from "@/lib/queries";
 
@@ -16,6 +17,7 @@ export function FirstSource() {
             : "wtc shows builds, merges and deploys once a tool reports them. Start with the one that deploys your services, or the one that builds them."
         }
       />
+      <SourceTrouble className="mb-6" />
       <ul className="grid gap-1.5 sm:grid-cols-2 lg:grid-cols-3">
         {sources.map((s) => (
           <li key={s.name}>

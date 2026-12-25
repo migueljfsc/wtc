@@ -813,6 +813,12 @@ export interface components {
              */
             oldest_event?: string | null;
             sources: components["schemas"]["SourceHealth"][];
+            /** @description Sources that are set up but have sent nothing yet. */
+            waiting?: string[];
+            /** @description Pollers whose last sweep failed. */
+            poll_failures?: components["schemas"]["PollFailure"][];
+            /** @description Deliveries turned away in the last day, with the reason of the latest. Counted since the server started. */
+            refused?: components["schemas"]["SourceError"][];
             /** @description Events of the last 24h that should have an env and don't. Builds, merges and pushes don't count. */
             unmapped_24h: number;
             unmapped_samples?: string[];
@@ -826,7 +832,7 @@ export interface components {
             /** @description Mapping-webhook sources with a probable unstable dedup_key. */
             webhook_churn?: components["schemas"]["WebhookChurn"][];
             /** @description Recent per-source mapping-template eval failures. */
-            webhook_mapping_errors?: components["schemas"]["WebhookMappingError"][];
+            webhook_mapping_errors?: components["schemas"]["SourceError"][];
         };
         ClockSkew: {
             source: string;
@@ -841,7 +847,15 @@ export interface components {
             rows: number;
             window_s: number;
         };
-        WebhookMappingError: {
+        PollFailure: {
+            source: string;
+            /** Format: date-time */
+            since: string;
+            /** @description What it can't read, failing the longest first. */
+            repos: string[];
+            last_error: string;
+        };
+        SourceError: {
             source: string;
             count: number;
             last_error: string;

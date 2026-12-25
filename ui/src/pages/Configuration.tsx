@@ -3,6 +3,7 @@ import { useMutation, useQueryClient } from "@tanstack/react-query";
 import type { components } from "@/api/schema";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Figures, Notice, PageHead, SectionTitle } from "@/components/Page";
+import { SourceTrouble } from "@/components/SourceTrouble";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
 import {
@@ -298,7 +299,7 @@ function SourceHealth() {
             </tr>
           </thead>
           <tbody>
-            {d.sources.length === 0 ? (
+            {d.sources.length === 0 && !d.waiting?.length ? (
               <tr>
                 <td colSpan={3} className="py-1.5 pr-4 text-muted-foreground">
                   No sources have reported yet.
@@ -313,6 +314,13 @@ function SourceHealth() {
                 </tr>
               ))
             )}
+            {d.waiting?.map((name) => (
+              <tr key={name}>
+                <td className="py-1.5 pr-4 font-semibold">{name}</td>
+                <td className="py-1.5 pr-4">0</td>
+                <td className="py-1.5 pr-4 text-muted-foreground">Set up, nothing received yet</td>
+              </tr>
+            ))}
           </tbody>
         </table>
       </div>
@@ -517,6 +525,7 @@ export function Configuration() {
         <>
           <section>
             <SectionTitle>Sources</SectionTitle>
+            <SourceTrouble className="mb-4" />
             <Sources cfg={cfg.data} />
           </section>
 

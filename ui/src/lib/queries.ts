@@ -150,9 +150,11 @@ export function useEventsInfinite(filters: EventFilters) {
   });
 }
 
-export function useDoctor() {
+/** `every` asks again after that many milliseconds. */
+export function useDoctor(every?: number) {
   return useQuery({
     queryKey: ["doctor"],
+    refetchInterval: every,
     queryFn: async () => {
       const { data, error } = await api.GET("/api/v1/doctor", {});
       if (error) throw new Error("doctor request failed");
