@@ -76,7 +76,10 @@ func Events(now time.Time, days int, run string) ([]generic.Request, string) {
 			return false
 		}
 		d := deploy(run, svc, env, sha, short, artifact, ts, actor)
-		d.Status = string(status)
+		if d.Status = string(status); status == model.StatusFailed {
+			d.Details = map[string]any{"message": fmt.Sprintf("health check failed after 5m0s: timeout waiting for: [Deployment/%s/%s status: 'InProgress']\n"+
+				"pod %s-6f9c7d8b5-x2k4q: CrashLoopBackOff, last log line: missing environment variable QUEUE_URL", env, svc, svc)}
+		}
 		reqs = append(reqs, d)
 		return true
 	}

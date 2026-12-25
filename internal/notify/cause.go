@@ -25,6 +25,9 @@ func (d *Dispatcher) ExplainAlerts(find func(context.Context, model.Event) (*que
 
 // explain adds what is known about a firing alert to its delivery.
 func (d *Dispatcher) explain(ctx context.Context, dl *delivery) {
+	if dl.ev.Status.Broken() {
+		d.explainFailure(ctx, dl)
+	}
 	if dl.ev.Kind != model.KindAlert || dl.ev.Status == model.StatusSucceeded {
 		return
 	}
@@ -81,7 +84,7 @@ func noCauseLine(alert model.Event, c *query.Cause, escape func(string) string) 
 // slackText is an event's line, followed for an explained alert by quoted lines
 // on where it came from.
 func slackText(dl delivery) string {
-	lines := []string{eventSlackText(dl.ev, dl.transitioned)}
+	lines := append([]string{eventSlackText(dl.ev, dl.transitioned)}, failureLines(dl)...)
 	if c := dl.cause; c != nil && c.Event == nil {
 		lines = append(lines, noCauseLine(dl.ev, c, slackEscape))
 	} else if c != nil {

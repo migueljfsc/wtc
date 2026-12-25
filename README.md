@@ -191,13 +191,15 @@ Every command that reads data takes `--json`.
 | `dora` | change failure rate, time to recover and lead time |
 | `handoff` | a summary of a shift, in Markdown |
 | `record`, `wrap` | add a change by hand, or by running a command |
+| `show` | one event: why it failed, and what a deploy brought |
 | `doctor`, `explain` | source health, and why an event was classified the way it was |
 | `export`, `backup` | take the data with you |
 | `mcp` | let an AI assistant ask these questions |
 | `completion` | Tab completion for your shell |
 
 Tab also completes the names in your ledger, such as `wtc log --env <Tab>` or
-`wtc diff staging <Tab>`, and `wtc blast <Tab>` lists the newest alerts. Add this to
+`wtc diff staging <Tab>`, `wtc blast <Tab>` lists the newest alerts and
+`wtc show <Tab>` the newest events. Add this to
 `~/.zshrc` (after `compinit`), or the same with `bash` to `~/.bashrc` (needs the
 `bash-completion` package):
 

@@ -53,6 +53,9 @@ type Sink struct {
 	// Tags are extra Grafana annotation tags, appended to the defaults
 	// ("wtc", kind, env). grafana-annotation only.
 	Tags []string `yaml:"tags"`
+	// OmitReason leaves out why something failed: an error message can name hosts
+	// and settings that not everyone in the channel should see. slack only.
+	OmitReason bool `yaml:"omit_reason"`
 }
 
 // Sink type names.
@@ -117,6 +120,9 @@ func Compile(subs []Subscription) (*Compiled, error) {
 }
 
 func validateSink(s Sink) error {
+	if s.OmitReason && s.Type != SinkSlack {
+		return fmt.Errorf("sink %s: omit_reason is for slack, the only one that gets reasons", s.Type)
+	}
 	switch s.Type {
 	case SinkSlack:
 		if s.URL == "" {

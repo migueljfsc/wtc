@@ -136,8 +136,11 @@ func Pending(ctx context.Context, st *store.Store, tags *normalize.TagResolver, 
 				continue
 			}
 		}
-		s, err := p.service(n, to, c, from, there)
+		s, err := p.step(n, to, c, from, there)
 		if err != nil {
+			return nil, err
+		}
+		if err := p.signals(&s, n); err != nil {
 			return nil, err
 		}
 		r.Services = append(r.Services, s)
@@ -277,7 +280,8 @@ func (p *pending) commitOf(d model.Event) (commit, error) {
 	return c, nil
 }
 
-func (p *pending) service(next model.Event, to commit, current model.Event, from commit, there bool) (PendingService, error) {
+// step says what lies between the version that is there and the next one.
+func (p *pending) step(next model.Event, to commit, current model.Event, from commit, there bool) (PendingService, error) {
 	s := PendingService{
 		Service: next.Service, Repo: cmp.Or(to.repo, from.repo), Next: versionFrom(next, to),
 		Changes: []PendingChange{}, Alerts: []model.Event{}, FailedBuilds: failedBuilds(to.events),
@@ -311,7 +315,7 @@ func (p *pending) service(next model.Event, to commit, current model.Event, from
 		}
 		s.CompareURL = compareURL(s.Repo, older, newer, slices.Concat(to.events, from.events))
 	}
-	return s, p.signals(&s, next)
+	return s, nil
 }
 
 // changes fills in what was merged between two commits, whichever is older.

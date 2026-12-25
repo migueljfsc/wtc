@@ -10,6 +10,8 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/migueljfsc/wtc/internal/model"
+	"github.com/migueljfsc/wtc/internal/query"
 	"github.com/migueljfsc/wtc/internal/server"
 	"github.com/migueljfsc/wtc/internal/store"
 )
@@ -128,5 +130,77 @@ func TestChangesSayWhereTheyStand(t *testing.T) {
 		if !strings.Contains(line, want) {
 			t.Errorf("%s: %q, want%q", ref, line, want)
 		}
+	}
+}
+
+func TestShowSaysWhyADeployFailed(t *testing.T) {
+	run := cli(t)
+	record := func(args ...string) string {
+		t.Helper()
+		out, err := run(append([]string{"record", "--service", "api"}, args...)...)
+		if err != nil {
+			t.Fatalf("record: %v\n%s", err, out)
+		}
+		return strings.Fields(out)[1]
+	}
+	deploy := func(sha, status, ts string, more ...string) string {
+		return record(append([]string{"--kind", "deploy", "--env", "prod", "--title", "deploy " + sha, "--artifact", "acme/api:sha-" + sha, "--status", status, "--ts", ts}, more...)...)
+	}
+	deploy("aaaaaaa", "succeeded", "2026-07-14T10:00:00Z")
+	id := deploy("bbbbbbb", "failed", "2026-07-15T10:00:00Z", "--reason", "timed out\npassword=hunter2", "--url", "https://ci.acme.dev/7")
+
+	out, err := run("show", id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, want := range []string{
+		"deploy bbbbbbb\n", "failed deploy", "api in prod", "https://ci.acme.dev/7", id,
+		"\nWhy it failed\n  timed out\n  password=[REDACTED]\n",
+		"\nLast one that worked: sha-aaaaaaa, 24 h before\n", "\nNothing has worked there since.\n",
+	} {
+		if !strings.Contains(out, want) {
+			t.Errorf("no %q in\n%s", want, out)
+		}
+	}
+
+	fixed := deploy("bbbbbbb", "succeeded", "2026-07-15T11:00:00Z")
+	if out, _ = run("show", id); !strings.Contains(out, "\nWorked again: sha-bbbbbbb, 60 min after\n") {
+		t.Errorf("not told that it works now:\n%s", out)
+	}
+	if out, _ = run("show", fixed); strings.Contains(out, "Why") || strings.Contains(out, "since") || !strings.Contains(out, "\nBefore it: sha-aaaaaaa, 25 h earlier\n") {
+		t.Errorf("a deploy that worked:\n%s", out)
+	}
+	if out, err = run("show", id, "--json"); err != nil || !json.Valid([]byte(out)) || !strings.Contains(out, `"reason"`) {
+		t.Errorf("json: %v\n%s", err, out)
+	}
+	if _, err = run("show", "01NOPE"); err == nil || !strings.Contains(err.Error(), "no event with id") {
+		t.Errorf("unknown id: %v", err)
+	}
+}
+
+func TestShowListsWhatADeployBrought(t *testing.T) {
+	r := &query.EventReport{
+		Event:    model.Event{Title: "deploy", Kind: model.KindDeploy, Status: model.StatusSucceeded, Env: "prod", Service: "api"},
+		Previous: &model.Event{},
+		Brought: &query.PendingService{
+			Service: "api", Current: "v1", Next: "v3", Total: 5, CompareURL: "https://git.acme.dev/compare",
+			Changes: []query.PendingChange{{Number: "#12", Title: "add retries", Actor: "bob"}, {Number: "#9", Title: "shared code", Unsure: true}},
+			Notes:   []string{"some note"},
+		},
+	}
+	show := func() string {
+		var out strings.Builder
+		if err := printEvent(&out, r); err != nil {
+			t.Fatal(err)
+		}
+		return out.String()
+	}
+	want := "\nNew in it\n  #12  add retries                       bob\n  #9   shared code (may not affect api)  -\n  and 3 more\n  https://git.acme.dev/compare\n\nSome note.\n"
+	if out := show(); !strings.HasSuffix(out, want) {
+		t.Errorf("got\n%s", out)
+	}
+	r.Brought.Back = true
+	if out := show(); !strings.Contains(out, "Taken out, because") || strings.Contains(out, "New in it") {
+		t.Errorf("going back:\n%s", out)
 	}
 }

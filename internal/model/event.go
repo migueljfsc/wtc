@@ -110,6 +110,9 @@ const (
 	StatusUnknown   Status = "unknown"
 )
 
+// Broken reports whether the change didn't work out.
+func (s Status) Broken() bool { return s == StatusFailed || s == StatusDegraded }
+
 var validStatuses = map[Status]bool{
 	StatusStarted: true, StatusSucceeded: true, StatusFailed: true,
 	StatusDegraded: true, StatusUnknown: true,

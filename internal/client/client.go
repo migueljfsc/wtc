@@ -145,6 +145,13 @@ func (c *Client) Where(ctx context.Context, ref string) (query.WhereReport, erro
 	return out, err
 }
 
+// Event reports on one event.
+func (c *Client) Event(ctx context.Context, id string) (query.EventReport, error) {
+	var out query.EventReport
+	err := c.do(ctx, http.MethodGet, "/api/events/"+url.PathEscape(id), nil, &out)
+	return out, err
+}
+
 // Diff compares two environments. A non-zero at reconstructs the comparison
 // as of that instant (point-in-time state).
 func (c *Client) Diff(ctx context.Context, a, b string, at time.Time) (query.DiffReport, error) {

@@ -484,10 +484,9 @@ func newHandoffCmd(flags *clientFlags) *cobra.Command {
 // standing says where a change is now. An earlier try that failed doesn't count
 // once a later one worked.
 func standing(c query.Changeset) string {
-	broken := func(s model.Status) bool { return s == model.StatusFailed || s == model.StatusDegraded }
 	var failed []string
 	for _, s := range c.Stages {
-		if broken(s.Status) {
+		if s.Status.Broken() {
 			failed = append(failed, s.Env)
 		}
 	}
@@ -496,7 +495,7 @@ func standing(c query.Changeset) string {
 		return "failed in " + shortList(failed)
 	case c.Deployed:
 		return "deployed"
-	case c.Build != nil && broken(c.Build.Status):
+	case c.Build != nil && c.Build.Status.Broken():
 		return "build failed"
 	default:
 		return "in progress"

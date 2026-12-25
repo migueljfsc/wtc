@@ -6,6 +6,16 @@ Notable changes to wtc. Format loosely follows [Keep a Changelog](https://keepac
 
 ### Added
 
+- **`wtc show <event-id>` says why something failed**, in the source's own words, which
+  version worked there before, whether anything has worked since, and which pull
+  requests a deploy brought. The portal shows the same at the top of a change and an
+  event, and the API has it at `GET /api/events/{id}`. `wtc show <Tab>` lists the newest
+  events.
+- **Slack messages about failures say why** and name the last version that worked.
+  Error messages can hold internal details: `omit_reason: true` on a sink leaves them
+  out of that channel.
+- `wtc record --reason` records why something failed. The Argo CD template now sends the
+  reason, too; add its `message` line to a template you applied earlier.
 - **Tab completes the names in your ledger**: environments, services, people, sources
   and more, in filters and in `wtc diff` and `wtc pending`. It used to offer file names.
   Set it up with `wtc completion zsh` (or bash, fish, powershell); see the README.

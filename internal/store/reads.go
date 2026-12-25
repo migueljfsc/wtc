@@ -186,6 +186,22 @@ func (s *Store) EventByID(ctx context.Context, id string) (*model.Event, error) 
 	return &events[0], nil
 }
 
+// NextSuccess returns the first deploy or rollback after e that worked in the same
+// place: its env, service and, if it has one, cluster. It returns nil when none has.
+func (s *Store) NextSuccess(ctx context.Context, e model.Event) (*model.Event, error) {
+	where, args := `kind IN ('deploy', 'rollback') AND status = 'succeeded' AND env = ? AND service = ? AND ts > ?`,
+		[]any{e.Env, e.Service, model.FormatTS(e.TS)}
+	if e.Cluster != "" {
+		where += ` AND cluster = ?`
+		args = append(args, e.Cluster)
+	}
+	events, err := s.queryEvents(ctx, `SELECT `+eventColumns+` FROM events WHERE `+where+` ORDER BY ts, id LIMIT 1`, args...)
+	if err != nil || len(events) == 0 {
+		return nil, err
+	}
+	return &events[0], nil
+}
+
 // ServicesFirstSeenSince lists services whose earliest event ever falls
 // inside the window — genuinely new services, not just recently active ones.
 func (s *Store) ServicesFirstSeenSince(ctx context.Context, since time.Time) ([]string, error) {

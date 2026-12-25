@@ -63,6 +63,9 @@ The shipped `subscriptions` block is a global default: every Application
 reports to wtc with no per-app annotations. Delete it to opt in per-app
 instead (annotation list at the top of the file).
 
+Applied the template before it had the `message` field? Add that line to yours to see
+why a sync failed. Without it, everything else works as before.
+
 Gotchas the shipped file already handles (all found by live-testing — keep
 them if you adapt it):
 

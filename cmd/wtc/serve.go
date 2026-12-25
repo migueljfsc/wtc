@@ -129,6 +129,7 @@ func serve(cfg *config.Config, st *store.Store, log *slog.Logger) error {
 		d.ExplainAlerts(func(ctx context.Context, alert model.Event) (*query.Cause, error) {
 			return query.AlertCause(ctx, st, alert)
 		}, cfg.Server.PortalURL)
+		d.ExplainFailures(api.AboutEvent)
 		st.SetNotifyFunc(d.Enqueue)
 		go d.Run(ctx)
 		if subs.WantOverdue() {

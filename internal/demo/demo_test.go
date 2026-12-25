@@ -111,7 +111,12 @@ func TestEventsTellAStory(t *testing.T) {
 			}
 			titles[r.Service+r.Title] = true
 		case model.KindDeploy:
-			failedDeploy = failedDeploy || r.Status == string(model.StatusFailed)
+			if r.Status == string(model.StatusFailed) {
+				failedDeploy = true
+				if reason, _ := r.Details["message"].(string); reason == "" {
+					t.Errorf("%s doesn't say why it failed", r.Title)
+				}
+			}
 			if r.Service == "api" && r.Env == "prod" && ts.After(lastProd) {
 				lastProd = ts
 			}

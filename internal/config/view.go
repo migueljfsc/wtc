@@ -188,6 +188,8 @@ type NotificationSinkView struct {
 	URL   string   `json:"url"`
 	Token string   `json:"token"`
 	Tags  []string `json:"tags,omitempty"`
+
+	OmitReason bool `json:"omit_reason,omitempty"`
 }
 
 // scopeView copies the ingest allow/deny lists, normalizing nil to empty so
@@ -314,6 +316,8 @@ func NewView(cfg *Config) View {
 				URL:   mask(n.Sink.URL),
 				Token: mask(n.Sink.Token),
 				Tags:  copyList(n.Sink.Tags),
+
+				OmitReason: n.Sink.OmitReason,
 			},
 		})
 	}

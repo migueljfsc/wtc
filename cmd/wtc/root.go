@@ -57,6 +57,7 @@ func newRootCmd() *cobra.Command {
 		newBlastCmd(flags),
 		newDoraCmd(flags),
 		newChangesCmd(flags),
+		newShowCmd(flags),
 		newExplainCmd(flags),
 		newExportCmd(flags),
 		newBackupCmd(flags),

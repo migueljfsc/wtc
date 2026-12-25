@@ -91,6 +91,33 @@ portal, and "Investigate" links to the alert there.
 It works best when alerts carry a `service` and an environment; see
 [alertmanager.md](alertmanager.md).
 
+## Failures say why
+
+When something fails, the Slack message says why, and which version worked before:
+
+```
+• [prod] deploy worker failed — deploy worker to prod (sha-6e6e3ca)
+> Why: health check failed after 5m0s: timeout waiting for: [Deployment/prod/worker …
+> Last one that worked: sha-1c1b4bc, 23 h before
+```
+
+The reason is what the source sent, put on one line and cut to 300 characters.
+`wtc show <event-id>` and the portal have all of it. Flux and `wtc wrap` send one
+without any setup, Argo CD with the current [template](argocd.md), and
+`wtc record --reason` or `details.message` on `/ingest/generic` add your own.
+
+Secrets that wtc recognizes are removed before anything is stored, but an error
+message can still name internal hosts and settings. To keep reasons out of a channel:
+
+```yaml
+    sink:
+      type: slack
+      url: ${WTC_NOTIFY_SLACK}
+      omit_reason: true
+```
+
+Webhooks get no reason; they can fetch `/api/events/<id>`.
+
 ## Things that didn't happen
 
 `kind: overdue` subscribes to promotions that never arrived, runs that never finished,
@@ -99,7 +126,7 @@ versions that wait too long and sources that went quiet, instead of to events. S
 
 ## Sinks
 
-**slack** — posts one mrkdwn line per event to an incoming webhook
+**slack** — posts one mrkdwn message per event to an incoming webhook
 (`api.slack.com` → "Incoming Webhooks"). Same webhook kind as the digest;
 use a channel like `#deploys`.
 
@@ -115,7 +142,7 @@ use a channel like `#deploys`.
 
 `transition: true` means a status change on an existing row (vs first
 sighting). `event` is the normalized row without the raw payload; fetch
-`/api/events` with the id if you need more.
+`/api/events/<id>` if you need more.
 
 A firing alert also carries `cause`, and `investigate_url` if `server.portal_url` is
 set:

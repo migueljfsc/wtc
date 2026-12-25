@@ -53,7 +53,7 @@ func addCompletion(root *cobra.Command, flags *clientFlags) {
 			}
 		case "blast", "around": // from an alert to what caused it
 			cmd.ValidArgsFunction = flags.eventIDs(model.KindAlert)
-		case "explain":
+		case "show", "explain":
 			cmd.ValidArgsFunction = flags.eventIDs("")
 		case "backup", "wrap":
 			cmd.ValidArgsFunction = files

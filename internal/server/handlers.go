@@ -152,6 +152,29 @@ func (s *Server) handleChangesets(w http.ResponseWriter, r *http.Request) {
 	s.writeJSON(w, http.StatusOK, report)
 }
 
+// handleEvent reports on one event: why it failed, and what a deploy brought.
+func (s *Server) handleEvent(w http.ResponseWriter, r *http.Request) {
+	ev, ok := s.eventByID(w, r, r.PathValue("id"))
+	if !ok {
+		return
+	}
+	report, err := query.AboutEvent(r.Context(), s.store, s.tags.Load(), *ev)
+	if err != nil {
+		s.queryFailed(w, "event", err)
+		return
+	}
+	s.writeJSON(w, http.StatusOK, report)
+}
+
+// AboutEvent is what the endpoint answers, for notifications.
+func (s *Server) AboutEvent(ctx context.Context, id string) (*query.EventReport, error) {
+	ev, err := s.store.EventByID(ctx, id)
+	if err != nil {
+		return nil, err
+	}
+	return query.AboutEvent(ctx, s.store, s.tags.Load(), *ev)
+}
+
 // eventByID loads one event, answering 404 when there is none.
 func (s *Server) eventByID(w http.ResponseWriter, r *http.Request, id string) (*model.Event, bool) {
 	ev, err := s.store.EventByID(r.Context(), id)

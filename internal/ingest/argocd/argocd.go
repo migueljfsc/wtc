@@ -38,6 +38,7 @@ type Notification struct {
 	StartedAt      time.Time `json:"startedAt"`
 	FinishedAt     time.Time `json:"finishedAt"`
 	TriggeredBy    string    `json:"triggeredBy"` // empty for API/controller-initiated syncs (observed: always null on kubectl-driven syncs)
+	Message        string    `json:"message"`     // what the sync operation said; "" from templates before the field was added
 	EnvLabel       string    `json:"envLabel"`    // the Application's `env` label; top tier of env inference
 }
 
@@ -196,7 +197,7 @@ func Normalize(n *Notification, now time.Time) (*model.Event, normalize.Facts, s
 		Title:      title,
 		DurationMS: durationMS,
 		DedupKey:   dedupKey,
-		Payload:    mustPayload(n),
+		Payload:    mustPayload(n, status),
 	}
 	facts := normalize.Facts{
 		Source:     "argocd",
@@ -218,8 +219,8 @@ func Normalize(n *Notification, now time.Time) (*model.Event, normalize.Facts, s
 // Event columns. The raw body is not stored verbatim: the canonical shape is
 // ours, so re-marshaling the subset is lossless where it matters and keeps
 // the redaction surface small.
-func mustPayload(n *Notification) string {
-	b, err := json.Marshal(map[string]any{
+func mustPayload(n *Notification, status model.Status) string {
+	body := map[string]any{
 		"project":        n.Project,
 		"revision":       n.Revision,
 		"revisions":      n.Revisions,
@@ -230,7 +231,12 @@ func mustPayload(n *Notification) string {
 		"repoURL":        n.RepoURL,
 		"sourcePath":     n.SourcePath,
 		"targetRevision": n.TargetRevision,
-	})
+	}
+	// A degraded app carries the message of the sync before, which went fine.
+	if n.Message != "" && status == model.StatusFailed {
+		body["message"] = n.Message
+	}
+	b, err := json.Marshal(body)
 	if err != nil {
 		return "" // map of plain values cannot fail; belt and braces
 	}

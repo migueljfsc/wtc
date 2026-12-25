@@ -13,6 +13,7 @@ func newRecordCmd(flags *clientFlags) *cobra.Command {
 	var (
 		req        generic.Request
 		durationMS int64
+		reason     string
 	)
 
 	cmd := &cobra.Command{
@@ -30,6 +31,9 @@ func newRecordCmd(flags *clientFlags) *cobra.Command {
 			// or to update a previously recorded change.
 			if req.DedupKey == "" {
 				req.DedupKey = "local:" + model.NewID()
+			}
+			if reason != "" {
+				req.Details = map[string]any{"message": reason}
 			}
 			if cmd.Flags().Changed("duration-ms") {
 				req.DurationMS = &durationMS
@@ -59,6 +63,7 @@ func newRecordCmd(flags *clientFlags) *cobra.Command {
 	f.StringVar(&req.Ref, "ref", "", "git sha / revision")
 	f.StringVar(&req.Artifact, "artifact", "", "primary artifact, e.g. registry/app:tag")
 	f.StringVar(&req.Status, "status", "", "started|succeeded|failed|unknown (default unknown)")
+	f.StringVar(&reason, "reason", "", "why it failed, such as an error message")
 	f.StringVar(&req.TS, "ts", "", "event time, RFC3339 (default now)")
 	f.StringVar(&req.URL, "url", "", "deep link into the source system")
 	f.StringVar(&req.DedupKey, "dedup-key", "", "stable idempotency key; pass the same value on retries to update instead of duplicate (default: fresh local:<ulid> per invocation)")

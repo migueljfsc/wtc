@@ -197,6 +197,21 @@
         }
       }
     },
+    "/api/v1/events/{id}": {
+      "get": {
+        "operationId": "getEvent",
+        "summary": "One event, why it failed, and what a deploy brought.",
+        "description": "For a deploy or rollback of a known service in a known environment, also the last one that worked there before and the changes between the two versions.",
+        "parameters": [
+          { "name": "id", "in": "path", "required": true, "description": "Event id.", "schema": { "type": "string" } }
+        ],
+        "responses": {
+          "200": { "description": "The event.", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/EventReport" } } } },
+          "401": { "$ref": "#/components/responses/Unauthorized" },
+          "404": { "$ref": "#/components/responses/NotFound" }
+        }
+      }
+    },
     "/api/v1/explain/{id}": {
       "get": {
         "operationId": "explain",
@@ -678,6 +693,17 @@
           "same": { "type": "array", "items": { "type": "string" }, "description": "Services running the same version in both." },
           "only_in_to": { "type": "array", "items": { "type": "string" }, "description": "Services with nothing to promote." },
           "markdown": { "type": "string", "description": "The report as text for a pull request." }
+        }
+      },
+      "EventReport": {
+        "type": "object",
+        "required": ["event"],
+        "properties": {
+          "event": { "$ref": "#/components/schemas/Event" },
+          "reason": { "type": "string", "description": "Why it failed, in the source's words. Absent when it worked or the source gave none." },
+          "previous": { "description": "The last deploy that worked there before this one.", "allOf": [{ "$ref": "#/components/schemas/Event" }] },
+          "later": { "description": "After a failed deploy: the first that worked there again.", "allOf": [{ "$ref": "#/components/schemas/Event" }] },
+          "brought": { "description": "From the previous version (current) to this one (next). Its alerts are always empty.", "allOf": [{ "$ref": "#/components/schemas/PendingService" }] }
         }
       },
       "PendingService": {

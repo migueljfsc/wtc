@@ -30,6 +30,8 @@ type delivery struct {
 	// Filled in just before sending, for firing alerts.
 	cause       *query.Cause
 	investigate string
+
+	failure *query.EventReport // likewise, for failed events on their way to Slack
 }
 
 // Dispatcher fans stored-event notifications out to configured sinks. One
@@ -43,8 +45,9 @@ type Dispatcher struct {
 	client  *http.Client
 	log     *slog.Logger
 
-	findCause func(context.Context, model.Event) (*query.Cause, error)
-	portalURL string
+	findCause   func(context.Context, model.Event) (*query.Cause, error)
+	findFailure func(ctx context.Context, eventID string) (*query.EventReport, error)
+	portalURL   string
 }
 
 // NewDispatcher builds a dispatcher over a compiled subscription set. Returns

@@ -273,6 +273,9 @@ Composed picture of a change's journey:
 
 Output: staged tree grouped BUILD → per-env (INTENT ts, APPLIED ts/status), with explicit `unknown` markers and intent→applied lag. Accepts an image tag as input (skips step 1).
 
+### `wtc show <event-id>`
+One event. If it is failed or degraded: the reason, which is `message` in its payload (Flux, Argo CD, `wtc record --reason`, or `details.message` on `/ingest/generic`), else the exit code from `wtc wrap`. For a deploy or rollback with an env and a service, also the newest succeeded one before it (same cluster, if it has one), the changes between the two versions as in `wtc pending`, and for a broken one the first that succeeded after it. API: `GET /api/events/{id}`.
+
 ### `wtc diff <a> <b>`
 Per service present in either env: latest `deploy` with status=succeeded in each; compare `artifact` (fallback `ref`). Columns: service, a-artifact, b-artifact, drift age (ts delta), last actor. Flag services deployed in exactly one env. Explicit caveat in output when an env's latest deploy lacks artifact data ("revision-only comparison").
 

@@ -1,0 +1,117 @@
+package main
+
+import (
+	"cmp"
+	"fmt"
+	"io"
+	"strings"
+	"text/tabwriter"
+
+	"github.com/spf13/cobra"
+
+	"github.com/migueljfsc/wtc/internal/model"
+	"github.com/migueljfsc/wtc/internal/query"
+)
+
+func newShowCmd(flags *clientFlags) *cobra.Command {
+	var asJSON bool
+	cmd := &cobra.Command{
+		Use:   "show <event-id>",
+		Short: "Show one event: why it failed, and what a deploy brought",
+		Long: `Shows one event in full. For one that failed, that includes the reason the source
+gave. For a deploy, it includes the version that worked there before and the pull
+requests merged between the two.`,
+		Example: `  wtc show <Tab>   # offers the newest events
+  wtc show 01KXGA0ZP6QQ9M129XYAR1KTSY`,
+		Args: needArgs(1),
+		RunE: func(cmd *cobra.Command, args []string) error {
+			r, err := flags.resolve().Event(cmd.Context(), args[0])
+			if err != nil {
+				return err
+			}
+			if asJSON {
+				return jsonOut(cmd, r)
+			}
+			return printEvent(cmd.OutOrStdout(), &r)
+		},
+	}
+	cmd.Flags().BoolVar(&asJSON, "json", false, "output JSON")
+	return cmd
+}
+
+func printEvent(out io.Writer, r *query.EventReport) error {
+	line := func(format string, args ...any) { _, _ = fmt.Fprintf(out, format+"\n", args...) }
+	e := r.Event
+	line("%s", e.Title)
+	where := cmp.Or(e.Service, e.Repo)
+	if e.Env != "" {
+		where = strings.TrimSpace(where + " in " + e.Env)
+	}
+	about := []string{string(e.Status) + " " + string(e.Kind)}
+	if where != "" {
+		about = append(about, where)
+	}
+	if e.Cluster != "" && e.Cluster != e.Env {
+		about = append(about, "cluster "+e.Cluster)
+	}
+	if e.Actor != "" {
+		about = append(about, "by "+e.Actor)
+	}
+	line("  %s", strings.Join(append(about, localTime(e.TS)), " · "))
+	for _, part := range []string{cmp.Or(e.Artifact, e.Ref), e.URL, e.ID} {
+		if part != "" {
+			line("  %s", part)
+		}
+	}
+
+	if e.Status.Broken() {
+		line("\nWhy it %s", map[model.Status]string{model.StatusFailed: "failed", model.StatusDegraded: "is degraded"}[e.Status])
+		line("  %s", strings.ReplaceAll(cmp.Or(r.Reason, "The source gave no reason."), "\n", "\n  "))
+	}
+	b := r.Brought
+	if b == nil {
+		return nil
+	}
+	if r.Previous != nil {
+		before := "\nBefore it: %s, %s earlier"
+		if e.Status.Broken() {
+			before = "\nLast one that worked: %s, %s before"
+		}
+		line(before, b.Current, model.Span(e.TS.Sub(r.Previous.TS)))
+	}
+	switch {
+	case r.Later != nil:
+		line("\nWorked again: %s, %s after", r.LaterVersion(), model.Span(r.Later.TS.Sub(e.TS)))
+	case e.Status.Broken():
+		line("\nNothing has worked there since.")
+	}
+
+	if len(b.Changes) > 0 {
+		heading := "New in it"
+		if b.Back {
+			heading = "Taken out, because it went back to an older version"
+		}
+		line("\n%s", heading)
+	}
+	w := tabwriter.NewWriter(out, 2, 4, 2, ' ', 0)
+	for _, c := range b.Changes {
+		title := c.Title
+		if c.Unsure {
+			title += " (may not affect " + b.Service + ")"
+		}
+		_, _ = fmt.Fprintf(w, "  %s\t%s\t%s\n", c.Number, title, cmp.Or(c.Actor, "-"))
+	}
+	if err := w.Flush(); err != nil {
+		return err
+	}
+	if cut := b.Total - len(b.Changes); cut > 0 {
+		line("  and %d more", cut)
+	}
+	if b.CompareURL != "" && len(b.Changes) > 0 {
+		line("  %s", b.CompareURL)
+	}
+	for _, n := range b.Notes {
+		line("\n%s", strings.ToUpper(n[:1])+n[1:]+".")
+	}
+	return nil
+}

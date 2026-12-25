@@ -391,3 +391,18 @@ func TestNormalizeSetsRepoSlug(t *testing.T) {
 		t.Errorf("facts.Repo = %q, want the raw URL kept for rule matching", facts.Repo)
 	}
 }
+
+// A template from before the field was added sends none, and a degraded app still
+// carries the message of the sync before, which went fine.
+func TestMessageIsKeptForFailedSyncs(t *testing.T) {
+	for file, want := range map[string]bool{"sync_failed.json": true, "sync_succeeded.json": false, "health_degraded.json": false} {
+		n := loadNotification(t, file)
+		if ev, _, _ := Normalize(n, testNow); strings.Contains(ev.Payload, `"message"`) {
+			t.Errorf("%s: a message out of nowhere: %s", file, ev.Payload)
+		}
+		n.Message = "app path does not exist"
+		if ev, _, _ := Normalize(n, testNow); strings.Contains(ev.Payload, `"message":"app path does not exist"`) != want {
+			t.Errorf("%s: payload %s", file, ev.Payload)
+		}
+	}
+}
