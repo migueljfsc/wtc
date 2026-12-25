@@ -110,11 +110,16 @@ ConfigMap `argocd-tls-certs-cm`, then run
 ### Updating an older template
 
 `wtc doctor` says when the template in Argo CD is out of date. Do step 2 again; the
-token and your subscriptions stay as they are. Templates from before wtc 0.51.1 don't say
+token and your subscriptions stay as they are. Templates from before wtc 0.52 don't say
 which commit was synced, only which one Argo CD wants. For an app that is synced by hand,
 that can be a commit nobody has deployed yet, so wtc then leaves the commit out unless
-the sync has just finished. Versions before 0.51.1 reported it as deployed; entries
+the sync has just finished. Versions before 0.52 reported it as deployed; entries
 recorded that way stay in the ledger.
+
+The triggers were called `on-…` before 0.52 and are `wtc-…` now. Old subscriptions keep
+working, because the old triggers are still there and send the new template. To move to
+the new ones, do step 3 again if your subscriptions came from wtc's file; otherwise
+change the names in your subscriptions or annotations.
 
 Gotchas the shipped files already handle (all found by live-testing — keep
 them if you adapt them):
