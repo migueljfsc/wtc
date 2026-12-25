@@ -25,7 +25,7 @@ export function useLiveUpdates(): boolean {
       if (coalesce) return; // already scheduled
       coalesce = setTimeout(() => {
         coalesce = undefined;
-        for (const key of ["events", "stats", "matrix", "changesets", "dora", "where", "blast", "facets"]) {
+        for (const key of ["events", "stats", "matrix", "changesets", "dora", "where", "blast", "facets", "overdue"]) {
           qc.invalidateQueries({ queryKey: [key] });
         }
       }, REFRESH_MS);

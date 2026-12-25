@@ -263,6 +263,22 @@ export function useMatrix(envs: string[], at?: string, scope?: AggScope) {
   });
 }
 
+/** What should have happened by now and didn't. Time alone makes things overdue. */
+export function useOverdue(service: string, owner: string) {
+  return useQuery({
+    queryKey: ["overdue", service, owner],
+    refetchInterval: 5 * 60_000,
+    queryFn: async () => {
+      const { data, error, response } = await api.GET("/api/v1/overdue", {
+        params: { query: scopeQuery({ service, owner }) },
+      });
+      if (response.status === 404) return null; // a server up to v0.43.0
+      if (error) throw new Error("overdue request failed");
+      return data;
+    },
+  });
+}
+
 /** What promoting `from` to `to` would ship. */
 export function usePending(from: string, to: string, at?: string, scope?: AggScope) {
   return useQuery({

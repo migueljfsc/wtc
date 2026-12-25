@@ -3,6 +3,7 @@ import { Navigate, useLocation, useNavigate, useSearchParams } from "react-route
 import { BoardGrid } from "@/components/board/BoardGrid";
 import { ChangePanel } from "@/components/board/ChangePanel";
 import { OpenAlerts } from "@/components/board/OpenAlerts";
+import { Overdue } from "@/components/board/Overdue";
 import { HeatKey } from "@/components/HeatKey";
 import { Notice, PageHead } from "@/components/Page";
 import { boardTitle, classify, findChange, matchesScope } from "@/lib/board";
@@ -60,6 +61,7 @@ export function Board() {
       </PageHead>
 
       <OpenAlerts env={scope.env} service={scope.service} />
+      {!end && <Overdue env={scope.env} service={scope.service} owner={scope.owner} />}
 
       {loading ? (
         <Notice>Loading changes…</Notice>

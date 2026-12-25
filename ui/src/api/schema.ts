@@ -106,6 +106,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/overdue": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** What should have happened by now and didn't: promotions that never arrived, runs that never finished, versions that wait longer than usual, sources gone quiet. Judged by the last 30 days. */
+        get: operations["overdue"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/pending": {
         parameters: {
             query?: never;
@@ -621,6 +638,44 @@ export interface components {
             env_b: string;
             rows: components["schemas"]["DiffRow"][];
         };
+        OverdueReport: {
+            /** Format: date-time */
+            as_of: string;
+            items: components["schemas"]["OverdueItem"][];
+        };
+        OverdueItem: {
+            /** @description Stays the same for as long as this is overdue. */
+            key: string;
+            /** @enum {string} */
+            check: "not_deployed" | "not_finished" | "waiting" | "quiet";
+            /** @description The service, repo or source it is about. */
+            subject: string;
+            /** @description For example "sha-6118df8 to prod". */
+            what: string;
+            /** @description Since when, and what is usual. */
+            detail: string;
+            /** @description A reason to doubt it. */
+            note?: string;
+            /** Format: date-time */
+            since: string;
+            /**
+             * Format: date-time
+             * @description When it became overdue.
+             */
+            due: string;
+            service?: string;
+            /** @description Where it is missing. */
+            env?: string;
+            /** @description For waiting: the environment it is in. */
+            from_env?: string;
+            source?: string;
+            cluster?: string;
+            repo?: string;
+            owner?: string;
+            /** @description The commit to look it up by. */
+            ref?: string;
+            url?: string;
+        };
         PendingReport: {
             from: string;
             to: string;
@@ -1073,6 +1128,12 @@ export interface components {
             metrics: components["schemas"]["ConfigMetrics"];
             /** @description Promotion order, first env to last. Empty: clients go by well-known names. */
             env_order: string[];
+            overdue: {
+                /** @description Items that match all fields of an entry are left out of /overdue. */
+                ignore: {
+                    [key: string]: string;
+                }[];
+            };
             rules: components["schemas"]["Rule"][];
             tag_patterns: string[];
             /** @description true when rules come from a DB override rather than the YAML baseline. */
@@ -1297,6 +1358,32 @@ export interface operations {
                 };
             };
             400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+        };
+    };
+    overdue: {
+        parameters: {
+            query?: {
+                /** @description Scope facet OR-set (comma-separated). Leaves out sources, which belong to no service. */
+                service?: string;
+                /** @description Scope facet OR-set (comma-separated). Leaves out sources, too. */
+                owner?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Overdue things, grouped by check, longest overdue first. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OverdueReport"];
+                };
+            };
             401: components["responses"]["Unauthorized"];
         };
     };
