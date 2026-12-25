@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"fmt"
+	"slices"
 	"strings"
 	"time"
 
@@ -53,6 +54,35 @@ func (s *Store) EventsByRefPrefix(ctx context.Context, prefix string, kinds []mo
 		`SELECT `+eventColumns+` FROM events
 		 WHERE kind IN (`+ph+`) AND ref LIKE ? ESCAPE '\'
 		 ORDER BY ts ASC`, args...)
+}
+
+// ShortRefLen is how much of a ref EventsByShortRefs compares: a short git sha.
+const ShortRefLen = 7
+
+// shortRefBatch keeps the number of refs in one statement well under what the
+// databases accept.
+const shortRefBatch = 500
+
+// EventsByShortRefs returns events of the given kinds whose ref starts with one of
+// the short shas, oldest first. It reads the kinds once for all of them, where
+// EventsByRefPrefix does so for every ref.
+func (s *Store) EventsByShortRefs(ctx context.Context, short []string, kinds []model.Kind) ([]model.Event, error) {
+	out := []model.Event{}
+	for batch := range slices.Chunk(short, shortRefBatch) {
+		ph, args := kindPlaceholders(kinds)
+		for _, ref := range batch {
+			args = append(args, ref)
+		}
+		events, err := s.queryEvents(ctx, fmt.Sprintf(
+			`SELECT %s FROM events WHERE kind IN (%s) AND substr(ref, 1, %d) IN (%s) ORDER BY ts ASC`,
+			eventColumns, ph, ShortRefLen, strings.TrimSuffix(strings.Repeat("?,", len(batch)), ",")), args...)
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, events...)
+	}
+	slices.SortStableFunc(out, func(a, b model.Event) int { return a.TS.Compare(b.TS) })
+	return out, nil
 }
 
 // EventsPayloadContaining returns events of the given kinds whose payload
@@ -117,7 +147,15 @@ func (s *Store) LatestSucceededDeploys(ctx context.Context, envs []string, asOf 
 // all of them; a zero until means no end. Events come without facts, and only
 // merges, pushes and rollbacks (a merged revert is one) carry their payload.
 func (s *Store) EventsInWindow(ctx context.Context, since, until time.Time, kinds []model.Kind) ([]model.Event, error) {
-	where, args := `ts >= ?`, []any{model.FormatTS(since)}
+	return s.eventsInWindow(ctx, `ts >= ?`, []any{model.FormatTS(since)}, until, kinds)
+}
+
+// RepoEventsInWindow is EventsInWindow for the events of one repo.
+func (s *Store) RepoEventsInWindow(ctx context.Context, repo string, since, until time.Time, kinds []model.Kind) ([]model.Event, error) {
+	return s.eventsInWindow(ctx, `repo = ? AND ts >= ?`, []any{repo, model.FormatTS(since)}, until, kinds)
+}
+
+func (s *Store) eventsInWindow(ctx context.Context, where string, args []any, until time.Time, kinds []model.Kind) ([]model.Event, error) {
 	if !until.IsZero() {
 		where += ` AND ts <= ?`
 		args = append(args, model.FormatTS(until))

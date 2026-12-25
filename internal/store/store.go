@@ -12,12 +12,20 @@ import (
 	"net/url"
 	"path/filepath"
 	"sync"
+	"time"
 
 	"github.com/migueljfsc/wtc/internal/metrics"
 	"github.com/migueljfsc/wtc/internal/model"
 )
 
 const busyTimeoutMS = 5000
+
+// optimizeEvery is how many writes pass between two looks at the statistics.
+const optimizeEvery = 1000
+
+// readConnLifetime bounds how long queries are planned on old statistics, which
+// SQLite reads once per connection.
+const readConnLifetime = 10 * time.Minute
 
 // ErrStoreClosed is returned by Ingest once Close has begun. Callers may
 // treat it as a retryable condition (the daemon is shutting down).
@@ -166,6 +174,8 @@ func open(d dialect, driver, writeDSN, readDSN string) (*Store, error) {
 		return nil, fmt.Errorf("migrate: %w", err)
 	}
 
+	optimize(writeDB)
+
 	upsertStmt, err := writeDB.Prepare(upsertSQL)
 	if err != nil {
 		_ = writeDB.Close()
@@ -183,6 +193,7 @@ func open(d dialect, driver, writeDSN, readDSN string) (*Store, error) {
 		return nil, fmt.Errorf("open read db: %w", err)
 	}
 	rawRead.SetMaxOpenConns(8)
+	rawRead.SetConnMaxLifetime(readConnLifetime)
 
 	s := &Store{
 		dialect:       d,
@@ -235,10 +246,25 @@ func (s *Store) SetNotifyFunc(fn func(ev model.Event, transitioned bool)) {
 	s.notifyFn = fn
 }
 
+// optimize refreshes the statistics SQLite picks an index by, for tables that
+// changed a lot in size; otherwise it does next to nothing. Without them it reads
+// all deploys to find those of one service. The mask includes tables this
+// connection never queried, and samples large ones. Postgres does this by itself.
+// Failing only costs speed, so it isn't an error.
+func optimize(db *dbConn) {
+	if db.d == dialectSQLite {
+		_, _ = db.ExecContext(context.Background(), `PRAGMA optimize=0x10012`)
+	}
+}
+
 func (s *Store) writer() {
 	defer s.wg.Done()
+	writes := 0
 	for req := range s.writeCh {
 		r := s.upsert(req.ev)
+		if writes++; writes%optimizeEvery == 0 {
+			optimize(s.writeDB)
+		}
 		if r.err == nil {
 			s.announce(req.ev.Source, r)
 		}

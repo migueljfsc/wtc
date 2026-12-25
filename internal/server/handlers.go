@@ -1,6 +1,7 @@
 package server
 
 import (
+	"context"
 	"database/sql"
 	"errors"
 	"net/http"
@@ -66,6 +67,11 @@ func (s *Server) handleIngestGeneric(w http.ResponseWriter, r *http.Request) {
 
 // queryFailed answers for a read that failed on our side.
 func (s *Server) queryFailed(w http.ResponseWriter, what string, err error) {
+	if errors.Is(err, context.Canceled) { // the client left, or the server is stopping
+		s.log.Debug(what, "error", err)
+		s.writeError(w, http.StatusServiceUnavailable, "request canceled")
+		return
+	}
 	s.log.Error(what, "error", err)
 	s.writeError(w, http.StatusInternalServerError, "query error")
 }

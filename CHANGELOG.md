@@ -71,6 +71,8 @@ Notable changes to wtc. Format loosely follows [Keep a Changelog](https://keepac
 
 ### Changed
 
+- **Large answers are compressed.** The API sends JSON gzipped to clients that accept
+  it, which makes the Board's data about 13 times smaller.
 - The Board and `wtc changes` show the title and author of the pull request a
   change came from, not only the build's title and who deployed it. The title of the
   pull request that promoted it no longer hides it.
@@ -108,6 +110,11 @@ Notable changes to wtc. Format loosely follows [Keep a Changelog](https://keepac
 
 ### Fixed
 
+- **Speed on large ledgers.** `wtc pending` and the Diff page's list of what a
+  promotion ships took a minute with 300 services and 200,000 events, and now take
+  half a second. Queries for one service no longer read those of all the others. The
+  first start after the update takes a few seconds longer on a large SQLite ledger.
+- A client that leaves before its answer is ready is no longer logged as an error.
 - **The GitHub and GitLab pollers lost events after a busy period or on a first
   sync.** Only the newest page was read before moving on. Every page is read now.
   Runs that take over an hour also get their outcome, a commit dated in the

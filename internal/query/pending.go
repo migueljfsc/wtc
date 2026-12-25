@@ -95,15 +95,29 @@ func Pending(ctx context.Context, st *store.Store, tags *normalize.TagResolver, 
 		}
 	}
 
+	var services []string
+	var running []model.Event
 	for _, svc := range p.deployed.sorted() {
-		if !anyIn(in.Scope.Services, []string{svc}) {
-			continue
-		}
 		n, promotable := next[svc]
 		c, there := current[svc]
-		if !anyIn(in.Scope.Owners, []string{n.Owner, c.Owner}) {
+		if !anyIn(in.Scope.Services, []string{svc}) || !anyIn(in.Scope.Owners, []string{n.Owner, c.Owner}) {
 			continue
 		}
+		services = append(services, svc)
+		if promotable {
+			running = append(running, n)
+			if there {
+				running = append(running, c)
+			}
+		}
+	}
+	if err := p.loadCommits(running); err != nil {
+		return nil, err
+	}
+
+	for _, svc := range services {
+		n, promotable := next[svc]
+		c, there := current[svc]
 		if !promotable {
 			r.OnlyInTo = append(r.OnlyInTo, svc)
 			continue
@@ -137,6 +151,8 @@ type pending struct {
 	tags     *normalize.TagResolver
 	in       PendingInput
 	deployed set // every service running in either env
+	// byShort holds what the ledger knows about a commit, by its short sha.
+	byShort map[string][]model.Event
 }
 
 // commit is the app commit a version was built from.
@@ -150,27 +166,101 @@ type commit struct {
 
 var commitKinds = []model.Kind{model.KindMerge, model.KindPush, model.KindRollback, model.KindBuild}
 
-func (p *pending) commitOf(d model.Event) (commit, error) {
-	c := commit{sha: p.tags.Resolve(d.Artifact), repo: d.Repo}
-	if c.sha == "" && hexRef.MatchString(d.Ref) {
-		// Flux and Argo CD name the manifests commit, which names the image.
-		intents, err := p.st.EventsByRefPrefix(p.ctx, d.Ref, commitKinds)
+// loadCommits looks up the commits of all deploys together, because a lookup costs
+// the same for one commit as for hundreds.
+func (p *pending) loadCommits(deploys []model.Event) error {
+	var manifests []string
+	for _, d := range deploys {
+		if p.tags.Resolve(d.Artifact) == "" && hexRef.MatchString(d.Ref) {
+			manifests = append(manifests, d.Ref)
+		}
+	}
+	if err := p.load(manifests); err != nil {
+		return err
+	}
+	apps := make([]string, 0, len(deploys))
+	for _, d := range deploys {
+		sha, err := p.shaOf(d)
 		if err != nil {
-			return c, err
+			return err
 		}
-		for _, e := range intents {
-			if c.sha = firstBumpSha(e.Payload, p.tags); c.sha != "" {
-				break
-			}
+		apps = append(apps, sha)
+	}
+	return p.load(apps)
+}
+
+// load fills byShort for the refs it doesn't hold yet.
+func (p *pending) load(refs []string) error {
+	if p.byShort == nil {
+		p.byShort = map[string][]model.Event{}
+	}
+	var missing []string
+	for _, ref := range refs {
+		if len(ref) < store.ShortRefLen {
+			continue
 		}
-		if c.sha == "" && len(intents) > 0 {
-			c.sha = d.Ref // the service lives next to its manifests
+		key := ref[:store.ShortRefLen]
+		if _, loaded := p.byShort[key]; !loaded {
+			p.byShort[key] = nil
+			missing = append(missing, key)
 		}
 	}
-	if c.sha == "" {
-		return c, nil
+	events, err := p.st.EventsByShortRefs(p.ctx, missing, commitKinds)
+	if err != nil {
+		return err
 	}
-	events, err := p.st.EventsByRefPrefix(p.ctx, c.sha, commitKinds)
+	for _, e := range events {
+		key := e.Ref[:store.ShortRefLen]
+		p.byShort[key] = append(p.byShort[key], e)
+	}
+	return nil
+}
+
+// eventsOf returns the builds, merges and pushes of a commit, oldest first.
+func (p *pending) eventsOf(ref string) ([]model.Event, error) {
+	if len(ref) < store.ShortRefLen { // a tag pattern may allow fewer characters
+		return p.st.EventsByRefPrefix(p.ctx, ref, commitKinds)
+	}
+	if err := p.load([]string{ref}); err != nil {
+		return nil, err
+	}
+	var out []model.Event
+	for _, e := range p.byShort[ref[:store.ShortRefLen]] {
+		if strings.HasPrefix(e.Ref, ref) {
+			out = append(out, e)
+		}
+	}
+	return out, nil
+}
+
+// shaOf returns the app commit a deploy runs, or "" when it leads to none.
+func (p *pending) shaOf(d model.Event) (string, error) {
+	if sha := p.tags.Resolve(d.Artifact); sha != "" || !hexRef.MatchString(d.Ref) {
+		return sha, nil
+	}
+	// Flux and Argo CD name the manifests commit, which names the image.
+	intents, err := p.eventsOf(d.Ref)
+	if err != nil {
+		return "", err
+	}
+	for _, e := range intents {
+		if sha := firstBumpSha(e.Payload, p.tags); sha != "" {
+			return sha, nil
+		}
+	}
+	if len(intents) > 0 {
+		return d.Ref, nil // the service lives next to its manifests
+	}
+	return "", nil
+}
+
+func (p *pending) commitOf(d model.Event) (commit, error) {
+	sha, err := p.shaOf(d)
+	c := commit{sha: sha, repo: d.Repo}
+	if err != nil || sha == "" {
+		return c, err
+	}
+	events, err := p.eventsOf(sha)
 	if err != nil {
 		return c, err
 	}
@@ -230,7 +320,7 @@ func (p *pending) changes(s *PendingService, from, to commit) error {
 	if s.Back = to.at.Before(from.at); s.Back {
 		older, newer = to, from
 	}
-	window, err := p.st.EventsInWindow(p.ctx, older.at, newer.at, commitKinds)
+	window, err := p.st.RepoEventsInWindow(p.ctx, s.Repo, older.at, newer.at, commitKinds)
 	if err != nil {
 		return err
 	}
@@ -238,7 +328,7 @@ func (p *pending) changes(s *PendingService, from, to commit) error {
 	shared := false // the repo holds other deployed services
 	var merges, pushes, builds []model.Event
 	for _, e := range slices.Backward(window) { // newest first
-		if e.Repo != s.Repo || refsMatch(e.Ref, older.sha) || e.Ref == "" {
+		if refsMatch(e.Ref, older.sha) || e.Ref == "" {
 			continue
 		}
 		if e.Service != "" && e.Service != s.Service && p.deployed[e.Service] {

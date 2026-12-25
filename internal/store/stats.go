@@ -1,9 +1,11 @@
 package store
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
+	"maps"
 	"slices"
 	"sort"
 	"strings"
@@ -279,72 +281,50 @@ const maxFacetValues = 500
 const maxFacetLinks = 5000
 
 // Facets returns the sorted distinct non-empty source/env/cluster/service/repo/owner/actor values.
+// One pass over the events finds them all; each on its own would take one as well.
 func (s *Store) Facets(ctx context.Context) (*Facets, error) {
-	distinct := func(col string) ([]string, error) {
-		// col is a fixed literal from the call sites below, never user input.
-		rows, err := s.readDB.QueryContext(ctx,
-			`SELECT DISTINCT `+col+` FROM events WHERE `+col+` != '' ORDER BY `+col+` LIMIT ?`,
-			maxFacetValues)
-		if err != nil {
-			return nil, fmt.Errorf("facets %s: %w", col, err)
-		}
-		defer func() { _ = rows.Close() }()
-		out := []string{} // marshals as [], never null — clients index facet lists
-		for rows.Next() {
-			var v string
-			if err := rows.Scan(&v); err != nil {
-				return nil, fmt.Errorf("facets %s scan: %w", col, err)
-			}
-			out = append(out, v)
-		}
-		return out, rows.Err()
-	}
-
-	f := &Facets{}
-	var err error
-	if f.Sources, err = distinct("source"); err != nil {
-		return nil, err
-	}
-	if f.Envs, err = distinct("env"); err != nil {
-		return nil, err
-	}
-	if f.Clusters, err = distinct("cluster"); err != nil {
-		return nil, err
-	}
-	if f.Services, err = distinct("service"); err != nil {
-		return nil, err
-	}
-	if f.Repos, err = distinct("repo"); err != nil {
-		return nil, err
-	}
-	if f.Owners, err = distinct("owner"); err != nil {
-		return nil, err
-	}
-	if f.Actors, err = distinct("actor"); err != nil {
-		return nil, err
-	}
-	if f.Links, err = s.facetLinks(ctx); err != nil {
-		return nil, err
-	}
-	return f, nil
-}
-
-func (s *Store) facetLinks(ctx context.Context) ([]FacetLink, error) {
 	rows, err := s.readDB.QueryContext(ctx,
-		`SELECT DISTINCT service, repo, owner FROM events
-		 WHERE service != '' OR (repo != '' AND owner != '')
-		 ORDER BY service, repo, owner LIMIT ?`, maxFacetLinks)
+		`SELECT DISTINCT source, env, cluster, service, repo, owner, actor FROM events`)
 	if err != nil {
-		return nil, fmt.Errorf("facet links: %w", err)
+		return nil, fmt.Errorf("facets: %w", err)
 	}
 	defer func() { _ = rows.Close() }()
-	out := []FacetLink{}
-	for rows.Next() {
-		var l FacetLink
-		if err := rows.Scan(&l.Service, &l.Repo, &l.Owner); err != nil {
-			return nil, fmt.Errorf("facet links scan: %w", err)
-		}
-		out = append(out, l)
+
+	var seen [7]map[string]bool
+	for i := range seen {
+		seen[i] = map[string]bool{}
 	}
-	return out, rows.Err()
+	links := map[FacetLink]bool{}
+	for rows.Next() {
+		var v [7]string
+		if err := rows.Scan(&v[0], &v[1], &v[2], &v[3], &v[4], &v[5], &v[6]); err != nil {
+			return nil, fmt.Errorf("facets scan: %w", err)
+		}
+		for i := range v {
+			seen[i][v[i]] = true
+		}
+		if l := (FacetLink{Service: v[3], Repo: v[4], Owner: v[5]}); l.Service != "" || l.Repo != "" && l.Owner != "" {
+			links[l] = true
+		}
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("facets: %w", err)
+	}
+
+	values := func(i int) []string {
+		delete(seen[i], "")
+		out := slices.AppendSeq([]string{}, maps.Keys(seen[i])) // [] in JSON, never null
+		slices.Sort(out)
+		return out[:min(len(out), maxFacetValues)]
+	}
+	f := &Facets{
+		Sources: values(0), Envs: values(1), Clusters: values(2), Services: values(3),
+		Repos: values(4), Owners: values(5), Actors: values(6),
+		Links: slices.AppendSeq([]FacetLink{}, maps.Keys(links)),
+	}
+	slices.SortFunc(f.Links, func(a, b FacetLink) int {
+		return cmp.Or(cmp.Compare(a.Service, b.Service), cmp.Compare(a.Repo, b.Repo), cmp.Compare(a.Owner, b.Owner))
+	})
+	f.Links = f.Links[:min(len(f.Links), maxFacetLinks)]
+	return f, nil
 }

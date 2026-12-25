@@ -293,7 +293,7 @@ func (s *Server) apiRoutes() []apiRoute {
 
 // Handler returns the root handler (request logging, security headers, CORS).
 func (s *Server) Handler() http.Handler {
-	return s.logRequests(withSecurityHeaders(s.withCORS(s.mux)))
+	return s.logRequests(withSecurityHeaders(s.withCORS(withCompression(s.mux))))
 }
 
 // ErrorResponse is the wire shape of every error reply. Shared with the CLI
