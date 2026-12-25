@@ -168,6 +168,9 @@ Notable changes to wtc. Format loosely follows [Keep a Changelog](https://keepac
   effect. Configs that still set it keep loading.
 
 ### Fixed
+
+- With both the webhook and the poller on, merged pull requests never got the
+  environment, service and image tags that only the poller can read.
 - `wtc where` listed an environment that had only got the manifests of another one's
   promotion, if the tag it ran holds no commit, such as `bootstrap` or `1.4.0`.
 - **`wtc dora` and the portal count new versions, not every commit Flux or Argo CD

@@ -55,3 +55,55 @@ func TestFactsPersistAcrossUpsert(t *testing.T) {
 		t.Errorf("facts = %q, want the recorded ones preserved", events[0].Facts)
 	}
 }
+
+// A webhook tells of a merge before the poller has read its files.
+func TestRepeatFillsWhatIsMissing(t *testing.T) { testRepeatFills(t, openTestStore(t)) }
+
+func testRepeatFills(t *testing.T, st *Store) {
+	t.Helper()
+	transitions := 0
+	st.SetNotifyFunc(func(_ model.Event, transitioned bool) {
+		if transitioned {
+			transitions++
+		}
+	})
+	ts := time.Date(2026, 7, 14, 9, 0, 0, 0, time.UTC)
+	put := func(mut func(*model.Event)) *model.Event {
+		t.Helper()
+		ev := &model.Event{
+			ID: model.NewID(), TS: ts, IngestedAt: ts, Source: model.SourceGitHub, Kind: model.KindMerge,
+			Status: model.StatusSucceeded, Service: "api", Title: "first", DedupKey: "fill:1", Facts: `{"n":1}`,
+		}
+		if mut != nil {
+			mut(ev)
+		}
+		id, _, err := st.Ingest(t.Context(), ev)
+		if err != nil {
+			t.Fatal(err)
+		}
+		got, err := st.EventByID(t.Context(), id)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return got
+	}
+	put(nil)
+	if e := put(func(e *model.Event) { e.Status, e.Env, e.Payload = model.StatusFailed, "dev", `{"no":1}` }); e.Env != "" || e.Payload != "" {
+		t.Errorf("another outcome filled it: %+v", e)
+	}
+	e := put(func(e *model.Event) {
+		e.TS, e.Title, e.Env, e.Service, e.Payload, e.Facts = ts.Add(time.Hour), "second", "prod", "other", `{"a":1}`, `{"n":2}`
+	})
+	if e.Env != "prod" || e.Payload != `{"a":1}` || e.Facts != `{"n":2}` {
+		t.Errorf("not filled: %+v", e)
+	}
+	if e.Service != "api" || e.Title != "first" || !e.TS.Equal(ts) {
+		t.Errorf("overwritten: %+v", e)
+	}
+	if e := put(func(e *model.Event) { e.Env, e.Payload = "staging", `{"b":1}` }); e.Env != "prod" || e.Payload != `{"a":1}` {
+		t.Errorf("filled twice: %+v", e)
+	}
+	if transitions != 0 {
+		t.Errorf("%d notifications", transitions)
+	}
+}

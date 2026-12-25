@@ -10,6 +10,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/migueljfsc/wtc/internal/model"
 	"github.com/migueljfsc/wtc/internal/normalize"
 	"github.com/migueljfsc/wtc/internal/store"
 )
@@ -70,5 +71,30 @@ func TestPollerPlacesEveryTag(t *testing.T) {
 	bumps, err := st.ImageBumps(t.Context(), time.Time{})
 	if err != nil || len(bumps) != 1 || bumps[0].Payload != placedTags || bumps[0].Env != "staging" {
 		t.Errorf("%v %+v", err, bumps)
+	}
+}
+
+// The webhook tells of a merge first, and can't know its files.
+func TestPollerAddsTagsToWebhookEvents(t *testing.T) {
+	p, st := promotionPoller(t)
+	raw, err := os.ReadFile(filepath.Join(fixtureDir, "pull_request_merged.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var pr restPullRequest
+	if err := json.Unmarshal(raw, &pr); err != nil {
+		t.Fatal(err)
+	}
+	ev, facts := NormalizeMergedPR(pr, "migueljfsc/wtc", time.Now())
+	if err := p.Ingest(t.Context(), normalize.EventFacts{Event: ev, Facts: facts}); err != nil {
+		t.Fatal(err)
+	}
+	p.Sweep(t.Context())
+	all, _, err := st.ListEvents(t.Context(), store.Filter{Kinds: []string{string(model.KindMerge)}})
+	if err != nil || len(all) != 1 {
+		t.Fatal(err, all)
+	}
+	if all[0].Payload != placedTags || all[0].Env != "staging" || all[0].Service != "api" {
+		t.Errorf("%q %q %s", all[0].Env, all[0].Service, all[0].Payload)
 	}
 }

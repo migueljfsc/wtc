@@ -404,3 +404,5 @@ func TestPGNotifyFuncTransitions(t *testing.T) {
 		t.Fatalf("merged transition event = %+v", events[1])
 	}
 }
+
+func TestPGRepeatFillsWhatIsMissing(t *testing.T) { testRepeatFills(t, openTestPG(t)) }

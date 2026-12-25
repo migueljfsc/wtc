@@ -131,6 +131,20 @@ WHERE ? > (CASE events.status WHEN 'degraded' THEN 3 WHEN 'succeeded' THEN 2 WHE
 RETURNING id, ts, ingested_at, source, kind, status, env, cluster, namespace,
           service, repo, owner, actor, ref, artifact, title, url, duration_ms, dedup_key`
 
+// fillSQL adds what a repeated delivery knows and the first one didn't: a webhook tells
+// of a merge, and only the poller reads which files it changed. Nothing that is there
+// already changes, so this isn't news for subscribers.
+const fillSQL = `
+UPDATE events SET
+  payload   = ?,
+  facts     = coalesce(?, facts),
+  env       = coalesce(nullif(env, ''), ?),
+  cluster   = coalesce(nullif(cluster, ''), ?),
+  namespace = coalesce(nullif(namespace, ''), ?),
+  service   = coalesce(nullif(service, ''), ?),
+  owner     = coalesce(nullif(owner, ''), ?)
+WHERE dedup_key = ? AND status = ? AND payload IS NULL`
+
 // Open opens (creating if needed) the SQLite database at path, applies
 // pragmas and migrations, prepares the hot-path statements, and starts the
 // writer. This is the default backend — the single-binary story.
@@ -371,6 +385,12 @@ func (s *Store) upsert(ev *model.Event) writeResp {
 		var storedID string
 		if err := s.idByDedupStmt.QueryRow(ev.DedupKey).Scan(&storedID); err != nil {
 			return writeResp{err: fmt.Errorf("read back event id: %w", err)}
+		}
+		if payload != nil {
+			if _, err := s.writeDB.ExecContext(context.Background(), fillSQL, payload, facts, ev.Env, ev.Cluster, ev.Namespace,
+				ev.Service, ev.Owner, ev.DedupKey, string(ev.Status)); err != nil {
+				return writeResp{err: fmt.Errorf("fill event: %w", err)}
+			}
 		}
 		return writeResp{id: storedID, deduped: true}
 	default:
