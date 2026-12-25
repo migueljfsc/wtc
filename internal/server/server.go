@@ -2,6 +2,7 @@
 package server
 
 import (
+	"cmp"
 	"encoding/json"
 	"log/slog"
 	"net/http"
@@ -9,6 +10,7 @@ import (
 	"time"
 
 	"github.com/migueljfsc/wtc/internal/config"
+	"github.com/migueljfsc/wtc/internal/ingest/enrich"
 	"github.com/migueljfsc/wtc/internal/ingest/flux"
 	"github.com/migueljfsc/wtc/internal/ingest/mapping"
 	"github.com/migueljfsc/wtc/internal/ingest/poll"
@@ -69,10 +71,15 @@ type Options struct {
 	// CORSAllowedOrigins enables cross-origin access from the portal SPA. Empty
 	// means CORS is off (no headers emitted); a single "*" allows any origin.
 	CORSAllowedOrigins []string
-	// Rules and TagPatterns are exposed read-only at /api/v1/config (portal
+	// Images are the user's ways to write an image version. A holder shared with
+	// the pollers, like Engine; nil means none.
+	Images *enrich.PatternsHolder
+	// Rules and the patterns are exposed read-only at /api/v1/config (portal
 	// config viewer). Display copies of what the engine/resolver were built from.
 	Rules       []normalize.Rule
 	TagPatterns []string
+	// ImagePatterns is the display copy for Images.
+	ImagePatterns []enrich.ImagePattern
 	// OwnerResolver stamps each event's owning team from the service catalog;
 	// nil leaves owner unset. Re-applied on every engine rebuild so rule
 	// hot-reloads never drop ownership.
@@ -126,13 +133,17 @@ type Server struct {
 	// Editable normalization config. fileRules/fileTags are the YAML
 	// baseline; cfg* is the effective, possibly DB-overridden, snapshot served
 	// at /config and mutated by the edit endpoints. cfgMu serializes edits.
-	fileRules   []normalize.Rule
-	fileTags    []string
-	cfgMu       sync.Mutex
-	curRules    []normalize.Rule
-	curTags     []string
-	rulesFromDB bool
-	tagsFromDB  bool
+	fileRules    []normalize.Rule
+	fileTags     []string
+	fileImages   []enrich.ImagePattern
+	cfgMu        sync.Mutex
+	curRules     []normalize.Rule
+	curTags      []string
+	curImages    []enrich.ImagePattern
+	rulesFromDB  bool
+	tagsFromDB   bool
+	imagesFromDB bool
+	images       *enrich.PatternsHolder // shared with the pollers
 
 	// configView is the pre-redacted effective-config snapshot;
 	// immutable after New.
@@ -186,6 +197,9 @@ func New(st *store.Store, opts Options, log *slog.Logger) *Server {
 		fileTags:           opts.TagPatterns,
 		curRules:           opts.Rules,
 		curTags:            opts.TagPatterns,
+		images:             cmp.Or(opts.Images, enrich.NewPatternsHolder(nil)),
+		fileImages:         opts.ImagePatterns,
+		curImages:          opts.ImagePatterns,
 		configView:         opts.ConfigView,
 		version:            opts.Version,
 		overdueIgnore:      opts.OverdueIgnore,
@@ -291,6 +305,8 @@ func (s *Server) apiRoutes() []apiRoute {
 		{"DELETE", "/config/rules", http.HandlerFunc(s.handleResetRules)},
 		{"PUT", "/config/tag_patterns", http.HandlerFunc(s.handlePutTagPatterns)},
 		{"DELETE", "/config/tag_patterns", http.HandlerFunc(s.handleResetTagPatterns)},
+		{"PUT", "/config/image_patterns", http.HandlerFunc(s.handlePutImagePatterns)},
+		{"DELETE", "/config/image_patterns", http.HandlerFunc(s.handleResetImagePatterns)},
 		{"GET", "/stream", http.HandlerFunc(s.handleStream)},
 		{"GET", "/auth/verify", http.HandlerFunc(s.handleAuthVerify)},
 		{"GET", "/version", http.HandlerFunc(s.handleVersion)},

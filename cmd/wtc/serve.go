@@ -16,6 +16,7 @@ import (
 
 	"github.com/migueljfsc/wtc/internal/catalog"
 	"github.com/migueljfsc/wtc/internal/config"
+	"github.com/migueljfsc/wtc/internal/ingest/enrich"
 	"github.com/migueljfsc/wtc/internal/ingest/github"
 	"github.com/migueljfsc/wtc/internal/ingest/gitlab"
 	"github.com/migueljfsc/wtc/internal/ingest/mapping"
@@ -136,7 +137,7 @@ func serve(cfg *config.Config, st *store.Store, log *slog.Logger) error {
 			go api.WatchOverdue(ctx, d.EnqueueOverdue)
 		}
 	}
-	startPollers(ctx, cfg, st, opts.Engine, opts.Polls, log)
+	startPollers(ctx, cfg, st, opts.Engine, opts.Images, opts.Polls, log)
 	startJobs(ctx, cfg, st, log)
 
 	main := newHTTPServer(cfg.Server.Listen, api.Handler())
@@ -221,6 +222,11 @@ func serverOptions(cfg *config.Config, log *slog.Logger) (server.Options, error)
 		tagPatterns = normalize.DefaultTagPatterns
 	}
 
+	images, err := enrich.NewPatterns(cfg.ImagePatterns)
+	if err != nil {
+		return none, err
+	}
+
 	// Each mapping webhook is registered as a first-class source, so it appears
 	// under its own name in log, facets and doctor.
 	mappers, err := mapping.Compile(cfg.Sources.Webhooks)
@@ -267,6 +273,8 @@ func serverOptions(cfg *config.Config, log *slog.Logger) (server.Options, error)
 		OwnerResolver:      cat.Owner,
 		Rules:              cfg.Rules,
 		TagPatterns:        tagPatterns,
+		Images:             enrich.NewPatternsHolder(images),
+		ImagePatterns:      cfg.ImagePatterns,
 		EphemeralEnvs:      cfg.Retention.Effective().EphemeralEnvPattern,
 		CaptureDir:         cfg.Server.CaptureDir,
 		CORSAllowedOrigins: cfg.Server.CORS.AllowedOrigins,
@@ -279,12 +287,12 @@ func serverOptions(cfg *config.Config, log *slog.Logger) (server.Options, error)
 
 // startPollers starts the API pollers, the primary ingest for private
 // deployments.
-func startPollers(ctx context.Context, cfg *config.Config, st *store.Store, engine *normalize.EngineHolder, status *poll.Status, log *slog.Logger) {
+func startPollers(ctx context.Context, cfg *config.Config, st *store.Store, engine *normalize.EngineHolder, images *enrich.PatternsHolder, status *poll.Status, log *slog.Logger) {
 	// repos may be empty — the poller then discovers every repo the token can access.
 	if gh := cfg.Sources.GitHub; gh.PollerEnabled() {
 		p := github.NewPoller(github.NewClient(gh.APIToken, ""), st, engine, gh.Repos,
 			gh.PollInterval.Std(), gh.Backfill.Std(), cfg.Server.CaptureDir, log)
-		p.Status = status
+		p.Status, p.Images = status, images
 		go p.Run(ctx)
 	} else {
 		log.Info("github poller disabled",
@@ -293,7 +301,7 @@ func startPollers(ctx context.Context, cfg *config.Config, st *store.Store, engi
 	if gl := cfg.Sources.GitLab; gl.PollerEnabled() {
 		p := gitlab.NewPoller(gitlab.NewClient(gl.APIToken, gl.BaseURL), st, engine, gl.Projects,
 			gl.PollInterval.Std(), gl.Backfill.Std(), cfg.Server.CaptureDir, log)
-		p.Status = status
+		p.Status, p.Images = status, images
 		go p.Run(ctx)
 	} else {
 		log.Info("gitlab poller disabled",

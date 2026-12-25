@@ -369,7 +369,7 @@ func (o *overdue) arrival(p place, m model.Event) (time.Time, bool) {
 	tags := bumpedTags(m.Payload)
 	carries := func(d model.Event) bool {
 		return refsMatch(d.Ref, m.Ref) || slices.ContainsFunc(tags, func(tag string) bool {
-			return d.Artifact != "" && (versionOf(d) == tag || refsMatch(o.tags.Resolve(d.Artifact), o.tags.Resolve(tag)))
+			return d.Artifact != "" && (versionOf(d) == tag || sameTag(d.Artifact, tag) || refsMatch(o.tags.Resolve(d.Artifact), o.tags.Resolve(tag)))
 		})
 	}
 	var before *model.Event

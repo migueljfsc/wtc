@@ -6,6 +6,12 @@ Notable changes to wtc. Format loosely follows [Keep a Changelog](https://keepac
 
 ### Added
 
+- **More ways to write an image version are recognised in pull requests**: `image:` lines
+  of plain manifests, and digests, alone or with a tag. Images of databases and sidecars
+  are left out.
+- **`image_patterns` teaches wtc your own**, by key (`imageTag`, `API_VERSION`) or by regex,
+  in any kind of file. They can be edited on the portal's Configuration page, too. See
+  `docs/setup/flux.md`.
 - **A pull request that changes several environments or services** gives each of them its
   own image tag in `wtc diff`, `where`, `pending`, `overdue`, DORA and the portal. The
   path rules now run for every file that sets a tag. Only the first match counted

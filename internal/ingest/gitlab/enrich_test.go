@@ -22,7 +22,7 @@ func TestGoldenExtractBumps(t *testing.T) {
 	var paths []string
 	for _, f := range mc.files() {
 		paths = append(paths, f.Name)
-		bumps = append(bumps, enrich.Bumps(f)...)
+		bumps = append(bumps, enrich.Bumps(f, nil)...)
 	}
 	if len(paths) != 1 || paths[0] != "infrastructure/overlays/dev/kustomization.yaml" {
 		t.Errorf("paths = %v", paths)

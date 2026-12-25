@@ -72,9 +72,10 @@ func newConfigCmd(flags *clientFlags) *cobra.Command {
 			_ = w.Flush()
 
 			_, _ = fmt.Fprintln(out)
-			_, _ = fmt.Fprintf(out, "normalization  %d rule(s)%s · %d tag pattern(s)%s\n",
+			_, _ = fmt.Fprintf(out, "normalization  %d rule(s)%s · %d tag pattern(s)%s · %d image pattern(s)%s\n",
 				len(r.Rules), overridden(r.RulesOverridden),
-				len(r.TagPatterns), overridden(r.TagPatternsOverridden))
+				len(r.TagPatterns), overridden(r.TagPatternsOverridden),
+				len(r.ImagePatterns), overridden(r.ImagePatternsOverridden))
 			if len(r.EnvOrder) > 0 {
 				_, _ = fmt.Fprintf(out, "env order      %s\n", strings.Join(r.EnvOrder, ", "))
 			}

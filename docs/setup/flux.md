@@ -84,6 +84,43 @@ file that sets a tag, so give every overlay its own path rule. In a repo with se
 services, let rules set the service by path, too, or name it in the same rule as the
 environment. The pull request itself is listed under the first ones that match.
 
+### How the version is written
+
+In the YAML files of a pull request, wtc looks for:
+
+| Line | Counts |
+|---|---|
+| `newTag: 1.4.0`, `tag: 1.4.0` | always |
+| `image: ghcr.io/acme/api:1.4.0` | if the image's name fits the service or the repo, and the rules give the file an environment and a service |
+| `digest: sha256:…` | together with a `tag` or `newTag` that changed too; by itself under the same conditions as `image` |
+
+The conditions keep databases and sidecars out: an update of `postgres:16.2` isn't a new
+version of `api`. A name fits if it contains the service's as a whole word (`shop-api`
+for `api`), begins it (`payments` for `payments-service`) or equals the repo's. A version
+can have both a tag and a digest, as in `1.4.0@sha256:…`.
+
+Anything else goes into `image_patterns`, by key or by regex:
+
+```yaml
+image_patterns:
+  - key: imageTag                       # imageTag: 1.4.0
+  - key: API_VERSION                    # API_VERSION=1.4.0
+    files: [".env", "**/.env"]
+  - regex: 'image_version\s*=\s*"(?P<tag>[^"]+)"'
+    files: ["**/*.tfvars"]
+```
+
+- `key` is the name before a `:` or `=`, exactly as written, in YAML, JSON, TOML, HCL
+  or `.env` files. `regex` is tried on each line, without its indentation, and needs a
+  group named `tag`.
+- `files` are globs: `*` is one path segment and `**` any number of them. Without
+  `files`, all YAML files are searched.
+- The version can be a tag, a digest or a whole image name. It always counts, whatever
+  the image is called.
+- The patterns add to the built-in ones and apply to pull requests that wtc reads from
+  then on. They can also be edited on the portal's Configuration page, without a restart.
+- The value that is found gets stored, so don't name a key that holds a secret.
+
 If the tag can't be told, for example because it is set in a `base` that all overlays
 share, wtc compares the commits and says `same commit` instead of `in sync`. A
 HelmRelease has its chart's version, and two with the same one show `same chart`. A tag

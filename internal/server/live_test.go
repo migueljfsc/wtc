@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/migueljfsc/wtc/internal/config"
+	"github.com/migueljfsc/wtc/internal/ingest/enrich"
 	"github.com/migueljfsc/wtc/internal/normalize"
 )
 
@@ -208,5 +209,56 @@ func TestStream(t *testing.T) {
 		}
 	case <-time.After(3 * time.Second):
 		t.Fatal("ingested event did not arrive on the stream")
+	}
+}
+
+func TestImagePatternsEdit(t *testing.T) {
+	st := newTestStore(t)
+	file := []enrich.ImagePattern{{Key: "fileTag"}}
+	start := func() (string, *enrich.PatternsHolder) {
+		p, err := enrich.NewPatterns(file)
+		if err != nil {
+			t.Fatal(err)
+		}
+		h := enrich.NewPatternsHolder(p)
+		return newHTTPTest(t, New(st, Options{
+			Tokens: []string{testToken}, ReadTokens: []string{"look"}, Images: h, ImagePatterns: file,
+		}, slog.New(slog.DiscardHandler))), h
+	}
+	finds := func(h *enrich.PatternsHolder, key string) bool {
+		return len(enrich.Bumps(enrich.File{Name: "k.yaml", Diff: "+" + key + ": 2"}, h.Load())) == 1
+	}
+	send := func(url, method, token, body string, want int) ConfigResponse {
+		t.Helper()
+		resp, raw := doRequest(t, method, url, token, []byte(body))
+		if resp.StatusCode != want {
+			t.Fatalf("%s = %d %s", method, resp.StatusCode, raw)
+		}
+		var cfg ConfigResponse
+		if err := json.Unmarshal(raw, &cfg); err != nil {
+			t.Fatal(err)
+		}
+		return cfg
+	}
+	url, h := start()
+	path := "/api/v1/config/image_patterns"
+	if cfg := send(url+"/api/v1/config", "GET", testToken, "", 200); len(cfg.ImagePatterns) != 1 || cfg.ImagePatternsOverridden {
+		t.Errorf("%+v", cfg.ImagePatterns)
+	}
+	body := `{"image_patterns":[{"key":"newKey","files":["**/*.yaml","*.yaml"]}]}`
+	send(url+path, "PUT", "look", body, 403)
+	send(url+path, "PUT", testToken, `{"image_patterns":[{"regex":"x"}]}`, 400)
+	if !finds(h, "fileTag") {
+		t.Error("a refused edit changed something")
+	}
+	cfg := send(url+path, "PUT", testToken, body, 200)
+	if !cfg.ImagePatternsOverridden || cfg.ImagePatterns[0].Key != "newKey" || !finds(h, "newKey") || finds(h, "fileTag") {
+		t.Errorf("not in use: %+v", cfg.ImagePatterns)
+	}
+	if _, again := start(); !finds(again, "newKey") {
+		t.Error("lost by a restart")
+	}
+	if cfg := send(url+path, "DELETE", testToken, "", 200); cfg.ImagePatternsOverridden || !finds(h, "fileTag") {
+		t.Errorf("not reset: %+v", cfg.ImagePatterns)
 	}
 }

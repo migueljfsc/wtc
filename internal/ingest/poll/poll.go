@@ -43,6 +43,7 @@ type Poller struct {
 	Source     string // metrics label and log prefix: github, gitlab
 	Store      *store.Store
 	Engine     *normalize.EngineHolder
+	Images     *enrich.PatternsHolder // the user's ways to write an image version; may be nil
 	Interval   time.Duration
 	Backfill   time.Duration // first-poll history window; <= 0 uses the default
 	CaptureDir string        // "" disables capture

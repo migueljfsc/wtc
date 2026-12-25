@@ -41,8 +41,10 @@ func NewTagResolver(patterns []string) (*TagResolver, error) {
 }
 
 // Resolve returns the sha embedded in an image tag (or full image ref — the
-// part after the last ':' is tried too), or "" when no pattern matches.
+// part after the last ':' is tried too), or "" when no pattern matches. A digest
+// behind it doesn't matter.
 func (r *TagResolver) Resolve(tag string) string {
+	tag, _, _ = strings.Cut(tag, "@sha256:")
 	candidates := []string{tag}
 	if i := strings.LastIndex(tag, ":"); i >= 0 && i < len(tag)-1 {
 		candidates = append(candidates, tag[i+1:])

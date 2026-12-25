@@ -115,6 +115,11 @@ tag_patterns:                            # ordered; first regex with a <sha> gro
   - '^sha-(?P<sha>[0-9a-f]{7,40})$'                     # sha-abc1234
   - '^v?\d+\.\d+\.\d+-(?P<sha>[0-9a-f]{7,40})$'         # 1.4.2-abc1234
 
+image_patterns:                          # more ways to write an image version in a PR's files, on top of newTag/tag/digest/image
+  - key: imageTag                                       # name before ":" or "="; all YAML files unless `files` is set
+  - regex: 'release\("(?P<tag>[^"]+)"\)'                # tried per line; needs a <tag> group
+    files: ["**/*.hcl"]
+
 rules:                                   # ordered; see §3
   - match: { source: flux, cluster: prod }
     set:   { env: prod }
@@ -215,6 +220,8 @@ PUT    /api/v1/config/rules          # replace rules; validated, persisted (DB),
 DELETE /api/v1/config/rules          # drop the override; revert to the YAML baseline
 PUT    /api/v1/config/tag_patterns   # same, for tag_patterns
 DELETE /api/v1/config/tag_patterns
+PUT    /api/v1/config/image_patterns # same, for image_patterns
+DELETE /api/v1/config/image_patterns
 ```
 
 All timestamps RFC3339 (UTC). Cursor pagination on `(ts, id)`. `q` is FTS5 over
@@ -222,7 +229,7 @@ title/service/actor/artifact; `actor=` is an exact-match facet. Stats windows
 are inclusive of `until`. Cross-origin access for a separately-served portal is
 off by default (`server.cors.allowed_origins`, §2).
 
-**Editable config.** `rules` and `tag_patterns` may be edited from the
+**Editable config.** `rules`, `tag_patterns` and `image_patterns` may be edited from the
 portal. Edits are validated (compiled), persisted to a `config_overrides` DB
 table, and hot-reloaded by atomically swapping the engine/resolver — every
 ingest path (webhook handlers + poller) re-routes at once, no restart, and it
@@ -297,7 +304,7 @@ Per source: last event age and 24h counts, including sources that are set up and
 
 **Poller — primary ingest when wtc has no public endpoint.** Every `poll_interval`, for each configured repo: list workflow runs, merged PRs, and default-branch commits since the per-repo high-water mark (persisted in the DB); normalize through the same parsers and rules pipeline as webhooks. Idempotent via dedup_key, so poller and webhooks can run simultaneously — the poller doubles as the webhook-loss sweeper. First run backfills a bounded window (default 24h).
 
-**PR-diff enrichment.** On merged PRs: fetch changed files, extract image-tag bumps via regexes (`tag:\s*["']?(?P<new>\S+)` on YAML, `newTag:\s*(?P<new>\S+)` for kustomize), store old→new tags in payload. The rules also run for each of those files alone, and their env and service are stored with the tag, since one PR can change several of both. This creates the tag↔manifest-revision link that `where` step 2/3 depends on. Diff bodies beyond matched lines are not stored.
+**PR-diff enrichment.** On merged PRs: fetch changed files, extract image versions from YAML (`newTag`, `tag`, `digest`, and `image` if its name fits the service) and from the lines that `image_patterns` describes, store old→new tags in payload. The rules also run for each of those files alone, and their env and service are stored with the tag, since one PR can change several of both. This creates the tag↔manifest-revision link that `where` step 2/3 depends on. Diff bodies beyond matched lines are not stored.
 
 **Webhook parity.** `/ingest/github` normalizes `workflow_run`/`push`/`pull_request` deliveries through the *same* normalizers as the poller — the nested resource objects are field-identical to the REST structs — so both modes converge on identical Events + dedup keys. Webhook and poller are peer modes: run the webhook for latency and the poller as the idempotent loss-recovery sweeper, or either alone (posture is per-installation; see docs/setup/onboarding.md). Auth is `X-Hub-Signature-256` (HMAC-SHA256 over the raw body), constant-time.
 

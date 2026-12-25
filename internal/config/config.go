@@ -17,6 +17,7 @@ import (
 	"gopkg.in/yaml.v3"
 
 	"github.com/migueljfsc/wtc/internal/catalog"
+	"github.com/migueljfsc/wtc/internal/ingest/enrich"
 	"github.com/migueljfsc/wtc/internal/ingest/mapping"
 	"github.com/migueljfsc/wtc/internal/normalize"
 	"github.com/migueljfsc/wtc/internal/notify"
@@ -233,10 +234,12 @@ type Config struct {
 	Sources     Sources          `yaml:"sources"`
 	Rules       []normalize.Rule `yaml:"rules"`        // ordered env/service inference rules (SPEC §3)
 	TagPatterns []string         `yaml:"tag_patterns"` // tag→sha extraction; empty = defaults (SPEC §2)
-	Catalog     Catalog          `yaml:"catalog"`      // optional service→owner lookup
-	Digest      Digest           `yaml:"digest"`       // optional scheduled Slack digest
-	Retention   Retention        `yaml:"retention"`    // optional prune job (SPEC §8)
-	Metrics     Metrics          `yaml:"metrics"`      // Prometheus exposition
+	// ImagePatterns are more ways to write an image version in a pull request.
+	ImagePatterns []enrich.ImagePattern `yaml:"image_patterns"`
+	Catalog       Catalog               `yaml:"catalog"`   // optional service→owner lookup
+	Digest        Digest                `yaml:"digest"`    // optional scheduled Slack digest
+	Retention     Retention             `yaml:"retention"` // optional prune job (SPEC §8)
+	Metrics       Metrics               `yaml:"metrics"`   // Prometheus exposition
 	// EnvOrder is the order changes are promoted in, first env to last. The
 	// portal sorts by it, and the last env is where changes are heading. Empty =
 	// the portal goes by well-known names (dev, staging, prod, ...).

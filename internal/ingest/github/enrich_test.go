@@ -27,7 +27,7 @@ func TestGoldenPRFilesShape(t *testing.T) {
 		if f.Filename == "" || f.Status == "" || f.Patch == "" {
 			t.Errorf("file missing fields: %+v", f)
 		}
-		if bumps := enrich.Bumps(enrich.File{Name: f.Filename, Diff: f.Patch}); bumps != nil {
+		if bumps := enrich.Bumps(enrich.File{Name: f.Filename, Diff: f.Patch}, nil); bumps != nil {
 			t.Errorf("workflow file yielded bumps: %+v", bumps)
 		}
 	}

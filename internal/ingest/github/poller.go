@@ -232,7 +232,7 @@ func (p *Poller) enrich(ctx context.Context, ef *normalize.EventFacts, repo stri
 	if err != nil {
 		return err
 	}
-	return enrich.Apply(ef, files, truncated)
+	return enrich.Apply(ef, files, truncated, p.Images.Load())
 }
 
 func (p *Poller) pollCommits(ctx context.Context, repo string) error {

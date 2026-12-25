@@ -6,33 +6,38 @@ import (
 	"net/http"
 
 	"github.com/migueljfsc/wtc/internal/config"
+	"github.com/migueljfsc/wtc/internal/ingest/enrich"
 	"github.com/migueljfsc/wtc/internal/normalize"
 )
 
 const (
-	cfgKeyRules = "rules"
-	cfgKeyTags  = "tag_patterns"
+	cfgKeyRules  = "rules"
+	cfgKeyTags   = "tag_patterns"
+	cfgKeyImages = "image_patterns"
 )
 
 // ConfigResponse is the effective config surface: the live-editable
-// normalization parts (rules/tag_patterns + override flags) plus the
+// normalization parts (rules, tag and image patterns, override flags) plus the
 // redacted static snapshot of everything else (config.View). Secrets
 // never appear here — the view masks them as a constant "********" and the
 // sentinel guard test in internal/config proves it.
 type ConfigResponse struct {
 	config.View
-	Rules                 []normalize.Rule `json:"rules"`
-	TagPatterns           []string         `json:"tag_patterns"`
-	RulesOverridden       bool             `json:"rules_overridden"`
-	TagPatternsOverridden bool             `json:"tag_patterns_overridden"`
+	Rules                   []normalize.Rule      `json:"rules"`
+	TagPatterns             []string              `json:"tag_patterns"`
+	ImagePatterns           []enrich.ImagePattern `json:"image_patterns"`
+	RulesOverridden         bool                  `json:"rules_overridden"`
+	TagPatternsOverridden   bool                  `json:"tag_patterns_overridden"`
+	ImagePatternsOverridden bool                  `json:"image_patterns_overridden"`
 }
 
-// loadConfigOverrides applies any DB-stored rules/tag_patterns over the YAML
+// loadConfigOverrides applies any DB-stored rules and patterns over the YAML
 // baseline at startup, swapping the holders before ingest begins. Best-effort:
 // a bad or absent override leaves the (already-installed) baseline in place.
 func (s *Server) loadConfigOverrides() {
 	loadOverride(s, cfgKeyRules, s.useRules)
 	loadOverride(s, cfgKeyTags, s.useTagPatterns)
+	loadOverride(s, cfgKeyImages, s.useImagePatterns)
 }
 
 func loadOverride[T any](s *Server, key string, use func(v []T, overridden bool) error) {
@@ -79,6 +84,17 @@ func (s *Server) useTagPatterns(patterns []string, overridden bool) error {
 	return nil
 }
 
+// useImagePatterns is useRules for image_patterns.
+func (s *Server) useImagePatterns(patterns []enrich.ImagePattern, overridden bool) error {
+	p, err := enrich.NewPatterns(patterns)
+	if err != nil {
+		return err
+	}
+	s.images.Swap(p)
+	s.curImages, s.imagesFromDB = patterns, overridden
+	return nil
+}
+
 func (s *Server) snapshotConfig() ConfigResponse {
 	s.cfgMu.Lock()
 	defer s.cfgMu.Unlock()
@@ -90,12 +106,18 @@ func (s *Server) snapshotConfig() ConfigResponse {
 	if tags == nil {
 		tags = []string{}
 	}
+	images := s.curImages
+	if images == nil {
+		images = []enrich.ImagePattern{}
+	}
 	return ConfigResponse{
-		View:                  s.configView,
-		Rules:                 rules,
-		TagPatterns:           tags,
-		RulesOverridden:       s.rulesFromDB,
-		TagPatternsOverridden: s.tagsFromDB,
+		View:                    s.configView,
+		Rules:                   rules,
+		TagPatterns:             tags,
+		ImagePatterns:           images,
+		RulesOverridden:         s.rulesFromDB,
+		TagPatternsOverridden:   s.tagsFromDB,
+		ImagePatternsOverridden: s.imagesFromDB,
 	}
 }
 
@@ -141,6 +163,24 @@ func (s *Server) handlePutTagPatterns(w http.ResponseWriter, r *http.Request) {
 
 func (s *Server) handleResetTagPatterns(w http.ResponseWriter, r *http.Request) {
 	resetConfig(s, w, r, cfgKeyTags, s.fileTags, s.useTagPatterns)
+}
+
+func (s *Server) handlePutImagePatterns(w http.ResponseWriter, r *http.Request) {
+	var body struct {
+		ImagePatterns []enrich.ImagePattern `json:"image_patterns"`
+	}
+	if !s.decodeBody(w, r, &body) {
+		return
+	}
+	if _, err := enrich.NewPatterns(body.ImagePatterns); err != nil {
+		s.writeError(w, http.StatusBadRequest, "invalid "+err.Error())
+		return
+	}
+	overrideConfig(s, w, r, cfgKeyImages, body.ImagePatterns, s.useImagePatterns)
+}
+
+func (s *Server) handleResetImagePatterns(w http.ResponseWriter, r *http.Request) {
+	resetConfig(s, w, r, cfgKeyImages, s.fileImages, s.useImagePatterns)
 }
 
 // overrideConfig stores v, which the caller has validated, and puts it to work.

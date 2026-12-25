@@ -50,3 +50,18 @@ func TestTagResolverCustomAndErrors(t *testing.T) {
 		t.Error("missing sha group must error")
 	}
 }
+
+func TestResolveIgnoresTheDigest(t *testing.T) {
+	r, err := NewTagResolver(nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, tag := range []string{"sha-abc1234@sha256:0a1b2c3d4e5f", "localhost:5000/api:sha-abc1234@sha256:0a1b2c3d4e5f", "1.4.0-abc1234@sha256:0a1b2c3d4e5f"} {
+		if got := r.Resolve(tag); got != "abc1234" {
+			t.Errorf("%s leads to %q", tag, got)
+		}
+	}
+	if got := r.Resolve("ghcr.io/acme/api@sha256:0a1b2c3d4e5f"); got != "" {
+		t.Errorf("a digest leads to %q", got)
+	}
+}

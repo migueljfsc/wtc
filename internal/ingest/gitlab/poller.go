@@ -189,7 +189,7 @@ func (p *Poller) enrich(ctx context.Context, ef *normalize.EventFacts, project s
 	if err != nil {
 		return err
 	}
-	return enrich.Apply(ef, files, truncated)
+	return enrich.Apply(ef, files, truncated, p.Images.Load())
 }
 
 func (p *Poller) commits(ctx context.Context, project string, since time.Time, page int) (poll.Page, error) {

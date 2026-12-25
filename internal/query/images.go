@@ -261,7 +261,7 @@ func (i *images) same(a, b model.Event) (same bool, basis string) {
 			return true, BasisImage
 		}
 		// A tag and the full name of an image.
-		return manifestsOnly(a) != manifestsOnly(b) && tagName(nameA) == tagName(nameB), BasisImage
+		return manifestsOnly(a) != manifestsOnly(b) && sameTag(nameA, nameB), BasisImage
 	}
 	if manifestsOnly(a) && manifestsOnly(b) {
 		return refsMatch(a.Ref, b.Ref), BasisManifests
@@ -272,8 +272,31 @@ func (i *images) same(a, b model.Event) (same bool, basis string) {
 	return nameA == nameB || a.Ref != "" && a.Ref == b.Ref, basisA
 }
 
-func tagName(image string) string {
-	return versionOf(model.Event{Artifact: strings.TrimPrefix(image, ":")})
+// sameTag reports whether two tags, or the full names of images, mean one version. A
+// digest decides if both have one, since a tag like "main" can move.
+func sameTag(a, b string) bool {
+	tagA, digestA := splitVersion(a)
+	tagB, digestB := splitVersion(b)
+	if digestA != "" && digestB != "" {
+		return refsMatch(digestA, digestB)
+	}
+	return tagA != "" && tagA == tagB
+}
+
+// splitVersion takes a tag, a digest, both, or an image with either apart.
+func splitVersion(s string) (tag, digest string) {
+	if d, ok := strings.CutPrefix(s, "sha256:"); ok {
+		return "", d
+	}
+	name, digest, _ := strings.Cut(s, "@sha256:")
+	base := name[strings.LastIndex(name, "/")+1:]
+	if _, tag, ok := strings.Cut(base, ":"); ok {
+		return tag, digest
+	}
+	if base != name {
+		return "", digest // an image without a tag
+	}
+	return name, digest
 }
 
 // ClusterVersion is what one of several clusters of an environment runs.
