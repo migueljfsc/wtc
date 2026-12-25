@@ -8,7 +8,7 @@ import { VersionBars } from "@/components/VersionBars";
 import { changeRef, classify } from "@/lib/board";
 import { isEphemeral, orderEnvs, targetEnv } from "@/lib/envOrder";
 import { duration, relativeTime, shortSha } from "@/lib/format";
-import { useChangesets, useFacets, useMatrix, useServiceAlerts, useServiceDeploys } from "@/lib/queries";
+import { useChangesets, useDORA, useFacets, useMatrix, useServiceAlerts, useServiceDeploys } from "@/lib/queries";
 import { serviceMetrics } from "@/lib/serviceMetrics";
 import { deliveries, median, topPeople } from "@/lib/serviceStats";
 import { statusLabel, TONE_TEXT } from "@/lib/status";
@@ -58,7 +58,8 @@ export function ServiceDetail({ service, scope }: { service: string; scope: Serv
 
   const row = matrix.data?.services.find((s) => s.service === service);
   const events = useMemo(() => deploys.data ?? [], [deploys.data]);
-  const m = useMemo(() => serviceMetrics(events), [events]);
+  const dora = useDORA(scope.since, scope.until, { service, env: scope.env });
+  const m = useMemo(() => serviceMetrics(events, dora.data?.overall.deploys), [events, dora.data]);
 
   // Sorted into groups before picking this service's, like on the board.
   const rows = useMemo(
@@ -108,7 +109,7 @@ export function ServiceDetail({ service, scope }: { service: string; scope: Serv
             <div className="mb-6">
               <Figures
                 items={[
-                  { label: "Deploys a week", value: m.perWeek != null ? m.perWeek.toFixed(1) : "—" },
+                  { label: "Deploys a week", value: m.perWeek != null && !dora.isLoading ? m.perWeek.toFixed(1) : "—" },
                   {
                     label: "Failed",
                     value: m.failureRate != null ? `${m.failed} (${Math.round(m.failureRate * 100)}%)` : "—",

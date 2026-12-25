@@ -920,8 +920,10 @@ export interface components {
             envs: components["schemas"]["EnvDeployStats"][];
         };
         DORAMetrics: {
-            /** @description Terminal deploy events (succeeded + failed). */
+            /** @description Deploys that succeeded or failed. Those reported by Flux or Argo CD only count when they bring another image, or another commit when the image isn't known. */
             deploys: number;
+            /** @description What Flux or Argo CD reported without a new version, and isn't counted. */
+            unchanged: number;
             /** @description Deploys that failed or were followed by an alert/rollback in the same env within the window. */
             failures: number;
             /** @description failures / deploys; 0 when no deploys. */

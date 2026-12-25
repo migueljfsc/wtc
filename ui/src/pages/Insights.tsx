@@ -109,6 +109,8 @@ export function Insights() {
             <p className="mt-3 max-w-[70ch] text-[13px] text-muted-foreground">
               The change failure rate also counts deploys that went through but were followed by an alert or a rollback in the
               same environment within {duration(dora.data.window_seconds * 1000)}.
+              {dora.data.overall.unchanged > 0 &&
+                ` Not counted here: ${dora.data.overall.unchanged.toLocaleString()} reports from Flux or Argo CD that brought no new version.`}
             </p>
             {doraEnvs.length > 0 && (
               <div className="mt-5 overflow-x-auto">
