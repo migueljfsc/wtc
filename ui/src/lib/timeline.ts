@@ -136,7 +136,8 @@ export function serviceRows<E extends TimelineEvent>({ events, alerts, before, e
     groups.set(service, g);
     return g;
   };
-  for (const row of before) if (row.cells[env]) group(row.service).before = row.cells[env];
+  // Without the tag: the events on the line are named by their commit.
+  for (const row of before) if (row.cells[env]) group(row.service).before = { ...row.cells[env], tag: undefined };
   for (const e of events) {
     if (e.env === env && LINE_KINDS.includes(e.kind) && time(e) >= from && time(e) <= to) group(e.service).events.push(e);
   }

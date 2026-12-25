@@ -633,7 +633,7 @@ export interface components {
         };
         DiffRow: {
             service: string;
-            /** @description Artifact (fallback ref) in env A; empty = not deployed. */
+            /** @description Artifact, image tag or short commit in env A; empty = not deployed. */
             a: string;
             /** @description Same for env B. */
             b: string;
@@ -652,6 +652,15 @@ export interface components {
             only_in?: string;
             /** @description Compared refs because artifact data was missing. */
             revision_only: boolean;
+            /**
+             * @description What identifies the version. manifests: only the commit of the manifests is known, whose overlays can differ in the image. chart: only the chart's version is known, the values can differ.
+             * @enum {string}
+             */
+            basis: "image" | "commit" | "manifests" | "chart";
+            /** @description What each cluster runs, when those of the environment don't all run the same. */
+            a_clusters?: components["schemas"]["ClusterVersion"][];
+            /** @description What each cluster runs, when those of the environment don't all run the same. */
+            b_clusters?: components["schemas"]["ClusterVersion"][];
         };
         DiffReport: {
             env_a: string;
@@ -705,6 +714,8 @@ export interface components {
             services: components["schemas"]["PendingService"][];
             /** @description Services running the same version in both. */
             same: string[];
+            /** @description Services on the same manifests commit in both, with images that aren't known. */
+            same_commit: string[];
             /** @description Services with nothing to promote. */
             only_in_to: string[];
             /** @description The report as text for a pull request. */
@@ -815,6 +826,8 @@ export interface components {
             sources: components["schemas"]["SourceHealth"][];
             /** @description Sources that are set up but have sent nothing yet. */
             waiting?: string[];
+            /** @description Clusters that a rule names and the ledger has nothing from, although their source works. */
+            waiting_clusters?: string[];
             /** @description Pollers whose last sweep failed. */
             poll_failures?: components["schemas"]["PollFailure"][];
             /** @description Deliveries turned away in the last day, with the reason of the latest. Counted since the server started. */
@@ -823,6 +836,7 @@ export interface components {
             incomplete?: components["schemas"]["SourceError"][];
             /** @description Events of the last 24h that should have an env and don't. Builds, merges and pushes don't count. */
             unmapped_24h: number;
+            /** @description The latest of them per source and cluster, with the names of both. */
             unmapped_samples?: string[];
             /** @description Services absent from the catalog; only when a catalog is in use. */
             unowned_services?: string[];
@@ -1009,6 +1023,15 @@ export interface components {
             repo: string;
             owner: string;
         };
+        ClusterVersion: {
+            cluster: string;
+            /** @description Deploy event id. */
+            id: string;
+            /** @description Artifact, image tag or short commit. */
+            version: string;
+            /** Format: date-time */
+            ts: string;
+        };
         MatrixCell: {
             /** @description Deploy event id, for deep-linking. */
             id: string;
@@ -1016,6 +1039,15 @@ export interface components {
             artifact?: string;
             /** Format: date-time */
             ts: string;
+            /** @description The image tag, when the deploy doesn't name one but the pull request or push that set it is known. */
+            tag?: string;
+            /**
+             * @description What identifies the version. manifests: only the commit of the manifests is known, whose overlays can differ in the image. chart: only the chart's version is known, the values can differ.
+             * @enum {string}
+             */
+            basis: "image" | "commit" | "manifests" | "chart";
+            /** @description What each cluster runs, when those of the environment don't all run the same. */
+            clusters?: components["schemas"]["ClusterVersion"][];
         };
         MatrixRow: {
             service: string;

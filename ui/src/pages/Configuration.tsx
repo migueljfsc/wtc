@@ -321,13 +321,20 @@ function SourceHealth() {
                 <td className="py-1.5 pr-4 text-muted-foreground">Set up, nothing received yet</td>
               </tr>
             ))}
+            {d.waiting_clusters?.map((name) => (
+              <tr key={`cluster ${name}`}>
+                <td className="py-1.5 pr-4 font-semibold">Cluster {name}</td>
+                <td className="py-1.5 pr-4">0</td>
+                <td className="py-1.5 pr-4 text-muted-foreground">Named in a rule, nothing received yet</td>
+              </tr>
+            ))}
           </tbody>
         </table>
       </div>
 
       {d.unmapped_samples && d.unmapped_samples.length > 0 && (
         <p className="text-[13px] text-muted-foreground">
-          Recent events that should have an env: {d.unmapped_samples.join(", ")}
+          The latest events without an environment, per sender: {d.unmapped_samples.join(", ")}
         </p>
       )}
       {d.clock_skew_sources && d.clock_skew_sources.length > 0 && (

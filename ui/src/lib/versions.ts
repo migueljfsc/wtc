@@ -8,6 +8,12 @@ export interface Cell {
   ref?: string;
   artifact?: string;
   ts: string;
+  /** The image tag, when the deploy itself names only a commit. */
+  tag?: string;
+  /** What identifies the version. Absent on events. */
+  basis?: string;
+  /** What each cluster runs, when they don't all run the same. */
+  clusters?: { cluster: string; id: string; version: string; ts: string }[];
 }
 
 /** Neighbouring envs on one version. Empty `cells` means not deployed there. */
@@ -24,6 +30,21 @@ export function versionId(cell: Cell): string {
   return cell.artifact || cell.ref || "";
 }
 
+/** The image as far as it is known, written like an artifact. */
+const image = (cell: Cell) => cell.artifact || (cell.tag ? `:${cell.tag}` : "");
+
+const tagOf = (name: string) => name.slice(name.lastIndexOf("/") + 1).replace(/^[^:]*:/, "");
+
+/** Whether two envs run the same, by the best that is known of both. */
+function same(a: Cell, b: Cell): boolean {
+  if (!a.tag && !b.tag) return versionId(a) === versionId(b);
+  if (image(a) && image(b)) return tagOf(image(a)) === tagOf(image(b));
+  return !!a.ref && a.ref === b.ref;
+}
+
+/** Only a commit or a chart version is known, so the images can still differ. */
+const vague = (cell: Cell) => cell.basis === "manifests" || cell.basis === "chart";
+
 const GIT_SHA = /^[0-9a-f]{7,40}$/;
 // A sha in a tag, perhaps with a build number after it. Digits alone are a date
 // or a build number unless the tag says "sha-".
@@ -31,7 +52,8 @@ const TAG_SHA = /^(?:sha-([0-9a-f]{7,40})|(?:.+-)?(?=\d*[a-f])([0-9a-f]{7,40})(?
 
 /** Short form for display: the sha when the tag carries one, else the tag. */
 export function versionLabel(cell: Cell): string {
-  const { artifact, ref } = cell;
+  const { ref } = cell;
+  const artifact = image(cell);
   if (!artifact) {
     if (!ref) return "Unknown";
     return GIT_SHA.test(ref) ? ref.slice(0, 7) : ref;
@@ -46,9 +68,13 @@ export function versionLabel(cell: Cell): string {
   return (match?.[1] ?? match?.[2])?.slice(0, 7) ?? tag;
 }
 
+/** versionLabel for a version as the server names it: an image, a chart, a tag or a commit. */
+export const nameLabel = (version: string) =>
+  versionLabel(/[:/@]/.test(version) ? { artifact: version, ts: "" } : { tag: version, ts: "" });
+
 /** The ref Where should trace for this cell (ref wins over artifact). */
 export function whereRef(cell: Cell): string {
-  return changeRef(cell) || cell.artifact || "";
+  return changeRef({ ref: cell.ref, artifact: image(cell) }) || cell.artifact || "";
 }
 
 /**
@@ -74,7 +100,7 @@ function leaderEnv(envs: string[], cells: Cells): string | undefined {
 }
 
 function isBehind(env: string, leader: string, cells: Cells): boolean {
-  if (versionId(cells[env]) === versionId(cells[leader])) return false;
+  if (env === leader || (same(cells[env], cells[leader]) && !cells[env].clusters)) return false;
   return isStage(env) || Date.parse(cells[env].ts) < Date.parse(cells[leader].ts);
 }
 
@@ -84,7 +110,7 @@ export function versionSegments(envs: string[], cells: Cells): Segment[] {
   for (const env of envs) {
     const cell = cells[env];
     const last = segments[segments.length - 1];
-    if (cell && last?.cells.length && versionId(last.cells[0]) === versionId(cell)) {
+    if (cell && last?.cells.length && !cell.clusters && !last.cells[0].clusters && last.cells.every((c) => same(c, cell))) {
       last.envs.push(env);
       last.cells.push(cell);
     } else {
@@ -98,6 +124,14 @@ export function versionSegments(envs: string[], cells: Cells): Segment[] {
   return segments;
 }
 
+const matches = (segments: Segment[]) => segments.length <= 1 && !segments[0]?.cells.some((c) => c.clusters);
+
+/** Whether a service looks the same everywhere without its images being known. */
+export function isUnsure(envs: string[], row: { cells: Cells }): boolean {
+  const segments = versionSegments(envs, row.cells);
+  return envs.length > 1 && matches(segments) && segments.some((s) => s.cells.some(vague));
+}
+
 /** The services that differ, those behind in prod (or the last stage) first, and the rest. */
 export function splitRows<R extends { cells: Cells }>(envs: string[], rows: R[]): { different: R[]; same: R[] } {
   const target = targetEnv(envs);
@@ -106,7 +140,7 @@ export function splitRows<R extends { cells: Cells }>(envs: string[], rows: R[])
   const same: R[] = [];
   for (const row of rows) {
     const segments = versionSegments(envs, row.cells);
-    if (segments.length <= 1) same.push(row);
+    if (matches(segments)) same.push(row);
     else if (segments.some((s) => s.behind && s.envs.includes(target!))) behind.push(row);
     else other.push(row);
   }
@@ -122,14 +156,16 @@ export function diffTitle(envs: string[], rows: { cells: Cells }[]): string {
   if (behind > 0) {
     return `${behind} ${behind === 1 ? "service is" : "services are"} behind in ${target}`;
   }
-  return all.every((s) => s.length === 1) ? "Every service matches" : "Diff";
+  if (!all.every(matches)) return "Diff";
+  return rows.some((r) => isUnsure(envs, r)) ? "No service is known to differ" : "Every service matches";
 }
 
 /** "Promoting staging to prod ships 4 changes". */
-export function pendingTitle(r: { from: string; to: string; services: { total: number; complete: boolean; back: boolean }[] }): string {
+export function pendingTitle(r: { from: string; to: string; services: { total: number; complete: boolean; back: boolean }[]; same_commit?: string[] }): string {
   const step = `Promoting ${r.from} to ${r.to}`;
-  if (r.services.length === 0) return `${step} ships nothing new`;
+  if (r.services.length === 0) return `${step} ships nothing ${r.same_commit?.length ? "that wtc knows of" : "new"}`;
   const n = r.services.reduce((sum, s) => sum + s.total, 0);
+  if (n === 0 && r.services.some((s) => !s.complete)) return `${step} ships changes that aren’t known`;
   const least = r.services.some((s) => !s.complete) ? "at least " : "";
   return `${step} ${r.services.every((s) => s.back) ? "undoes" : "ships"} ${least}${n} ${n === 1 ? "change" : "changes"}`;
 }

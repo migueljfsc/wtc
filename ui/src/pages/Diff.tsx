@@ -4,7 +4,7 @@ import { useAggScope } from "@/lib/useAggScope";
 import { useScope } from "@/lib/scope";
 import { windowEnd } from "@/lib/scopeParams";
 import { isEphemeral, orderEnvs } from "@/lib/envOrder";
-import { diffTitle, splitRows } from "@/lib/versions";
+import { diffTitle, isUnsure, splitRows } from "@/lib/versions";
 import { dateTime } from "@/lib/format";
 import { HeatKey } from "@/components/HeatKey";
 import { Notice, PageHead } from "@/components/Page";
@@ -84,10 +84,12 @@ export function Diff() {
           <Rows key={selected.join()} envs={matrix.data?.envs ?? []} services={rows} now={now} />
           <p className="mt-4 text-[13px] text-muted-foreground">
             A joined bar means those environments run the same version. An outlined one hasn’t caught up with the first environment.
+            {rows.some((r) => isUnsure(matrix.data?.envs ?? [], r)) &&
+              " Where wtc only knows the commit or the chart’s version, the images can still differ."}
           </p>
           {selected.length > 1 && (
             <PendingChanges
-              key={selected.join()}
+              key={`changes ${selected.join()}`}
               from={selected[selected.length - 2]}
               to={selected[selected.length - 1]}
               at={at}
@@ -133,7 +135,7 @@ function Rows({ envs, services, now }: {
           </button>
           {!all && different.length > 0 && same.length > 0 && (
             <span className="text-muted-foreground">
-              {same.length} {same.length === 1 ? "service runs" : "services run"} the same version everywhere
+              {same.length} {same.length === 1 ? "service shows" : "services show"} no difference
             </span>
           )}
         </div>

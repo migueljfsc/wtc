@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { diffTitle, pendingTitle, splitRows, versionLabel, versionSegments } from "./versions.ts";
+import { diffTitle, isUnsure, nameLabel, pendingTitle, splitRows, versionLabel, versionSegments, whereRef } from "./versions.ts";
 
 const c = (artifact: string, ts: string) => ({ artifact, ts });
 const A = "ghcr.io/acme/api:sha-6dc6819";
@@ -102,7 +102,61 @@ test("says what a promotion ships", () => {
   const title = (...services: [total: number, complete: boolean, back: boolean][]) =>
     pendingTitle({ from: "staging", to: "prod", services: services.map(([total, complete, back]) => ({ total, complete, back })) });
   assert.equal(title(), "Promoting staging to prod ships nothing new");
+  assert.equal(
+    pendingTitle({ from: "staging", to: "prod", services: [], same_commit: ["api"] }),
+    "Promoting staging to prod ships nothing that wtc knows of",
+  );
   assert.equal(title([1, true, false]), "Promoting staging to prod ships 1 change");
   assert.equal(title([2, true, false], [3, false, true]), "Promoting staging to prod ships at least 5 changes");
+  assert.equal(title([0, false, false]), "Promoting staging to prod ships changes that aren’t known");
   assert.equal(title([2, true, true]), "Promoting staging to prod undoes 2 changes");
+});
+
+const at = "2026-12-23T10:00:00Z";
+const applied = (ref: string, tag?: string) => ({ ref, tag, basis: tag ? "image" : "manifests", ts: at });
+const joined = (dev: object, prod: object) =>
+  versionSegments(["dev", "prod"], { dev: { ts: at, ...dev }, prod: { ts: at, ...prod } }).length === 1;
+
+test("compares images when the deploys only name a commit", () => {
+  const [x, y] = ["6dc681905d6e18ca", "667ed6905d6e18ca"];
+  assert.equal(joined(applied(x, "1.2"), applied(x, "1.1")), false);
+  assert.equal(joined(applied(x, "1.2"), applied(y, "1.2")), true);
+  assert.equal(joined(applied(x, "sha-6dc6819"), { artifact: A, basis: "image" }), true);
+  assert.equal(joined(applied(x), applied(x)), true);
+  assert.equal(joined(applied(x), applied(x, "1.2")), true);
+  assert.equal(joined(applied(x), applied(y)), false);
+  assert.equal(versionLabel(applied(x, "1.2")), "1.2");
+  assert.equal(versionLabel(applied(x, "sha-667ed69")), "667ed69");
+  assert.equal(whereRef(applied(x, "sha-667ed69")), "667ed69");
+  assert.equal(whereRef(applied(x, "1.2")), x);
+});
+
+test("labels a version that the server names", () => {
+  assert.equal(nameLabel("ghcr.io/acme/api:sha-6dc6819"), "6dc6819");
+  assert.equal(nameLabel("sha-6dc6819"), "6dc6819");
+  assert.equal(nameLabel("cart@6.7.0"), "cart@6.7.0");
+  assert.equal(nameLabel("6dc6819"), "6dc6819");
+  assert.equal(nameLabel("6.7.0"), "6.7.0");
+});
+
+test("one commit or chart isn't proof of the same images", () => {
+  const row = (basis: string) => ({ cells: { dev: { ref: "6dc6819", basis, ts: at }, prod: { ref: "6dc6819", basis, ts: at } } });
+  const two = ["dev", "prod"];
+  assert.equal(isUnsure(two, row("manifests")), true);
+  assert.equal(isUnsure(two, row("chart")), true);
+  assert.equal(isUnsure(two, row("image")), false);
+  assert.equal(isUnsure(["dev"], row("manifests")), false);
+  assert.equal(diffTitle(two, [row("image"), row("manifests")]), "No service is known to differ");
+});
+
+test("clusters of one environment that differ are a difference", () => {
+  const clusters = [
+    { cluster: "us", id: "2", version: B, ts: at },
+    { cluster: "eu", id: "1", version: A, ts: at },
+  ];
+  const cells = { dev: c(B, at), prod: { ...c(B, at), clusters } };
+  assert.deepEqual(versionSegments(["dev", "prod"], cells).map((s) => s.behind), [false, true]);
+  assert.equal(splitRows(["dev", "prod"], [{ cells }]).different.length, 1);
+  assert.equal(splitRows(["prod"], [{ cells }]).different.length, 1);
+  assert.deepEqual(versionSegments(["prod", "tools"], { prod: cells.prod, tools: c(B, at) }).map((s) => s.behind), [false, false]);
 });

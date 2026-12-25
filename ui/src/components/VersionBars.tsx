@@ -5,6 +5,7 @@ import { useScopedLink } from "@/lib/useScopedLink";
 import { targetEnv } from "@/lib/envOrder";
 import { relativeTime } from "@/lib/format";
 import {
+  nameLabel,
   traceable,
   versionId,
   versionLabel,
@@ -18,6 +19,19 @@ import { cn } from "@/lib/utils";
 export interface VersionRow {
   name?: string;
   cells: Record<string, Cell>;
+}
+
+const MAX_CLUSTERS = 4;
+
+/** All that is known about what a bar's environments run. */
+function fullVersion(cells: Cell[]): string {
+  const [first] = cells;
+  const id = versionId(first);
+  if (!id) return "No version reported";
+  if (first.tag) return `${first.tag}, applied from commit ${id}`;
+  if (first.basis === "manifests") return `Commit ${id}. Its images aren’t known${cells.length > 1 ? ", so they can differ" : ""}.`;
+  if (first.basis === "chart" && cells.length > 1) return `${id}. The values can still differ.`;
+  return id;
 }
 
 function Bar({ segment, now }: { segment: Segment; now?: number }) {
@@ -54,8 +68,20 @@ function Bar({ segment, now }: { segment: Segment; now?: number }) {
         <div key={segment.envs[i]} className="min-w-0 px-2.5 leading-snug sm:px-3.5">
           {/* The version is written once per bar; the bar itself says "same". */}
           <div className="font-semibold">
-            {i === 0 ? (
-              <Hint text={versionId(cell) || "No version reported"}>
+            {cell.clusters ? (
+              cell.clusters.slice(0, MAX_CLUSTERS).map((c) => (
+                <Hint key={c.cluster} text={`${c.version} on ${c.cluster}, ${relativeTime(c.ts, now)}`}>
+                  <span tabIndex={0} className="block break-words">
+                    {nameLabel(c.version)} <span className="font-normal text-muted-foreground">{c.cluster}</span>
+                  </span>
+                </Hint>
+              )).concat(
+                cell.clusters.length > MAX_CLUSTERS
+                  ? [<span key="more" className="font-normal text-muted-foreground">and {cell.clusters.length - MAX_CLUSTERS} more clusters</span>]
+                  : [],
+              )
+            ) : i === 0 ? (
+              <Hint text={fullVersion(segment.cells)}>
                 {traceable(cell) ? (
                   <Link to={link("/", { change: whereRef(cell) })} className="block truncate underline-offset-4 hover:underline">
                     {label}

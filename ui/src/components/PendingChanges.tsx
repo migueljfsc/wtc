@@ -7,12 +7,9 @@ import { copyText } from "@/lib/clipboard";
 import { duration, relativeTime } from "@/lib/format";
 import { usePending, type AggScope } from "@/lib/queries";
 import { investigate, useScopedLink } from "@/lib/useScopedLink";
-import { pendingTitle, versionLabel } from "@/lib/versions";
+import { nameLabel, pendingTitle } from "@/lib/versions";
 
 type Service = components["schemas"]["PendingService"];
-
-/** The version as the bars above write it. */
-const label = (version: string) => versionLabel({ artifact: `:${version}`, ts: "" });
 
 const SHOWN = 10;
 
@@ -24,7 +21,7 @@ export function PendingChanges({ from, to, at, scope }: { from: string; to: stri
   const report = pending.data;
   if (pending.isLoading) return null; // the bars above are there already
   if (pending.error) return <div className="mt-10"><Notice tone="failed">The changes between {from} and {to} didn’t load. Reload the page to try again.</Notice></div>;
-  if (!report || (report.services.length === 0 && report.same.length === 0)) return null;
+  if (!report || (report.services.length === 0 && report.same.length === 0 && report.same_commit.length === 0)) return null;
   const now = Date.parse(report.as_of);
 
   return (
@@ -52,6 +49,11 @@ export function PendingChanges({ from, to, at, scope }: { from: string; to: stri
           {all ? "Show fewer" : `Show all ${report.services.length} services`}
         </button>
       )}
+      {report.same_commit.length > 0 && (
+        <p className="mt-3 text-[13px] text-muted-foreground">
+          On the same commit in both, with images wtc doesn’t know: {report.same_commit.join(", ")}
+        </p>
+      )}
     </section>
   );
 }
@@ -63,7 +65,7 @@ function Step({ step: s, from, to, now }: { step: Service; from: string; to: str
     <div className="border-t border-border py-4 first-of-type:border-t-0">
       <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
         <h3 className="font-semibold">{s.service}</h3>
-        <span className="break-all">{s.current ? `${label(s.current)} → ${label(s.next)}` : label(s.next)}</span>
+        <span className="break-all">{s.current ? `${nameLabel(s.current)} → ${nameLabel(s.next)}` : nameLabel(s.next)}</span>
         <span className="text-[13px] text-muted-foreground">
           {s.since && `In ${from} for ${duration(now - Date.parse(s.since))}`}
         </span>
