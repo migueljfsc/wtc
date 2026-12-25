@@ -53,7 +53,7 @@ func Handoff(ctx context.Context, st *store.Store, since time.Time) (*HandoffRep
 		if ev.Actor != "" {
 			actorCounts[ev.Actor]++
 		}
-		if ev.Env == "" {
+		if ev.Env == "" && !slices.Contains(model.NoEnvKinds, ev.Kind) {
 			r.Unmapped++
 		}
 		switch ev.Kind {

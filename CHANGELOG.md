@@ -131,6 +131,11 @@ Notable changes to wtc. Format loosely follows [Keep a Changelog](https://keepac
 
 ### Fixed
 
+- **`wtc doctor` only warns about real problems.** Builds, merges and pushes normally
+  have no environment and no longer count as unmapped, in `wtc handoff` and the Slack
+  digest neither. The wrong-clock warning also counted late deliveries and every run
+  longer than ten minutes; it now counts events dated in the future. A sender whose
+  clock runs behind looks like a late delivery and is no longer reported.
 - **Speed on large ledgers.** `wtc pending` and the Diff page's list of what a
   promotion ships took a minute with 300 services and 200,000 events, and now take
   half a second. Queries for one service no longer read those of all the others. The

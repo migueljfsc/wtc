@@ -3,6 +3,7 @@ package store
 import (
 	"context"
 	"fmt"
+	"slices"
 	"testing"
 	"time"
 
@@ -56,5 +57,48 @@ func TestDoctorWebhookChurn(t *testing.T) {
 	}
 	if found.Rows < 5 || found.Title != "DiskFull firing" {
 		t.Errorf("churn = %+v", *found)
+	}
+}
+
+func TestDoctorWarnings(t *testing.T) { testDoctorWarnings(t, openTestStore(t)) }
+
+// testDoctorWarnings checks that doctor only warns about events that are wrong.
+func testDoctorWarnings(t *testing.T, s *Store) {
+	now := time.Now().UTC()
+	ingest := func(key string, ts, received time.Time, mutate func(*model.Event)) {
+		t.Helper()
+		ev := testEvent(key, ts, func(e *model.Event) { e.IngestedAt = received; e.Title = key }, mutate)
+		if _, _, err := s.Ingest(t.Context(), ev); err != nil {
+			t.Fatal(err)
+		}
+	}
+	set := func(k model.Kind, st model.Status, env string) func(*model.Event) {
+		return func(e *model.Event) { e.Kind, e.Status, e.Env = k, st, env }
+	}
+	hour := now.Add(-time.Hour)
+
+	// A build, a merge and a push belong to no env. A deploy and an alert do.
+	ingest("build", hour, hour, set(model.KindBuild, model.StatusSucceeded, ""))
+	ingest("merge", hour, hour, set(model.KindMerge, model.StatusSucceeded, ""))
+	ingest("push", hour, hour, set(model.KindPush, model.StatusSucceeded, ""))
+	ingest("deploy", hour, hour, set(model.KindDeploy, model.StatusSucceeded, ""))
+	ingest("alert", hour.Add(time.Minute), hour, set(model.KindAlert, model.StatusStarted, ""))
+	// Imported three hours late, and a run that took fifty minutes.
+	ingest("late", now.Add(-3*time.Hour), now, set(model.KindDeploy, model.StatusSucceeded, "dev"))
+	ingest("long", hour, hour, set(model.KindDeploy, model.StatusStarted, "dev"))
+	ingest("long", now.Add(-10*time.Minute), now, set(model.KindDeploy, model.StatusSucceeded, "dev"))
+	// A clock that is a little ahead is fine, one that is an hour ahead is not.
+	ingest("close", now.Add(5*time.Minute), now, set(model.KindDeploy, model.StatusSucceeded, "dev"))
+	ingest("future", now.Add(time.Hour), now, set(model.KindDeploy, model.StatusSucceeded, "dev"))
+
+	r, err := s.Doctor(t.Context(), now)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if r.Unmapped24h != 2 || !slices.Equal(r.UnmappedSamples, []string{"alert", "deploy"}) {
+		t.Errorf("without an env = %d %v, want the alert and the deploy", r.Unmapped24h, r.UnmappedSamples)
+	}
+	if r.ClockSkew24h != 1 {
+		t.Errorf("wrong clock = %d, want only the event from the future", r.ClockSkew24h)
 	}
 }

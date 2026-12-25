@@ -282,10 +282,10 @@ Per service whose version differs: the merges in its repo after the commit runni
 Computed per request, never stored as events. Four checks over the last 30 days: image bumps merged for an env with no deploy after them, builds/deploys/infra changes still `started`, the newest version of an env that the next env never had, and sources silent for 1.5× their longest silence (pollers: failing for 3 rounds). Late = over twice the p90 of the last 20 cases; fixed limits below 5 cases ([details](setup/overdue.md)).
 
 ### `wtc handoff --since 7d`
-Digest: deploys per env (count, failures list), infra_changes, rollbacks, unmapped-event count, top actors, first-seen services, alerts. Markdown to stdout (pipeable to Slack later).
+Digest: deploys per env (count, failures list), infra_changes, rollbacks, unmapped-event count (as in `wtc doctor`), top actors, first-seen services, alerts. Markdown to stdout (pipeable to Slack later).
 
 ### `wtc doctor`
-Per source: last event age, 24h counts, dedup-drop counts, unmapped (`env=""`) counts with 3 sample titles, clock-skew flags, db size, retention stats. Exit non-zero if any source silent > threshold.
+Per source: last event age, 24h counts, dedup-drop counts, unmapped (`env=""`) counts with 3 sample titles (builds, merges and pushes normally have no env and don't count), events dated more than 10 minutes in the future, db size, retention stats. Exit non-zero if any source silent > threshold.
 
 ## 7. GitHub API integration (requires `api_token`)
 

@@ -110,13 +110,13 @@ func newDoctorCmd(flags *clientFlags) *cobra.Command {
 			_ = w.Flush()
 
 			if r.Unmapped24h > 0 {
-				_, _ = fmt.Fprintf(out, "\nunmapped events (env=\"\", 24h): %d — fix rules or wait for flux/enrichment\n", r.Unmapped24h)
+				_, _ = fmt.Fprintf(out, "\nmissing an environment, 24h: %d — add a rule for them (`wtc explain <event-id>` shows what matched)\n", r.Unmapped24h)
 				for _, t := range r.UnmappedSamples {
 					_, _ = fmt.Fprintf(out, "  · %s\n", t)
 				}
 			}
 			if r.ClockSkew24h > 0 {
-				_, _ = fmt.Fprintf(out, "\nclock-skew flagged (|ts−ingested|>10m, 24h): %d\n", r.ClockSkew24h)
+				_, _ = fmt.Fprintf(out, "\nevents dated in the future: %d — check the clock and time zone of the sender\n", r.ClockSkew24h)
 			}
 			if len(r.Poll) > 0 {
 				_, _ = fmt.Fprintln(out, "\npoller watermarks:")

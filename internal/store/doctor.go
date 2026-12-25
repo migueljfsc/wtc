@@ -46,6 +46,10 @@ type WebhookMappingError struct {
 	LastAt    time.Time `json:"last_at"`
 }
 
+// maxClockSkew is how far ahead of the server an event's time may be before
+// doctor calls the sender's clock wrong.
+const maxClockSkew = 10 * time.Minute
+
 // DoctorReport is the /api/doctor payload (SPEC §6). OldestEvent lets an
 // operator eyeball retention (how far back the ledger reaches vs. keep); a
 // dedup-drop counter is still not tracked.
@@ -139,14 +143,17 @@ FROM events GROUP BY source ORDER BY source`, dayAgo)
 	}
 
 	// Unmapped: env inference failed — surfaced, never guessed.
+	noEnv, args := kindPlaceholders(model.NoEnvKinds)
+	args = append(args, dayAgo)
+	unmapped := `FROM events WHERE env = '' AND kind NOT IN (` + noEnv + `) AND ts >= ?`
 	if err := s.readDB.QueryRowContext(ctx,
-		`SELECT COUNT(*) FROM events WHERE env = '' AND ts >= ?`, dayAgo,
+		`SELECT COUNT(*) `+unmapped, args...,
 	).Scan(&r.Unmapped24h); err != nil {
 		return nil, fmt.Errorf("doctor: unmapped: %w", err)
 	}
 	if r.Unmapped24h > 0 {
 		samples, err := s.readDB.QueryContext(ctx,
-			`SELECT title FROM events WHERE env = '' AND ts >= ? ORDER BY ts DESC LIMIT 3`, dayAgo)
+			`SELECT title `+unmapped+` ORDER BY ts DESC LIMIT 3`, args...)
 		if err != nil {
 			return nil, fmt.Errorf("doctor: samples: %w", err)
 		}
@@ -194,16 +201,12 @@ ORDER BY service LIMIT 50`)
 		}
 	}
 
-	// |ts - ingested_at| > 10m flags out-of-order arrival / clock skew.
-	skewSQL := `
-SELECT COUNT(*) FROM events
-WHERE ts >= ? AND ABS(julianday(ts) - julianday(ingested_at)) > 10.0/1440.0`
-	if s.dialect == dialectPostgres {
-		skewSQL = `
-SELECT COUNT(*) FROM events
-WHERE ts >= ? AND ABS(EXTRACT(EPOCH FROM (ts::timestamptz - ingested_at::timestamptz))) > 600`
-	}
-	if err := s.readDB.QueryRowContext(ctx, skewSQL, dayAgo).Scan(&r.ClockSkew24h); err != nil {
+	// Only a time in the future proves a wrong clock. One in the past can also
+	// be a late delivery or a backfill, and ts moves on from ingested_at when a
+	// long run finishes.
+	if err := s.readDB.QueryRowContext(ctx,
+		`SELECT COUNT(*) FROM events WHERE ts > ?`, model.FormatTS(now.Add(maxClockSkew)),
+	).Scan(&r.ClockSkew24h); err != nil {
 		return nil, fmt.Errorf("doctor: clock skew: %w", err)
 	}
 

@@ -739,7 +739,7 @@
           "failures": { "type": "array", "items": { "$ref": "#/components/schemas/Event" }, "description": "Failed deploys in window." },
           "infra_changes": { "type": "integer" },
           "rollbacks": { "type": "integer" },
-          "unmapped": { "type": "integer" },
+          "unmapped": { "type": "integer", "description": "Events that should have an env and don't. Builds, merges and pushes don't count." },
           "top_actors": { "type": "array", "items": { "$ref": "#/components/schemas/ActorCount" } },
           "new_services": { "type": "array", "items": { "type": "string" }, "description": "First ever seen inside the window." }
         }
@@ -771,10 +771,10 @@
           "db_size_bytes": { "type": "integer", "format": "int64" },
           "oldest_event": { "type": "string", "format": "date-time", "nullable": true, "description": "Absent on an empty ledger." },
           "sources": { "type": "array", "items": { "$ref": "#/components/schemas/SourceHealth" } },
-          "unmapped_24h": { "type": "integer" },
+          "unmapped_24h": { "type": "integer", "description": "Events of the last 24h that should have an env and don't. Builds, merges and pushes don't count." },
           "unmapped_samples": { "type": "array", "items": { "type": "string" } },
           "unowned_services": { "type": "array", "items": { "type": "string" }, "description": "Services absent from the catalog; only when a catalog is in use." },
-          "clock_skew_24h": { "type": "integer" },
+          "clock_skew_24h": { "type": "integer", "description": "Events dated more than 10 minutes in the future, so their sender's clock is wrong." },
           "poll": { "type": "array", "items": { "$ref": "#/components/schemas/PollState" } },
           "webhook_churn": { "type": "array", "items": { "$ref": "#/components/schemas/WebhookChurn" }, "description": "Mapping-webhook sources with a probable unstable dedup_key." },
           "webhook_mapping_errors": { "type": "array", "items": { "$ref": "#/components/schemas/WebhookMappingError" }, "description": "Recent per-source mapping-template eval failures." }

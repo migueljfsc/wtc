@@ -69,7 +69,8 @@ take longer, or wait for an approval, are looked up one by one until they end.
 ## Notes
 
 - Build/push events land with `env=""` — REST payloads carry no changed-file
-  lists, and wtc never guesses (see `wtc doctor`). Env inference comes from
+  lists, and wtc never guesses. That is normal, so `wtc doctor` doesn't count
+  them. Env inference comes from
   Flux events (cluster→env) and PR-diff enrichment.
 - A repo with zero recent activity stores nothing; the watermark only
   advances when events are stored.

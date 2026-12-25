@@ -302,8 +302,8 @@ func TestHandoffDigest(t *testing.T) {
 	if len(r.Failures) != 1 || r.Failures[0].Service != "demo-web" {
 		t.Errorf("failures = %+v", r.Failures)
 	}
-	if r.Unmapped != 2 { // build + push have no env
-		t.Errorf("unmapped = %d, want 2", r.Unmapped)
+	if r.Unmapped != 0 { // the build and the push have no env, which is normal
+		t.Errorf("unmapped = %d, want 0", r.Unmapped)
 	}
 	if len(r.TopActors) == 0 || r.TopActors[0].Actor != "flux" {
 		t.Errorf("top actors = %+v, want flux first", r.TopActors)

@@ -128,18 +128,15 @@ func TestPGListSearchAndCursor(t *testing.T) {
 	}
 }
 
-// TestPGDoctor exercises the postgres variants: pg_database_size, the
-// EXTRACT-based clock-skew count, and the churn heuristic's HAVING form.
+func TestPGDoctorWarnings(t *testing.T) { testDoctorWarnings(t, openTestPG(t)) }
+
+// TestPGDoctor exercises the postgres variants: pg_database_size and the churn
+// heuristic's HAVING form.
 func TestPGDoctor(t *testing.T) {
 	s := openTestPG(t)
 	ctx := context.Background()
 	now := time.Now().UTC()
 
-	// One skewed event (ts an hour behind ingested_at).
-	skewed := testEvent("pg:skew:1", now.Add(-time.Hour))
-	if _, _, err := s.Ingest(ctx, skewed); err != nil {
-		t.Fatal(err)
-	}
 	// A churn cluster: 5 distinct keys, same title/kind/status, seconds apart.
 	for i := 0; i < 5; i++ {
 		ev := testEvent(filterKey("pg:churn", i), now.Add(time.Duration(i)*time.Second),
@@ -153,14 +150,11 @@ func TestPGDoctor(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if rep.TotalEvents != 6 {
-		t.Errorf("total = %d, want 6", rep.TotalEvents)
+	if rep.TotalEvents != 5 {
+		t.Errorf("total = %d, want 5", rep.TotalEvents)
 	}
 	if rep.DBSizeBytes <= 0 {
 		t.Errorf("db size = %d, want > 0", rep.DBSizeBytes)
-	}
-	if rep.ClockSkew24h != 1 {
-		t.Errorf("clock skew = %d, want 1", rep.ClockSkew24h)
 	}
 	found := false
 	for _, c := range rep.WebhookChurn {

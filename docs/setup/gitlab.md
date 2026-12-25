@@ -116,8 +116,8 @@ rules:
 
 Paths on a merge event come from **MR-diff enrichment** (the MR *changes* API);
 a pipeline event has no file list, so pipelines land with `env=""` unless a
-non-path rule (e.g. branch) applies — expected, and surfaced by `wtc doctor`,
-never guessed. A push touching only root files resolves to `env=""` honestly
+non-path rule (e.g. branch) applies — expected, never guessed, and not a
+problem `wtc doctor` reports. A push touching only root files resolves to `env=""` honestly
 (the file set is known, it just matches no overlay).
 
 ## 5. The tag↔sha join (`wtc where`)

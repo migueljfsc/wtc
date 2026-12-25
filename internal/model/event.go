@@ -91,6 +91,11 @@ var validKinds = map[Kind]bool{
 // Kinds lists the known kinds by name.
 func Kinds() []string { return names(validKinds) }
 
+// NoEnvKinds are the kinds that happen before a change reaches an environment,
+// so an empty env is normal for them. A merge that bumps one env's manifests
+// still gets that env.
+var NoEnvKinds = []Kind{KindBuild, KindMerge, KindPush}
+
 // ValidKind reports whether k is a known kind.
 func ValidKind(k Kind) bool { return validKinds[k] }
 
