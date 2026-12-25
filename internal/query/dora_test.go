@@ -2,7 +2,6 @@ package query
 
 import (
 	"context"
-	"fmt"
 	"path/filepath"
 	"testing"
 	"time"
@@ -155,34 +154,68 @@ func TestDORACountsAlertsFromWhenTheyBegan(t *testing.T) {
 	}
 }
 
-// Flux reports a commit as applied again after it recovered. That is no deployment;
-// going back to an older commit is.
-func TestDORACountsNoRecoveries(t *testing.T) {
-	st := doraStore(t)
-	for i, d := range []struct {
-		ref    string
+// A GitOps engine reports every commit it applies and every recovery. Only a version
+// that the environment didn't have is a deployment.
+func TestDORACountsNewVersions(t *testing.T) {
+	const ok, failed = model.StatusSucceeded, model.StatusFailed
+	type step struct {
+		sha    string
 		status model.Status
-		source model.Source
+		at     float64 // hours before now; the period is the last five
+	}
+	image := func(o overlays) {
+		o.bump("aaa1111", "api", "prod", 9, prodFile+"=1.0>1.1")
+		o.bump("bbb2222", "api", "dev", 8, devFile+"=1.1>1.2")
+		o.commit("ccc3333", 7)
+		o.bump("ddd4444", "api", "prod", 3, prodFile+"=1.1>1.2")
+	}
+	nothing := func(overlays) {}
+	for name, c := range map[string]struct {
+		history                      func(overlays)
+		steps                        []step
+		deploys, failures, unchanged int
 	}{
-		{"aaa1111", model.StatusSucceeded, model.SourceFlux},
-		{"aaa1111", model.StatusFailed, model.SourceFlux},
-		{"aaa1111", model.StatusSucceeded, model.SourceFlux}, // recovered
-		{"bbb2222", model.StatusFailed, model.SourceFlux},
-		{"bbb2222", model.StatusSucceeded, model.SourceFlux}, // slow, but it is the first time
-		{"aaa1111", model.StatusSucceeded, model.SourceFlux}, // rolled back
-		{"ccc3333", model.StatusSucceeded, model.SourceHelm},
-		{"ccc3333", model.StatusSucceeded, model.SourceHelm}, // somebody ran it again
+		"commits with one image":     {image, []step{{"aaa1111", ok, 4}, {"bbb2222", ok, 3.9}, {"ccc3333", ok, 3.8}}, 1, 0, 2},
+		"it ran before the period":   {image, []step{{"aaa1111", ok, 8.9}, {"ccc3333", ok, 4}, {"ddd4444", ok, 2}}, 1, 0, 1},
+		"another image":              {image, []step{{"ccc3333", ok, 4}, {"ddd4444", ok, 2}}, 2, 0, 0},
+		"back to the image before":   {image, []step{{"ccc3333", ok, 4}, {"ddd4444", ok, 2}, {"ccc3333", ok, 1}}, 3, 0, 0},
+		"a recovery":                 {nothing, []step{{"aaa1111", ok, 4}, {"aaa1111", failed, 2}, {"aaa1111", ok, 1}}, 1, 0, 2},
+		"it broke soon after":        {nothing, []step{{"aaa1111", ok, 4}, {"aaa1111", failed, 3.9}, {"aaa1111", ok, 1}}, 1, 1, 2},
+		"slow, but it is new":        {nothing, []step{{"aaa1111", ok, 4}, {"bbb2222", failed, 3}, {"bbb2222", ok, 2.9}}, 3, 1, 0},
+		"it keeps failing":           {image, []step{{"ccc3333", ok, 4}, {"ddd4444", failed, 2}, {"ddd4444", failed, 1.9}}, 2, 1, 1},
+		"commits, the image unknown": {nothing, []step{{"aaa1111", ok, 4}, {"bbb2222", ok, 3}}, 2, 0, 0},
 	} {
-		ingestEv(t, st, &model.Event{
-			DedupKey: fmt.Sprint(i), Title: "deploy", Source: d.source, Kind: model.KindDeploy, Status: d.status,
-			Env: "prod", Service: string(d.source), Ref: d.ref, TS: t0.Add(time.Duration(i) * time.Minute),
+		t.Run(name, func(t *testing.T) {
+			o := overlays{newHistory(t)}
+			c.history(o)
+			for _, s := range c.steps {
+				o.deploy("api", "prod", s.sha, s.at, manifests(s.sha), func(e *model.Event) { e.Status = s.status })
+			}
+			r, err := DORA(t.Context(), o.st, resolver(t), pnow.Add(-5*time.Hour), pnow, 0, store.AggScope{})
+			if err != nil {
+				t.Fatal(err)
+			}
+			if m := r.Overall; m.Deploys != c.deploys || m.Failures != c.failures || m.Unchanged != c.unchanged {
+				t.Errorf("%d deploys, %d failures, %d unchanged; want %d, %d, %d", m.Deploys, m.Failures, m.Unchanged, c.deploys, c.failures, c.unchanged)
+			}
+			if prod := doraGroup(r.ByEnv, "prod"); prod == nil || prod.Unchanged != c.unchanged {
+				t.Errorf("prod: %+v", prod)
+			}
 		})
 	}
-	r, err := DORA(t.Context(), st, resolver(t), t0, t0.Add(time.Hour), 0, store.AggScope{})
-	if err != nil {
-		t.Fatal(err)
+}
+
+// Somebody ran each of these, and clusters are deployed to one by one.
+func TestDORACountsOtherDeploys(t *testing.T) {
+	o := overlays{newHistory(t)}
+	for i, source := range []model.Source{model.SourceHelm, model.SourceHelm, model.SourceFlux, model.SourceFlux} {
+		o.deploy("api", "prod", "abc1234", 4-float64(i)/10, func(e *model.Event) { e.Source, e.Artifact = source, "api@1.0" })
 	}
-	if r.Overall.Deploys != 7 {
-		t.Errorf("%d deployments, want 7", r.Overall.Deploys)
+	for _, c := range []string{"eu", "us"} {
+		o.deploy("web", "prod", "bbb2222", 2, manifests("bbb2222"), onCluster(c))
+	}
+	r, err := DORA(t.Context(), o.st, resolver(t), pnow.Add(-5*time.Hour), pnow, 0, store.AggScope{})
+	if err != nil || r.Overall.Deploys != 6 || r.Overall.Unchanged != 0 {
+		t.Errorf("%+v, %v; want 6 deploys", r.Overall, err)
 	}
 }

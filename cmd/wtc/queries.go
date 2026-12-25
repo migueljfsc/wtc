@@ -170,7 +170,8 @@ func newDoraCmd(flags *clientFlags) *cobra.Command {
 		Long: `Change-failure rate (deploys that failed or were followed by an alert or
 rollback in the same env within --window) and MTTR (mean alert firing→resolved),
 overall and grouped by env and owning team, plus lead time (build/merge →
-deploy) per env. Deploy frequency is on the portal's Insights page.`,
+deploy) per env. What Flux or Argo CD applies only counts as a deploy when it
+brings a version that wasn't there.`,
 		Example: "  wtc dora --since 30d\n  wtc dora --since 90d --window 2h --json",
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			params, err := periodParams(since, until)
@@ -195,6 +196,9 @@ deploy) per env. Deploy frequency is on the portal's Insights page.`,
 				r.Since.Local().Format("2006-01-02"), r.Until.Local().Format("2006-01-02"), win)
 			_, _ = fmt.Fprintf(out, "overall: %d deploys · %s change-failure rate · %s MTTR (%d incidents)\n",
 				r.Overall.Deploys, doraPct(r.Overall.ChangeFailureRate), doraDur(r.Overall.MTTRSeconds), r.Overall.Incidents)
+			if n := r.Overall.Unchanged; n > 0 {
+				_, _ = fmt.Fprintf(out, "not counted: %d reports from Flux or Argo CD without a new version\n", n)
+			}
 
 			table := func(header string, groups []query.DORAGroup) {
 				if len(groups) == 0 {

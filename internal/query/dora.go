@@ -2,6 +2,7 @@ package query
 
 import (
 	"context"
+	"slices"
 	"sort"
 	"time"
 
@@ -18,7 +19,8 @@ const DefaultDORAWindow = time.Hour
 // or an owner). Change-failure rate is a fraction 0..1; MTTR is nil when no
 // incident resolved in the window.
 type DORAMetrics struct {
-	Deploys           int      `json:"deploys"`                // terminal deploy events (succeeded + failed)
+	Deploys           int      `json:"deploys"`                // deploys that succeeded or failed
+	Unchanged         int      `json:"unchanged"`              // GitOps deploys left out, since the version was there already
 	Failures          int      `json:"failures"`               // deploys that failed or were followed by an alert/rollback
 	ChangeFailureRate float64  `json:"change_failure_rate"`    // failures / deploys; 0 when no deploys
 	Incidents         int      `json:"incidents"`              // resolved alerts counted for MTTR
@@ -46,12 +48,12 @@ type DORAReport struct {
 }
 
 type doraAccum struct {
-	deploys, failures, incidents int
-	mttrSum                      float64 // seconds
+	deploys, unchanged, failures, incidents int
+	mttrSum                                 float64 // seconds
 }
 
 func (a *doraAccum) metrics() DORAMetrics {
-	m := DORAMetrics{Deploys: a.deploys, Failures: a.failures, Incidents: a.incidents}
+	m := DORAMetrics{Deploys: a.deploys, Unchanged: a.unchanged, Failures: a.failures, Incidents: a.incidents}
 	if a.deploys > 0 {
 		m.ChangeFailureRate = float64(a.failures) / float64(a.deploys)
 	}
@@ -62,8 +64,10 @@ func (a *doraAccum) metrics() DORAMetrics {
 	return m
 }
 
-// DORA computes change-failure rate and MTTR over [since, until]. A deployment
-// (terminal deploy) counts as a failure if it failed outright, or an alert or
+// DORA computes change-failure rate and MTTR over [since, until]. A deployment is a
+// deploy that succeeded or failed and, when a GitOps engine reports it, brings a
+// version that wasn't there: another image, or another commit when the image isn't
+// known. It counts as a failure if it failed or broke within window, or if an alert or
 // rollback followed it in the same env within window; an alert counts from when
 // it began, not from when it resolved. MTTR averages the
 // firing→resolved duration of resolved alerts. window <= 0 uses the default.
@@ -86,17 +90,16 @@ func DORA(ctx context.Context, st *store.Store, tags *normalize.TagResolver, sin
 		return nil, err
 	}
 
-	img, err := imagesAmong(ctx, st, evs, until)
+	running, img, err := versionsBefore(ctx, st, evs, since, until)
 	if err != nil {
 		return nil, err
 	}
 
-	var deploys, alerts []model.Event
+	var deploys, unchanged, alerts []model.Event
 	type signal struct {
 		ts  time.Time
 		env string
 	}
-	recovered := recoveries{}
 	var signals []signal // alerts + rollbacks, for failure attribution
 	for _, e := range evs {
 		if !scope.Match(e.Env, e.Cluster, e.Service, e.Owner) {
@@ -104,11 +107,12 @@ func DORA(ctx context.Context, st *store.Store, tags *normalize.TagResolver, sin
 		}
 		switch e.Kind {
 		case model.KindDeploy:
-			if recovered.from(e) {
-				continue
-			}
-			if e.Status == model.StatusSucceeded || e.Status == model.StatusFailed {
+			switch {
+			case e.Status != model.StatusSucceeded && e.Status != model.StatusFailed:
+			case running.isNew(e, window):
 				deploys = append(deploys, e)
+			default:
+				unchanged = append(unchanged, e)
 			}
 		case model.KindAlert:
 			alerts = append(alerts, e)
@@ -124,11 +128,12 @@ func DORA(ctx context.Context, st *store.Store, tags *normalize.TagResolver, sin
 		}
 	}
 
-	// A deploy is a failure if it failed, or a same-env alert/rollback lands in
+	// A deploy is a failure if it failed, if its version stopped working within the
+	// window, or if a same-env alert/rollback lands in
 	// (deploy, deploy+window]. Env is the correlation key — alerts often lack a
 	// clean service, so matching on env keeps the signal robust.
 	isFailure := func(d model.Event) bool {
-		if d.Status == model.StatusFailed {
+		if d.Status == model.StatusFailed || running.broke[d.ID] {
 			return true
 		}
 		if d.Env == "" {
@@ -175,6 +180,14 @@ func DORA(ctx context.Context, st *store.Store, tags *normalize.TagResolver, sin
 			}
 		}
 	}
+	for _, d := range unchanged {
+		overall.unchanged++
+		for _, a := range []*doraAccum{get(byEnv, d.Env), get(byOwner, d.Owner)} {
+			if a != nil {
+				a.unchanged++
+			}
+		}
+	}
 	for _, al := range alerts {
 		if al.DurationMS == nil { // still firing — no resolution time yet
 			continue
@@ -201,28 +214,75 @@ func DORA(ctx context.Context, st *store.Store, tags *normalize.TagResolver, sin
 	}, nil
 }
 
-// recoveries tells deployments from the reports of a GitOps engine that an app works
-// again on the commit it had. It must see all deploys, oldest first.
-type recoveries map[target]run
-
-type run struct {
-	ref    string
-	worked bool
+// versions tells the deploys that bring a version from the other reports of a GitOps
+// engine: it applies commits that change nothing for an app, and says so when an app
+// works again.
+type versions struct {
+	img   *images
+	now   map[target]*run
+	broke set // ids of deployments whose version stopped working within the window
 }
 
-func (r recoveries) from(d model.Event) bool {
-	if d.Source != model.SourceFlux || d.Ref == "" {
-		return false
+// run is a version for as long as it stays.
+type run struct {
+	deploy         model.Event // the first of it
+	worked, failed bool
+}
+
+// isNew takes the succeeded and failed deploys oldest first, and reports whether one
+// is a deployment.
+func (v *versions) isNew(d model.Event, window time.Duration) bool {
+	if !manifestsOnly(d) {
+		return true
 	}
 	key := target{d.Env, d.Cluster, d.Service}
-	last := r[key]
-	if last.ref != d.Ref {
-		last = run{ref: d.Ref}
+	r := v.now[key]
+	if r != nil {
+		if same, _ := v.img.same(r.deploy, d); !same {
+			r = nil
+		}
 	}
-	again := last.worked && d.Status == model.StatusSucceeded
-	last.worked = last.worked || d.Status == model.StatusSucceeded
-	r[key] = last
-	return again
+	if r == nil {
+		r = &run{deploy: d}
+		v.now[key] = r
+	}
+	if d.Status == model.StatusSucceeded {
+		again := r.worked // else it is new, or was slow to come up
+		r.worked = true
+		return !again
+	}
+	again := r.worked || r.failed
+	r.failed = true
+	if again && !d.TS.After(r.deploy.TS.Add(window)) {
+		v.broke.add(r.deploy.ID)
+	}
+	return !again
+}
+
+// versionsBefore starts from what ran when the period began.
+func versionsBefore(ctx context.Context, st *store.Store, evs []model.Event, since, until time.Time) (*versions, *images, error) {
+	envs := set{}
+	for _, e := range evs {
+		if e.Kind == model.KindDeploy && manifestsOnly(e) {
+			envs.add(e.Env)
+		}
+	}
+	var before []model.Event
+	if len(envs) > 0 {
+		var err error
+		if before, err = st.LatestSucceededPerCluster(ctx, envs.sorted(), since.Add(-time.Millisecond), store.AggScope{}); err != nil {
+			return nil, nil, err
+		}
+	}
+	img, err := imagesAmong(ctx, st, slices.Concat(evs, before), until)
+	if err != nil {
+		return nil, nil, err
+	}
+	v := &versions{img: img, now: map[target]*run{}, broke: set{}}
+	for _, d := range before {
+		v.isNew(d, 0)
+	}
+	return v, img, nil
 }
 
 func doraGroups(m map[string]*doraAccum) []DORAGroup {

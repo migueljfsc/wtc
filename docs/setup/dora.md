@@ -2,7 +2,7 @@
 
 wtc turns the change ledger into deploy-quality metrics: **change-failure rate**
 and **MTTR** (overall and grouped by environment and owning team), plus **lead
-time** to each environment. (Deploy frequency is on the Insights page already.)
+time** to each environment.
 
 ```bash
 wtc dora --since 30d
@@ -11,8 +11,17 @@ wtc dora --since 90d --window 2h --json
 
 ## What it measures
 
-**Change-failure rate** — of the terminal deploys (succeeded + failed) in the
-window, the fraction that "failed": the deploy failed outright, **or** an
+**Deploys** — every deploy that succeeded or failed. Flux and Argo CD report each commit
+they apply, even one that changes nothing for the app, and report again when an app
+recovers. Those only count when they bring a version the environment didn't have: another
+image tag, or another commit where wtc
+[can't tell the image](flux.md#which-image-an-environment-runs). The rest is shown as
+"not counted" (`unchanged` in the API). A change to configuration alone, such as replicas,
+is therefore not a deploy here, even if it fails. Going back to an earlier version is one.
+A HelmRelease counts with every install and upgrade.
+
+**Change-failure rate** — of these deploys, the fraction that "failed": the
+deploy failed outright, its version stopped working within `--window`, **or** an
 `alert` began or a `rollback` landed in the **same env** within `--window` after
 it (default `1h`). An alert that was already firing before the deploy doesn't
 count. Env is the correlation key — alerts often carry no clean

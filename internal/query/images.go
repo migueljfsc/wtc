@@ -59,12 +59,35 @@ func imagesFor(ctx context.Context, st *store.Store, deploys []model.Event, unti
 	if err != nil {
 		return nil, err
 	}
-	return imagesAmong(ctx, st, append(about, deploys...), until)
+	return newImages(ctx, st, append(about, deploys...), until)
 }
 
-// imagesAmong tells the images of the deploys among events, which must hold the
-// merges and pushes of their commits as well.
+// imagesAmong is imagesFor for the events of a period, most of whose deploys have the
+// merge or push of their commit in it.
 func imagesAmong(ctx context.Context, st *store.Store, events []model.Event, until time.Time) (*images, error) {
+	known, missing := set{}, set{}
+	for _, e := range events {
+		if e.Kind == model.KindMerge || e.Kind == model.KindPush {
+			known.add(short(e.Ref))
+		}
+	}
+	for _, e := range events {
+		if e.Kind == model.KindDeploy && manifestsOnly(e) && !known[short(e.Ref)] {
+			missing.add(short(e.Ref))
+		}
+	}
+	if len(missing) > 0 {
+		older, err := st.EventsByShortRefs(ctx, missing.sorted(), []model.Kind{model.KindMerge, model.KindPush})
+		if err != nil {
+			return nil, err
+		}
+		events = slices.Concat(events, older)
+	}
+	return newImages(ctx, st, events, until)
+}
+
+// newImages takes the deploys and all that is known about their commits.
+func newImages(ctx context.Context, st *store.Store, events []model.Event, until time.Time) (*images, error) {
 	i := &images{about: map[string][]model.Event{}, services: set{}, byName: map[string][]*model.Event{}, found: map[imageKey]image{}}
 	gitops := false
 	for _, e := range events {

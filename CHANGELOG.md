@@ -164,6 +164,12 @@ Notable changes to wtc. Format loosely follows [Keep a Changelog](https://keepac
 
 ### Fixed
 
+- **`wtc dora` and the portal count new versions, not every commit Flux or Argo CD
+  applies.** In a repo with the overlays of all environments, a change to dev counted as a
+  deploy to prod as well, so there were too many deploys and the failure rate was off. Now
+  one counts when it brings another image, or another commit where the image isn't known.
+  **Your numbers will change**; `wtc dora` says how many reports it left out. Changes to
+  configuration alone no longer count. See [dora.md](docs/setup/dora.md).
 - **`wtc diff` compares the images, not only the commit Flux applied.** In a repo with the
   overlays of all environments, every environment applies every commit, so staging and
   prod looked in sync while they ran different images. wtc now looks up the tag in the
