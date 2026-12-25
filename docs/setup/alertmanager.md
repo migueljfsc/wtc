@@ -112,7 +112,7 @@ kind weight, a bump for failed/degraded changes), deterministic and never ML:
 wtc log --kind alert --since 2h
 
 # 2. rank what likely caused it (id from step 1)
-wtc blast <alert-event-id>                  # default --window 2h
+wtc blast <alert-event-id>                  # default --window 2h; Tab lists the newest alerts
 #   SCORE  TIME      ENV   KIND    STATUS     SERVICE  TITLE            WHY
 #   69     01:20:34  prod  deploy  succeeded  api      deploy api ...   30m before · same env (prod) · same service (api) · deploy
 

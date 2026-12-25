@@ -66,3 +66,52 @@ func TestCompletionIsQuietWithoutAServer(t *testing.T) {
 		t.Errorf("err %v, got %q; want nothing offered", err, out)
 	}
 }
+
+func TestCompletionOfEventIDs(t *testing.T) {
+	run := seeded(t) // two deploys, checkout by alice and by bob
+	for _, a := range [][]string{
+		{"--title", "HighErrorRate firing", "--env", "prod", "--ts", "2026-07-14T10:00:00Z"},
+		{"--title", "DiskFull\tfiring", "--ts", "2026-07-14T11:00:00Z"},
+	} {
+		if out, err := run(append([]string{"record", "--kind", "alert", "--status", "started"}, a...)...); err != nil {
+			t.Fatalf("record: %v\n%s", err, out)
+		}
+	}
+	offered := func(command, typed string) (ids, about []string) {
+		t.Helper()
+		out, err := run("__complete", command, typed)
+		if err != nil {
+			t.Fatalf("%s: %v\n%s", command, err, out)
+		}
+		for line := range strings.Lines(out) {
+			if id, text, ok := strings.Cut(strings.TrimSpace(line), "\t"); ok {
+				ids, about = append(ids, id), append(about, text)
+			}
+		}
+		if !strings.Contains(out, "\n:36\n") && len(ids) > 0 { // no files, keep the order
+			t.Errorf("%s: wrong directive in %q", command, out)
+		}
+		return ids, about
+	}
+	for _, command := range []string{"blast", "around"} {
+		ids, about := offered(command, "")
+		if len(ids) != 2 || !strings.HasSuffix(about[0], " DiskFull firing") || !strings.HasSuffix(about[1], " prod HighErrorRate firing") {
+			t.Fatalf("%s offers %q %q, want the two alerts, newest first", command, ids, about)
+		}
+		if got, _ := offered(command, strings.ToLower(ids[1])); !slices.Equal(got, ids[1:]) {
+			t.Errorf("%s %s offers %q", command, ids[1], got)
+		}
+		if out, err := run(command, ids[0]); err != nil {
+			t.Errorf("%s doesn't take what it offered: %v\n%s", command, err, out)
+		}
+	}
+	if ids, _ := offered("explain", ""); len(ids) != 4 {
+		t.Errorf("explain offers %d events, want all 4", len(ids))
+	}
+	if ids, _ := offered("blast", "2h"); len(ids) != 0 {
+		t.Errorf("blast 2h offers %q", ids)
+	}
+	if out, err := run("__complete", "blast", "x", ""); err != nil || !strings.HasPrefix(out, ":4\n") {
+		t.Errorf("a second argument: %v, %q", err, out)
+	}
+}

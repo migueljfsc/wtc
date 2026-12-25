@@ -197,8 +197,9 @@ Every command that reads data takes `--json`.
 | `completion` | Tab completion for your shell |
 
 Tab also completes the names in your ledger, such as `wtc log --env <Tab>` or
-`wtc diff staging <Tab>`. Add this to `~/.zshrc` (after `compinit`), or the same with
-`bash` to `~/.bashrc` (needs the `bash-completion` package):
+`wtc diff staging <Tab>`, and `wtc blast <Tab>` lists the newest alerts. Add this to
+`~/.zshrc` (after `compinit`), or the same with `bash` to `~/.bashrc` (needs the
+`bash-completion` package):
 
 ```bash
 source <(wtc completion zsh)

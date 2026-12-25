@@ -9,6 +9,9 @@ Notable changes to wtc. Format loosely follows [Keep a Changelog](https://keepac
 - **Tab completes the names in your ledger**: environments, services, people, sources
   and more, in filters and in `wtc diff` and `wtc pending`. It used to offer file names.
   Set it up with `wtc completion zsh` (or bash, fish, powershell); see the README.
+- **`wtc blast <Tab>` lists the newest alerts** with their time, env and title, so
+  there is no id to look up first. `wtc around` does the same, and `wtc explain` lists
+  the newest events.
 - `wtc doctor` and the portal say which source sent events dated in the future, with
   the title and time of the latest one.
 - **A new installation shows how to connect the first source** instead of empty pages,
