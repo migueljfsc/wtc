@@ -35,6 +35,13 @@ func BenchmarkWindowQueries(b *testing.B) {
 		if i%4 == 0 {
 			ev.Kind, ev.Env, ev.Ref = model.KindBuild, "", fmt.Sprintf("%07x", i/4)
 		}
+		if i%8 >= 6 { // applied from a commit that a merge brought
+			ev.Artifact, ev.Ref, ev.Repo = "", fmt.Sprintf("%07x%033d", i/8+0x800000, 0), "acme/"+ev.Service
+			if i%8 == 6 {
+				ev.Source, ev.Kind = model.SourceGitHub, model.KindMerge
+				ev.Payload = fmt.Sprintf(`{"image_bumps":[{"file":"k.yaml","old":"sha-%07x","new":"sha-%07x"}],"raw":%q}`, i/4-1, i/4, body)
+			}
+		}
 		if _, _, err := st.Ingest(ctx, ev); err != nil {
 			b.Fatal(err)
 		}
@@ -47,6 +54,10 @@ func BenchmarkWindowQueries(b *testing.B) {
 	for name, run := range map[string]func() error{
 		"diff": func() error {
 			_, err := Diff(ctx, st, "staging", "prod", time.Time{}, store.AggScope{})
+			return err
+		},
+		"matrix": func() error {
+			_, err := VersionMatrix(ctx, st, nil, time.Time{}, store.AggScope{}, "pr-*")
 			return err
 		},
 		"dora": func() error {

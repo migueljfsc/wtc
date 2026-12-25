@@ -5,10 +5,12 @@ package query
 import (
 	"context"
 	"fmt"
+	"maps"
 	"regexp"
 	"slices"
 	"sort"
 	"strings"
+	"time"
 
 	"github.com/migueljfsc/wtc/internal/model"
 	"github.com/migueljfsc/wtc/internal/normalize"
@@ -131,6 +133,14 @@ func Where(ctx context.Context, st *store.Store, tags *normalize.TagResolver, in
 		}
 	}
 
+	if err := addSkipped(ctx, st, tags, r, deploysByID); err != nil {
+		return nil, err
+	}
+	unsure, err := onlyRunning(ctx, st, tags, r, deploysByID)
+	if err != nil {
+		return nil, err
+	}
+
 	// Group per env: latest deploy wins; pair with the merge that bumped this
 	// env to the version before the deploy, else the intent whose ref matches
 	// the deploy's revision (fallback: latest intent).
@@ -146,13 +156,17 @@ func Where(ctx context.Context, st *store.Store, tags *normalize.TagResolver, in
 			we.Unknown = append(we.Unknown, "deploy has no env — check rules / wtc doctor")
 		}
 
+		if manifestsOnly(applied) && refsMatch(applied.Ref, r.Sha) && unsure[applied.ID] {
+			we.Unknown = append(we.Unknown, "it has this commit's manifests; which image they run is unknown")
+		}
+
 		var intent, promotion *model.Event
 		for i := range r.Intents { // later intents win (list is ts-ascending)
 			in := &r.Intents[i]
 			if refsMatch(in.Ref, applied.Ref) {
 				intent = in
 			}
-			if env != "" && in.Env == env && !in.TS.After(applied.TS) && bumpsResolveTo(in.Payload, tags, r.Sha) {
+			if env != "" && in.Env == env && !in.TS.After(applied.TS) && promotes(*in, tags, r.Sha) {
 				promotion = in
 			}
 		}
@@ -178,6 +192,100 @@ func Where(ctx context.Context, st *store.Store, tags *normalize.TagResolver, in
 		r.Notes = append(r.Notes, "not applied to any environment yet")
 	}
 	return r, nil
+}
+
+// promotes reports whether an intent brings the sha to its env, or is itself the
+// commit asked for and brings something else there.
+func promotes(in model.Event, tags *normalize.TagResolver, sha string) bool {
+	return bumpsResolveTo(in.Payload, tags, sha) || refsMatch(in.Ref, sha) && len(bumpedTags(in.Payload)) > 0
+}
+
+// skippedMax bounds how many deploys after a promotion are looked at.
+const skippedMax = 200
+
+// addSkipped finds the deploys of promotions that were never applied by themselves
+// because the next commit came first. That one holds the promotion as well.
+func addSkipped(ctx context.Context, st *store.Store, tags *normalize.TagResolver, r *WhereReport, deploys map[string]model.Event) error {
+	for _, in := range r.Intents {
+		if in.Env == "" || in.Service == "" || !promotes(in, tags, r.Sha) {
+			continue
+		}
+		applied := false
+		for _, d := range deploys {
+			applied = applied || d.Env == in.Env && (d.Artifact != "" || refsMatch(d.Ref, in.Ref))
+		}
+		if applied {
+			continue
+		}
+		later, _, err := st.ListEvents(ctx, store.Filter{
+			Envs: []string{in.Env}, Services: []string{in.Service}, Kinds: []string{string(model.KindDeploy)},
+			Since: in.TS, Limit: skippedMax,
+		})
+		if err != nil {
+			return err
+		}
+		img, err := imagesFor(ctx, st, later, time.Time{})
+		if err != nil {
+			return err
+		}
+		var first *model.Event
+		for i := range slices.Backward(later) { // oldest first
+			d := &later[i]
+			if refsMatch(img.of(*d).by, in.Ref) && (first == nil || first.Status != model.StatusSucceeded && d.Status == model.StatusSucceeded) {
+				first = d
+			}
+		}
+		if first != nil {
+			deploys[first.ID] = *first
+		}
+	}
+	return nil
+}
+
+// onlyRunning takes out the deploys that have the commit's manifests but run another
+// image: a service repo that holds the overlays of all environments is applied to
+// all of them with every commit. It returns the ids of those that it can't tell
+// about.
+func onlyRunning(ctx context.Context, st *store.Store, tags *normalize.TagResolver, r *WhereReport, deploys map[string]model.Event) (map[string]bool, error) {
+	img, err := imagesFor(ctx, st, slices.Collect(maps.Values(deploys)), time.Time{})
+	if err != nil {
+		return nil, err
+	}
+	asked := slices.ContainsFunc(r.Intents, func(in model.Event) bool {
+		return refsMatch(in.Ref, r.Sha) && len(bumpedTags(in.Payload)) > 0
+	})
+
+	unsure := map[string]bool{}
+	other := map[string]model.Event{} // latest per env
+	runs := set{}
+	for id, d := range deploys {
+		direct := refsMatch(d.Ref, r.Sha)
+		if !manifestsOnly(d) || asked && (direct || refsMatch(img.of(d).by, r.Sha)) { // the question is about the manifests
+			runs.add(d.Env)
+			continue
+		}
+		if tag := img.tag(d); tag != "" {
+			if sha := tags.Resolve(tag); sha != "" && !refsMatch(sha, r.Sha) {
+				delete(deploys, id)
+				if o, ok := other[d.Env]; direct && (!ok || d.TS.After(o.TS)) {
+					other[d.Env] = d
+				}
+				continue
+			}
+		} else if direct {
+			unsure[id] = true
+		} else if !slices.ContainsFunc(r.Intents, func(in model.Event) bool { return refsMatch(in.Ref, d.Ref) && sameEnv(in.Env, d.Env) }) {
+			delete(deploys, id) // the promotion was for another environment
+			continue
+		}
+		runs.add(d.Env)
+	}
+	for _, env := range slices.Sorted(maps.Keys(other)) {
+		if !runs[env] && env != "" {
+			r.Notes = append(r.Notes, fmt.Sprintf("%s has the manifests of this commit, but runs the image %s", env, img.tag(other[env])))
+		}
+	}
+	return unsure, nil
 }
 
 // SortEnvs puts the envs in promotion order; empty = well-known names.

@@ -6,6 +6,7 @@ import (
 	"net/http"
 	"time"
 
+	"github.com/migueljfsc/wtc/internal/query"
 	"github.com/migueljfsc/wtc/internal/store"
 )
 
@@ -57,7 +58,7 @@ func (s *Server) handleMatrix(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	matrix, err := s.store.Matrix(r.Context(), csv(r.URL.Query().Get("envs")), at, scopeSvcOwner(r), s.ephemeralEnvs)
+	matrix, err := query.VersionMatrix(r.Context(), s.store, csv(r.URL.Query().Get("envs")), at, scopeSvcOwner(r), s.ephemeralEnvs)
 	if err != nil {
 		s.queryFailed(w, "matrix", err)
 		return

@@ -27,9 +27,11 @@ type PendingReport struct {
 	From     string           `json:"from"`
 	To       string           `json:"to"`
 	AsOf     time.Time        `json:"as_of"`
-	Services []PendingService `json:"services"`   // those whose version differs
-	Same     []string         `json:"same"`       // run the same version in both
-	OnlyInTo []string         `json:"only_in_to"` // nothing to promote
+	Services []PendingService `json:"services"` // those whose version differs
+	Same     []string         `json:"same"`     // run the same version in both
+	// Run from the same manifests commit in both, but with images that wtc doesn't know.
+	SameCommit []string `json:"same_commit"`
+	OnlyInTo   []string `json:"only_in_to"` // nothing to promote
 }
 
 // PendingService is one service's step from the version in To to the one in From.
@@ -66,6 +68,9 @@ type PendingChange struct {
 
 const pendingMaxChanges = 100
 
+// SameCommitText introduces PendingReport.SameCommit.
+const SameCommitText = "On the same manifests commit in both, with images that aren't known"
+
 // mergedTitle is how the GitHub and GitLab sources title a merged change.
 var mergedTitle = regexp.MustCompile(`^(?:PR (#\d+)|MR (!\d+)) merged: (.*)`)
 
@@ -74,7 +79,7 @@ var mergedTitle = regexp.MustCompile(`^(?:PR (#\d+)|MR (!\d+)) merged: (.*)`)
 // one running in From.
 func Pending(ctx context.Context, st *store.Store, tags *normalize.TagResolver, in PendingInput) (*PendingReport, error) {
 	p := pending{ctx: ctx, st: st, tags: tags, in: in}
-	r := &PendingReport{From: in.From, To: in.To, AsOf: in.At, Services: []PendingService{}, Same: []string{}, OnlyInTo: []string{}}
+	r := &PendingReport{From: in.From, To: in.To, AsOf: in.At, Services: []PendingService{}, Same: []string{}, SameCommit: []string{}, OnlyInTo: []string{}}
 	if r.AsOf.IsZero() {
 		r.AsOf = in.Now
 	}
@@ -131,7 +136,11 @@ func Pending(ctx context.Context, st *store.Store, tags *normalize.TagResolver, 
 			if from, err = p.commitOf(c); err != nil {
 				return nil, err
 			}
-			if sameVersion(n, c) || refsMatch(from.sha, to.sha) {
+			switch same, basis := p.img.same(n, c); {
+			case same && basis == BasisManifests:
+				r.SameCommit = append(r.SameCommit, svc)
+				continue
+			case same || refsMatch(from.sha, to.sha):
 				r.Same = append(r.Same, svc)
 				continue
 			}
@@ -154,6 +163,7 @@ type pending struct {
 	tags     *normalize.TagResolver
 	in       PendingInput
 	deployed set // every service running in either env
+	img      *images
 	// byShort holds what the ledger knows about a commit, by its short sha.
 	byShort map[string][]model.Event
 }
@@ -172,6 +182,10 @@ var commitKinds = []model.Kind{model.KindMerge, model.KindPush, model.KindRollba
 // loadCommits looks up the commits of all deploys together, because a lookup costs
 // the same for one commit as for hundreds.
 func (p *pending) loadCommits(deploys []model.Event) error {
+	var err error
+	if p.img, err = imagesFor(p.ctx, p.st, deploys, p.in.At); err != nil {
+		return err
+	}
 	var manifests []string
 	for _, d := range deploys {
 		if p.tags.Resolve(d.Artifact) == "" && hexRef.MatchString(d.Ref) {
@@ -229,7 +243,7 @@ func (p *pending) eventsOf(ref string) ([]model.Event, error) {
 	}
 	var out []model.Event
 	for _, e := range p.byShort[ref[:store.ShortRefLen]] {
-		if strings.HasPrefix(e.Ref, ref) {
+		if refsMatch(e.Ref, ref) {
 			out = append(out, e)
 		}
 	}
@@ -242,12 +256,15 @@ func (p *pending) shaOf(d model.Event) (string, error) {
 		return sha, nil
 	}
 	// Flux and Argo CD name the manifests commit, which names the image.
+	if tag := p.img.tag(d); tag != "" {
+		return p.tags.Resolve(tag), nil
+	}
 	intents, err := p.eventsOf(d.Ref)
 	if err != nil {
 		return "", err
 	}
 	for _, e := range intents {
-		if sha := firstBumpSha(e.Payload, p.tags); sha != "" {
+		if sha := firstBumpSha(e.Payload, p.tags); sha != "" && sameEnv(e.Env, d.Env) {
 			return sha, nil
 		}
 	}
@@ -283,7 +300,7 @@ func (p *pending) commitOf(d model.Event) (commit, error) {
 // step says what lies between the version that is there and the next one.
 func (p *pending) step(next model.Event, to commit, current model.Event, from commit, there bool) (PendingService, error) {
 	s := PendingService{
-		Service: next.Service, Repo: cmp.Or(to.repo, from.repo), Next: versionFrom(next, to),
+		Service: next.Service, Repo: cmp.Or(to.repo, from.repo), Next: p.versionFrom(next, to),
 		Changes: []PendingChange{}, Alerts: []model.Event{}, FailedBuilds: failedBuilds(to.events),
 	}
 	note := func(format string, args ...any) { s.Notes = append(s.Notes, fmt.Sprintf(format, args...)) }
@@ -308,7 +325,7 @@ func (p *pending) step(next model.Event, to commit, current model.Event, from co
 		}
 	}
 	if there {
-		s.Current = versionFrom(current, from)
+		s.Current = p.versionFrom(current, from)
 		older, newer := from.sha, to.sha
 		if s.Back {
 			older, newer = newer, older
@@ -402,8 +419,13 @@ func (p *pending) signals(s *PendingService, next model.Event) error {
 		return err
 	}
 	since := next.TS
+	set := p.img.of(next).since
 	for _, d := range deploys {
-		if d.ID != next.ID && !sameVersion(d, next) {
+		if !set.IsZero() {
+			if d.TS.Before(set) {
+				break
+			}
+		} else if d.ID != next.ID && !sameVersion(d, next) {
 			break
 		}
 		since = d.TS
@@ -458,7 +480,10 @@ func failedBuilds(events []model.Event) []model.Event {
 }
 
 // versionFrom names a version by its image tag, or else its app commit.
-func versionFrom(d model.Event, c commit) string {
+func (p *pending) versionFrom(d model.Event, c commit) string {
+	if tag := p.img.tag(d); tag != "" {
+		return tag
+	}
 	if d.Artifact == "" && c.sha != "" {
 		return short(c.sha)
 	}
@@ -505,7 +530,11 @@ func (r *PendingReport) Total() (n int, atLeast bool) {
 func (r *PendingReport) Headline() string {
 	n, atLeast := r.Total()
 	if len(r.Services) == 0 {
-		return fmt.Sprintf("%s to %s: nothing to promote", r.From, r.To)
+		known := ""
+		if len(r.SameCommit) > 0 {
+			known = " that wtc knows of"
+		}
+		return fmt.Sprintf("%s to %s: nothing to promote%s", r.From, r.To, known)
 	}
 	if n == 0 && atLeast {
 		return fmt.Sprintf("%s to %s: %s, with changes that aren't known", r.From, r.To, count(len(r.Services), "service"))
@@ -605,6 +634,9 @@ func (r *PendingReport) Markdown() string {
 	}
 	if len(r.Same) > 0 {
 		fmt.Fprintf(&b, "\nThe same in both: %s.\n", markdownText.Replace(strings.Join(r.Same, ", ")))
+	}
+	if len(r.SameCommit) > 0 {
+		fmt.Fprintf(&b, "\n%s: %s.\n", SameCommitText, markdownText.Replace(strings.Join(r.SameCommit, ", ")))
 	}
 	if len(r.OnlyInTo) > 0 {
 		fmt.Fprintf(&b, "\nNot in %s: %s.\n", r.From, markdownText.Replace(strings.Join(r.OnlyInTo, ", ")))

@@ -62,6 +62,8 @@ type comparison struct {
 	B         string    `json:"b"`
 	Different []diffRow `json:"different"`
 	InSync    int       `json:"in_sync"` // services running the same version in both
+	// Applied from the same commit or chart in both, which can still hold another image for each.
+	Unsure []string `json:"same_commit_or_chart_but_images_unknown,omitempty"`
 }
 
 type diffRow struct {
@@ -72,6 +74,10 @@ type diffRow struct {
 	BTime   *time.Time `json:"deployed_in_b,omitempty"`
 	OnlyIn  string     `json:"only_in,omitempty"`
 	Actor   string     `json:"last_actor,omitempty"`
+	By      string     `json:"compared_by"` // image, commit, manifests (their commit) or chart
+	// When the clusters of an environment don't all run the same.
+	AClusters []query.ClusterVersion `json:"clusters_of_a,omitempty"`
+	BClusters []query.ClusterVersion `json:"clusters_of_b,omitempty"`
 }
 
 type causes struct {
@@ -99,6 +105,7 @@ type promotion struct {
 	Summary  string     `json:"summary"`
 	Services []shipment `json:"services"`
 	Same     []string   `json:"same_in_both"`
+	Unknown  []string   `json:"same_manifests_commit_but_images_unknown,omitempty"`
 	OnlyInTo []string   `json:"nothing_to_promote,omitempty"`
 }
 
@@ -214,13 +221,17 @@ func viewJourney(r query.WhereReport) journey {
 func viewComparison(r query.DiffReport) comparison {
 	out := comparison{A: r.EnvA, B: r.EnvB, Different: []diffRow{}}
 	for _, row := range r.Rows {
-		if row.InSync {
+		switch {
+		case row.InSync && (row.Basis == query.BasisManifests || row.Basis == query.BasisChart):
+			out.Unsure = append(out.Unsure, row.Service)
+			continue
+		case row.InSync:
 			out.InSync++
 			continue
 		}
 		out.Different = append(out.Different, diffRow{
 			Service: row.Service, A: row.A, B: row.B, ATime: row.ATS, BTime: row.BTS,
-			OnlyIn: row.OnlyIn, Actor: row.LastActor,
+			OnlyIn: row.OnlyIn, Actor: row.LastActor, By: row.Basis, AClusters: row.AClusters, BClusters: row.BClusters,
 		})
 	}
 	return out
@@ -249,7 +260,7 @@ func viewOverdue(r *query.OverdueReport) overdueList {
 }
 
 func viewPromotion(r *query.PendingReport) promotion {
-	out := promotion{Summary: r.Headline(), Services: []shipment{}, Same: r.Same, OnlyInTo: r.OnlyInTo}
+	out := promotion{Summary: r.Headline(), Services: []shipment{}, Same: r.Same, Unknown: r.SameCommit, OnlyInTo: r.OnlyInTo}
 	for _, s := range r.Services {
 		v := shipment{
 			Service: s.Service, Current: s.Current, Next: s.Next, Age: r.Age(s),

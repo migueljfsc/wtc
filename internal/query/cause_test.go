@@ -210,6 +210,7 @@ func TestVersionOf(t *testing.T) {
 		{"ghcr.io/acme/api:1.2.3@sha256:abcdef0123456789", "", "1.2.3"},
 		{"ghcr.io/acme/api@sha256:abcdef0123456789", "", "abcdef0"},
 		{"localhost:5000/api", "", "localhost:5000/api"},
+		{"cart@6.7.0", "", "cart@6.7.0"},
 		{"", sha, "3899501"},
 		{"", "", ""},
 	} {

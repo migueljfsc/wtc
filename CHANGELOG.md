@@ -164,6 +164,23 @@ Notable changes to wtc. Format loosely follows [Keep a Changelog](https://keepac
 
 ### Fixed
 
+- **`wtc diff` compares the images, not only the commit Flux applied.** In a repo with the
+  overlays of all environments, every environment applies every commit, so staging and
+  prod looked in sync while they ran different images. wtc now looks up the tag in the
+  pull request or automation push that set it, also for `wtc where`, `pending`,
+  `changes`, `overdue`, lead time and the portal. Where it can't tell, it says
+  `same commit` or `same chart`. Your rules must give those pull requests an environment
+  and a service, see [flux.md](docs/setup/flux.md#which-image-an-environment-runs).
+- **Clusters of one environment that run different versions show up** in `wtc diff` and
+  the portal. Only the latest deploy of any of them counted before.
+- `wtc doctor` and the portal's Configuration page name clusters that a rule expects and
+  that never sent anything, and the cluster of events without an environment.
+- `wtc where` finds a promotion that Flux applied together with the next commit, and
+  lists the merge of a commit that hasn't been deployed yet instead of saying that
+  nothing is recorded.
+- `wtc pending` names the version of a Helm chart. It was empty.
+- The Flux guide covers certificates from your own CA and what gets lost while wtc is
+  down.
 - **Flux deploys that bring back an earlier state are recorded.** After a failed health
   check, wtc went on saying that nothing had worked since, although the app had recovered
   on the same commit. A rollback to an earlier commit was missing, too, so `wtc diff` and

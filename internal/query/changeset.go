@@ -259,6 +259,11 @@ func Changesets(ctx context.Context, st *store.Store, tags *normalize.TagResolve
 		return nil, err
 	}
 
+	img, err := imagesAmong(ctx, st, evs, until)
+	if err != nil {
+		return nil, err
+	}
+
 	groups := map[string]*csAccum{}
 	get := func(key, full string) *csAccum {
 		g := groups[key]
@@ -268,7 +273,7 @@ func Changesets(ctx context.Context, st *store.Store, tags *normalize.TagResolve
 		}
 		return g
 	}
-	joinChanges(evs, tags, func(key, sha string, e model.Event) {
+	joinChanges(evs, tags, img, func(key, sha string, e model.Event) {
 		get(key, sha).add(e, e.Kind == model.KindDeploy && e.Status == model.StatusSucceeded)
 	})
 	// The pull request a listed change came from brings its title and author. Not
@@ -328,9 +333,9 @@ func Changesets(ctx context.Context, st *store.Store, tags *normalize.TagResolve
 // with that commit's short sha, the longest form this event knows, and the event.
 // Intents and builds come first, in the order given, then deploys. Events that
 // lead to no commit are skipped.
-func joinChanges(evs []model.Event, tags *normalize.TagResolver, visit func(key, sha string, e model.Event)) {
-	known := set{}                  // short shas visited so far
-	revToSha := map[string]string{} // manifests revision → short app sha
+func joinChanges(evs []model.Event, tags *normalize.TagResolver, img *images, visit func(key, sha string, e model.Event)) {
+	known := set{}                         // short shas visited so far
+	promotions := map[string][]promotion{} // by short manifests revision
 	var deploys []model.Event
 
 	// Pass 1: intents and builds anchor the shas. A merge/push whose sha came
@@ -353,16 +358,24 @@ func joinChanges(evs []model.Event, tags *normalize.TagResolver, visit func(key,
 		known.add(key)
 		visit(key, sha, e)
 		if e.Ref != "" && !refsMatch(e.Ref, sha) {
-			revToSha[e.Ref] = key
+			promotions[short(e.Ref)] = append(promotions[short(e.Ref)], promotion{e.Ref, e.Env, key})
 		}
 	}
 
-	// Pass 2: attach deploys via artifact-tag resolution, a matching manifests
-	// revision, or a ref that is itself the app sha (e.g. dev image-automation).
+	// Pass 2: attach deploys via the image they run, a manifests revision that
+	// promoted a change to their env, or a ref that is itself the app sha (e.g. dev
+	// image-automation).
 	for _, d := range deploys {
 		sha := tags.Resolve(d.Artifact)
 		if sha == "" {
-			sha = revToSha[d.Ref]
+			sha = tags.Resolve(img.tag(d))
+		}
+		if sha == "" {
+			for _, p := range promotions[short(d.Ref)] {
+				if refsMatch(p.ref, d.Ref) && sameEnv(p.env, d.Env) {
+					sha = p.sha
+				}
+			}
 		}
 		if sha == "" && hexRef.MatchString(d.Ref) && known[short(d.Ref)] {
 			sha = d.Ref
@@ -375,27 +388,33 @@ func joinChanges(evs []model.Event, tags *normalize.TagResolver, visit func(key,
 	}
 }
 
+// promotion is a manifests revision that brings an app commit to an env.
+type promotion struct{ ref, env, sha string }
+
+// sameEnv reports whether two envs can be one: "" is unknown.
+func sameEnv(a, b string) bool { return a == "" || b == "" || a == b }
+
 // intentSha resolves the app sha a build/merge/push carries: a build's or push's
-// hex ref, or a merge's payload image-bump tag.
+// hex ref, or the tag that a merge or push sets.
 func intentSha(e model.Event, tags *normalize.TagResolver) string {
 	if e.Artifact != "" {
 		if s := tags.Resolve(e.Artifact); s != "" {
 			return s
 		}
 	}
-	if (e.Kind == model.KindBuild || e.Kind == model.KindPush) && hexRef.MatchString(e.Ref) {
-		return e.Ref
-	}
 	if e.Kind == model.KindMerge || e.Kind == model.KindPush {
 		if s := firstBumpSha(e.Payload, tags); s != "" {
 			return s
 		}
 	}
+	if (e.Kind == model.KindBuild || e.Kind == model.KindPush) && hexRef.MatchString(e.Ref) {
+		return e.Ref
+	}
 	return ""
 }
 
-// bumpedTags lists the image tags a merge or push payload introduces.
-func bumpedTags(payload string) []string {
+// imageBumps lists the image-tag changes that a merge or push payload carries.
+func imageBumps(payload string) []enrich.ImageBump {
 	if payload == "" {
 		return nil
 	}
@@ -405,8 +424,14 @@ func bumpedTags(payload string) []string {
 	if err := json.Unmarshal([]byte(payload), &p); err != nil {
 		return nil // not a payload of ours
 	}
-	tags := make([]string, 0, len(p.ImageBumps))
-	for _, b := range p.ImageBumps {
+	return p.ImageBumps
+}
+
+// bumpedTags lists the image tags a merge or push payload introduces.
+func bumpedTags(payload string) []string {
+	bumps := imageBumps(payload)
+	tags := make([]string, 0, len(bumps))
+	for _, b := range bumps {
 		tags = append(tags, b.New)
 	}
 	return tags

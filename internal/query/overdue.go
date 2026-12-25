@@ -185,8 +185,11 @@ func Overdue(ctx context.Context, st *store.Store, tags *normalize.TagResolver, 
 	}
 	o := overdue{
 		in: in, tags: tags, events: events, preview: preview,
-		deploys: map[place][]model.Event{}, shaOf: map[string]string{}, made: map[string]time.Time{},
+		deploys: map[place][]model.Event{}, brings: map[string][]promotion{}, made: map[string]time.Time{},
 		quiet: map[Stream]bool{}, coming: map[place]bool{},
+	}
+	if o.img, err = imagesAmong(ctx, st, events, in.Now); err != nil {
+		return nil, err
 	}
 	o.index()
 
@@ -222,8 +225,9 @@ type overdue struct {
 	preview *regexp.Regexp
 
 	deploys map[place][]model.Event // oldest first, whatever their outcome
-	shaOf   map[string]string       // manifests revision → app commit it brings
-	made    map[string]time.Time    // short app commit → when it was merged or built
+	img     *images
+	brings  map[string][]promotion // by short manifests revision
+	made    map[string]time.Time   // short app commit → when it was merged or built
 	quiet   map[Stream]bool
 	coming  map[place]bool // a merged promotion hasn't arrived
 }
@@ -238,7 +242,7 @@ func (o *overdue) index() {
 			}
 		case model.KindMerge, model.KindPush, model.KindRollback, model.KindBuild:
 			if sha := firstBumpSha(e.Payload, o.tags); sha != "" && e.Ref != "" {
-				o.shaOf[e.Ref] = sha
+				o.brings[short(e.Ref)] = append(o.brings[short(e.Ref)], promotion{e.Ref, e.Env, sha})
 			} else if _, known := o.made[short(e.Ref)]; !known && e.Ref != "" {
 				o.made[short(e.Ref)] = e.TS
 			}
@@ -248,10 +252,26 @@ func (o *overdue) index() {
 
 func (o *overdue) lasting(env string) bool { return env != "" && !o.preview.MatchString(env) }
 
+// brought is the app commit that the event's manifests revision brings to its env.
+func (o *overdue) brought(e model.Event) string {
+	for _, p := range o.brings[short(e.Ref)] {
+		if refsMatch(p.ref, e.Ref) && sameEnv(p.env, e.Env) {
+			return p.sha
+		}
+	}
+	return ""
+}
+
 // version identifies what a deploy brought, comparable between environments. "" =
 // it can't be told.
 func (o *overdue) version(d model.Event) string {
-	if sha := cmp.Or(o.tags.Resolve(d.Artifact), o.shaOf[d.Ref]); sha != "" {
+	if sha := o.tags.Resolve(cmp.Or(d.Artifact, o.img.tag(d))); sha != "" {
+		return short(sha)
+	}
+	if tag := o.img.tag(d); tag != "" {
+		return tag
+	}
+	if sha := o.brought(d); d.Artifact == "" && sha != "" {
 		return short(sha)
 	}
 	if d.Artifact != "" {
@@ -329,7 +349,11 @@ func (o *overdue) notDeployed() []OverdueItem {
 			i.Source, i.Cluster = string(ds[len(ds)-1].Source), ds[len(ds)-1].Cluster
 		}
 		i.What = fmt.Sprintf("%s to %s", bumpedTags(last.Payload)[0], p.env)
-		i.Detail = fmt.Sprintf("%s, merged %s ago", what, o.ago(last.TS))
+		verb := "merged"
+		if last.Kind == model.KindPush {
+			verb = "pushed"
+		}
+		i.Detail = fmt.Sprintf("%s, %s %s ago", what, verb, o.ago(last.TS))
 		if usual > 0 {
 			i.Detail += "; usually there within " + model.Span(usual)
 		}
@@ -628,7 +652,7 @@ func (o *overdue) item(check string, e model.Event, since time.Time, after time.
 		Subject: cmp.Or(e.Service, e.Repo, string(e.Source)),
 		Service: e.Service, Env: e.Env, Source: string(e.Source), Cluster: e.Cluster,
 		Repo: e.Repo, Owner: e.Owner, URL: e.URL,
-		Ref: cmp.Or(o.tags.Resolve(e.Artifact), o.shaOf[e.Ref], e.Ref),
+		Ref: cmp.Or(o.tags.Resolve(cmp.Or(e.Artifact, o.img.tag(e))), o.brought(e), e.Ref),
 	}
 	if i.Owner == "" {
 		if ds := o.deploys[place{e.Service, e.Env}]; len(ds) > 0 {

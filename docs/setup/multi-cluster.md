@@ -46,6 +46,12 @@ each spoke (webhook POSTs), authenticated per source:
 - The hub's **query/UI** surface (`/api/*`, portal) is separate and can stay
   private even when `/ingest/*` is reachable.
 
+- With a certificate from your own CA, each spoke's `Provider` needs the CA
+  ([flux.md](flux.md#a-certificate-from-your-own-ca)).
+- While the hub is down, the spokes retry only for a short time. Kustomizations report
+  their current state again with the next reconcile. HelmRelease actions in that time
+  are lost.
+
 ## 2. Wire each spoke's Flux
 
 Apply [`flux-provider.yaml`](flux-provider.yaml) in every spoke, changing two
@@ -94,9 +100,10 @@ without splitting the env. The physical cluster is always preserved on the
 event even when several share an env.
 
 > Keep the physical cluster distinct from the logical env when they differ:
-> two `prod-*` clusters both map to `env: prod`, and `wtc diff staging prod`
-> then compares them as one prod. If you want to compare the two prod clusters
-> against each other, map them to distinct envs (`prod-eu`/`prod-us`) instead.
+> two `prod-*` clusters both map to `env: prod`. `wtc diff staging prod` and the
+> portal then compare the newest deploy of either, and list what each cluster runs
+> when they differ. To compare two clusters service by service, map them to distinct
+> envs (`prod-eu`/`prod-us`) instead.
 
 ## 4. Argo CD
 
@@ -123,6 +130,9 @@ wtc doctor                     # sources: flux should show events from every clu
 wtc log --since 1h             # events tagged by cluster, mapped to env
 wtc diff staging prod          # cross-cluster comparison
 ```
+
+`wtc doctor` lists every cluster that a rule names and that has never sent anything,
+and shows which cluster events without an environment came from.
 
 If a spoke is silent: check its `notification-controller` logs for POST
 failures (usually reachability or a HMAC mismatch), and confirm its `Alert`

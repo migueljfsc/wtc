@@ -16,7 +16,7 @@ func TestDoctorOutput(t *testing.T) {
 	printDoctor(&out, &store.DoctorReport{
 		TotalEvents: 3, OldestEvent: &oldest,
 		Sources: []store.SourceHealth{{Source: "generic", Count24h: 3, LastTS: now.Add(-2 * time.Minute)}},
-		Waiting: []string{"github", "flux"},
+		Waiting: []string{"github", "flux"}, WaitingClusters: []string{"prod-us"},
 		PollFailures: []store.PollFailure{{
 			Source: "github", Since: now.Add(-3 * time.Minute), Repos: []string{"acme/api", "acme/web", "acme/x"},
 			LastError: "github api /repos/acme/api/actions/runs: HTTP 401: Bad credentials",
@@ -28,7 +28,7 @@ func TestDoctorOutput(t *testing.T) {
 	for _, want := range []string{
 		"oldest 23 min ago",
 		"generic 2 min ago 3",
-		"github nothing yet 0 flux nothing yet 0",
+		"github nothing yet 0 flux nothing yet 0 cluster prod-us nothing yet 0",
 		"github: failing for 3 min (acme/api and 2 more) · github api /repos/acme/api/actions/runs: HTTP 401: Bad credentials",
 		"flux: 4, the last 1 min ago · invalid flux signature",
 		"argocd: 2, the last 1 min ago · old template",

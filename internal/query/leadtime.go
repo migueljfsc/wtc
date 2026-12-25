@@ -38,9 +38,9 @@ type ltAccum struct {
 // leadTime groups the window's build/merge/push/deploy events by the app commit
 // sha they carry, joined like Changesets, and derives per env the median and p90
 // of the intent→deploy durations.
-func leadTime(evs []model.Event, tags *normalize.TagResolver, scope store.AggScope) []LeadTimeGroup {
+func leadTime(evs []model.Event, tags *normalize.TagResolver, img *images, scope store.AggScope) []LeadTimeGroup {
 	groups := map[string]*ltAccum{}
-	joinChanges(evs, tags, func(key, _ string, e model.Event) {
+	joinChanges(evs, tags, img, func(key, _ string, e model.Event) {
 		g := groups[key]
 		if e.Kind == model.KindDeploy {
 			// A sha that never entered the pipeline in-window can't be timed.

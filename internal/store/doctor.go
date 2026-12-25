@@ -74,12 +74,13 @@ type DoctorReport struct {
 	DBSizeBytes          int64          `json:"db_size_bytes"`
 	OldestEvent          *time.Time     `json:"oldest_event,omitempty"` // nil on an empty ledger
 	Sources              []SourceHealth `json:"sources"`
-	Waiting              []string       `json:"waiting,omitempty"`       // set up, but nothing has arrived yet
-	PollFailures         []PollFailure  `json:"poll_failures,omitempty"` // pollers that don't get through
-	Refused              []SourceError  `json:"refused,omitempty"`       // deliveries turned away, by the reason of the latest
-	Incomplete           []SourceError  `json:"incomplete,omitempty"`    // stored, but the sender leaves something out
+	Waiting              []string       `json:"waiting,omitempty"`          // set up, but nothing has arrived yet
+	WaitingClusters      []string       `json:"waiting_clusters,omitempty"` // named in the rules, but the ledger has nothing from them
+	PollFailures         []PollFailure  `json:"poll_failures,omitempty"`    // pollers that don't get through
+	Refused              []SourceError  `json:"refused,omitempty"`          // deliveries turned away, by the reason of the latest
+	Incomplete           []SourceError  `json:"incomplete,omitempty"`       // stored, but the sender leaves something out
 	Unmapped24h          int            `json:"unmapped_24h"`
-	UnmappedSamples      []string       `json:"unmapped_samples,omitempty"`
+	UnmappedSamples      []string       `json:"unmapped_samples,omitempty"` // the latest title of each sender
 	UnownedServices      []string       `json:"unowned_services,omitempty"` // services absent from the catalog (only when a catalog is in use)
 	ClockSkew24h         int            `json:"clock_skew_24h"`
 	ClockSkewSources     []ClockSkew    `json:"clock_skew_sources,omitempty"` // who sent them
@@ -174,17 +175,27 @@ FROM events GROUP BY source ORDER BY source`, dayAgo)
 	}
 	if r.Unmapped24h > 0 {
 		samples, err := s.readDB.QueryContext(ctx,
-			`SELECT title `+unmapped+` ORDER BY ts DESC LIMIT 3`, args...)
+			`SELECT title, source, cluster FROM (
+			   SELECT title, source, cluster, ts, id,
+			          ROW_NUMBER() OVER (PARTITION BY source, cluster ORDER BY ts DESC, id DESC) AS latest
+			   `+unmapped+`
+			 ) AS senders WHERE latest = 1 ORDER BY ts DESC, id DESC LIMIT 5`, args...)
 		if err != nil {
 			return nil, fmt.Errorf("doctor: samples: %w", err)
 		}
 		defer func() { _ = samples.Close() }()
 		for samples.Next() {
-			var t string
-			if err := samples.Scan(&t); err != nil {
+			var title, sender, cluster string
+			if err := samples.Scan(&title, &sender, &cluster); err != nil {
 				return nil, err
 			}
-			r.UnmappedSamples = append(r.UnmappedSamples, t)
+			switch source := model.Source(sender); {
+			case cluster != "":
+				sender += ", cluster " + cluster
+			case source == model.SourceFlux || source == model.SourceArgoCD:
+				sender += ", no cluster name"
+			}
+			r.UnmappedSamples = append(r.UnmappedSamples, fmt.Sprintf("%s (%s)", title, sender))
 		}
 		if err := samples.Err(); err != nil {
 			return nil, err
@@ -348,4 +359,22 @@ LIMIT 10`
 		return fmt.Errorf("doctor: webhook churn: %w", err)
 	}
 	return nil
+}
+
+// Clusters returns the names of all clusters with events.
+func (s *Store) Clusters(ctx context.Context) ([]string, error) {
+	rows, err := s.readDB.QueryContext(ctx, `SELECT DISTINCT cluster FROM events WHERE cluster != ''`)
+	if err != nil {
+		return nil, fmt.Errorf("clusters: %w", err)
+	}
+	defer func() { _ = rows.Close() }()
+	var out []string
+	for rows.Next() {
+		var name string
+		if err := rows.Scan(&name); err != nil {
+			return nil, fmt.Errorf("clusters: %w", err)
+		}
+		out = append(out, name)
+	}
+	return out, rows.Err()
 }

@@ -109,6 +109,13 @@ func broughtBy(ctx context.Context, st *store.Store, tags *normalize.TagResolver
 	for _, d := range neighbours {
 		p.deployed.add(d.Service)
 	}
+	of := []model.Event{e}
+	if previous != nil {
+		of = append(of, *previous)
+	}
+	if err := p.loadCommits(of); err != nil {
+		return nil, err
+	}
 	to, err := p.commitOf(e)
 	if err != nil {
 		return nil, err
@@ -120,9 +127,9 @@ func broughtBy(ctx context.Context, st *store.Store, tags *normalize.TagResolver
 		if from, err = p.commitOf(current); err != nil {
 			return nil, err
 		}
-		if sameVersion(e, current) || refsMatch(from.sha, to.sha) {
+		if same, _ := p.img.same(e, current); same || refsMatch(from.sha, to.sha) {
 			return &PendingService{
-				Service: e.Service, Repo: to.repo, Current: versionFrom(current, from), Next: versionFrom(e, to),
+				Service: e.Service, Repo: to.repo, Current: p.versionFrom(current, from), Next: p.versionFrom(e, to),
 				Changes: []PendingChange{}, Complete: true, Alerts: []model.Event{}, FailedBuilds: failedBuilds(to.events),
 				Notes: []string{"the same version had worked there before"},
 			}, nil

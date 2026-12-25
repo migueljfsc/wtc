@@ -241,7 +241,7 @@ func TestDoctorEndpoint(t *testing.T) {
 	if len(report.Sources) != 1 || report.Sources[0].Source != "generic" || report.Sources[0].Count24h != 1 {
 		t.Errorf("sources = %+v", report.Sources)
 	}
-	if report.Unmapped24h != 1 || len(report.UnmappedSamples) != 1 || report.UnmappedSamples[0] != "orphan change" {
+	if report.Unmapped24h != 1 || len(report.UnmappedSamples) != 1 || report.UnmappedSamples[0] != "orphan change (generic)" {
 		t.Errorf("unmapped = %d samples=%v, want the env-less event surfaced", report.Unmapped24h, report.UnmappedSamples)
 	}
 }

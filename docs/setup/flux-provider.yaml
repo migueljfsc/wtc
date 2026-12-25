@@ -25,6 +25,8 @@ spec:
   address: http://wtc.wtc.svc.cluster.local:8484/ingest/flux
   secretRef:
     name: wtc-hmac
+  # certSecretRef:           # for https with a certificate from your own CA:
+  #   name: wtc-ca           # a Secret with the CA under the key ca.crt
 ---
 apiVersion: notification.toolkit.fluxcd.io/v1
 kind: Alert

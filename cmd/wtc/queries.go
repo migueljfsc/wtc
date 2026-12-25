@@ -4,6 +4,7 @@ import (
 	"cmp"
 	"encoding/json"
 	"fmt"
+	"io"
 	"regexp"
 	"slices"
 	"strings"
@@ -41,7 +42,7 @@ func newWhereCmd(flags *clientFlags) *cobra.Command {
 			}
 			out := cmd.OutOrStdout()
 
-			if len(r.Builds)+len(r.Envs) == 0 {
+			if len(r.Builds)+len(r.Intents)+len(r.Envs) == 0 {
 				if r.Sha != "" {
 					_, _ = fmt.Fprintf(out, "nothing is recorded about %s\n", r.Sha)
 					return nil
@@ -58,6 +59,11 @@ func newWhereCmd(flags *clientFlags) *cobra.Command {
 			}
 			if len(r.Builds) == 0 {
 				_, _ = fmt.Fprintln(out, "  BUILD    (none recorded)")
+			}
+			if len(r.Envs) == 0 {
+				for _, in := range r.Intents {
+					_, _ = fmt.Fprintf(out, "  %-7s  %s  %s\n", strings.ToUpper(string(in.Kind)), localTime(in.TS), in.Title)
+				}
 			}
 			for _, e := range r.Envs {
 				_, _ = fmt.Fprintf(out, "  ENV %s\n", cmp.Or(e.Env, "(unmapped)"))
@@ -265,34 +271,8 @@ func newDiffCmd(flags *clientFlags) *cobra.Command {
 			if !at.IsZero() {
 				_, _ = fmt.Fprintf(out, "as of %s\n", at.Local().Format(time.RFC3339))
 			}
-			w := tabwriter.NewWriter(out, 2, 4, 2, ' ', 0)
-			_, _ = fmt.Fprintf(w, "SERVICE\t%s\t%s\tSTATE\tDRIFT\tLAST ACTOR\n", r.EnvA, r.EnvB)
-			revisionOnly := false
-			for _, row := range r.Rows {
-				state := "in sync"
-				switch {
-				case row.OnlyIn != "":
-					state = "only in " + row.OnlyIn
-				case !row.InSync:
-					state = "DRIFT"
-				}
-				drift := "-"
-				if row.DriftSeconds != nil {
-					drift = (time.Duration(*row.DriftSeconds) * time.Second).Round(time.Minute).String()
-				}
-				mark := ""
-				if row.RevisionOnly {
-					mark = "*"
-					revisionOnly = true
-				}
-				_, _ = fmt.Fprintf(w, "%s%s\t%s\t%s\t%s\t%s\t%s\n",
-					row.Service, mark, cmp.Or(row.A, "-"), cmp.Or(row.B, "-"), state, drift, cmp.Or(row.LastActor, "-"))
-			}
-			if err := w.Flush(); err != nil {
+			if err := printDiff(out, &r); err != nil {
 				return err
-			}
-			if revisionOnly {
-				_, _ = fmt.Fprintln(out, "* revision-only comparison — deploy events carry no artifact data")
 			}
 			if len(r.Rows) == 0 {
 				_, _ = fmt.Fprintf(out, "no services with successful deploys in %s or %s\n", r.EnvA, r.EnvB)
@@ -306,6 +286,60 @@ func newDiffCmd(flags *clientFlags) *cobra.Command {
 	cmd.Flags().BoolVar(&asJSON, "json", false, "output JSON")
 	cmd.Flags().StringVar(&atStr, "at", "", "as of a past moment: 2h, 7d, yesterday, 2026-07-01")
 	return cmd
+}
+
+func printDiff(out io.Writer, r *query.DiffReport) error {
+	w := tabwriter.NewWriter(out, 2, 4, 2, ' ', 0)
+	_, _ = fmt.Fprintf(w, "SERVICE\t%s\t%s\tSTATE\tDRIFT\tLAST ACTOR\n", r.EnvA, r.EnvB)
+	unsure := false
+	for _, row := range r.Rows {
+		state := "in sync"
+		switch {
+		case row.OnlyIn != "":
+			state = "only in " + row.OnlyIn
+		case row.AClusters != nil && row.BClusters != nil:
+			state = "DIFFERS in both"
+		case row.AClusters != nil:
+			state = "DIFFERS in " + r.EnvA
+		case row.BClusters != nil:
+			state = "DIFFERS in " + r.EnvB
+		case !row.InSync:
+			state = "DRIFT"
+		case row.Basis == query.BasisManifests:
+			state = "same commit"
+		case row.Basis == query.BasisChart:
+			state = "same chart"
+		}
+		drift := "-"
+		if row.DriftSeconds != nil {
+			drift = (time.Duration(*row.DriftSeconds) * time.Second).Round(time.Minute).String()
+		}
+		mark := ""
+		if row.Basis == query.BasisManifests || row.Basis == query.BasisChart {
+			mark = "*"
+			unsure = true
+		}
+		_, _ = fmt.Fprintf(w, "%s%s\t%s\t%s\t%s\t%s\t%s\n",
+			row.Service, mark, cmp.Or(row.A, "-"), cmp.Or(row.B, "-"), state, drift, cmp.Or(row.LastActor, "-"))
+	}
+	if err := w.Flush(); err != nil {
+		return err
+	}
+	for _, row := range r.Rows {
+		for i, clusters := range [][]query.ClusterVersion{row.AClusters, row.BClusters} {
+			var run []string
+			for _, c := range clusters {
+				run = append(run, fmt.Sprintf("%s on %s", c.Version, c.Cluster))
+			}
+			if len(run) > 0 {
+				_, _ = fmt.Fprintf(out, "%s in %s: %s\n", row.Service, []string{r.EnvA, r.EnvB}[i], strings.Join(run, ", "))
+			}
+		}
+	}
+	if unsure {
+		_, _ = fmt.Fprintln(out, "* compared by the commit of the manifests or the chart's version, since the images aren't known")
+	}
+	return nil
 }
 
 var ulidLike = regexp.MustCompile(`^[0-9A-HJKMNP-TV-Z]{26}$`)

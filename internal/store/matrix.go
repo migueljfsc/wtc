@@ -20,6 +20,8 @@ type MatrixCell struct {
 	Ref      string    `json:"ref,omitempty"`      // git sha / revision
 	Artifact string    `json:"artifact,omitempty"` // registry/app:tag
 	TS       time.Time `json:"ts"`                 // deploy time
+
+	Deploys []model.Event `json:"-"` // the latest per cluster, newest first
 }
 
 // MatrixRow is one service across all requested envs.
@@ -46,7 +48,7 @@ func (s *Store) Matrix(ctx context.Context, envs []string, asOf time.Time, scope
 		}
 	}
 
-	latest, err := s.LatestSucceededDeploys(ctx, envs, asOf, scope)
+	latest, err := s.LatestSucceededPerCluster(ctx, envs, asOf, scope)
 	if err != nil {
 		return nil, err
 	}
@@ -59,12 +61,12 @@ func (s *Store) Matrix(ctx context.Context, envs []string, asOf time.Time, scope
 			row = &MatrixRow{Service: ev.Service, Cells: map[string]MatrixCell{}}
 			rows[ev.Service] = row
 		}
-		row.Cells[ev.Env] = MatrixCell{
-			ID:       ev.ID,
-			Ref:      ev.Ref,
-			Artifact: ev.Artifact,
-			TS:       ev.TS,
+		cell, ok := row.Cells[ev.Env]
+		if !ok { // newest first
+			cell = MatrixCell{ID: ev.ID, Ref: ev.Ref, Artifact: ev.Artifact, TS: ev.TS}
 		}
+		cell.Deploys = append(cell.Deploys, ev)
+		row.Cells[ev.Env] = cell
 	}
 
 	out := make([]MatrixRow, 0, len(rows))

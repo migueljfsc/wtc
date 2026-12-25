@@ -174,7 +174,10 @@ func versionOf(e model.Event) string {
 	}
 	image := e.Artifact[strings.LastIndex(e.Artifact, "/")+1:]
 	if _, digest, ok := strings.Cut(image, "@"); ok {
-		_, sum, _ := strings.Cut(digest, ":")
+		_, sum, ok := strings.Cut(digest, ":")
+		if !ok {
+			return e.Artifact // a chart and its version
+		}
 		if image, _, _ = strings.Cut(image, "@"); !strings.Contains(image, ":") {
 			return short(sum)
 		}

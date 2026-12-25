@@ -129,6 +129,9 @@ func printDoctor(out io.Writer, r *store.DoctorReport, now time.Time) {
 	for _, name := range r.Waiting {
 		_, _ = fmt.Fprintf(w, "%s\tnothing yet\t0\n", name)
 	}
+	for _, name := range r.WaitingClusters {
+		_, _ = fmt.Fprintf(w, "cluster %s\tnothing yet\t0\n", name)
+	}
 	_ = w.Flush()
 
 	if len(r.PollFailures) > 0 {

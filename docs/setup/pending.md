@@ -56,4 +56,7 @@ exactly what the code host knows. The output says so when:
 | "other commits in between" | commits were pushed that wtc can't tie to a pull request |
 | "the versions don't lead to commits" | the image tag holds no commit sha; see `tag_patterns` |
 
+Services that run from the same manifests commit in both, without wtc knowing their
+images, are listed on their own ([why](flux.md#which-image-an-environment-runs)).
+
 No alert in the list means that wtc recorded none, not that the version is safe.

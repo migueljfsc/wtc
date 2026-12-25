@@ -1,0 +1,41 @@
+package main
+
+import (
+	"bytes"
+	"strings"
+	"testing"
+
+	"github.com/migueljfsc/wtc/internal/query"
+)
+
+func TestDiffOutput(t *testing.T) {
+	var out bytes.Buffer
+	err := printDiff(&out, &query.DiffReport{EnvA: "staging", EnvB: "prod", Rows: []query.DiffRow{
+		{Service: "api", A: "1.2", B: "1.1", Basis: query.BasisImage},
+		{Service: "cart", A: "cart@1.0", B: "cart@1.0", InSync: true, Basis: query.BasisChart},
+		{Service: "docs", A: "1.2", B: "1.2", InSync: true, Basis: query.BasisImage},
+		{Service: "shop", A: "1.2", B: "1.2", Basis: query.BasisImage, BClusters: []query.ClusterVersion{
+			{Cluster: "us", Version: "1.2"}, {Cluster: "eu", Version: "1.1"},
+		}},
+		{Service: "web", A: "abc1234", B: "abc1234", InSync: true, RevisionOnly: true, Basis: query.BasisManifests},
+		{Service: "worker", A: "1.2", OnlyIn: "staging", Basis: query.BasisImage},
+	}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := strings.Join(strings.Fields(out.String()), " ")
+	for _, want := range []string{
+		"api 1.2 1.1 DRIFT",
+		"cart* cart@1.0 cart@1.0 same chart",
+		"docs 1.2 1.2 in sync",
+		"shop 1.2 1.2 DIFFERS in prod",
+		"web* abc1234 abc1234 same commit",
+		"worker 1.2 - only in staging",
+		"shop in prod: 1.2 on us, 1.1 on eu",
+		"* compared by the commit of the manifests or the chart's version, since the images aren't known",
+	} {
+		if !strings.Contains(got, want) {
+			t.Errorf("no %q in:\n%s", want, out.String())
+		}
+	}
+}

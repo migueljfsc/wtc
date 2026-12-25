@@ -628,10 +628,10 @@
       },
       "DiffRow": {
         "type": "object",
-        "required": ["service", "a", "b", "in_sync", "revision_only"],
+        "required": ["service", "a", "b", "in_sync", "revision_only", "basis"],
         "properties": {
           "service": { "type": "string" },
-          "a": { "type": "string", "description": "Artifact (fallback ref) in env A; empty = not deployed." },
+          "a": { "type": "string", "description": "Artifact, image tag or short commit in env A; empty = not deployed." },
           "b": { "type": "string", "description": "Same for env B." },
           "a_ts": { "type": "string", "format": "date-time", "nullable": true },
           "b_ts": { "type": "string", "format": "date-time", "nullable": true },
@@ -639,7 +639,10 @@
           "last_actor": { "type": "string" },
           "in_sync": { "type": "boolean" },
           "only_in": { "type": "string", "description": "Env name when deployed to exactly one side." },
-          "revision_only": { "type": "boolean", "description": "Compared refs because artifact data was missing." }
+          "revision_only": { "type": "boolean", "description": "Compared refs because artifact data was missing." },
+          "basis": { "type": "string", "enum": ["image", "commit", "manifests", "chart"], "description": "What identifies the version. manifests: only the commit of the manifests is known, whose overlays can differ in the image. chart: only the chart's version is known, the values can differ." },
+          "a_clusters": { "type": "array", "items": { "$ref": "#/components/schemas/ClusterVersion" }, "description": "What each cluster runs, when those of the environment don't all run the same." },
+          "b_clusters": { "type": "array", "items": { "$ref": "#/components/schemas/ClusterVersion" }, "description": "What each cluster runs, when those of the environment don't all run the same." }
         }
       },
       "DiffReport": {
@@ -684,13 +687,14 @@
       },
       "PendingReport": {
         "type": "object",
-        "required": ["from", "to", "as_of", "services", "same", "only_in_to", "markdown"],
+        "required": ["from", "to", "as_of", "services", "same", "same_commit", "only_in_to", "markdown"],
         "properties": {
           "from": { "type": "string" },
           "to": { "type": "string" },
           "as_of": { "type": "string", "format": "date-time" },
           "services": { "type": "array", "items": { "$ref": "#/components/schemas/PendingService" }, "description": "Services whose version differs, by name." },
           "same": { "type": "array", "items": { "type": "string" }, "description": "Services running the same version in both." },
+          "same_commit": { "type": "array", "items": { "type": "string" }, "description": "Services on the same manifests commit in both, with images that aren't known." },
           "only_in_to": { "type": "array", "items": { "type": "string" }, "description": "Services with nothing to promote." },
           "markdown": { "type": "string", "description": "The report as text for a pull request." }
         }
@@ -798,11 +802,12 @@
           "oldest_event": { "type": "string", "format": "date-time", "nullable": true, "description": "Absent on an empty ledger." },
           "sources": { "type": "array", "items": { "$ref": "#/components/schemas/SourceHealth" } },
           "waiting": { "type": "array", "items": { "type": "string" }, "description": "Sources that are set up but have sent nothing yet." },
+          "waiting_clusters": { "type": "array", "items": { "type": "string" }, "description": "Clusters that a rule names and the ledger has nothing from, although their source works." },
           "poll_failures": { "type": "array", "items": { "$ref": "#/components/schemas/PollFailure" }, "description": "Pollers whose last sweep failed." },
           "refused": { "type": "array", "items": { "$ref": "#/components/schemas/SourceError" }, "description": "Deliveries turned away in the last day, with the reason of the latest. Counted since the server started." },
           "incomplete": { "type": "array", "items": { "$ref": "#/components/schemas/SourceError" }, "description": "Deliveries of the last day that were stored although their sender leaves something out, such as an outdated Argo CD template." },
           "unmapped_24h": { "type": "integer", "description": "Events of the last 24h that should have an env and don't. Builds, merges and pushes don't count." },
-          "unmapped_samples": { "type": "array", "items": { "type": "string" } },
+          "unmapped_samples": { "type": "array", "items": { "type": "string" }, "description": "The latest of them per source and cluster, with the names of both." },
           "unowned_services": { "type": "array", "items": { "type": "string" }, "description": "Services absent from the catalog; only when a catalog is in use." },
           "clock_skew_24h": { "type": "integer", "description": "Events dated more than 10 minutes in the future, so their sender's clock is wrong." },
           "clock_skew_sources": { "type": "array", "items": { "$ref": "#/components/schemas/ClockSkew" }, "description": "The sources that sent the events dated in the future." },
@@ -1000,14 +1005,27 @@
           "owner": { "type": "string" }
         }
       },
+      "ClusterVersion": {
+        "type": "object",
+        "required": ["cluster", "id", "version", "ts"],
+        "properties": {
+          "cluster": { "type": "string" },
+          "id": { "type": "string", "description": "Deploy event id." },
+          "version": { "type": "string", "description": "Artifact, image tag or short commit." },
+          "ts": { "type": "string", "format": "date-time" }
+        }
+      },
       "MatrixCell": {
         "type": "object",
-        "required": ["id", "ts"],
+        "required": ["id", "ts", "basis"],
         "properties": {
           "id": { "type": "string", "description": "Deploy event id, for deep-linking." },
           "ref": { "type": "string" },
           "artifact": { "type": "string" },
-          "ts": { "type": "string", "format": "date-time" }
+          "ts": { "type": "string", "format": "date-time" },
+          "tag": { "type": "string", "description": "The image tag, when the deploy doesn't name one but the pull request or push that set it is known." },
+          "basis": { "type": "string", "enum": ["image", "commit", "manifests", "chart"], "description": "What identifies the version. manifests: only the commit of the manifests is known, whose overlays can differ in the image. chart: only the chart's version is known, the values can differ." },
+          "clusters": { "type": "array", "items": { "$ref": "#/components/schemas/ClusterVersion" }, "description": "What each cluster runs, when those of the environment don't all run the same." }
         }
       },
       "MatrixRow": {

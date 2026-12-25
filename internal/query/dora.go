@@ -86,6 +86,11 @@ func DORA(ctx context.Context, st *store.Store, tags *normalize.TagResolver, sin
 		return nil, err
 	}
 
+	img, err := imagesAmong(ctx, st, evs, until)
+	if err != nil {
+		return nil, err
+	}
+
 	var deploys, alerts []model.Event
 	type signal struct {
 		ts  time.Time
@@ -192,7 +197,7 @@ func DORA(ctx context.Context, st *store.Store, tags *normalize.TagResolver, sin
 		Overall:       overall.metrics(),
 		ByEnv:         doraGroups(byEnv),
 		ByOwner:       doraGroups(byOwner),
-		LeadTime:      leadTime(evs, tags, scope),
+		LeadTime:      leadTime(evs, tags, img, scope),
 	}, nil
 }
 

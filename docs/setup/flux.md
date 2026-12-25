@@ -34,12 +34,55 @@ rules:
     set:   { service: "{{ .ObjectName }}" }
 ```
 
+### A certificate from your own CA
+
+If wtc's address has a certificate that isn't publicly trusted, give Flux the CA:
+
+```bash
+kubectl -n flux-system create secret generic wtc-ca --from-file=ca.crt
+```
+
+```yaml
+# in the Provider
+spec:
+  certSecretRef:
+    name: wtc-ca
+```
+
+Without it, notification-controller logs `x509: certificate signed by unknown
+authority` and wtc never hears of the event.
+
 ## 4. Verify
 
 ```bash
 flux reconcile kustomization <name> -n flux-system
 wtc log --env <env> --kind deploy --since 10m
 ```
+
+## Which image an environment runs
+
+Flux only names the commit it applied. When one repo holds the overlays of all
+environments, each of them applies every commit, whatever image its own overlay asks
+for. `wtc diff`, `where`, `pending` and the portal therefore look for the last merged
+pull request or image automation push that set the image tag of that service in that
+environment. They need three things:
+
+- the GitHub or GitLab poller or webhook for the repo, with an API token, since the
+  tags come from the pull request's diff
+- rules that give those pull requests an environment and a service:
+
+  ```yaml
+  rules:
+    - match: { source: github, paths: ["infrastructure/overlays/prod/**"] }
+      set:   { env: prod, service: "{{ trimPrefix .Repo \"your-org/\" }}" }
+  ```
+
+- the same service name on the Flux deploys
+
+If the tag can't be told, for example because one pull request changed several
+environments, wtc compares the commits and says `same commit` instead of `in sync`. A
+HelmRelease has its chart's version, and two with the same one show `same chart`. A tag
+that somebody pushes to the branch without a pull request stays unnoticed.
 
 ## Scope: keep third-party reconciles out of the ledger
 
@@ -85,6 +128,9 @@ a bad pattern or an all-empty entry fails `wtc serve` at startup.
   when the state (revision and reason) differs from the last one it has for that
   object, so a recovery or a rollback to an earlier commit is an entry of its own. The
   suppression window sheds most repeats before the ledger is asked.
+- Flux retries a delivery for a short time only. After a longer outage of wtc, the
+  next reconcile brings the current state of each Kustomization, but the states in
+  between are lost, and so is every HelmRelease action.
 - A HelmRelease reports each install, upgrade, rollback and test once, and each is an
   entry, also when only values changed and the chart version is the same.
 - `Progressing` and `DependencyNotReady` are skipped: the outcome follows.

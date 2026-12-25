@@ -151,6 +151,14 @@ config:
     # GitHub: per-service CI workflow -> service (repo name minus the org).
     - match: { source: github, event: workflow_run }
       set:   { kind: build, service: "{{ trimPrefix .Repo \"your-org/\" }}" }
+    # Pull requests that change an overlay: env and service. This is how wtc knows
+    # which image tag each environment runs.
+    - match: { source: github, paths: ["infrastructure/overlays/dev/**"] }
+      set:   { env: dev, service: "{{ trimPrefix .Repo \"your-org/\" }}" }
+    - match: { source: github, paths: ["infrastructure/overlays/staging/**"] }
+      set:   { env: staging, service: "{{ trimPrefix .Repo \"your-org/\" }}" }
+    - match: { source: github, paths: ["infrastructure/overlays/prod/**"] }
+      set:   { env: prod, service: "{{ trimPrefix .Repo \"your-org/\" }}" }
     # Flux: cluster name -> env (cluster-per-env). One per cluster you track.
     - match: { source: flux, cluster: dev }
       set:   { env: dev }
@@ -357,6 +365,7 @@ prod` and the portal's env matrix then compare what's actually running per env.
 | `/ingest/argocd` → 503 | `sources.argocd.webhook_secret` unset (fails closed). |
 | Flux events never arrive | Provider `address` unreachable from that cluster, or the Secret `token` ≠ `WTC_FLUX_HMAC_KEY`. `wtc doctor` tells them apart: a wrong key is a refused delivery. |
 | Argo events never arrive | Wrong recipient format, a `notified.…` annotation suppressing re-sends, or template errors — see [argocd.md](argocd.md) §Troubleshooting. |
+| `wtc doctor` lists "cluster prod: nothing yet" | A rule names the cluster, but no event has come from it: its `Alert` or `Provider` is missing or can't get through, or it sends another name. |
 | Flux events arrive with `env=""` | `eventMetadata.cluster` doesn't match any `cluster→env` rule. |
 | Argo events arrive with `env=""` | No inference tier matched (no `env` label, unmapped namespace, no name suffix) — add a rule; never inferred from cluster. |
 | GitHub builds have `env=""` | Expected — env comes from Flux + the tag↔sha join, not build events. |

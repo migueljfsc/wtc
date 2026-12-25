@@ -6,6 +6,7 @@ import (
 	"errors"
 	"net/http"
 	"slices"
+	"strings"
 	"time"
 
 	"github.com/migueljfsc/wtc/internal/ingest/generic"
@@ -291,7 +292,33 @@ func (s *Server) handleDoctor(w http.ResponseWriter, r *http.Request) {
 			report.Waiting = append(report.Waiting, name)
 		}
 	}
+	if report.WaitingClusters, err = s.waitingClusters(r.Context(), report.Sources); err != nil {
+		s.queryFailed(w, "doctor", err)
+		return
+	}
 	s.writeJSON(w, http.StatusOK, report)
+}
+
+// waitingClusters lists the clusters that rules name and nothing has come from, for
+// sources that work otherwise.
+func (s *Server) waitingClusters(ctx context.Context, active []store.SourceHealth) ([]string, error) {
+	var named []string
+	for _, rule := range s.snapshotConfig().Rules {
+		m := rule.Match
+		works := slices.ContainsFunc(active, func(h store.SourceHealth) bool { return h.Source == m.Source })
+		if works && m.Cluster != "" && !strings.ContainsAny(m.Cluster, "*?[") && rule.Set.Cluster == "" {
+			named = append(named, m.Cluster)
+		}
+	}
+	if len(named) == 0 {
+		return nil, nil
+	}
+	seen, err := s.store.Clusters(ctx)
+	if err != nil {
+		return nil, err
+	}
+	slices.Sort(named)
+	return slices.DeleteFunc(slices.Compact(named), func(name string) bool { return slices.Contains(seen, name) }), nil
 }
 
 // EventsResponse is the paginated /api/events reply.

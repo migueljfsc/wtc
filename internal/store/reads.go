@@ -128,12 +128,38 @@ ORDER BY ts DESC, id DESC LIMIT 1`,
 	return id, key, nil
 }
 
+// ImageBumps returns the merges and pushes that set image tags, oldest first. A
+// push by Flux image automation is one even when its message names no tag. A
+// non-zero until leaves out later ones.
+func (s *Store) ImageBumps(ctx context.Context, until time.Time) ([]model.Event, error) {
+	ph, args := kindPlaceholders([]model.Kind{model.KindMerge, model.KindPush, model.KindRollback})
+	cond := ""
+	if !until.IsZero() {
+		cond = ` AND ts <= ?`
+		args = append(args, model.FormatTS(until))
+	}
+	return s.queryEvents(ctx,
+		`SELECT `+aggColumns+` FROM events
+		 WHERE kind IN (`+ph+`)`+cond+` AND status <> 'failed'
+		   AND (source = 'flux' OR payload LIKE '%"image_bumps"%')
+		 ORDER BY ts ASC, id ASC`, args...)
+}
+
 // LatestSucceededDeploys returns, for each (env, service) pair in envs, the
 // most recent successful deploy. Deploys without a service are skipped —
 // diff is per-service by definition. A non-zero asOf bounds the search to
 // deploys at or before that instant, reconstructing the state that was
 // running then; the zero value means "now" (no upper bound).
 func (s *Store) LatestSucceededDeploys(ctx context.Context, envs []string, asOf time.Time, scope AggScope) ([]model.Event, error) {
+	return s.latestSucceeded(ctx, "env, service", envs, asOf, scope)
+}
+
+// LatestSucceededPerCluster is LatestSucceededDeploys for each cluster of an env.
+func (s *Store) LatestSucceededPerCluster(ctx context.Context, envs []string, asOf time.Time, scope AggScope) ([]model.Event, error) {
+	return s.latestSucceeded(ctx, "env, service, cluster", envs, asOf, scope)
+}
+
+func (s *Store) latestSucceeded(ctx context.Context, per string, envs []string, asOf time.Time, scope AggScope) ([]model.Event, error) {
 	// No envs => no query: `env IN ()` is a syntax error on postgres (and sqlite).
 	// This happens legitimately for a point-in-time `at` before any env existed.
 	if len(envs) == 0 {
@@ -158,7 +184,7 @@ func (s *Store) LatestSucceededDeploys(ctx context.Context, envs []string, asOf 
 	return s.queryEvents(ctx,
 		`SELECT `+eventColumns+` FROM events WHERE id IN (
 			SELECT id FROM (
-				SELECT id, ROW_NUMBER() OVER (PARTITION BY env, service ORDER BY ts DESC, id DESC) AS n
+				SELECT id, ROW_NUMBER() OVER (PARTITION BY `+per+` ORDER BY ts DESC, id DESC) AS n
 				FROM events WHERE `+where+`
 			) AS ranked WHERE n = 1
 		 ) ORDER BY ts DESC, id DESC`, args...)

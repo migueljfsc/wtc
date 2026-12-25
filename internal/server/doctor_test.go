@@ -15,6 +15,7 @@ import (
 	"github.com/migueljfsc/wtc/internal/config"
 	"github.com/migueljfsc/wtc/internal/ingest/poll"
 	"github.com/migueljfsc/wtc/internal/model"
+	"github.com/migueljfsc/wtc/internal/normalize"
 	"github.com/migueljfsc/wtc/internal/store"
 )
 
@@ -34,6 +35,13 @@ func TestDoctorNamesSourcesThatDontWork(t *testing.T) {
 	polls.Swept("gitlab", time.Minute, nil, since)
 	srv := New(st, Options{
 		Tokens: []string{testToken}, FluxHMACKey: "right", Polls: polls,
+		Rules: []normalize.Rule{
+			{Match: normalize.RuleMatch{Source: "flux", Cluster: "prod-eu"}, Set: normalize.RuleSet{Env: "prod"}},
+			{Match: normalize.RuleMatch{Source: "flux", Cluster: "prod-us"}, Set: normalize.RuleSet{Env: "prod"}},
+			{Match: normalize.RuleMatch{Cluster: "prod-us", ObjectKind: "HelmRelease"}, Set: normalize.RuleSet{Env: "prod"}},
+			{Match: normalize.RuleMatch{Source: "flux", Cluster: "dev-*"}, Set: normalize.RuleSet{Env: "dev"}},
+			{Match: normalize.RuleMatch{Source: "argocd", Cluster: "other"}, Set: normalize.RuleSet{Env: "dev"}},
+		},
 		ConfigView: config.View{Sources: config.SourcesView{
 			GitHub: config.GitHubView{PollerEnabled: true},
 			Flux:   config.FluxView{HMACKey: config.Mask},
@@ -61,6 +69,9 @@ func TestDoctorNamesSourcesThatDontWork(t *testing.T) {
 	}
 	if !slices.Equal(r.Waiting, []string{"github", "flux"}) {
 		t.Errorf("waiting %v", r.Waiting)
+	}
+	if len(r.WaitingClusters) != 0 {
+		t.Errorf("waiting for %v, although all of flux is", r.WaitingClusters)
 	}
 	if len(r.Refused) != 0 {
 		t.Errorf("refused %+v before any delivery", r.Refused)
@@ -97,12 +108,16 @@ func TestDoctorNamesSourcesThatDontWork(t *testing.T) {
 	}
 
 	// Once something arrived, the source isn't waited for any more.
-	ev := &model.Event{ID: "01JZZZZZZZZZZZZZZZZZZZZZZZ", Source: model.SourceFlux, Kind: model.KindDeploy, Status: model.StatusSucceeded, Title: "x", TS: time.Now(), IngestedAt: time.Now(), DedupKey: "x"}
+	ev := &model.Event{ID: "01JZZZZZZZZZZZZZZZZZZZZZZZ", Source: model.SourceFlux, Kind: model.KindDeploy, Status: model.StatusSucceeded, Cluster: "prod-eu", Title: "x", TS: time.Now(), IngestedAt: time.Now(), DedupKey: "x"}
 	if _, _, err := st.Ingest(t.Context(), ev); err != nil {
 		t.Fatal(err)
 	}
-	if w := doctor().Waiting; !slices.Equal(w, []string{"github"}) {
-		t.Errorf("waiting %v after a flux event", w)
+	r = doctor()
+	if !slices.Equal(r.Waiting, []string{"github"}) {
+		t.Errorf("waiting %v after a flux event", r.Waiting)
+	}
+	if !slices.Equal(r.WaitingClusters, []string{"prod-us"}) {
+		t.Errorf("waiting for clusters %v", r.WaitingClusters)
 	}
 }
 

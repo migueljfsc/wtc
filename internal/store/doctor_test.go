@@ -83,6 +83,12 @@ func testDoctorWarnings(t *testing.T, s *Store) {
 	ingest("push", hour, hour, set(model.KindPush, model.StatusSucceeded, ""))
 	ingest("deploy", hour, hour, set(model.KindDeploy, model.StatusSucceeded, ""))
 	ingest("alert", hour.Add(time.Minute), hour, set(model.KindAlert, model.StatusStarted, ""))
+	from := func(source model.Source, cluster string) func(*model.Event) {
+		return func(e *model.Event) { e.Source, e.Cluster, e.Env, e.Kind = source, cluster, "", model.KindDeploy }
+	}
+	ingest("from us", hour.Add(-time.Minute), hour, from(model.SourceFlux, "prod-us"))
+	ingest("from us before", hour.Add(-2*time.Minute), hour, from(model.SourceFlux, "prod-us"))
+	ingest("nameless", hour.Add(-3*time.Minute), hour, from(model.SourceFlux, ""))
 	// Imported three hours late, and a run that took fifty minutes.
 	ingest("late", now.Add(-3*time.Hour), now, set(model.KindDeploy, model.StatusSucceeded, "dev"))
 	ingest("long", hour, hour, set(model.KindDeploy, model.StatusStarted, "dev"))
@@ -97,8 +103,8 @@ func testDoctorWarnings(t *testing.T, s *Store) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if r.Unmapped24h != 2 || !slices.Equal(r.UnmappedSamples, []string{"alert", "deploy"}) {
-		t.Errorf("without an env = %d %v, want the alert and the deploy", r.Unmapped24h, r.UnmappedSamples)
+	if r.Unmapped24h != 5 || !slices.Equal(r.UnmappedSamples, []string{"alert (generic)", "from us (flux, cluster prod-us)", "nameless (flux, no cluster name)"}) {
+		t.Errorf("without an env = %d %v, want the latest per sender", r.Unmapped24h, r.UnmappedSamples)
 	}
 	if r.ClockSkew24h != 3 {
 		t.Errorf("wrong clock = %d, want only the events from the future", r.ClockSkew24h)

@@ -5,6 +5,7 @@ import (
 	"sort"
 	"time"
 
+	"github.com/migueljfsc/wtc/internal/model"
 	"github.com/migueljfsc/wtc/internal/store"
 )
 
@@ -20,6 +21,12 @@ type DiffRow struct {
 	InSync       bool       `json:"in_sync"`
 	OnlyIn       string     `json:"only_in,omitempty"` // env name when deployed to exactly one side
 	RevisionOnly bool       `json:"revision_only"`     // compared refs because artifact data is missing
+	Basis        string     `json:"basis"`             // what was compared: image, commit, manifests or chart
+
+	// What each cluster runs, when those of an env don't all run the same. The row
+	// is then not in sync, and compares the latest deploy of either env.
+	AClusters []ClusterVersion `json:"a_clusters,omitempty"`
+	BClusters []ClusterVersion `json:"b_clusters,omitempty"`
 }
 
 // DiffReport is the full A-vs-B comparison.
@@ -30,80 +37,72 @@ type DiffReport struct {
 }
 
 // Diff compares the latest successful deploy of every service present in
-// either env (SPEC §6). Comparison key is artifact; when a side lacks
-// artifact data the refs are compared and the row is flagged revision-only.
+// either env (SPEC §6), by image where it is known. When a side lacks that, the refs
+// are compared and the row is flagged revision-only.
 // A non-zero asOf reconstructs the comparison as of that instant (point-in-time
 // state); the zero value compares current state.
 func Diff(ctx context.Context, st *store.Store, envA, envB string, asOf time.Time, scope store.AggScope) (*DiffReport, error) {
-	latest, err := st.LatestSucceededDeploys(ctx, []string{envA, envB}, asOf, scope)
+	latest, err := st.LatestSucceededPerCluster(ctx, []string{envA, envB}, asOf, scope)
+	if err != nil {
+		return nil, err
+	}
+	img, err := imagesFor(ctx, st, latest, asOf)
 	if err != nil {
 		return nil, err
 	}
 
-	type pair struct{ a, b *int }
-	services := map[string]pair{}
-	for i := range latest {
-		ev := latest[i]
-		p := services[ev.Service]
-		idx := i
-		if ev.Env == envA {
-			p.a = &idx
-		} else {
-			p.b = &idx
+	type pair struct{ a, b []model.Event } // per cluster, newest first
+	services := map[string]*pair{}
+	for _, d := range latest {
+		p := services[d.Service]
+		if p == nil {
+			p = &pair{}
+			services[d.Service] = p
 		}
-		services[ev.Service] = p
+		if d.Env == envA {
+			p.a = append(p.a, d)
+		} else {
+			p.b = append(p.b, d)
+		}
 	}
 
 	r := &DiffReport{EnvA: envA, EnvB: envB, Rows: []DiffRow{}} // rows: [] on empty, never null
 	for svc, p := range services {
-		row := DiffRow{Service: svc}
-		version := func(i *int) (string, bool) { // value + whether it fell back to ref
-			if i == nil {
-				return "", false
-			}
-			ev := latest[*i]
-			if ev.Artifact != "" {
-				return ev.Artifact, false
-			}
-			return short(ev.Ref), ev.Ref != ""
+		row := DiffRow{Service: svc, AClusters: img.clusters(p.a), BClusters: img.clusters(p.b)}
+		if len(p.a) > 0 {
+			row.A, row.Basis = img.version(p.a[0])
+			row.ATS = &p.a[0].TS
 		}
-		var aRevOnly, bRevOnly bool
-		row.A, aRevOnly = version(p.a)
-		row.B, bRevOnly = version(p.b)
-		row.RevisionOnly = aRevOnly || bRevOnly
-
-		if p.a != nil {
-			ts := latest[*p.a].TS
-			row.ATS = &ts
-		}
-		if p.b != nil {
-			ts := latest[*p.b].TS
-			row.BTS = &ts
+		if len(p.b) > 0 {
+			row.B, row.Basis = img.version(p.b[0])
+			row.BTS = &p.b[0].TS
 		}
 
 		switch {
-		case p.a == nil:
+		case len(p.a) == 0:
 			row.OnlyIn = envB
-			row.LastActor = latest[*p.b].Actor
-		case p.b == nil:
+			row.LastActor = p.b[0].Actor
+		case len(p.b) == 0:
 			row.OnlyIn = envA
-			row.LastActor = latest[*p.a].Actor
+			row.LastActor = p.a[0].Actor
 		default:
-			row.InSync = row.A == row.B
-			drift := row.ATS.Sub(*row.BTS)
-			if drift < 0 {
-				drift = -drift
+			a, b := p.a[0], p.b[0]
+			row.InSync, row.Basis = img.same(a, b)
+			row.InSync = row.InSync && row.AClusters == nil && row.BClusters == nil
+			if row.Basis == BasisManifests && manifestsOnly(a) && manifestsOnly(b) {
+				row.A, row.B = short(a.Ref), short(b.Ref) // one of the tags is unknown
 			}
 			if !row.InSync {
-				d := int64(drift.Seconds())
+				d := int64(a.TS.Sub(b.TS).Abs().Seconds())
 				row.DriftSeconds = &d
 			}
-			newer := latest[*p.a]
-			if row.BTS.After(*row.ATS) {
-				newer = latest[*p.b]
+			newer := a
+			if b.TS.After(a.TS) {
+				newer = b
 			}
 			row.LastActor = newer.Actor
 		}
+		row.RevisionOnly = row.Basis == BasisManifests || row.Basis == BasisCommit
 		r.Rows = append(r.Rows, row)
 	}
 
