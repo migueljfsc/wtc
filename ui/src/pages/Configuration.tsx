@@ -283,8 +283,8 @@ function SourceHealth() {
         items={[
           { label: "Events stored", value: d.total_events.toLocaleString() },
           { label: "Database size", value: bytes(d.db_size_bytes) },
-          { label: "Events without an env, 24h", value: d.unmapped_24h.toLocaleString() },
-          { label: "Events with a wrong clock, 24h", value: d.clock_skew_24h.toLocaleString() },
+          { label: "Missing an env, 24h", value: d.unmapped_24h.toLocaleString() },
+          { label: "Dated in the future", value: d.clock_skew_24h.toLocaleString() },
         ]}
       />
 
@@ -319,7 +319,7 @@ function SourceHealth() {
 
       {d.unmapped_samples && d.unmapped_samples.length > 0 && (
         <p className="text-[13px] text-muted-foreground">
-          Recent events without an env: {d.unmapped_samples.join(", ")}
+          Recent events that should have an env: {d.unmapped_samples.join(", ")}
         </p>
       )}
     </div>

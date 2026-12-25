@@ -751,6 +751,7 @@ export interface components {
             failures?: components["schemas"]["Event"][];
             infra_changes: number;
             rollbacks: number;
+            /** @description Events that should have an env and don't. Builds, merges and pushes don't count. */
             unmapped: number;
             top_actors?: components["schemas"]["ActorCount"][];
             /** @description First ever seen inside the window. */
@@ -781,10 +782,12 @@ export interface components {
              */
             oldest_event?: string | null;
             sources: components["schemas"]["SourceHealth"][];
+            /** @description Events of the last 24h that should have an env and don't. Builds, merges and pushes don't count. */
             unmapped_24h: number;
             unmapped_samples?: string[];
             /** @description Services absent from the catalog; only when a catalog is in use. */
             unowned_services?: string[];
+            /** @description Events dated more than 10 minutes in the future, so their sender's clock is wrong. */
             clock_skew_24h: number;
             poll?: components["schemas"]["PollState"][];
             /** @description Mapping-webhook sources with a probable unstable dedup_key. */
