@@ -789,11 +789,20 @@ export interface components {
             unowned_services?: string[];
             /** @description Events dated more than 10 minutes in the future, so their sender's clock is wrong. */
             clock_skew_24h: number;
+            /** @description The sources that sent the events dated in the future. */
+            clock_skew_sources?: components["schemas"]["ClockSkew"][];
             poll?: components["schemas"]["PollState"][];
             /** @description Mapping-webhook sources with a probable unstable dedup_key. */
             webhook_churn?: components["schemas"]["WebhookChurn"][];
             /** @description Recent per-source mapping-template eval failures. */
             webhook_mapping_errors?: components["schemas"]["WebhookMappingError"][];
+        };
+        ClockSkew: {
+            source: string;
+            count: number;
+            latest_title: string;
+            /** Format: date-time */
+            latest_ts: string;
         };
         WebhookChurn: {
             source: string;

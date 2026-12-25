@@ -14,7 +14,7 @@ import {
   useConfig,
   useDoctor,
 } from "@/lib/queries";
-import { bytes, relativeTime } from "@/lib/format";
+import { bytes, dateTime, relativeTime } from "@/lib/format";
 
 type Rule = components["schemas"]["Rule"];
 type ConfigResponse = components["schemas"]["ConfigResponse"];
@@ -320,6 +320,12 @@ function SourceHealth() {
       {d.unmapped_samples && d.unmapped_samples.length > 0 && (
         <p className="text-[13px] text-muted-foreground">
           Recent events that should have an env: {d.unmapped_samples.join(", ")}
+        </p>
+      )}
+      {d.clock_skew_sources && d.clock_skew_sources.length > 0 && (
+        <p className="text-[13px] text-muted-foreground">
+          Check the clock and time zone of these senders:{" "}
+          {d.clock_skew_sources.map((c) => `${c.source} (“${c.latest_title}”, dated ${dateTime(c.latest_ts)})`).join(", ")}
         </p>
       )}
     </div>
