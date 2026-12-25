@@ -406,3 +406,22 @@ func TestPortalURL(t *testing.T) {
 		t.Errorf("WTC_PORTAL_URL didn't win: %v", err)
 	}
 }
+
+func TestOverdueIgnore(t *testing.T) {
+	cfg, err := Load(writeFile(t, "overdue:\n  ignore:\n    - {service: docs, check: waiting}\n"), false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := NewView(cfg).Overdue.Ignore; len(got) != 1 || got[0].Service != "docs" || got[0].Check != "waiting" {
+		t.Errorf("view = %+v", got)
+	}
+	for _, bad := range []string{"{}", "{check: late}"} {
+		if _, err := Load(writeFile(t, "overdue:\n  ignore: ["+bad+"]\n"), false); err == nil {
+			t.Errorf("%s is accepted", bad)
+		}
+	}
+	def := Default()
+	if got := NewView(&def).Overdue.Ignore; got == nil || len(got) != 0 {
+		t.Errorf("unset ignore = %#v, want an empty list", got)
+	}
+}

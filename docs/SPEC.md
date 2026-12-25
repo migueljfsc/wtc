@@ -240,6 +240,7 @@ wtc log [--env E] [--service S] [--kind K] [--since 2h] [--until T] [-q text] [-
 wtc where <sha|tag> [--json]
 wtc diff <envA> <envB> [--json]
 wtc pending <from> <to> [--service S] [--owner O] [--at T] [--markdown|--json]
+wtc overdue [--service S] [--owner O] [--exit-code] [--json]
 wtc handoff [--since 7d] [--json]
 wtc record --kind K --env E --service S --title "..." [--ref R] [--artifact A] [--status S] [--ts T]
 wtc wrap [--env E] [--service S] -- <command...>
@@ -275,6 +276,9 @@ Per service present in either env: latest `deploy` with status=succeeded in each
 
 ### `wtc pending <from> <to>`
 Per service whose version differs: the merges in its repo after the commit running in `<to>`, up to the one running in `<from>` (pushes, then builds, stand in when there are no merges), ordered by merge time. Image-tag bumps are left out. Adds time in `<from>`, alerts since, failed builds and failed deploys of that version. States what it can't know ([details](setup/pending.md)).
+
+### `wtc overdue`
+Computed per request, never stored as events. Four checks over the last 30 days: image bumps merged for an env with no deploy after them, builds/deploys/infra changes still `started`, the newest version of an env that the next env never had, and sources silent for 1.5× their longest silence (pollers: failing for 3 rounds). Late = over twice the p90 of the last 20 cases; fixed limits below 5 cases ([details](setup/overdue.md)).
 
 ### `wtc handoff --since 7d`
 Digest: deploys per env (count, failures list), infra_changes, rollbacks, unmapped-event count, top actors, first-seen services, alerts. Markdown to stdout (pipeable to Slack later).

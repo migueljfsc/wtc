@@ -120,6 +120,21 @@ type shipped struct {
 	Unsure bool   `json:"may_not_affect_service,omitempty"`
 }
 
+type overdueList struct {
+	Summary string         `json:"summary"`
+	Items   []overdueThing `json:"items"`
+}
+
+type overdueThing struct {
+	Problem string `json:"problem"` // such as "Merged, never deployed"
+	Subject string `json:"subject"`
+	What    string `json:"what"`
+	Detail  string `json:"detail"`
+	Note    string `json:"note,omitempty"`
+	Commit  string `json:"commit,omitempty"`
+	URL     string `json:"url,omitempty"`
+}
+
 type changeList struct {
 	Changes []change `json:"changes"`
 	More    bool     `json:"more,omitempty"`
@@ -221,6 +236,14 @@ func viewCauses(r query.BlastReport) causes {
 	}
 	if q := r.LastQuiet; q != nil {
 		out.LastQuiet = &quiet{q.Version, q.Event.TS, (time.Duration(q.RanMS) * time.Millisecond).Round(time.Minute).String()}
+	}
+	return out
+}
+
+func viewOverdue(r *query.OverdueReport) overdueList {
+	out := overdueList{Summary: r.Headline(), Items: []overdueThing{}}
+	for _, i := range r.Items {
+		out.Items = append(out.Items, overdueThing{query.OverdueTitle(i.Check), i.Subject, shorten(i.What), i.Detail, i.Note, i.Ref, i.URL})
 	}
 	return out
 }

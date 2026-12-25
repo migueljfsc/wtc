@@ -111,7 +111,7 @@ func TestToolsOnlyLook(t *testing.T) {
 		}
 	}
 	slices.Sort(names)
-	want := []string{"about_to_ship", "changes", "compare_envs", "delivery_metrics", "likely_causes", "source_health", "what_changed", "where_is"}
+	want := []string{"about_to_ship", "changes", "compare_envs", "delivery_metrics", "likely_causes", "overdue", "source_health", "what_changed", "where_is"}
 	if !slices.Equal(names, want) {
 		t.Errorf("tools = %v, want %v", names, want)
 	}
@@ -179,6 +179,14 @@ func TestAboutToShip(t *testing.T) {
 	}
 	if text, failed := call(t, s, "about_to_ship", map[string]any{"from": "prod", "to": "prod"}); !failed || !strings.Contains(text, "distinct") {
 		t.Errorf("one environment twice: %q", text)
+	}
+}
+
+func TestOverdue(t *testing.T) {
+	s := connect(t)
+	got := ask[overdueList](t, s, "overdue", nil)
+	if len(got.Items) != 1 || got.Items[0].Problem != "Merged, never deployed" || got.Items[0].Subject != "web" || got.Items[0].Commit == "" {
+		t.Errorf("%+v", got)
 	}
 }
 

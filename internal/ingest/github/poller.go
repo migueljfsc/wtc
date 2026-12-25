@@ -77,7 +77,8 @@ func (p *Poller) Run(ctx context.Context) {
 // is (re)discovered each sweep, so repos added to/removed from the token —
 // or newly created ones matching a pattern — are picked up automatically.
 func (p *Poller) Sweep(ctx context.Context) {
-	for _, repo := range p.resolveScope(ctx) {
+	repos, failed := p.resolveScope(ctx)
+	for _, repo := range repos {
 		for _, res := range []struct {
 			name string
 			read func(context.Context, string) error
@@ -92,30 +93,33 @@ func (p *Poller) Sweep(ctx context.Context) {
 					return
 				}
 				p.Log.Error("poll failed", "repo", repo, "resource", res.name, "error", err)
+				failed = append(failed, repo)
 			}
 		}
 	}
+	p.Status.Swept(p.Source, p.Interval, failed, time.Now())
 }
 
-func (p *Poller) resolveScope(ctx context.Context) []string {
+// resolveScope returns the repos of this sweep, and what failed in finding them.
+func (p *Poller) resolveScope(ctx context.Context) (repos, failed []string) {
 	if len(p.repos) > 0 && len(p.globs) == 0 {
-		return p.exact
+		return p.exact, nil
 	}
 	discovered, err := p.client.ListAccessibleRepos(ctx)
 	switch {
 	case err != nil:
 		if ctx.Err() != nil {
-			return nil
+			return nil, nil
 		}
 		p.Log.Error("github repo discovery failed", "error", err)
-		return p.exact // still pollable without discovery
+		return p.exact, []string{"finding the repos"} // the exact ones are still pollable
 	case len(p.repos) == 0:
 		p.Log.Info("github poller discovered repos", "count", len(discovered))
-		return discovered
+		return discovered, nil
 	default:
-		repos := normalize.ResolveScope(p.exact, p.globs, discovered)
+		repos = normalize.ResolveScope(p.exact, p.globs, discovered)
 		p.Log.Info("github poller resolved scope", "patterns", len(p.globs), "repos", len(repos))
-		return repos
+		return repos, nil
 	}
 }
 

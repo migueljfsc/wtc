@@ -11,8 +11,10 @@ import (
 	"github.com/migueljfsc/wtc/internal/config"
 	"github.com/migueljfsc/wtc/internal/ingest/flux"
 	"github.com/migueljfsc/wtc/internal/ingest/mapping"
+	"github.com/migueljfsc/wtc/internal/ingest/poll"
 	"github.com/migueljfsc/wtc/internal/metrics"
 	"github.com/migueljfsc/wtc/internal/normalize"
+	"github.com/migueljfsc/wtc/internal/query"
 	"github.com/migueljfsc/wtc/internal/store"
 	"github.com/migueljfsc/wtc/web"
 )
@@ -84,6 +86,10 @@ type Options struct {
 	// raw secrets it doesn't already need. Static: sources config cannot
 	// change without a restart.
 	ConfigView config.View
+	// OverdueIgnore hides items from the overdue report; nil hides none.
+	OverdueIgnore *query.OverdueIgnores
+	// Polls says how the API pollers are doing; nil when there are none.
+	Polls *poll.Status
 	// Version is the build-stamped binary version served at /api/v1/version
 	// (portal Settings tab). Empty renders as "dev".
 	Version string
@@ -130,6 +136,10 @@ type Server struct {
 	// immutable after New.
 	configView config.View
 	version    string
+
+	overdueIgnore *query.OverdueIgnores
+	polls         *poll.Status
+	heard         heard
 }
 
 // New builds the HTTP surface.
@@ -173,6 +183,8 @@ func New(st *store.Store, opts Options, log *slog.Logger) *Server {
 		curTags:            opts.TagPatterns,
 		configView:         opts.ConfigView,
 		version:            opts.Version,
+		overdueIgnore:      opts.OverdueIgnore,
+		polls:              opts.Polls,
 		log:                log,
 		mux:                http.NewServeMux(),
 		closing:            make(chan struct{}),
@@ -259,6 +271,7 @@ func (s *Server) apiRoutes() []apiRoute {
 		{"GET", "/export", http.HandlerFunc(s.handleExport)},
 		{"GET", "/backup", http.HandlerFunc(s.handleBackup)},
 		{"GET", "/diff", http.HandlerFunc(s.handleDiff)},
+		{"GET", "/overdue", http.HandlerFunc(s.handleOverdue)},
 		{"GET", "/pending", http.HandlerFunc(s.handlePending)},
 		{"GET", "/handoff", http.HandlerFunc(s.handleHandoff)},
 		{"GET", "/stats/activity", http.HandlerFunc(s.handleStatsActivity)},

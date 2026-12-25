@@ -129,6 +129,10 @@ func Events(now time.Time, days int, run string) ([]generic.Request, string) {
 			emit(svc, "staging", sha, short, artifact, staged, by, model.StatusSucceeded)
 			prod := staged.Add(lag(svc, r+days, 7*time.Hour, 18*time.Hour))
 			by = actors[(r+si+1)%len(actors)]
+			if prod.Before(now) {
+				merged := prod.Add(-time.Duration(3+r%3) * time.Minute)
+				reqs = append(reqs, promotion(run, svc, "prod", sha, 401+3*r+si, merged, by))
+			}
 			if svc == "worker" && ageDays == 1 {
 				// One that is stuck: nothing newer has reached prod yet.
 				emit(svc, "prod", sha, short, artifact, prod, by, model.StatusFailed)
@@ -142,6 +146,10 @@ func Events(now time.Time, days int, run string) ([]generic.Request, string) {
 			}
 		}
 	}
+
+	// A promotion that was merged but never arrived.
+	stuck := fakeSHA(run, "web", days-1)
+	reqs = append(reqs, promotion(run, "web", "prod", stuck, 431, now.Add(-2*time.Hour), "carol"))
 
 	// Two ephemeral PR environments in the last couple of days.
 	reqs = append(reqs,
@@ -246,6 +254,18 @@ func merge(run, svc, sha, title string, number int, ts time.Time, author string)
 		Title:   fmt.Sprintf("PR #%d merged: %s", number, title),
 		URL:     fmt.Sprintf("https://github.com/%s/pull/%d", repoOf(svc), number),
 	})
+}
+
+// promotion builds the merged pull request that brings a version to env.
+func promotion(run, svc, env, sha string, number int, ts time.Time, author string) generic.Request {
+	tag := "sha-" + sha[:7]
+	r := merge(run, svc, fakeSHA(run, svc+"-to-"+env, number), fmt.Sprintf("promote %s to %s in %s", svc, tag, env), number, ts, author)
+	r.Env = env
+	r.DedupKey = fmt.Sprintf("demo:%s:promote-%s:%s:%d", run, env, svc, number)
+	r.Details = map[string]any{"image_bumps": []map[string]string{
+		{"file": "infrastructure/overlays/" + env + "/kustomization.yaml", "new": tag},
+	}}
+	return r
 }
 
 // repoOf maps a demo service to the source repo that produces it. Most demo

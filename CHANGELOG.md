@@ -6,6 +6,13 @@ Notable changes to wtc. Format loosely follows [Keep a Changelog](https://keepac
 
 ### Added
 
+- **`wtc overdue` lists what should have happened by now and didn't**: promotions
+  that were merged and never deployed, runs that never finished, versions that wait
+  longer than usual for the next environment, and sources that went quiet. It learns
+  what is usual from the last 30 days, so there is nothing to set up. The Board shows
+  it under the open alerts, the API has `GET /api/v1/overdue`, `wtc mcp` an `overdue`
+  tool, and a notification with `kind: overdue` sends each one to Slack or a webhook.
+  See [docs/setup/overdue.md](docs/setup/overdue.md).
 - **`wtc pending staging prod` lists what a promotion would ship.** Per service: the
   merged pull requests and their authors, how long the new version has been in
   staging, and the alerts and failures it had. `--markdown` makes it ready to paste
@@ -65,7 +72,8 @@ Notable changes to wtc. Format loosely follows [Keep a Changelog](https://keepac
 ### Changed
 
 - The Board and `wtc changes` show the title and author of the pull request a
-  change came from, not only the build's title and who deployed it.
+  change came from, not only the build's title and who deployed it. The title of the
+  pull request that promoted it no longer hides it.
 - **The portal has a new look and a new logo.** Color now shows how recent a
   change is, hot to cold from yellow to blue, on one fixed scale across every
   page. Red is reserved for open alerts and failures.

@@ -45,11 +45,13 @@ type Poller struct {
 	Interval   time.Duration
 	Backfill   time.Duration // first-poll history window; <= 0 uses the default
 	CaptureDir string        // "" disables capture
+	Status     *Status       // told how each sweep went; may be nil
 	Log        *slog.Logger
 }
 
 // Run sweeps until ctx is cancelled, starting immediately.
 func (p *Poller) Run(ctx context.Context, sweep func(context.Context)) {
+	p.Status.Swept(p.Source, p.Interval, nil, time.Now()) // it exists
 	ticker := time.NewTicker(p.Interval)
 	defer ticker.Stop()
 	for {

@@ -25,6 +25,7 @@ type delivery struct {
 	sub          *compiledSub
 	ev           model.Event
 	transitioned bool
+	overdue      *query.OverdueItem // set instead of ev
 
 	// Filled in just before sending, for firing alerts.
 	cause       *query.Cause
@@ -70,18 +71,28 @@ func NewDispatcher(c *Compiled, log *slog.Logger) *Dispatcher {
 // store.SetNotifyFunc.
 func (d *Dispatcher) Enqueue(ev model.Event, transitioned bool) {
 	for i := range d.subs.subs {
-		sub := &d.subs.subs[i]
-		if !sub.matches(ev) {
-			continue
-		}
-		select {
-		case d.queue <- delivery{sub: sub, ev: ev, transitioned: transitioned}:
-		default:
-			metrics.NotifyDropped.WithLabelValues(sub.name, sub.sink.Type, "queue_full").Inc()
-			d.log.Warn("notify: queue full, delivery dropped",
-				"notification", sub.name, "sink", sub.sink.Type, "event", ev.ID)
+		if sub := &d.subs.subs[i]; !sub.overdue && sub.matches(ev) {
+			d.queueUp(delivery{sub: sub, ev: ev, transitioned: transitioned})
 		}
 	}
+}
+
+func (d *Dispatcher) queueUp(dl delivery) {
+	select {
+	case d.queue <- dl:
+	default:
+		metrics.NotifyDropped.WithLabelValues(dl.sub.name, dl.sub.sink.Type, "queue_full").Inc()
+		d.log.Warn("notify: queue full, delivery dropped",
+			"notification", dl.sub.name, "sink", dl.sub.sink.Type, "about", dl.about())
+	}
+}
+
+// about identifies what a delivery is for in the log.
+func (dl delivery) about() string {
+	if dl.overdue != nil {
+		return dl.overdue.Key
+	}
+	return dl.ev.ID
 }
 
 // Run drains the queue until ctx is cancelled. Queued-but-undelivered items
@@ -116,7 +127,7 @@ func (d *Dispatcher) deliver(ctx context.Context, dl delivery) {
 		if attempt >= len(d.backoff) {
 			metrics.NotifyDropped.WithLabelValues(dl.sub.name, dl.sub.sink.Type, "retries_exhausted").Inc()
 			d.log.Error("notify: delivery dropped after retries",
-				"notification", dl.sub.name, "sink", dl.sub.sink.Type, "event", dl.ev.ID, "error", err)
+				"notification", dl.sub.name, "sink", dl.sub.sink.Type, "about", dl.about(), "error", err)
 			return
 		}
 		d.log.Warn("notify: delivery failed, will retry",
@@ -130,6 +141,9 @@ func (d *Dispatcher) deliver(ctx context.Context, dl delivery) {
 }
 
 func (d *Dispatcher) send(ctx context.Context, dl delivery) error {
+	if dl.overdue != nil {
+		return d.sendOverdue(ctx, dl)
+	}
 	switch dl.sub.sink.Type {
 	case SinkSlack:
 		return Slack(ctx, dl.sub.sink.URL, slackText(dl))

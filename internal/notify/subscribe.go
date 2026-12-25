@@ -25,6 +25,8 @@ type Subscription struct {
 // entirely empty match subscribes to everything. Matching runs against the
 // POST-MERGE row, so a lifecycle completion that omits env still matches an
 // `env: prod` subscription via the value the ledger kept.
+//
+// Kind "overdue", written out, subscribes to things that didn't happen instead.
 type Match struct {
 	Env     string `yaml:"env" json:"env,omitempty"`
 	Service string `yaml:"service" json:"service,omitempty"`
@@ -63,6 +65,7 @@ const (
 type compiledSub struct {
 	name                                    string
 	env, service, repo, owner, kind, status *regexp.Regexp // nil = unconstrained
+	overdue                                 bool           // hears about overdue things, not events
 	sink                                    Sink
 }
 
@@ -102,6 +105,9 @@ func Compile(subs []Subscription) (*Compiled, error) {
 			return nil, fmt.Errorf("notifications[%d] (%s): %w", i, cs.name, err)
 		}
 
+		if cs.overdue = sub.Match.Kind == kindOverdue; cs.overdue && (sub.Match.Status != "" || sub.Sink.Type == SinkGrafana) {
+			return nil, fmt.Errorf("notifications[%d] (%s): kind overdue has no status and goes to slack or webhook only", i, cs.name)
+		}
 		if err := validateSink(sub.Sink); err != nil {
 			return nil, fmt.Errorf("notifications[%d] (%s): %w", i, cs.name, err)
 		}

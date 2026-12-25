@@ -75,6 +75,9 @@ rules:
 #  - name: grafana-overlay
 #    match: { kind: deploy }
 #    sink:  { type: grafana-annotation, url: "http://localhost:3300", token: "${WTC_GRAFANA_SA_TOKEN}" }
+#  - name: overdue               # things that didn't happen, see docs/setup/overdue.md
+#    match: { kind: overdue }
+#    sink:  { type: slack, url: "${WTC_NOTIFY_SLACK}" }
 
 # Try it without wiring anything real:
 #   wtc demo            # seeds a synthetic week via /ingest/generic

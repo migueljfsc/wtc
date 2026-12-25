@@ -7,6 +7,7 @@ import (
 	"github.com/migueljfsc/wtc/internal/ingest/mapping"
 	"github.com/migueljfsc/wtc/internal/normalize"
 	"github.com/migueljfsc/wtc/internal/notify"
+	"github.com/migueljfsc/wtc/internal/query"
 )
 
 // Mask is the constant placeholder for every configured secret in a View.
@@ -33,6 +34,12 @@ type View struct {
 	Metrics       MetricsView        `json:"metrics"`
 	EnvOrder      []string           `json:"env_order"`
 	Notifications []NotificationView `json:"notifications"`
+	Overdue       OverdueView        `json:"overdue"`
+}
+
+// OverdueView mirrors config.Overdue: patterns, nothing secret.
+type OverdueView struct {
+	Ignore []query.OverdueIgnore `json:"ignore"`
 }
 
 // ServerView is the serve daemon surface. CaptureEnabled is a data-exposure
@@ -288,6 +295,7 @@ func NewView(cfg *Config) View {
 		Retention:     retentionView(cfg.Retention),
 		Metrics:       MetricsView{Listen: cfg.Metrics.Listen},
 		EnvOrder:      copyList(cfg.EnvOrder),
+		Overdue:       OverdueView{Ignore: append([]query.OverdueIgnore{}, cfg.Overdue.Ignore...)},
 		Notifications: make([]NotificationView, 0, len(cfg.Notifications)),
 	}
 

@@ -20,6 +20,7 @@ import (
 	"github.com/migueljfsc/wtc/internal/ingest/mapping"
 	"github.com/migueljfsc/wtc/internal/normalize"
 	"github.com/migueljfsc/wtc/internal/notify"
+	"github.com/migueljfsc/wtc/internal/query"
 )
 
 // Duration wraps time.Duration with YAML support for "60s"/"10m" strings.
@@ -244,6 +245,13 @@ type Config struct {
 	// events → sink (slack | webhook | grafana-annotation). Schema lives in
 	// internal/notify, mirroring the mapping.Webhook pattern.
 	Notifications []notify.Subscription `yaml:"notifications"`
+	Overdue       Overdue               `yaml:"overdue"`
+}
+
+// Overdue tunes what counts as overdue.
+type Overdue struct {
+	// Ignore hides the items that match, for things that are late on purpose.
+	Ignore []query.OverdueIgnore `yaml:"ignore"`
 }
 
 // Default returns the config used when no file or overrides are present.
@@ -441,6 +449,10 @@ func Load(path string, optional bool) (*Config, error) {
 	// fail startup, never a delivery.
 	if _, err := notify.Compile(cfg.Notifications); err != nil {
 		return nil, fmt.Errorf("config %s: %w", path, err)
+	}
+
+	if _, err := query.CompileOverdueIgnore(cfg.Overdue.Ignore); err != nil {
+		return nil, fmt.Errorf("config %s: overdue.%w", path, err)
 	}
 
 	// Flux/ArgoCD ingest scope (allow/deny): compile the globs up front so a

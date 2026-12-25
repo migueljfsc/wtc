@@ -128,6 +128,7 @@ func (s *Server) ingestReconcile(w http.ResponseWriter, r *http.Request, source 
 		return
 	}
 	s.applyRules(ef)
+	s.heard.from(ef.Event) // dropped repeats are a sign of life, too
 
 	// Repeats inside the window are shed before the write path; the strict-rank
 	// upsert guarantees one row regardless.

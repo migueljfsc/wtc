@@ -27,7 +27,7 @@ type WebhookPayload struct {
 }
 
 func (d *Dispatcher) sendWebhook(ctx context.Context, dl delivery) error {
-	body, err := json.Marshal(WebhookPayload{
+	return d.postWebhook(ctx, dl, WebhookPayload{
 		Notification: dl.sub.name,
 		Transition:   dl.transitioned,
 		Event:        dl.ev,
@@ -35,6 +35,10 @@ func (d *Dispatcher) sendWebhook(ctx context.Context, dl delivery) error {
 		Cause:          dl.cause,
 		InvestigateURL: dl.investigate,
 	})
+}
+
+func (d *Dispatcher) postWebhook(ctx context.Context, dl delivery, payload any) error {
+	body, err := json.Marshal(payload)
 	if err != nil {
 		return fmt.Errorf("encode webhook payload: %w", err)
 	}

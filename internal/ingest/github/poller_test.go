@@ -8,9 +8,11 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"slices"
 	"testing"
 	"time"
 
+	"github.com/migueljfsc/wtc/internal/ingest/poll"
 	"github.com/migueljfsc/wtc/internal/model"
 	"github.com/migueljfsc/wtc/internal/normalize"
 	"github.com/migueljfsc/wtc/internal/store"
@@ -194,7 +196,11 @@ func TestPollerSurvivesAPIFailure(t *testing.T) {
 
 	p := NewPoller(NewClient("t", bad.URL), st, normalize.NewEngineHolder(engine),
 		[]string{"migueljfsc/wtc"}, time.Minute, 0, "", slog.New(slog.DiscardHandler))
+	p.Status = poll.NewStatus()
 	p.Sweep(context.Background()) // must not panic or wedge
+	if h := p.Status.Health(); len(h) != 1 || h[0].FailingSince.IsZero() || !slices.Equal(h[0].Repos, []string{"migueljfsc/wtc"}) {
+		t.Errorf("health = %+v, want the repo to fail", h)
+	}
 
 	// Watermark untouched on failure — nothing lost.
 	wm, err := st.PollWatermark(context.Background(), "migueljfsc/wtc", "runs")

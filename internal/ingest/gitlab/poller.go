@@ -64,26 +64,28 @@ func NewPoller(client *Client, st *store.Store, engine *normalize.EngineHolder, 
 // resolveScope returns this sweep's effective project list: exact entries
 // plus every project in the globs' namespaces that matches a pattern. A
 // failed namespace listing degrades to the exact entries (logged) — the
-// watermark model makes the next successful sweep catch up.
-func (p *Poller) resolveScope(ctx context.Context) []string {
+// watermark model makes the next successful sweep catch up. failed names the
+// namespaces.
+func (p *Poller) resolveScope(ctx context.Context) (projects, failed []string) {
 	if len(p.globs) == 0 {
-		return p.exact
+		return p.exact, nil
 	}
 	var candidates []string
 	for _, ns := range p.namespaces {
 		paths, err := p.client.ListNamespaceProjects(ctx, ns)
 		if err != nil {
 			if ctx.Err() != nil {
-				return nil
+				return nil, nil
 			}
 			p.Log.Error("gitlab scope discovery failed", "namespace", ns, "error", err)
+			failed = append(failed, ns)
 			continue
 		}
 		candidates = append(candidates, paths...)
 	}
-	projects := normalize.ResolveScope(p.exact, p.globs, candidates)
+	projects = normalize.ResolveScope(p.exact, p.globs, candidates)
 	p.Log.Info("gitlab poller resolved scope", "patterns", len(p.globs), "projects", len(projects))
-	return projects
+	return projects, failed
 }
 
 // Run polls until ctx is cancelled. The first sweep starts immediately.
@@ -97,7 +99,8 @@ func (p *Poller) Run(ctx context.Context) {
 // GitHub there is no cheap "all accessible projects" discovery equivalent that
 // maps to the poller model, so projects must be configured explicitly.
 func (p *Poller) Sweep(ctx context.Context) {
-	for _, project := range p.resolveScope(ctx) {
+	projects, failed := p.resolveScope(ctx)
+	for _, project := range projects {
 		for _, res := range []struct {
 			name string
 			read func(ctx context.Context, project string, since time.Time, page int) (poll.Page, error)
@@ -115,9 +118,11 @@ func (p *Poller) Sweep(ctx context.Context) {
 					return
 				}
 				p.Log.Error("poll failed", "project", project, "resource", res.name, "error", err)
+				failed = append(failed, project)
 			}
 		}
 	}
+	p.Status.Swept(p.Source, p.Interval, failed, time.Now())
 }
 
 func (p *Poller) pipelines(ctx context.Context, project string, since time.Time, page int) (poll.Page, error) {

@@ -368,6 +368,9 @@ func TestChangesetsCreditThePullRequest(t *testing.T) {
 	h.put("Build #7 success (main)", 29, model.KindBuild, func(e *model.Event) { e.Ref, e.Actor = sha40("bbb2222"), "ci-bot" })
 	h.deploy("api", "prod", "bbb2222", 20, func(e *model.Event) { e.Actor = "alice" })
 	h.pr("4", "docs: never built", "zoe", "ccc3333", 10)
+	h.pr("5", "promote api to prod", "carol", "ddd4444", 21, func(e *model.Event) {
+		e.Payload = strings.ReplaceAll(bump, "aaa1111", "bbb2222")
+	})
 	tags, err := normalize.NewTagResolver(nil)
 	if err != nil {
 		t.Fatal(err)
@@ -379,7 +382,7 @@ func TestChangesetsCreditThePullRequest(t *testing.T) {
 	if len(r.Changesets) != 1 {
 		t.Fatalf("%d changes, want only the one that was built: %+v", len(r.Changesets), r.Changesets)
 	}
-	if c := r.Changesets[0]; c.Title != "feat: rate limit" || !slices.Equal(c.Actors, []string{"alice", "bob", "ci-bot"}) {
+	if c := r.Changesets[0]; c.Title != "feat: rate limit" || !slices.Equal(c.Actors, []string{"alice", "bob", "carol", "ci-bot"}) {
 		t.Errorf("title %q, actors %v", c.Title, c.Actors)
 	}
 }

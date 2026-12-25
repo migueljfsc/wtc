@@ -147,6 +147,13 @@ func (c *Client) Diff(ctx context.Context, a, b string, at time.Time) (query.Dif
 	return out, err
 }
 
+// Overdue fetches what should have happened by now and didn't.
+func (c *Client) Overdue(ctx context.Context, params url.Values) (query.OverdueReport, error) {
+	var out query.OverdueReport
+	err := c.do(ctx, http.MethodGet, "/api/overdue?"+params.Encode(), nil, &out)
+	return out, err
+}
+
 // Pending fetches what promoting one environment to another would ship.
 func (c *Client) Pending(ctx context.Context, params url.Values) (server.PendingResponse, error) {
 	var out server.PendingResponse

@@ -267,6 +267,7 @@ func Changesets(ctx context.Context, st *store.Store, tags *normalize.TagResolve
 	for _, e := range evs {
 		if e.Kind == model.KindMerge && hexRef.MatchString(e.Ref) && intentSha(e, tags) == "" {
 			if g := groups[short(e.Ref)]; g != nil {
+				g.title, g.titleRank = "", 0 // it beats the title of a promotion
 				g.add(e, false)
 			}
 		}

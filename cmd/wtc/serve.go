@@ -19,6 +19,7 @@ import (
 	"github.com/migueljfsc/wtc/internal/ingest/github"
 	"github.com/migueljfsc/wtc/internal/ingest/gitlab"
 	"github.com/migueljfsc/wtc/internal/ingest/mapping"
+	"github.com/migueljfsc/wtc/internal/ingest/poll"
 	"github.com/migueljfsc/wtc/internal/metrics"
 	"github.com/migueljfsc/wtc/internal/model"
 	"github.com/migueljfsc/wtc/internal/normalize"
@@ -129,8 +130,11 @@ func serve(cfg *config.Config, st *store.Store, log *slog.Logger) error {
 		}, cfg.Server.PortalURL)
 		st.SetNotifyFunc(d.Enqueue)
 		go d.Run(ctx)
+		if subs.WantOverdue() {
+			go api.WatchOverdue(ctx, d.EnqueueOverdue)
+		}
 	}
-	startPollers(ctx, cfg, st, opts.Engine, log)
+	startPollers(ctx, cfg, st, opts.Engine, opts.Polls, log)
 	startJobs(ctx, cfg, st, log)
 
 	main := newHTTPServer(cfg.Server.Listen, api.Handler())
@@ -237,6 +241,11 @@ func serverOptions(cfg *config.Config, log *slog.Logger) (server.Options, error)
 		return none, fmt.Errorf("sources.argocd.scope: %w", err)
 	}
 
+	ignore, err := query.CompileOverdueIgnore(cfg.Overdue.Ignore)
+	if err != nil {
+		return none, fmt.Errorf("overdue.%w", err)
+	}
+
 	return server.Options{
 		Tokens:              cfg.Auth.APITokens,
 		ReadTokens:          cfg.Auth.ReadTokens,
@@ -260,24 +269,30 @@ func serverOptions(cfg *config.Config, log *slog.Logger) (server.Options, error)
 		CaptureDir:         cfg.Server.CaptureDir,
 		CORSAllowedOrigins: cfg.Server.CORS.AllowedOrigins,
 		ConfigView:         config.NewView(cfg),
+		OverdueIgnore:      ignore,
+		Polls:              poll.NewStatus(),
 		Version:            version,
 	}, nil
 }
 
 // startPollers starts the API pollers, the primary ingest for private
 // deployments.
-func startPollers(ctx context.Context, cfg *config.Config, st *store.Store, engine *normalize.EngineHolder, log *slog.Logger) {
+func startPollers(ctx context.Context, cfg *config.Config, st *store.Store, engine *normalize.EngineHolder, status *poll.Status, log *slog.Logger) {
 	// repos may be empty — the poller then discovers every repo the token can access.
 	if gh := cfg.Sources.GitHub; gh.PollerEnabled() {
-		go github.NewPoller(github.NewClient(gh.APIToken, ""), st, engine, gh.Repos,
-			gh.PollInterval.Std(), gh.Backfill.Std(), cfg.Server.CaptureDir, log).Run(ctx)
+		p := github.NewPoller(github.NewClient(gh.APIToken, ""), st, engine, gh.Repos,
+			gh.PollInterval.Std(), gh.Backfill.Std(), cfg.Server.CaptureDir, log)
+		p.Status = status
+		go p.Run(ctx)
 	} else {
 		log.Info("github poller disabled",
 			"has_token", gh.APIToken != "", "repos", len(gh.Repos), "interval", gh.PollInterval.Std())
 	}
 	if gl := cfg.Sources.GitLab; gl.PollerEnabled() {
-		go gitlab.NewPoller(gitlab.NewClient(gl.APIToken, gl.BaseURL), st, engine, gl.Projects,
-			gl.PollInterval.Std(), gl.Backfill.Std(), cfg.Server.CaptureDir, log).Run(ctx)
+		p := gitlab.NewPoller(gitlab.NewClient(gl.APIToken, gl.BaseURL), st, engine, gl.Projects,
+			gl.PollInterval.Std(), gl.Backfill.Std(), cfg.Server.CaptureDir, log)
+		p.Status = status
+		go p.Run(ctx)
 	} else {
 		log.Info("gitlab poller disabled",
 			"has_token", gl.APIToken != "", "projects", len(gl.Projects), "interval", gl.PollInterval.Std())

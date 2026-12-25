@@ -91,6 +91,12 @@ portal, and "Investigate" links to the alert there.
 It works best when alerts carry a `service` and an environment; see
 [alertmanager.md](alertmanager.md).
 
+## Things that didn't happen
+
+`kind: overdue` subscribes to promotions that never arrived, runs that never finished,
+versions that wait too long and sources that went quiet, instead of to events. See
+[overdue.md](overdue.md).
+
 ## Sinks
 
 **slack** — posts one mrkdwn line per event to an incoming webhook
