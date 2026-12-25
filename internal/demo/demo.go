@@ -100,6 +100,7 @@ func Events(now time.Time, days int, run string) ([]generic.Request, string) {
 			// tip of each service always has a clean pipeline to inspect.
 			failed := (si+r)%7 == 6 && ageDays != 0
 
+			reqs = append(reqs, merge(run, svc, sha, commit(svc, r), 201+3*r+si, bt.Add(-4*time.Minute), actors[(r+2*si)%len(actors)]))
 			reqs = append(reqs, request(run, "build", svc, bt, generic.Request{
 				Source:   string(model.SourceGeneric),
 				Kind:     string(model.KindBuild),
@@ -229,6 +230,21 @@ func deploy(run, svc, env, sha, short, artifact string, ts time.Time, actor stri
 		Ref:      sha,
 		Artifact: artifact,
 		Title:    fmt.Sprintf("deploy %s to %s (sha-%s)", svc, env, short),
+	})
+}
+
+// merge builds the merged pull request a release came from.
+func merge(run, svc, sha, title string, number int, ts time.Time, author string) generic.Request {
+	return request(run, "merge", svc, ts, generic.Request{
+		Source:  string(model.SourceGeneric),
+		Kind:    string(model.KindMerge),
+		Status:  string(model.StatusSucceeded),
+		Service: svc,
+		Repo:    repoOf(svc),
+		Actor:   author,
+		Ref:     sha,
+		Title:   fmt.Sprintf("PR #%d merged: %s", number, title),
+		URL:     fmt.Sprintf("https://github.com/%s/pull/%d", repoOf(svc), number),
 	})
 }
 

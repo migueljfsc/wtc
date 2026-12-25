@@ -113,6 +113,24 @@
         }
       }
     },
+    "/api/v1/pending": {
+      "get": {
+        "operationId": "pending",
+        "summary": "What promoting one environment to another would ship: the changes between the versions running in them, per service.",
+        "parameters": [
+          { "name": "service", "in": "query", "description": "Scope facet OR-set (comma-separated).", "schema": { "type": "string" } },
+          { "name": "owner", "in": "query", "description": "Scope facet OR-set (comma-separated).", "schema": { "type": "string" } },
+          { "name": "from", "in": "query", "required": true, "description": "Environment to promote, such as staging.", "schema": { "type": "string" } },
+          { "name": "to", "in": "query", "required": true, "description": "Environment it would go to, such as prod.", "schema": { "type": "string" } },
+          { "name": "at", "in": "query", "description": "As of this RFC3339 instant. Omitted => now.", "schema": { "type": "string", "format": "date-time" } }
+        ],
+        "responses": {
+          "200": { "description": "Changes per service.", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/PendingReport" } } } },
+          "400": { "$ref": "#/components/responses/BadRequest" },
+          "401": { "$ref": "#/components/responses/Unauthorized" }
+        }
+      }
+    },
     "/api/v1/handoff": {
       "get": {
         "operationId": "handoff",
@@ -602,6 +620,53 @@
           "env_a": { "type": "string" },
           "env_b": { "type": "string" },
           "rows": { "type": "array", "items": { "$ref": "#/components/schemas/DiffRow" } }
+        }
+      },
+      "PendingReport": {
+        "type": "object",
+        "required": ["from", "to", "as_of", "services", "same", "only_in_to", "markdown"],
+        "properties": {
+          "from": { "type": "string" },
+          "to": { "type": "string" },
+          "as_of": { "type": "string", "format": "date-time" },
+          "services": { "type": "array", "items": { "$ref": "#/components/schemas/PendingService" }, "description": "Services whose version differs, by name." },
+          "same": { "type": "array", "items": { "type": "string" }, "description": "Services running the same version in both." },
+          "only_in_to": { "type": "array", "items": { "type": "string" }, "description": "Services with nothing to promote." },
+          "markdown": { "type": "string", "description": "The report as text for a pull request." }
+        }
+      },
+      "PendingService": {
+        "type": "object",
+        "required": ["service", "next", "back", "changes", "total", "other_commits", "complete", "alerts", "failed_builds"],
+        "properties": {
+          "service": { "type": "string" },
+          "repo": { "type": "string" },
+          "current": { "type": "string", "description": "Version running in the target environment; absent when it was never deployed there." },
+          "next": { "type": "string", "description": "Version that would replace it." },
+          "back": { "type": "boolean", "description": "The next version is the older one, so the changes would be undone." },
+          "changes": { "type": "array", "items": { "$ref": "#/components/schemas/PendingChange" }, "description": "Newest first, 100 at most. Ordered by merge time, so a version built from another branch can mislead it." },
+          "total": { "type": "integer", "description": "How many changes there are in all." },
+          "other_commits": { "type": "integer", "description": "Commits pushed in between that aren't known to belong to one of the changes." },
+          "complete": { "type": "boolean", "description": "False when there may be more changes than these; notes say why." },
+          "compare_url": { "type": "string", "description": "The code host's own comparison." },
+          "since": { "type": "string", "format": "date-time", "description": "When the next version reached the source environment." },
+          "alerts": { "type": "array", "items": { "$ref": "#/components/schemas/Event" }, "description": "Alerts on the service that began in the source environment since then." },
+          "failed_builds": { "type": "array", "items": { "$ref": "#/components/schemas/Event" }, "description": "Builds of the next version whose latest run failed." },
+          "failed_deploy": { "$ref": "#/components/schemas/Event" },
+          "notes": { "type": "array", "items": { "type": "string" } }
+        }
+      },
+      "PendingChange": {
+        "type": "object",
+        "required": ["number", "title", "ts", "ref"],
+        "properties": {
+          "number": { "type": "string", "description": "#212 for a pull request, !5 for a merge request, else a short sha." },
+          "title": { "type": "string" },
+          "actor": { "type": "string" },
+          "ts": { "type": "string", "format": "date-time" },
+          "ref": { "type": "string" },
+          "url": { "type": "string" },
+          "unsure": { "type": "boolean", "description": "The repo holds several services and the change names none, so it may not affect this one." }
         }
       },
       "EnvStats": {

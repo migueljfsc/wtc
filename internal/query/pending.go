@@ -1,0 +1,516 @@
+package query
+
+import (
+	"cmp"
+	"context"
+	"fmt"
+	"regexp"
+	"slices"
+	"strings"
+	"time"
+
+	"github.com/migueljfsc/wtc/internal/model"
+	"github.com/migueljfsc/wtc/internal/normalize"
+	"github.com/migueljfsc/wtc/internal/store"
+)
+
+// PendingInput asks what promoting From to To would ship.
+type PendingInput struct {
+	From, To string    // environments, such as staging and prod
+	At       time.Time // as of this moment; zero means now
+	Now      time.Time
+	Scope    store.AggScope // services and owners
+}
+
+// PendingReport is what would go out if everything running in From were promoted.
+type PendingReport struct {
+	From     string           `json:"from"`
+	To       string           `json:"to"`
+	AsOf     time.Time        `json:"as_of"`
+	Services []PendingService `json:"services"`   // those whose version differs
+	Same     []string         `json:"same"`       // run the same version in both
+	OnlyInTo []string         `json:"only_in_to"` // nothing to promote
+}
+
+// PendingService is one service's step from the version in To to the one in From.
+type PendingService struct {
+	Service string `json:"service"`
+	Repo    string `json:"repo,omitempty"`
+	Current string `json:"current,omitempty"` // version in To; "" = never deployed there
+	Next    string `json:"next"`              // version in From
+	Back    bool   `json:"back"`              // Next is the older one: the changes would be undone
+
+	Changes      []PendingChange `json:"changes"`       // newest first
+	Total        int             `json:"total"`         // changes is cut at 100
+	OtherCommits int             `json:"other_commits"` // pushed in between, not known to belong to a change
+	Complete     bool            `json:"complete"`      // false: there may be more changes than these
+	CompareURL   string          `json:"compare_url,omitempty"`
+
+	Since        *time.Time    `json:"since,omitempty"`         // when Next reached From
+	Alerts       []model.Event `json:"alerts"`                  // on the service in From since then
+	FailedBuilds []model.Event `json:"failed_builds"`           // of Next, not followed by a good run
+	FailedDeploy *model.Event  `json:"failed_deploy,omitempty"` // the last failed try to bring Next to To
+	Notes        []string      `json:"notes,omitempty"`
+}
+
+// PendingChange is a merged pull request or, without those, a commit or build.
+type PendingChange struct {
+	Number string    `json:"number"` // "#212", "!5" or a short sha
+	Title  string    `json:"title"`
+	Actor  string    `json:"actor,omitempty"`
+	TS     time.Time `json:"ts"`
+	Ref    string    `json:"ref"`
+	URL    string    `json:"url,omitempty"`
+	Unsure bool      `json:"unsure,omitempty"` // it's in a repo with several services and names none
+}
+
+const pendingMaxChanges = 100
+
+// mergedTitle is how the GitHub and GitLab sources title a merged change.
+var mergedTitle = regexp.MustCompile(`^(?:PR (#\d+)|MR (!\d+)) merged: (.*)`)
+
+// Pending works out which changes separate two environments, from the ledger alone:
+// what was merged to the service's repo after the commit running in To, up to the
+// one running in From.
+func Pending(ctx context.Context, st *store.Store, tags *normalize.TagResolver, in PendingInput) (*PendingReport, error) {
+	p := pending{ctx: ctx, st: st, tags: tags, in: in}
+	r := &PendingReport{From: in.From, To: in.To, AsOf: in.At, Services: []PendingService{}, Same: []string{}, OnlyInTo: []string{}}
+	if r.AsOf.IsZero() {
+		r.AsOf = in.Now
+	}
+
+	// Unscoped, because telling services of one repo apart needs all of them.
+	latest, err := st.LatestSucceededDeploys(ctx, []string{in.From, in.To}, in.At, store.AggScope{})
+	if err != nil {
+		return nil, err
+	}
+	next, current := map[string]model.Event{}, map[string]model.Event{}
+	p.deployed = set{}
+	for _, d := range latest {
+		p.deployed.add(d.Service)
+		if d.Env == in.From {
+			next[d.Service] = d
+		} else {
+			current[d.Service] = d
+		}
+	}
+
+	for _, svc := range p.deployed.sorted() {
+		if !anyIn(in.Scope.Services, []string{svc}) {
+			continue
+		}
+		n, promotable := next[svc]
+		c, there := current[svc]
+		if !anyIn(in.Scope.Owners, []string{n.Owner, c.Owner}) {
+			continue
+		}
+		if !promotable {
+			r.OnlyInTo = append(r.OnlyInTo, svc)
+			continue
+		}
+		to, err := p.commitOf(n)
+		if err != nil {
+			return nil, err
+		}
+		var from commit
+		if there {
+			if from, err = p.commitOf(c); err != nil {
+				return nil, err
+			}
+			if sameVersion(n, c) || refsMatch(from.sha, to.sha) {
+				r.Same = append(r.Same, svc)
+				continue
+			}
+		}
+		s, err := p.service(n, to, c, from, there)
+		if err != nil {
+			return nil, err
+		}
+		r.Services = append(r.Services, s)
+	}
+	return r, nil
+}
+
+type pending struct {
+	ctx      context.Context
+	st       *store.Store
+	tags     *normalize.TagResolver
+	in       PendingInput
+	deployed set // every service running in either env
+}
+
+// commit is the app commit a version was built from.
+type commit struct {
+	sha    string // longest known form; "" = the version leads to none
+	repo   string
+	merged bool          // a merge or push of it is in the ledger
+	at     time.Time     // when it was merged or, failing that, built; zero = unknown
+	events []model.Event // its builds, merges and pushes
+}
+
+var commitKinds = []model.Kind{model.KindMerge, model.KindPush, model.KindRollback, model.KindBuild}
+
+func (p *pending) commitOf(d model.Event) (commit, error) {
+	c := commit{sha: p.tags.Resolve(d.Artifact), repo: d.Repo}
+	if c.sha == "" && hexRef.MatchString(d.Ref) {
+		// Flux and Argo CD name the manifests commit, which names the image.
+		intents, err := p.st.EventsByRefPrefix(p.ctx, d.Ref, commitKinds)
+		if err != nil {
+			return c, err
+		}
+		for _, e := range intents {
+			if c.sha = firstBumpSha(e.Payload, p.tags); c.sha != "" {
+				break
+			}
+		}
+		if c.sha == "" && len(intents) > 0 {
+			c.sha = d.Ref // the service lives next to its manifests
+		}
+	}
+	if c.sha == "" {
+		return c, nil
+	}
+	events, err := p.st.EventsByRefPrefix(p.ctx, c.sha, commitKinds)
+	if err != nil {
+		return c, err
+	}
+	for _, e := range events { // oldest first
+		if len(e.Ref) > len(c.sha) {
+			c.sha = e.Ref
+		}
+		c.repo = cmp.Or(e.Repo, c.repo)
+		if merged := e.Kind != model.KindBuild; c.at.IsZero() || merged && !c.merged {
+			c.at, c.merged = e.TS, merged
+		}
+	}
+	c.events = events
+	return c, nil
+}
+
+func (p *pending) service(next model.Event, to commit, current model.Event, from commit, there bool) (PendingService, error) {
+	s := PendingService{
+		Service: next.Service, Repo: cmp.Or(to.repo, from.repo), Next: versionFrom(next, to),
+		Changes: []PendingChange{}, Alerts: []model.Event{}, FailedBuilds: failedBuilds(to.events),
+	}
+	note := func(format string, args ...any) { s.Notes = append(s.Notes, fmt.Sprintf(format, args...)) }
+
+	switch {
+	case !there:
+		note("never deployed to %s before", p.in.To)
+	case to.sha == "" || from.sha == "":
+		note("the versions don't lead to commits, so the changes between them are unknown")
+	case s.Repo == "" || to.at.IsZero():
+		note("the commit of %s isn't in the ledger, so the changes are unknown", s.Next)
+	default:
+		if err := p.changes(&s, from, to); err != nil {
+			return s, err
+		}
+		s.Complete = !from.at.IsZero()
+		if from.at.IsZero() {
+			note("the commit running in %s isn't in the ledger, so this lists everything recorded up to %s", p.in.To, s.Next)
+		}
+		if to.repo != "" && !to.merged && hasMerges(s.Changes) {
+			note("%s was built from a commit that wasn't merged, perhaps on another branch", s.Next)
+		}
+	}
+	if there {
+		s.Current = versionFrom(current, from)
+		older, newer := from.sha, to.sha
+		if s.Back {
+			older, newer = newer, older
+		}
+		s.CompareURL = compareURL(s.Repo, older, newer, slices.Concat(to.events, from.events))
+	}
+	return s, p.signals(&s, next)
+}
+
+// changes fills in what was merged between two commits, whichever is older.
+func (p *pending) changes(s *PendingService, from, to commit) error {
+	older, newer := from, to
+	if s.Back = to.at.Before(from.at); s.Back {
+		older, newer = to, from
+	}
+	window, err := p.st.EventsInWindow(p.ctx, older.at, newer.at, commitKinds)
+	if err != nil {
+		return err
+	}
+
+	shared := false // the repo holds other deployed services
+	var merges, pushes, builds []model.Event
+	for _, e := range slices.Backward(window) { // newest first
+		if e.Repo != s.Repo || refsMatch(e.Ref, older.sha) || e.Ref == "" {
+			continue
+		}
+		if e.Service != "" && e.Service != s.Service && p.deployed[e.Service] {
+			shared = true
+			continue
+		}
+		switch {
+		case len(bumpedTags(e.Payload)) > 0: // a promotion, not content
+		case e.Kind == model.KindMerge, e.Kind == model.KindRollback && mergedTitle.MatchString(e.Title):
+			merges = append(merges, e)
+		case e.Kind == model.KindPush:
+			pushes = append(pushes, e)
+		case e.Kind == model.KindBuild && e.Status == model.StatusSucceeded:
+			builds = append(builds, e)
+		}
+	}
+
+	seen := set{}
+	add := func(events []model.Event) {
+		for _, e := range events {
+			if key := short(e.Ref); !seen[key] {
+				seen.add(key)
+				s.Changes = append(s.Changes, changeFrom(e, shared))
+			}
+		}
+	}
+	switch {
+	case len(merges) > 0:
+		add(merges)
+		for _, e := range pushes {
+			if !seen[short(e.Ref)] {
+				s.OtherCommits++
+			}
+		}
+	case len(pushes) > 0:
+		add(pushes)
+	default:
+		add(builds)
+	}
+	s.Total = len(s.Changes)
+	s.Changes = s.Changes[:min(s.Total, pendingMaxChanges)]
+	return nil
+}
+
+func changeFrom(e model.Event, shared bool) PendingChange {
+	c := PendingChange{
+		Number: short(e.Ref), Title: firstLine(e.Title), Actor: e.Actor, TS: e.TS, Ref: e.Ref, URL: e.URL,
+		Unsure: shared && e.Service == "",
+	}
+	if m := mergedTitle.FindStringSubmatch(c.Title); m != nil {
+		c.Number, c.Title = m[1]+m[2], m[3]
+	}
+	return c
+}
+
+func hasMerges(changes []PendingChange) bool {
+	return slices.ContainsFunc(changes, func(c PendingChange) bool { return strings.ContainsAny(c.Number, "#!") })
+}
+
+// signals adds how the next version has done so far.
+func (p *pending) signals(s *PendingService, next model.Event) error {
+	deploys, _, err := p.st.ListEvents(p.ctx, store.Filter{
+		Kinds: []string{string(model.KindDeploy)}, Statuses: []string{string(model.StatusSucceeded)},
+		Envs: []string{p.in.From}, Services: []string{s.Service}, Until: p.in.At, Limit: quietDeploys,
+	})
+	if err != nil {
+		return err
+	}
+	since := next.TS
+	for _, d := range deploys {
+		if d.ID != next.ID && !sameVersion(d, next) {
+			break
+		}
+		since = d.TS
+	}
+	s.Since = &since
+
+	alerts, _, err := p.st.ListEvents(p.ctx, store.Filter{
+		Kinds: []string{string(model.KindAlert)}, Envs: []string{p.in.From}, Services: []string{s.Service},
+		Since: since, Until: p.in.At,
+	})
+	if err != nil {
+		return err
+	}
+	for _, a := range alerts {
+		if !a.Began().Before(since) {
+			s.Alerts = append(s.Alerts, *withoutBody(a))
+		}
+	}
+
+	tries, _, err := p.st.ListEvents(p.ctx, store.Filter{
+		Kinds: []string{string(model.KindDeploy)}, Statuses: []string{string(model.StatusFailed)},
+		Envs: []string{p.in.To}, Services: []string{s.Service}, Until: p.in.At, Limit: quietDeploys,
+	})
+	if err != nil {
+		return err
+	}
+	for _, d := range tries {
+		if sameVersion(d, next) {
+			s.FailedDeploy = withoutBody(d)
+			break
+		}
+	}
+	return nil
+}
+
+// failedBuilds are the workflows whose latest run of a commit failed. events are
+// oldest first.
+func failedBuilds(events []model.Event) []model.Event {
+	last := map[workflow]model.Event{}
+	for _, e := range events {
+		if e.Kind == model.KindBuild {
+			last[workflow{e.Repo, e.Service, workflowName(e.Title)}] = e
+		}
+	}
+	out := []model.Event{}
+	for _, e := range events {
+		if e.Kind == model.KindBuild && e.Status == model.StatusFailed && last[workflow{e.Repo, e.Service, workflowName(e.Title)}].ID == e.ID {
+			out = append(out, *withoutBody(e))
+		}
+	}
+	return out
+}
+
+// versionFrom names a version by its image tag, or else its app commit.
+func versionFrom(d model.Event, c commit) string {
+	if d.Artifact == "" && c.sha != "" {
+		return short(c.sha)
+	}
+	return versionOf(d)
+}
+
+// compareURL points to the host's own comparison of two commits, found from the
+// address of anything in the same repo.
+func compareURL(repo, a, b string, events []model.Event) string {
+	if repo == "" || a == "" || b == "" {
+		return ""
+	}
+	for _, e := range events {
+		base, rest, ok := strings.Cut(e.URL, "/"+repo+"/")
+		if !ok || e.Repo != repo || !strings.HasPrefix(base, "http") {
+			continue
+		}
+		base += "/" + repo
+		switch page, _, _ := strings.Cut(rest, "/"); page {
+		case "-": // GitLab
+			return base + "/-/compare/" + a + "..." + b
+		case "pull", "commit", "actions": // GitHub
+			return base + "/compare/" + a + "..." + b
+		}
+	}
+	return ""
+}
+
+func firstLine(s string) string {
+	s, _, _ = strings.Cut(s, "\n")
+	return s
+}
+
+// Total counts the changes of every service. atLeast is true when there may be more.
+func (r *PendingReport) Total() (n int, atLeast bool) {
+	for _, s := range r.Services {
+		n += s.Total
+		atLeast = atLeast || !s.Complete
+	}
+	return n, atLeast
+}
+
+// Headline sums a report up: "staging to prod: 4 changes in 2 services".
+func (r *PendingReport) Headline() string {
+	n, atLeast := r.Total()
+	if len(r.Services) == 0 {
+		return fmt.Sprintf("%s to %s: nothing to promote", r.From, r.To)
+	}
+	least := ""
+	if atLeast {
+		least = "at least "
+	}
+	return fmt.Sprintf("%s to %s: %s%s in %s", r.From, r.To, least, count(n, "change"), count(len(r.Services), "service"))
+}
+
+func count(n int, noun string) string {
+	if n == 1 {
+		return "1 " + noun
+	}
+	return fmt.Sprintf("%d %ss", n, noun)
+}
+
+// Remarks are the lines under a service's changes: what is missing from the list,
+// and how the version has done so far.
+func (r *PendingReport) Remarks(s PendingService) []string {
+	var out []string
+	if cut := s.Total - len(s.Changes); cut > 0 {
+		out = append(out, fmt.Sprintf("%d more", cut))
+	}
+	if s.OtherCommits > 0 {
+		out = append(out, count(s.OtherCommits, "other commit")+" in between, which may belong to these")
+	}
+	if s.Back {
+		out = append(out, fmt.Sprintf("Goes back: %s runs an older version than %s, so this would undo these changes", r.From, r.To))
+	}
+	for _, a := range s.Alerts {
+		state := "still firing"
+		if a.Status == model.StatusSucceeded {
+			state = "over now"
+			if a.DurationMS != nil {
+				state = "lasted " + model.Span(time.Duration(*a.DurationMS)*time.Millisecond)
+			}
+		}
+		out = append(out, fmt.Sprintf("Alert in %s since: %s, %s", r.From, firstLine(a.Title), state))
+	}
+	for _, b := range s.FailedBuilds {
+		out = append(out, "Failed build: "+firstLine(b.Title))
+	}
+	if d := s.FailedDeploy; d != nil {
+		out = append(out, fmt.Sprintf("The last try to bring it to %s failed %s ago", r.To, model.Span(r.AsOf.Sub(d.TS))))
+	}
+	for _, n := range s.Notes {
+		out = append(out, strings.ToUpper(n[:1])+n[1:])
+	}
+	return out
+}
+
+// Age says how long the next version has been in From.
+func (r *PendingReport) Age(s PendingService) string {
+	if s.Since == nil {
+		return ""
+	}
+	return fmt.Sprintf("in %s for %s", r.From, model.Span(r.AsOf.Sub(*s.Since)))
+}
+
+// markdownText keeps other people's text from formatting the document or, by
+// "@name", from notifying someone.
+var markdownText = strings.NewReplacer(`\`, `\\`, "`", "\\`", "*", `\*`, "_", `\_`, "[", `\[`, "]", `\]`, "<", "&lt;", "@", "@\u200b")
+
+// Markdown renders the report for a pull request.
+func (r *PendingReport) Markdown() string {
+	var b strings.Builder
+	fmt.Fprintf(&b, "### %s\n", r.Headline())
+	for _, s := range r.Services {
+		fmt.Fprintf(&b, "\n**%s** ", markdownText.Replace(s.Service))
+		if s.Current != "" {
+			fmt.Fprintf(&b, "`%s` → ", s.Current)
+		}
+		fmt.Fprintf(&b, "`%s`, %s", s.Next, r.Age(s))
+		if s.CompareURL != "" {
+			fmt.Fprintf(&b, " ([compare](%s))", s.CompareURL)
+		}
+		b.WriteString("\n\n")
+		for _, c := range s.Changes {
+			ref := c.Number
+			if c.URL != "" {
+				ref = fmt.Sprintf("[%s](%s)", c.Number, c.URL)
+			}
+			fmt.Fprintf(&b, "- %s %s", ref, markdownText.Replace(c.Title))
+			if c.Actor != "" {
+				fmt.Fprintf(&b, " (%s)", markdownText.Replace(c.Actor))
+			}
+			if c.Unsure {
+				fmt.Fprintf(&b, ", may not affect %s", markdownText.Replace(s.Service))
+			}
+			b.WriteString("\n")
+		}
+		for _, line := range r.Remarks(s) {
+			fmt.Fprintf(&b, "- %s\n", markdownText.Replace(line))
+		}
+	}
+	if len(r.Same) > 0 {
+		fmt.Fprintf(&b, "\nThe same in both: %s.\n", markdownText.Replace(strings.Join(r.Same, ", ")))
+	}
+	if len(r.OnlyInTo) > 0 {
+		fmt.Fprintf(&b, "\nNot in %s: %s.\n", r.From, markdownText.Replace(strings.Join(r.OnlyInTo, ", ")))
+	}
+	return b.String()
+}

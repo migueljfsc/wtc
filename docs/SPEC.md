@@ -239,6 +239,7 @@ wtc serve [--config wtc.yaml]
 wtc log [--env E] [--service S] [--kind K] [--since 2h] [--until T] [-q text] [--json]
 wtc where <sha|tag> [--json]
 wtc diff <envA> <envB> [--json]
+wtc pending <from> <to> [--service S] [--owner O] [--at T] [--markdown|--json]
 wtc handoff [--since 7d] [--json]
 wtc record --kind K --env E --service S --title "..." [--ref R] [--artifact A] [--status S] [--ts T]
 wtc wrap [--env E] [--service S] -- <command...>
@@ -271,6 +272,9 @@ Output: staged tree grouped BUILD → per-env (INTENT ts, APPLIED ts/status), wi
 
 ### `wtc diff <a> <b>`
 Per service present in either env: latest `deploy` with status=succeeded in each; compare `artifact` (fallback `ref`). Columns: service, a-artifact, b-artifact, drift age (ts delta), last actor. Flag services deployed in exactly one env. Explicit caveat in output when an env's latest deploy lacks artifact data ("revision-only comparison").
+
+### `wtc pending <from> <to>`
+Per service whose version differs: the merges in its repo after the commit running in `<to>`, up to the one running in `<from>` (pushes, then builds, stand in when there are no merges), ordered by merge time. Image-tag bumps are left out. Adds time in `<from>`, alerts since, failed builds and failed deploys of that version. States what it can't know ([details](setup/pending.md)).
 
 ### `wtc handoff --since 7d`
 Digest: deploys per env (count, failures list), infra_changes, rollbacks, unmapped-event count, top actors, first-seen services, alerts. Markdown to stdout (pipeable to Slack later).

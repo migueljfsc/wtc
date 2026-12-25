@@ -111,7 +111,7 @@ func TestToolsOnlyLook(t *testing.T) {
 		}
 	}
 	slices.Sort(names)
-	want := []string{"changes", "compare_envs", "delivery_metrics", "likely_causes", "source_health", "what_changed", "where_is"}
+	want := []string{"about_to_ship", "changes", "compare_envs", "delivery_metrics", "likely_causes", "source_health", "what_changed", "where_is"}
 	if !slices.Equal(names, want) {
 		t.Errorf("tools = %v, want %v", names, want)
 	}
@@ -163,6 +163,22 @@ func TestFollowACommitAndCompare(t *testing.T) {
 	diff := ask[comparison](t, s, "compare_envs", map[string]any{"a": "staging", "b": "prod"})
 	if len(diff.Different) == 0 || diff.InSync == 0 {
 		t.Errorf("%d different, %d in sync; the demo has both", len(diff.Different), diff.InSync)
+	}
+}
+
+func TestAboutToShip(t *testing.T) {
+	s := connect(t)
+	got := ask[promotion](t, s, "about_to_ship", map[string]any{"from": "staging", "to": "prod"})
+	if len(got.Services) == 0 || len(got.Same) == 0 || got.Summary == "" {
+		t.Fatalf("%+v", got)
+	}
+	for _, svc := range got.Services {
+		if len(svc.Changes) == 0 || svc.Changes[0].Actor == "" || svc.Compare == "" || svc.Current == svc.Next {
+			t.Errorf("%+v", svc)
+		}
+	}
+	if text, failed := call(t, s, "about_to_ship", map[string]any{"from": "prod", "to": "prod"}); !failed || !strings.Contains(text, "distinct") {
+		t.Errorf("one environment twice: %q", text)
 	}
 }
 

@@ -119,6 +119,9 @@ func (a *csAccum) add(e model.Event, envReached bool) {
 	}
 	if r := titleRank(e.Kind); r > a.titleRank || (r == a.titleRank && a.title == "") {
 		a.title, a.titleRank = e.Title, r
+		if m := mergedTitle.FindStringSubmatch(e.Title); m != nil {
+			a.title = m[3] // the change's own title, without "PR #12 merged: "
+		}
 	}
 	a.services.add(e.Service)
 	a.owners.add(e.Owner)
@@ -259,6 +262,15 @@ func Changesets(ctx context.Context, st *store.Store, tags *normalize.TagResolve
 	joinChanges(evs, tags, func(key, sha string, e model.Event) {
 		get(key, sha).add(e, e.Kind == model.KindDeploy && e.Status == model.StatusSucceeded)
 	})
+	// The pull request a listed change came from brings its title and author. Not
+	// part of joinChanges, where it would move the start of lead time.
+	for _, e := range evs {
+		if e.Kind == model.KindMerge && hexRef.MatchString(e.Ref) && intentSha(e, tags) == "" {
+			if g := groups[short(e.Ref)]; g != nil {
+				g.add(e, false)
+			}
+		}
+	}
 
 	out := make([]Changeset, 0, len(groups))
 	for _, g := range groups {

@@ -22,15 +22,15 @@ var liveChanges = []struct{ service, title string }{
 	{"catalog", "fix: hide products that are sold out"},
 }
 
-// liveStages are the stops of one change: its build, then each environment. A
-// stop takes two steps, started and succeeded.
+// liveStages are the stops of one change once it is merged: its build, then each
+// environment. A stop takes two steps, started and succeeded.
 var liveStages = []string{"build", "dev", "staging", "prod"}
 
 // LiveSteps is how many steps take one change to prod.
-const LiveSteps = 8
+const LiveSteps = 9
 
 // Live is the step-th thing to happen after the seeded history: one change at a
-// time goes from build to prod.
+// time goes from its merge to prod.
 func Live(now time.Time, run string, step int) generic.Request {
 	n := step / LiveSteps
 	change := liveChanges[n%len(liveChanges)]
@@ -44,7 +44,14 @@ func Live(now time.Time, run string, step int) generic.Request {
 		artifact = fmt.Sprintf("ghcr.io/%s/%s:sha-%s", repo, change.service, sha[:7])
 	}
 
-	stage := liveStages[step%LiveSteps/2]
+	step %= LiveSteps
+	if step == 0 {
+		r := merge(run, change.service, sha, title, 301+n, now, actors[(n+1)%len(actors)])
+		r.DedupKey = fmt.Sprintf("demo:%s:live:%d:merge", run, n)
+		return r
+	}
+	step--
+	stage := liveStages[step/2]
 	var r generic.Request
 	if stage == "build" {
 		r = request(run, stage, change.service, now, generic.Request{

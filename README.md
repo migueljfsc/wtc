@@ -97,6 +97,12 @@ what ran three days ago.
   <img src="docs/assets/diff-light.webp" alt="Versions per service across dev, staging and prod: joined bars run the same version, outlined ones are behind">
 </picture>
 
+### What am I about to ship?
+
+`wtc pending staging prod` lists the pull requests a promotion would bring to prod,
+who made them and how they have done in staging. `--markdown` makes it
+[ready for the promotion PR](docs/setup/pending.md).
+
 ### How is this service doing?
 
 Versions, deploys and alerts on one time axis, delivery time, and what is still
@@ -217,7 +223,7 @@ server opens the database. The schema and the API are described in
 | [Portal](docs/setup/portal.md) | [DORA metrics](docs/setup/dora.md) | [Retention](docs/setup/retention.md) |
 | [Many clusters](docs/setup/multi-cluster.md) | [Ownership](docs/setup/ownership.md) | [Backups](docs/setup/backup.md), [export](docs/setup/export.md) |
 | [Build reports from CI](docs/setup/gha-report-step.md) | [Schema and API](docs/SPEC.md) | [Postgres](docs/setup/postgres.md) |
-| [AI assistants](docs/setup/mcp.md) | | |
+| [AI assistants](docs/setup/mcp.md) | [Before you promote](docs/setup/pending.md) | |
 
 Working on wtc itself: the [engine](internal/README.md), the
 [portal](ui/README.md), the [live demo](deploy/demo/README.md), the [demo services](demo/README.md), the

@@ -52,6 +52,8 @@ func New(wtc *client.Client, version string) *mcp.Server {
 		"Rank the changes that came before an alert or a moment, most suspicious first, with reasons, and the last version that ran without alerts.", t.likelyCauses)
 	add(s, "changes", "Changes on their way",
 		"List commits with how far each has got through the environments. Set not_yet_in to see what waits for an environment.", t.changes)
+	add(s, "about_to_ship", "About to ship",
+		"What promoting one environment to another would ship: per service, the merged changes and authors, and alerts or failures of the new version so far.", t.aboutToShip)
 	add(s, "delivery_metrics", "Delivery metrics",
 		"DORA metrics per environment and team: change failure rate, time to recover, lead time.", t.deliveryMetrics)
 	add(s, "source_health", "Source health",
@@ -236,6 +238,23 @@ func (t tools) changes(ctx context.Context, in changesInput) (any, error) {
 	}
 	limit := clampLimit(in.Limit)
 	return changeList{Changes: viewChanges(sets[:min(limit, len(sets))]), More: len(sets) > limit}, nil
+}
+
+type aboutToShipInput struct {
+	From    string `json:"from" jsonschema:"environment to promote, such as staging"`
+	To      string `json:"to" jsonschema:"environment it would go to, such as prod"`
+	Service string `json:"service,omitempty" jsonschema:"service name; several separated by commas"`
+	Owner   string `json:"owner,omitempty" jsonschema:"owning team"`
+}
+
+func (t tools) aboutToShip(ctx context.Context, in aboutToShipInput) (any, error) {
+	params := url.Values{"from": {in.From}, "to": {in.To}}
+	setAll(params, map[string]string{"service": in.Service, "owner": in.Owner})
+	r, err := t.wtc.Pending(ctx, params)
+	if err != nil {
+		return nil, err
+	}
+	return viewPromotion(&r.PendingReport), nil
 }
 
 type deliveryMetricsInput struct {

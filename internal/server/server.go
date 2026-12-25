@@ -259,6 +259,7 @@ func (s *Server) apiRoutes() []apiRoute {
 		{"GET", "/export", http.HandlerFunc(s.handleExport)},
 		{"GET", "/backup", http.HandlerFunc(s.handleBackup)},
 		{"GET", "/diff", http.HandlerFunc(s.handleDiff)},
+		{"GET", "/pending", http.HandlerFunc(s.handlePending)},
 		{"GET", "/handoff", http.HandlerFunc(s.handleHandoff)},
 		{"GET", "/stats/activity", http.HandlerFunc(s.handleStatsActivity)},
 		{"GET", "/stats/deploys", http.HandlerFunc(s.handleStatsDeploys)},

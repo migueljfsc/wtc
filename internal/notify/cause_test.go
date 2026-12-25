@@ -88,17 +88,6 @@ func TestSlackNamesTheCause(t *testing.T) {
 	}
 }
 
-func TestSpan(t *testing.T) {
-	for d, want := range map[time.Duration]string{
-		20 * time.Second: "less than a minute", 12*time.Minute + 40*time.Second: "12 min", 119 * time.Minute: "119 min",
-		2 * time.Hour: "2 h", 47 * time.Hour: "47 h", 73 * time.Hour: "3 days",
-	} {
-		if got := span(d); got != want {
-			t.Errorf("span(%s) = %q, want %q", d, got, want)
-		}
-	}
-}
-
 // received starts a sink and returns the bodies it gets.
 func received(t *testing.T) (url string, bodies <-chan []byte) {
 	t.Helper()

@@ -32,7 +32,7 @@ const eventColumns = `id, ts, ingested_at, source, kind, status, env, cluster,
 const aggColumns = `id, ts, ingested_at, source, kind, status, env, cluster,
 	namespace, service, repo, owner, actor, ref, artifact, title, url,
 	duration_ms, dedup_key,
-	CASE WHEN kind IN ('merge', 'push') THEN payload END, NULL`
+	CASE WHEN kind IN ('merge', 'push', 'rollback') THEN payload END, NULL`
 
 // Filter selects events for ListEvents. Zero values mean "no constraint".
 type Filter struct {

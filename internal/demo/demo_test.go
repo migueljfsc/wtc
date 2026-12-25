@@ -163,10 +163,16 @@ func TestLive(t *testing.T) {
 		if err != nil {
 			t.Fatalf("step %d: %v", step, err)
 		}
-		if ev.Kind == model.KindBuild && step%LiveSteps == 0 && titles[r.Title] {
+		if ev.Kind == model.KindMerge && titles[r.Title] {
 			t.Errorf("step %d: %q is not a new change", step, r.Title)
 		}
 		titles[r.Title] = true
+		if first := step%LiveSteps == 0; first != (ev.Kind == model.KindMerge) {
+			t.Errorf("step %d is a %s", step, ev.Kind)
+		}
+		if ev.Kind == model.KindMerge {
+			continue // over at once
+		}
 		was, seen := rows[r.DedupKey]
 		if started := r.Status == string(model.StatusStarted); started == seen || (seen && was != string(model.StatusStarted)) {
 			t.Errorf("step %d: %q goes from %q to %q", step, r.Title, was, r.Status)

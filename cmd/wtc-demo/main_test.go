@@ -155,8 +155,10 @@ func TestErrorsReachThePage(t *testing.T) {
 func TestLiveChangesAreStreamed(t *testing.T) {
 	l, serve := start(t)
 	r := ask(t, serve, "GET", "/api/v1/stream", "")
-	if err := l.next(time.Now()); err != nil {
-		t.Fatal(err)
+	for range 2 { // the merge, then its build
+		if err := l.next(time.Now()); err != nil {
+			t.Fatal(err)
+		}
 	}
 	for got := ""; !strings.Contains(got, `"kind":"build"`); {
 		select {

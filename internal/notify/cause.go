@@ -56,7 +56,7 @@ func causeLine(alert model.Event, c *query.Cause, title string, escape func(stri
 	if e.Actor != "" {
 		title += " by " + escape(e.Actor)
 	}
-	when := span(alert.Began().Sub(e.TS)) + " before"
+	when := model.Span(alert.Began().Sub(e.TS)) + " before"
 	if e.Status == model.StatusFailed || e.Status == model.StatusDegraded {
 		when = string(e.Status) + " " + when
 	}
@@ -75,7 +75,7 @@ func noCauseLine(alert model.Event, c *query.Cause, escape func(string) string) 
 	if where == "" {
 		where = alert.Service
 	}
-	return fmt.Sprintf("No change to %s in the %s before.", escape(where), span(time.Duration(c.WindowMS)*time.Millisecond))
+	return fmt.Sprintf("No change to %s in the %s before.", escape(where), model.Span(time.Duration(c.WindowMS)*time.Millisecond))
 }
 
 // slackText is an event's line, followed for an explained alert by quoted lines
@@ -98,7 +98,7 @@ func slackText(dl delivery) string {
 		}
 		if q := c.LastQuiet; q != nil {
 			lines = append(lines, fmt.Sprintf("*Last version without alerts:* %s, ran %s",
-				slackEscape(q.Version), span(time.Duration(q.RanMS)*time.Millisecond)))
+				slackEscape(q.Version), model.Span(time.Duration(q.RanMS)*time.Millisecond)))
 		}
 	}
 	if dl.investigate != "" {
@@ -115,19 +115,5 @@ func grafanaCause(dl delivery) string {
 		return "<br/>" + noCauseLine(dl.ev, c, html.EscapeString)
 	default:
 		return "<br/>Likely cause: " + causeLine(dl.ev, c, html.EscapeString(c.Event.Title), html.EscapeString)
-	}
-}
-
-// span writes a duration the way people say it.
-func span(d time.Duration) string {
-	switch {
-	case d < time.Minute:
-		return "less than a minute"
-	case d < 2*time.Hour:
-		return fmt.Sprintf("%d min", d/time.Minute)
-	case d < 48*time.Hour:
-		return fmt.Sprintf("%d h", d/time.Hour)
-	default:
-		return fmt.Sprintf("%d days", d/(24*time.Hour))
 	}
 }

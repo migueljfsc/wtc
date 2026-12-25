@@ -95,6 +95,31 @@ type quiet struct {
 	Ran      string    `json:"ran"`
 }
 
+type promotion struct {
+	Summary  string     `json:"summary"`
+	Services []shipment `json:"services"`
+	Same     []string   `json:"same_in_both"`
+	OnlyInTo []string   `json:"nothing_to_promote,omitempty"`
+}
+
+type shipment struct {
+	Service string    `json:"service"`
+	Current string    `json:"current_version,omitempty"`
+	Next    string    `json:"next_version"`
+	Age     string    `json:"age,omitempty"`
+	Changes []shipped `json:"changes"`
+	Remarks []string  `json:"remarks,omitempty"` // gaps in the list, alerts, failures
+	Compare string    `json:"compare_url,omitempty"`
+}
+
+type shipped struct {
+	Number string `json:"number"`
+	Title  string `json:"title"`
+	Actor  string `json:"actor,omitempty"`
+	URL    string `json:"url,omitempty"`
+	Unsure bool   `json:"may_not_affect_service,omitempty"`
+}
+
 type changeList struct {
 	Changes []change `json:"changes"`
 	More    bool     `json:"more,omitempty"`
@@ -196,6 +221,21 @@ func viewCauses(r query.BlastReport) causes {
 	}
 	if q := r.LastQuiet; q != nil {
 		out.LastQuiet = &quiet{q.Version, q.Event.TS, (time.Duration(q.RanMS) * time.Millisecond).Round(time.Minute).String()}
+	}
+	return out
+}
+
+func viewPromotion(r *query.PendingReport) promotion {
+	out := promotion{Summary: r.Headline(), Services: []shipment{}, Same: r.Same, OnlyInTo: r.OnlyInTo}
+	for _, s := range r.Services {
+		v := shipment{
+			Service: s.Service, Current: s.Current, Next: s.Next, Age: r.Age(s),
+			Changes: []shipped{}, Remarks: r.Remarks(s), Compare: s.CompareURL,
+		}
+		for _, c := range s.Changes {
+			v.Changes = append(v.Changes, shipped{c.Number, shorten(c.Title), c.Actor, c.URL, c.Unsure})
+		}
+		out.Services = append(out.Services, v)
 	}
 	return out
 }

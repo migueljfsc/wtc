@@ -147,6 +147,13 @@ func (c *Client) Diff(ctx context.Context, a, b string, at time.Time) (query.Dif
 	return out, err
 }
 
+// Pending fetches what promoting one environment to another would ship.
+func (c *Client) Pending(ctx context.Context, params url.Values) (server.PendingResponse, error) {
+	var out server.PendingResponse
+	err := c.do(ctx, http.MethodGet, "/api/pending?"+params.Encode(), nil, &out)
+	return out, err
+}
+
 // Around fetches the changes in a window before an instant (ts) or before
 // an event (id) — typically an alert.
 func (c *Client) Around(ctx context.Context, params url.Values) (server.EventsResponse, error) {

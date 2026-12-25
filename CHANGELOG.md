@@ -6,6 +6,12 @@ Notable changes to wtc. Format loosely follows [Keep a Changelog](https://keepac
 
 ### Added
 
+- **`wtc pending staging prod` lists what a promotion would ship.** Per service: the
+  merged pull requests and their authors, how long the new version has been in
+  staging, and the alerts and failures it had. `--markdown` makes it ready to paste
+  into the promotion PR. The portal's Diff page shows the same list, the API has
+  `GET /api/v1/pending`, and `wtc mcp` a new `about_to_ship` tool. See
+  [docs/setup/pending.md](docs/setup/pending.md).
 - **Alerts name their likely cause.** When an alert starts firing, the Slack message
   says which change probably set it off, who made it and which version last ran
   without alerts. Webhooks get the same in a new `cause` field, and Grafana
@@ -58,6 +64,8 @@ Notable changes to wtc. Format loosely follows [Keep a Changelog](https://keepac
 
 ### Changed
 
+- The Board and `wtc changes` show the title and author of the pull request a
+  change came from, not only the build's title and who deployed it.
 - **The portal has a new look and a new logo.** Color now shows how recent a
   change is, hot to cold from yellow to blue, on one fixed scale across every
   page. Red is reserved for open alerts and failures.

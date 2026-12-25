@@ -1,0 +1,385 @@
+package query
+
+import (
+	"context"
+	"path/filepath"
+	"slices"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/migueljfsc/wtc/internal/model"
+	"github.com/migueljfsc/wtc/internal/normalize"
+	"github.com/migueljfsc/wtc/internal/store"
+)
+
+// history builds a ledger of acme/api, hours before now.
+type history struct {
+	t  *testing.T
+	st *store.Store
+}
+
+var pnow = time.Date(2026, 7, 20, 12, 0, 0, 0, time.UTC)
+
+func newHistory(t *testing.T) history {
+	t.Helper()
+	st, err := store.Open(filepath.Join(t.TempDir(), "wtc.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = st.Close() })
+	return history{t, st}
+}
+
+// sha40 makes a full sha out of a short one.
+func sha40(s string) string { return s + strings.Repeat("0", 40-len(s)) }
+
+func (h history) put(name string, hours float64, kind model.Kind, mut func(*model.Event)) {
+	h.t.Helper()
+	ev := &model.Event{
+		ID: model.NewID(), TS: pnow.Add(-time.Duration(hours * float64(time.Hour))), IngestedAt: pnow,
+		Source: model.SourceGitHub, Kind: kind, Status: model.StatusSucceeded, Repo: "acme/api",
+		Title: name, DedupKey: name,
+	}
+	if mut != nil {
+		mut(ev)
+	}
+	if _, _, err := h.st.Ingest(context.Background(), ev); err != nil {
+		h.t.Fatalf("store %s: %v", name, err)
+	}
+}
+
+func (h history) pr(number, title, actor, sha string, hours float64, muts ...func(*model.Event)) {
+	h.put("PR #"+number+" merged: "+title, hours, model.KindMerge, func(e *model.Event) {
+		e.Actor, e.Ref, e.URL = actor, sha40(sha), "https://github.com/acme/api/pull/"+number
+		for _, m := range muts {
+			m(e)
+		}
+	})
+}
+
+func (h history) deploy(svc, env, sha string, hours float64, muts ...func(*model.Event)) {
+	h.put(svc+env+sha+time.Duration(hours*float64(time.Hour)).String(), hours, model.KindDeploy, func(e *model.Event) {
+		e.Source, e.Service, e.Env, e.Repo = model.SourceFlux, svc, env, ""
+		e.Artifact = "ghcr.io/acme/" + svc + ":sha-" + sha
+		for _, m := range muts {
+			m(e)
+		}
+	})
+}
+
+func (h history) pending(scope store.AggScope) *PendingReport {
+	h.t.Helper()
+	tags, err := normalize.NewTagResolver(nil)
+	if err != nil {
+		h.t.Fatal(err)
+	}
+	r, err := Pending(context.Background(), h.st, tags, PendingInput{From: "staging", To: "prod", Now: pnow, Scope: scope})
+	if err != nil {
+		h.t.Fatal(err)
+	}
+	return r
+}
+
+func (h history) only() PendingService {
+	h.t.Helper()
+	r := h.pending(store.AggScope{})
+	if len(r.Services) != 1 {
+		h.t.Fatalf("%d services: %+v", len(r.Services), r)
+	}
+	return r.Services[0]
+}
+
+func numbers(s PendingService) []string {
+	out := []string{}
+	for _, c := range s.Changes {
+		out = append(out, c.Number)
+	}
+	return out
+}
+
+func service(name string) func(*model.Event) { return func(e *model.Event) { e.Service = name } }
+
+const bump = `{"image_bumps":[{"file":"overlays/prod/kustomization.yaml","old":"sha-0000000","new":"sha-aaa1111"}]}`
+
+func TestPendingListsWhatWasMergedBetween(t *testing.T) {
+	h := newHistory(t)
+	h.pr("1", "old", "zoe", "0001111", 90)
+	h.pr("2", "in prod", "alice", "aaa1111", 80)
+	h.pr("3", "feat: rate limit", "bob", "bbb2222", 30)
+	h.pr("4", "promote api", "bob", "ccc3333", 25, func(e *model.Event) { e.Payload = bump })
+	h.pr("5", "fix: round tax", "alice", "ddd4444", 10)
+	h.put("fix: round tax (#5)", 10, model.KindPush, func(e *model.Event) { e.Ref = sha40("ddd4444") })
+	h.pr("6", "after staging", "zoe", "eee5555", 2)
+	h.pr("9", "another repo", "zoe", "fff6666", 20, func(e *model.Event) { e.Repo = "acme/web" })
+	h.deploy("api", "prod", "aaa1111", 70)
+	h.deploy("api", "staging", "bbb2222", 28)
+	h.deploy("api", "staging", "ddd4444", 5)
+
+	s := h.only()
+	if got := numbers(s); !slices.Equal(got, []string{"#5", "#3"}) {
+		t.Fatalf("changes %v, want #5 and #3, newest first", got)
+	}
+	if c := s.Changes[0]; c.Title != "fix: round tax" || c.Actor != "alice" || c.URL != "https://github.com/acme/api/pull/5" {
+		t.Errorf("change = %+v", c)
+	}
+	if s.Service != "api" || s.Repo != "acme/api" || s.Current != "sha-aaa1111" || s.Next != "sha-ddd4444" || s.Back || !s.Complete || s.Total != 2 || s.OtherCommits != 0 {
+		t.Errorf("service = %+v", s)
+	}
+	if want := "https://github.com/acme/api/compare/" + sha40("aaa1111") + "..." + sha40("ddd4444"); s.CompareURL != want {
+		t.Errorf("compare = %s", s.CompareURL)
+	}
+	if s.Since == nil || !s.Since.Equal(pnow.Add(-5*time.Hour)) || len(s.Notes) != 0 {
+		t.Errorf("since %v, notes %v", s.Since, s.Notes)
+	}
+}
+
+func TestPendingSortsServices(t *testing.T) {
+	h := newHistory(t)
+	h.deploy("same", "staging", "aaa1111", 9)
+	h.deploy("same", "prod", "aaa1111", 5)
+	h.deploy("new", "staging", "bbb2222", 9)
+	h.deploy("legacy", "prod", "ccc3333", 9)
+	h.deploy("other", "dev", "ccc3333", 9)
+	r := h.pending(store.AggScope{})
+	if !slices.Equal(r.Same, []string{"same"}) || !slices.Equal(r.OnlyInTo, []string{"legacy"}) {
+		t.Errorf("same %v, only in prod %v", r.Same, r.OnlyInTo)
+	}
+	if len(r.Services) != 1 || r.Services[0].Service != "new" || r.Services[0].Current != "" || len(r.Services[0].Notes) != 1 {
+		t.Errorf("services %+v", r.Services)
+	}
+	if r := h.pending(store.AggScope{Services: []string{"same"}}); len(r.Services) != 0 || len(r.OnlyInTo) != 0 || len(r.Same) != 1 {
+		t.Errorf("scoped to one service: %+v", r)
+	}
+}
+
+func TestPendingFollowsManifestRevisions(t *testing.T) {
+	// Flux reports no image, only the manifests commit it applied.
+	noImage := func(rev string) func(*model.Event) {
+		return func(e *model.Event) { e.Artifact, e.Ref = "", sha40(rev) }
+	}
+	bumpTo := func(sha string) func(*model.Event) {
+		return func(e *model.Event) { e.Payload = strings.ReplaceAll(bump, "aaa1111", sha) }
+	}
+	h := newHistory(t)
+	h.pr("2", "in prod", "alice", "aaa1111", 80)
+	h.pr("3", "feat", "bob", "bbb2222", 30)
+	h.pr("7", "bump prod", "bob", "1112222", 70, bumpTo("aaa1111"))
+	h.pr("8", "bump staging", "bob", "3334444", 20, bumpTo("bbb2222"))
+	h.deploy("api", "prod", "x", 69, noImage("1112222"))
+	h.deploy("api", "staging", "y", 19, noImage("3334444"))
+	s := h.only()
+	if got := numbers(s); !slices.Equal(got, []string{"#3"}) || s.Current != "aaa1111" || s.Next != "bbb2222" {
+		t.Errorf("changes %v from %s to %s", got, s.Current, s.Next)
+	}
+
+	h.pr("10", "bump prod again", "bob", "5556666", 3, bumpTo("bbb2222"))
+	h.deploy("api", "prod", "z", 2, noImage("5556666"))
+	if r := h.pending(store.AggScope{}); len(r.Services) != 0 || !slices.Equal(r.Same, []string{"api"}) {
+		t.Errorf("one commit under two revisions: %+v", r)
+	}
+}
+
+func TestPendingSaysWhenItIsntSure(t *testing.T) {
+	t.Run("prod is older than the ledger", func(t *testing.T) {
+		h := newHistory(t)
+		h.pr("3", "feat", "bob", "bbb2222", 30)
+		h.deploy("api", "prod", "aaa1111", 70)
+		h.deploy("api", "staging", "bbb2222", 5)
+		if s := h.only(); s.Complete || !slices.Equal(numbers(s), []string{"#3"}) || len(s.Notes) != 1 {
+			t.Errorf("%+v", s)
+		}
+	})
+	t.Run("staging goes back", func(t *testing.T) {
+		h := newHistory(t)
+		h.pr("2", "older", "alice", "aaa1111", 80)
+		h.pr("3", "newer", "bob", "bbb2222", 30)
+		h.deploy("api", "prod", "bbb2222", 20)
+		h.deploy("api", "staging", "aaa1111", 5)
+		s := h.only()
+		if !s.Back || !slices.Equal(numbers(s), []string{"#3"}) {
+			t.Errorf("%+v", s)
+		}
+		// Code hosts show nothing when the newer commit comes first.
+		if want := sha40("aaa1111") + "..." + sha40("bbb2222"); !strings.HasSuffix(s.CompareURL, want) {
+			t.Errorf("compare = %s, want …%s", s.CompareURL, want)
+		}
+	})
+	t.Run("a repo with several services", func(t *testing.T) {
+		h := newHistory(t)
+		h.pr("2", "in prod", "alice", "aaa1111", 80)
+		h.pr("3", "web only", "bob", "bbb2222", 30, service("web"))
+		h.pr("4", "shared", "bob", "ccc3333", 28)
+		h.pr("5", "api only", "bob", "ddd4444", 27, service("api"))
+		h.pr("6", "a name nothing is deployed under", "bob", "eee5555", 26, service("acme-api"))
+		h.deploy("api", "prod", "aaa1111", 70)
+		h.deploy("api", "staging", "eee5555", 5)
+		h.deploy("web", "prod", "bbb2222", 5)
+		h.deploy("web", "staging", "bbb2222", 6)
+		s := h.only()
+		if !slices.Equal(numbers(s), []string{"#6", "#5", "#4"}) {
+			t.Fatalf("changes %v", numbers(s))
+		}
+		if s.Changes[0].Unsure || s.Changes[1].Unsure || !s.Changes[2].Unsure {
+			t.Errorf("only the shared one may not affect api: %+v", s.Changes)
+		}
+	})
+	t.Run("a version that names no commit", func(t *testing.T) {
+		h := newHistory(t)
+		tag := func(v string) func(*model.Event) { return func(e *model.Event) { e.Artifact = "nginx:" + v } }
+		h.deploy("proxy", "prod", "", 70, tag("1.27"))
+		h.deploy("proxy", "staging", "", 5, tag("1.29"))
+		if s := h.only(); s.Current != "1.27" || s.Next != "1.29" || len(s.Changes) != 0 || s.Complete || len(s.Notes) != 1 {
+			t.Errorf("%+v", s)
+		}
+	})
+	t.Run("built from a commit nobody merged", func(t *testing.T) {
+		h := newHistory(t)
+		h.pr("2", "in prod", "alice", "aaa1111", 80)
+		h.pr("3", "feat", "bob", "bbb2222", 30)
+		h.put("Build #9 success (hotfix)", 10, model.KindBuild, func(e *model.Event) { e.Ref = sha40("ccc3333") })
+		h.deploy("api", "prod", "aaa1111", 70)
+		h.deploy("api", "staging", "ccc3333", 5)
+		if s := h.only(); len(s.Notes) != 1 || !strings.Contains(s.Notes[0], "branch") {
+			t.Errorf("%+v", s)
+		}
+	})
+}
+
+func TestPendingWithoutPullRequests(t *testing.T) {
+	t.Run("direct pushes", func(t *testing.T) {
+		h := newHistory(t)
+		for sha, hours := range map[string]float64{"aaa1111": 80, "bbb2222": 30, "ccc3333": 20} {
+			h.put("commit "+sha, hours, model.KindPush, func(e *model.Event) { e.Ref = sha40(sha) })
+		}
+		h.deploy("api", "prod", "aaa1111", 70)
+		h.deploy("api", "staging", "ccc3333", 5)
+		if got := numbers(h.only()); !slices.Equal(got, []string{"ccc3333", "bbb2222"}) {
+			t.Errorf("changes %v", got)
+		}
+	})
+	t.Run("pushes next to pull requests are counted", func(t *testing.T) {
+		h := newHistory(t)
+		h.pr("2", "in prod", "alice", "aaa1111", 80)
+		h.put("part of #3", 31, model.KindPush, func(e *model.Event) { e.Ref = sha40("1231231") })
+		h.pr("3", "feat", "bob", "bbb2222", 30)
+		h.deploy("api", "prod", "aaa1111", 70)
+		h.deploy("api", "staging", "bbb2222", 5)
+		if s := h.only(); !slices.Equal(numbers(s), []string{"#3"}) || s.OtherCommits != 1 || s.Total != 1 {
+			t.Errorf("%+v", s)
+		}
+	})
+	t.Run("builds stand in", func(t *testing.T) {
+		h := newHistory(t)
+		for sha, hours := range map[string]float64{"aaa1111": 80, "bbb2222": 30, "ccc3333": 20} {
+			h.put("built "+sha, hours, model.KindBuild, func(e *model.Event) { e.Ref = sha40(sha) })
+		}
+		h.deploy("api", "prod", "aaa1111", 70)
+		h.deploy("api", "staging", "ccc3333", 5)
+		if s := h.only(); !slices.Equal(numbers(s), []string{"ccc3333", "bbb2222"}) || !s.Complete {
+			t.Errorf("%+v", s)
+		}
+	})
+}
+
+func TestPendingSignals(t *testing.T) {
+	h := newHistory(t)
+	h.pr("2", "in prod", "alice", "aaa1111", 80)
+	h.pr("3", "feat", "bob", "bbb2222", 30)
+	h.deploy("api", "prod", "aaa1111", 70)
+	h.deploy("api", "staging", "aaa1111", 60)
+	h.deploy("api", "staging", "bbb2222", 8)
+	h.deploy("api", "staging", "bbb2222", 6) // reported again
+	failed := func(e *model.Event) { e.Status = model.StatusFailed }
+	h.deploy("api", "prod", "bbb2222", 4, failed)
+	h.deploy("api", "prod", "bbb2222", 3, failed)
+	alert := func(name, env, svc string, hours float64) {
+		h.put(name, hours, model.KindAlert, func(e *model.Event) { e.Env, e.Service, e.Status = env, svc, model.StatusStarted })
+	}
+	alert("before it", "staging", "api", 9)
+	alert("since", "staging", "api", 7)
+	alert("in prod", "prod", "api", 7)
+	alert("web", "staging", "web", 7)
+	build := func(name string, hours float64, st model.Status) {
+		h.put(name, hours, model.KindBuild, func(e *model.Event) { e.Ref, e.Status = sha40("bbb2222"), st })
+	}
+	build("Lint #1 failed (main)", 29, model.StatusFailed)
+	build("Lint #2 success (main)", 28, model.StatusSucceeded)
+	build("Tests #1 failed (main)", 29, model.StatusFailed)
+
+	s := h.only()
+	if s.Since == nil || !s.Since.Equal(pnow.Add(-8*time.Hour)) {
+		t.Errorf("in staging since %v, want its first deploy", s.Since)
+	}
+	if len(s.Alerts) != 1 || s.Alerts[0].Title != "since" {
+		t.Errorf("alerts %+v", s.Alerts)
+	}
+	if s.FailedDeploy == nil || !s.FailedDeploy.TS.Equal(pnow.Add(-3*time.Hour)) {
+		t.Errorf("failed deploy %+v", s.FailedDeploy)
+	}
+	if len(s.FailedBuilds) != 1 || s.FailedBuilds[0].Title != "Tests #1 failed (main)" {
+		t.Errorf("failed builds %+v", s.FailedBuilds)
+	}
+}
+
+func TestPendingRemarksOnAlerts(t *testing.T) {
+	ms := (12 * time.Minute).Milliseconds()
+	r := &PendingReport{From: "staging", To: "prod"}
+	got := r.Remarks(PendingService{Alerts: []model.Event{
+		{Title: "Slow firing on api", Status: model.StatusStarted},
+		{Title: "Slow resolved on api", Status: model.StatusSucceeded, DurationMS: &ms},
+		{Title: "Slow resolved on api", Status: model.StatusSucceeded},
+	}})
+	want := []string{
+		"Alert in staging since: Slow firing on api, still firing",
+		"Alert in staging since: Slow resolved on api, lasted 12 min",
+		"Alert in staging since: Slow resolved on api, over now",
+	}
+	if !slices.Equal(got, want) {
+		t.Errorf("got %q", got)
+	}
+}
+
+func TestPendingMarkdown(t *testing.T) {
+	h := newHistory(t)
+	h.pr("2", "in prod", "alice", "aaa1111", 80)
+	h.pr("3", "feat: *stars* for @everyone [x](http://evil)", "bob", "bbb2222", 30)
+	h.deploy("api", "prod", "aaa1111", 70)
+	h.deploy("api", "staging", "bbb2222", 5)
+	h.deploy("web", "prod", "ccc3333", 5)
+	h.deploy("web", "staging", "ccc3333", 6)
+	h.put("HighErrorRate firing", 4, model.KindAlert, func(e *model.Event) {
+		e.Env, e.Service, e.Status = "staging", "api", model.StatusStarted
+	})
+	want := "### staging to prod: 1 change in 1 service\n\n" +
+		"**api** `sha-aaa1111` → `sha-bbb2222`, in staging for 5 h ([compare](https://github.com/acme/api/compare/" + sha40("aaa1111") + "..." + sha40("bbb2222") + "))\n\n" +
+		"- [#3](https://github.com/acme/api/pull/3) feat: \\*stars\\* for @\u200beveryone \\[x\\](http://evil) (bob)\n" +
+		"- Alert in staging since: HighErrorRate firing, still firing\n\n" +
+		"The same in both: web.\n"
+	if got := h.pending(store.AggScope{}).Markdown(); got != want {
+		t.Errorf("got\n%s\nwant\n%s", got, want)
+	}
+}
+
+// The Board shows who wrote a change, not only who promoted it.
+func TestChangesetsCreditThePullRequest(t *testing.T) {
+	h := newHistory(t)
+	h.pr("3", "feat: rate limit", "bob", "bbb2222", 30)
+	h.put("Build #7 success (main)", 29, model.KindBuild, func(e *model.Event) { e.Ref, e.Actor = sha40("bbb2222"), "ci-bot" })
+	h.deploy("api", "prod", "bbb2222", 20, func(e *model.Event) { e.Actor = "alice" })
+	h.pr("4", "docs: never built", "zoe", "ccc3333", 10)
+	tags, err := normalize.NewTagResolver(nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	r, err := Changesets(context.Background(), h.st, tags, pnow.Add(-48*time.Hour), pnow, store.AggScope{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(r.Changesets) != 1 {
+		t.Fatalf("%d changes, want only the one that was built: %+v", len(r.Changesets), r.Changesets)
+	}
+	if c := r.Changesets[0]; c.Title != "feat: rate limit" || !slices.Equal(c.Actors, []string{"alice", "bob", "ci-bot"}) {
+		t.Errorf("title %q, actors %v", c.Title, c.Actors)
+	}
+}

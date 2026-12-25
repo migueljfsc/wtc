@@ -53,6 +53,7 @@ Keep the token out of config files you commit.
 | `what_changed` | events by time, environment, service, repo, team, person or text | `wtc log` |
 | `where_is` | how far a commit or image tag has got | `wtc where` |
 | `compare_envs` | which versions differ between two environments, now or in the past | `wtc diff` |
+| `about_to_ship` | the changes, authors and trouble so far that a promotion would bring | `wtc pending` |
 | `likely_causes` | the changes before an alert or a moment, ranked, with reasons | `wtc blast` |
 | `changes` | each commit's way to prod, and what still waits for an environment | `wtc changes` |
 | `delivery_metrics` | change failure rate, time to recover, lead time | `wtc dora` |

@@ -115,7 +115,7 @@ func (s *Store) LatestSucceededDeploys(ctx context.Context, envs []string, asOf 
 // EventsInWindow returns every event in [since, until], oldest-first and
 // uncapped — for aggregations that must see all rows, not a page. No kinds means
 // all of them; a zero until means no end. Events come without facts, and only
-// merges and pushes carry their payload.
+// merges, pushes and rollbacks (a merged revert is one) carry their payload.
 func (s *Store) EventsInWindow(ctx context.Context, since, until time.Time, kinds []model.Kind) ([]model.Event, error) {
 	where, args := `ts >= ?`, []any{model.FormatTS(since)}
 	if !until.IsZero() {

@@ -50,6 +50,7 @@ func newRootCmd() *cobra.Command {
 		newLogCmd(flags),
 		newWhereCmd(flags),
 		newDiffCmd(flags),
+		newPendingCmd(flags),
 		newHandoffCmd(flags),
 		newAroundCmd(flags),
 		newBlastCmd(flags),
