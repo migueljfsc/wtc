@@ -20,6 +20,7 @@ import (
 
 	"github.com/migueljfsc/wtc/internal/config"
 	"github.com/migueljfsc/wtc/internal/demo"
+	"github.com/migueljfsc/wtc/internal/ingest/generic"
 	"github.com/migueljfsc/wtc/internal/model"
 	"github.com/migueljfsc/wtc/internal/normalize"
 	"github.com/migueljfsc/wtc/internal/server"
@@ -109,8 +110,10 @@ func (l *ledger) next(now time.Time) error {
 	return l.record(demo.Live(now.UTC(), l.run, step))
 }
 
-// record posts an event the way any other tool would.
-func (l *ledger) record(event any) error {
+// record posts an event the way any other tool would. It leaves out the event's
+// address: the repos and tools in the story are made up, so it leads nowhere.
+func (l *ledger) record(event generic.Request) error {
+	event.URL = ""
 	body, err := json.Marshal(event)
 	if err != nil {
 		return err

@@ -175,3 +175,17 @@ func TestLiveChangesAreStreamed(t *testing.T) {
 		t.Fatal("the stream outlives the page's request")
 	}
 }
+
+// The repos and tools in the story are made up, so a link would lead to an error page.
+func TestNoLinksToMadeUpPlaces(t *testing.T) {
+	l, serve := start(t)
+	if err := l.next(time.Now()); err != nil { // a live merge
+		t.Fatal(err)
+	}
+	for _, path := range []string{"/api/v1/events?limit=1000", "/api/v1/pending?from=staging&to=prod"} {
+		r := ask(t, serve, "GET", path, "")
+		if body := r.body(t); r.status != 200 || strings.Contains(body, "acme.dev") || strings.Contains(body, "https://github.com/acme") {
+			t.Errorf("%s: status %d, or it links to a made-up place", path, r.status)
+		}
+	}
+}
