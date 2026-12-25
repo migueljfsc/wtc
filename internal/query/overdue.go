@@ -241,8 +241,8 @@ func (o *overdue) index() {
 				o.deploys[p] = append(o.deploys[p], e)
 			}
 		case model.KindMerge, model.KindPush, model.KindRollback, model.KindBuild:
-			if sha := firstBumpSha(e.Payload, o.tags); sha != "" && e.Ref != "" {
-				o.brings[short(e.Ref)] = append(o.brings[short(e.Ref)], promotion{e.Ref, e.Env, sha})
+			if firstBumpSha(e.Payload, o.tags) != "" && e.Ref != "" {
+				o.brings[short(e.Ref)] = append(o.brings[short(e.Ref)], promotionsOf(e, o.tags)...)
 			} else if _, known := o.made[short(e.Ref)]; !known && e.Ref != "" {
 				o.made[short(e.Ref)] = e.TS
 			}
@@ -254,12 +254,7 @@ func (o *overdue) lasting(env string) bool { return env != "" && !o.preview.Matc
 
 // brought is the app commit that the event's manifests revision brings to its env.
 func (o *overdue) brought(e model.Event) string {
-	for _, p := range o.brings[short(e.Ref)] {
-		if refsMatch(p.ref, e.Ref) && sameEnv(p.env, e.Env) {
-			return p.sha
-		}
-	}
-	return ""
+	return promotedSha(o.brings[short(e.Ref)], e)
 }
 
 // version identifies what a deploy brought, comparable between environments. "" =
@@ -307,10 +302,15 @@ func (o *overdue) notDeployed() []OverdueItem {
 		deployed.add(p.service)
 	}
 	bumps := map[place][]model.Event{}
-	for _, e := range o.events {
-		if reporting[e.Env] && deployed[e.Service] && e.Kind != model.KindDeploy && len(bumpedTags(e.Payload)) > 0 {
-			p := place{e.Service, e.Env}
-			bumps[p] = append(bumps[p], e)
+	for _, merged := range o.events {
+		if merged.Kind == model.KindDeploy {
+			continue
+		}
+		for _, e := range byPlace(merged) {
+			if reporting[e.Env] && deployed[e.Service] && len(bumpedTags(e.Payload)) > 0 {
+				p := place{e.Service, e.Env}
+				bumps[p] = append(bumps[p], e)
+			}
 		}
 	}
 

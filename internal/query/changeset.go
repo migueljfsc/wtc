@@ -2,7 +2,6 @@ package query
 
 import (
 	"context"
-	"encoding/json"
 	"maps"
 	"slices"
 	"sort"
@@ -101,6 +100,7 @@ type csAccum struct {
 	firstTS   time.Time
 	lastTS    time.Time
 	events    int
+	last      string // id of the event added last, which can come once per place
 	failed    bool
 	deployed  bool
 	builds    map[workflow]model.Event // latest run per workflow
@@ -148,7 +148,10 @@ func (a *csAccum) add(e model.Event, envReached bool) {
 	if e.TS.After(a.lastTS) {
 		a.lastTS = e.TS
 	}
-	a.events++
+	if e.ID != a.last {
+		a.events++
+		a.last = e.ID
+	}
 	if e.Status == model.StatusFailed || e.Status == model.StatusDegraded {
 		a.failed = true
 	}
@@ -332,7 +335,8 @@ func Changesets(ctx context.Context, st *store.Store, tags *normalize.TagResolve
 // joinChanges works out which app commit each event belongs to, and calls visit
 // with that commit's short sha, the longest form this event knows, and the event.
 // Intents and builds come first, in the order given, then deploys. Events that
-// lead to no commit are skipped.
+// lead to no commit are skipped, and one that sets tags in several places is visited
+// for each.
 func joinChanges(evs []model.Event, tags *normalize.TagResolver, img *images, visit func(key, sha string, e model.Event)) {
 	known := set{}                         // short shas visited so far
 	promotions := map[string][]promotion{} // by short manifests revision
@@ -350,15 +354,18 @@ func joinChanges(evs []model.Event, tags *normalize.TagResolver, img *images, vi
 		default:
 			continue
 		}
-		sha := intentSha(e, tags)
-		if sha == "" {
-			continue
-		}
-		key := short(sha)
-		known.add(key)
-		visit(key, sha, e)
-		if e.Ref != "" && !refsMatch(e.Ref, sha) {
-			promotions[short(e.Ref)] = append(promotions[short(e.Ref)], promotion{e.Ref, e.Env, key})
+		for _, e := range byPlace(e) {
+			sha := intentSha(e, tags)
+			if sha == "" {
+				promotions[short(e.Ref)] = append(promotions[short(e.Ref)], promotionsOf(e, tags)...)
+				continue
+			}
+			key := short(sha)
+			known.add(key)
+			visit(key, sha, e)
+			if e.Ref != "" && !refsMatch(e.Ref, sha) {
+				promotions[short(e.Ref)] = append(promotions[short(e.Ref)], promotion{e.Ref, place{e.Service, e.Env}, key})
+			}
 		}
 	}
 
@@ -371,11 +378,7 @@ func joinChanges(evs []model.Event, tags *normalize.TagResolver, img *images, vi
 			sha = tags.Resolve(img.tag(d))
 		}
 		if sha == "" {
-			for _, p := range promotions[short(d.Ref)] {
-				if refsMatch(p.ref, d.Ref) && sameEnv(p.env, d.Env) {
-					sha = p.sha
-				}
-			}
+			sha = promotedSha(promotions[short(d.Ref)], d)
 		}
 		if sha == "" && hexRef.MatchString(d.Ref) && known[short(d.Ref)] {
 			sha = d.Ref
@@ -387,9 +390,6 @@ func joinChanges(evs []model.Event, tags *normalize.TagResolver, img *images, vi
 		visit(short(sha), sha, d)
 	}
 }
-
-// promotion is a manifests revision that brings an app commit to an env.
-type promotion struct{ ref, env, sha string }
 
 // sameEnv reports whether two envs can be one: "" is unknown.
 func sameEnv(a, b string) bool { return a == "" || b == "" || a == b }
@@ -413,23 +413,9 @@ func intentSha(e model.Event, tags *normalize.TagResolver) string {
 	return ""
 }
 
-// imageBumps lists the image-tag changes that a merge or push payload carries.
-func imageBumps(payload string) []enrich.ImageBump {
-	if payload == "" {
-		return nil
-	}
-	var p struct {
-		ImageBumps []enrich.ImageBump `json:"image_bumps"`
-	}
-	if err := json.Unmarshal([]byte(payload), &p); err != nil {
-		return nil // not a payload of ours
-	}
-	return p.ImageBumps
-}
-
 // bumpedTags lists the image tags a merge or push payload introduces.
 func bumpedTags(payload string) []string {
-	bumps := imageBumps(payload)
+	bumps := enrich.Recorded(&model.Event{Payload: payload})
 	tags := make([]string, 0, len(bumps))
 	for _, b := range bumps {
 		tags = append(tags, b.New)

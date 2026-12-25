@@ -6,6 +6,11 @@ Notable changes to wtc. Format loosely follows [Keep a Changelog](https://keepac
 
 ### Added
 
+- **A pull request that changes several environments or services** gives each of them its
+  own image tag in `wtc diff`, `where`, `pending`, `overdue`, DORA and the portal. The
+  path rules now run for every file that sets a tag. Only the first match counted
+  before, and environments fell back to `same commit`. Pull requests recorded earlier
+  stay as they are.
 - **`wtc doctor` and the portal say which sources don't get through, and why**: a poller
   whose token is wrong, deliveries refused because of a wrong key, and sources that are
   set up but have sent nothing yet. All of these used to look like a source that isn't
@@ -163,7 +168,6 @@ Notable changes to wtc. Format loosely follows [Keep a Changelog](https://keepac
   effect. Configs that still set it keep loading.
 
 ### Fixed
-
 - `wtc where` listed an environment that had only got the manifests of another one's
   promotion, if the tag it ran holds no commit, such as `bootstrap` or `1.4.0`.
 - **`wtc dora` and the portal count new versions, not every commit Flux or Argo CD

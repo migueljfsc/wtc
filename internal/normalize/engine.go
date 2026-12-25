@@ -201,21 +201,8 @@ func NewEngine(rules []Rule, opts ...EngineOption) (*Engine, error) {
 // `wtc explain` can later replay the inference.
 func (e *Engine) Apply(ev *model.Event, f Facts) error {
 	preset := presetFields(ev)
-	for i := range e.rules {
-		r := &e.rules[i]
-		if !r.matches(f) {
-			continue
-		}
-		for field, tmpl := range r.set {
-			if !fieldEmpty(ev, field) {
-				continue // first-writer-wins
-			}
-			var b strings.Builder
-			if err := tmpl.Execute(&b, f); err != nil {
-				return fmt.Errorf("rule %d set %s: %w", i, field, err)
-			}
-			setField(ev, field, b.String())
-		}
+	if err := e.Infer(ev, f); err != nil {
+		return err
 	}
 	// repo is a raw source-side fact (owner/name), not an inference — persist it
 	// verbatim as the facet dimension. Rules never set it; flux leaves it empty
@@ -232,6 +219,27 @@ func (e *Engine) Apply(ev *model.Event, f Facts) error {
 	}
 	ev.Facts = EncodeFactsRecord(f, preset)
 	RedactEvent(ev)
+	return nil
+}
+
+// Infer only runs the rules over ev, filling unset fields.
+func (e *Engine) Infer(ev *model.Event, f Facts) error {
+	for i := range e.rules {
+		r := &e.rules[i]
+		if !r.matches(f) {
+			continue
+		}
+		for field, tmpl := range r.set {
+			if !fieldEmpty(ev, field) {
+				continue // first-writer-wins
+			}
+			var b strings.Builder
+			if err := tmpl.Execute(&b, f); err != nil {
+				return fmt.Errorf("rule %d set %s: %w", i, field, err)
+			}
+			setField(ev, field, b.String())
+		}
+	}
 	return nil
 }
 

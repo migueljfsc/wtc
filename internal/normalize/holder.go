@@ -26,6 +26,11 @@ func (h *EngineHolder) Apply(ev *model.Event, f Facts) error {
 	return h.p.Load().Apply(ev, f)
 }
 
+// Infer runs the current engine's rules against ev without recording anything.
+func (h *EngineHolder) Infer(ev *model.Event, f Facts) error {
+	return h.p.Load().Infer(ev, f)
+}
+
 // Swap installs a newly-built engine as the current one.
 func (h *EngineHolder) Swap(e *Engine) { h.p.Store(e) }
 

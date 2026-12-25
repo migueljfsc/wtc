@@ -29,10 +29,10 @@ const (
 // latest merge or push up to that commit set for the service in that environment, or
 // the one that the next replaced.
 type images struct {
-	bumps    []model.Event             // merges and pushes that set tags, oldest first
-	about    map[string][]model.Event  // by short sha
-	services set                       // names that deploys are known by
-	byName   map[string][]*model.Event // the bumps that matter to a service
+	bumps    [][]*bumped              // what each merge and push set, oldest first
+	about    map[string][]model.Event // by short sha
+	services set                      // names that deploys are known by
+	byName   map[string][][]*bumped   // the bumps that matter to a service
 	found    map[imageKey]image
 }
 
@@ -88,7 +88,7 @@ func imagesAmong(ctx context.Context, st *store.Store, events []model.Event, unt
 
 // newImages takes the deploys and all that is known about their commits.
 func newImages(ctx context.Context, st *store.Store, events []model.Event, until time.Time) (*images, error) {
-	i := &images{about: map[string][]model.Event{}, services: set{}, byName: map[string][]*model.Event{}, found: map[imageKey]image{}}
+	i := &images{about: map[string][]model.Event{}, services: set{}, byName: map[string][][]*bumped{}, found: map[imageKey]image{}}
 	gitops := false
 	for _, e := range events {
 		if e.Kind == model.KindDeploy {
@@ -102,8 +102,10 @@ func newImages(ctx context.Context, st *store.Store, events []model.Event, until
 	if !gitops {
 		return nil, nil
 	}
-	var err error
-	i.bumps, err = st.ImageBumps(ctx, until)
+	bumps, err := st.ImageBumps(ctx, until)
+	for n := range bumps {
+		i.bumps = append(i.bumps, bumpedPlaces(&bumps[n]))
+	}
 	return i, err
 }
 
@@ -147,7 +149,7 @@ func (i *images) find(d model.Event) image {
 	}
 
 	bumps := i.relevant(d.Service)
-	next := sort.Search(len(bumps), func(n int) bool { return bumps[n].TS.After(at) })
+	next := sort.Search(len(bumps), func(n int) bool { return bumps[n][0].event.TS.After(at) })
 	introduced := func(c enrich.ImageBump) string { return c.New }
 	replaced := func(c enrich.ImageBump) string { return c.Old }
 	if tag, b := nearest(slices.Backward(bumps[:next]), d, repo, introduced, replaced); tag != "" {
@@ -157,35 +159,49 @@ func (i *images) find(d model.Event) image {
 	return image{tag: tag}
 }
 
-// nearest goes through bumps until one is about the deploy's service and environment.
-// It returns the tag on the near side of it, "" when another one may have come between.
-func nearest(bumps iter.Seq2[int, *model.Event], d model.Event, repo string, near, far func(enrich.ImageBump) string) (string, *model.Event) {
+// nearest goes through merges and pushes until one sets a tag for the deploy's service
+// and environment. It returns the tag on the near side of it, "" when another one may
+// have come between.
+func nearest(bumps iter.Seq2[int, []*bumped], d model.Event, repo string, near, far func(enrich.ImageBump) string) (string, *model.Event) {
 	others := set{} // tags that something with another name moved on to or from
-	for _, b := range bumps {
-		tags, files := set{}, set{}
-		changes := imageBumps(b.Payload)
-		for _, c := range changes {
-			tags.add(near(c))
-			files.add(c.File)
+	for _, parts := range bumps {
+		// What is set for exactly this place counts, whatever else came with it: an
+		// overlay beats the base.
+		own := slices.IndexFunc(parts, func(b *bumped) bool { return b.place == place{d.Service, d.Env} })
+		if own >= 0 {
+			e, changes := parts[own].event, parts[own].changes()
+			tags := set{}
+			for _, c := range changes {
+				tags.add(near(c))
+			}
+			if len(tags) != 1 || others[near(changes[0])] {
+				return "", e
+			}
+			return near(changes[0]), e
 		}
-		switch {
-		case b.Service != d.Service:
-			if b.Repo != "" && repo != "" && b.Repo != repo || b.Env != "" && b.Env != d.Env {
+		for _, b := range parts {
+			e := b.event
+			if b.place.service == d.Service {
+				files := set{}
+				if !b.sure {
+					for _, c := range b.changes() {
+						files.add(c.File)
+					}
+				}
+				if b.place.env == "" || len(files) > 1 {
+					return "", e // it may have changed this environment's tag, too
+				}
 				continue
 			}
-			if b.Service == "" || len(changes) == 0 {
-				return "", b // may well be about this service
+			if e.Repo != "" && repo != "" && e.Repo != repo || b.place.env != "" && b.place.env != d.Env {
+				continue
 			}
-			for _, c := range changes {
+			if b.place.service == "" || len(b.changes()) == 0 {
+				return "", e // may well be about this service
+			}
+			for _, c := range b.changes() {
 				others.add(far(c))
 			}
-		case b.Env == d.Env:
-			if len(tags) != 1 || others[near(changes[0])] {
-				return "", b
-			}
-			return near(changes[0]), b
-		case b.Env == "" || len(files) > 1:
-			return "", b // it may have changed this environment's tag, too
 		}
 	}
 	return "", nil
@@ -193,13 +209,18 @@ func nearest(bumps iter.Seq2[int, *model.Event], d model.Event, repo string, nea
 
 // relevant are the bumps about a service, and those that don't say whose they are:
 // a Flux image automation can have any name.
-func (i *images) relevant(service string) []*model.Event {
+func (i *images) relevant(service string) [][]*bumped {
 	out, ok := i.byName[service]
 	if !ok {
-		for n := range i.bumps {
-			b := &i.bumps[n]
-			if b.Service == service || b.Service == "" || b.Source == model.SourceFlux && !i.services[b.Service] {
-				out = append(out, b)
+		for _, all := range i.bumps {
+			var parts []*bumped
+			for _, b := range all {
+				if s := b.place.service; s == service || s == "" || b.event.Source == model.SourceFlux && !i.services[s] {
+					parts = append(parts, b)
+				}
+			}
+			if len(parts) > 0 {
+				out = append(out, parts)
 			}
 		}
 		i.byName[service] = out

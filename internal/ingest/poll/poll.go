@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/migueljfsc/wtc/internal/capture"
+	"github.com/migueljfsc/wtc/internal/ingest/enrich"
 	"github.com/migueljfsc/wtc/internal/metrics"
 	"github.com/migueljfsc/wtc/internal/normalize"
 	"github.com/migueljfsc/wtc/internal/store"
@@ -121,6 +122,9 @@ func (p *Poller) Resource(ctx context.Context, repo, resource, watermarkKey stri
 
 // Ingest applies the rules to one event and stores it.
 func (p *Poller) Ingest(ctx context.Context, ef normalize.EventFacts) error {
+	if err := enrich.Place(p.Engine, ef); err != nil {
+		p.Log.Error("rules for the image tags", "dedup_key", ef.Event.DedupKey, "error", err)
+	}
 	if err := p.Engine.Apply(ef.Event, ef.Facts); err != nil {
 		// Rules failing must not drop the event; it lands unenriched.
 		p.Log.Error("rules apply", "dedup_key", ef.Event.DedupKey, "error", err)

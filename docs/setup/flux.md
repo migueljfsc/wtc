@@ -67,8 +67,8 @@ for. `wtc diff`, `where`, `pending` and the portal therefore look for the last m
 pull request or image automation push that set the image tag of that service in that
 environment. They need three things:
 
-- the GitHub or GitLab poller or webhook for the repo, with an API token, since the
-  tags come from the pull request's diff
+- the GitHub or GitLab poller for the repo, since the tags come from the pull request's
+  diff, which a webhook doesn't have. The webhook can be on as well
 - rules that give those pull requests an environment and a service:
 
   ```yaml
@@ -79,8 +79,13 @@ environment. They need three things:
 
 - the same service name on the Flux deploys
 
-If the tag can't be told, for example because one pull request changed several
-environments, wtc compares the commits and says `same commit` instead of `in sync`. A
+One pull request can change several environments and services: the rules run for each
+file that sets a tag, so give every overlay its own path rule. In a repo with several
+services, let rules set the service by path, too, or name it in the same rule as the
+environment. The pull request itself is listed under the first ones that match.
+
+If the tag can't be told, for example because it is set in a `base` that all overlays
+share, wtc compares the commits and says `same commit` instead of `in sync`. A
 HelmRelease has its chart's version, and two with the same one show `same chart`. A tag
 that somebody pushes to the branch without a pull request stays unnoticed.
 

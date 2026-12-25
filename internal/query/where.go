@@ -166,7 +166,9 @@ func Where(ctx context.Context, st *store.Store, tags *normalize.TagResolver, in
 			if refsMatch(in.Ref, applied.Ref) {
 				intent = in
 			}
-			if env != "" && in.Env == env && !in.TS.After(applied.TS) && promotes(*in, tags, r.Sha) {
+			if env != "" && !in.TS.After(applied.TS) && slices.ContainsFunc(byPlace(*in), func(part model.Event) bool {
+				return part.Env == env && promotes(part, tags, r.Sha)
+			}) {
 				promotion = in
 			}
 		}
@@ -194,6 +196,35 @@ func Where(ctx context.Context, st *store.Store, tags *normalize.TagResolver, in
 	return r, nil
 }
 
+// placedIntents are the intents, once for every place they set tags in.
+func (r *WhereReport) placedIntents() []model.Event {
+	var out []model.Event
+	for _, in := range r.Intents {
+		out = append(out, byPlace(in)...)
+	}
+	return out
+}
+
+// brings reports whether the commit of a deploy holds a promotion of the sha for it.
+// Tags of its own service decide, if there are any.
+func brings(placed []model.Event, d model.Event, tags *normalize.TagResolver, sha string) bool {
+	some, own, ownBrings := false, false, false
+	for _, in := range placed {
+		if !refsMatch(in.Ref, d.Ref) || !sameEnv(in.Env, d.Env) {
+			continue
+		}
+		found := promotes(in, tags, sha)
+		some = some || found
+		if in.Service == d.Service {
+			own, ownBrings = true, ownBrings || found
+		}
+	}
+	if own {
+		return ownBrings
+	}
+	return some
+}
+
 // promotes reports whether an intent brings the sha to its env, or is itself the
 // commit asked for and brings something else there.
 func promotes(in model.Event, tags *normalize.TagResolver, sha string) bool {
@@ -206,7 +237,7 @@ const skippedMax = 200
 // addSkipped finds the deploys of promotions that were never applied by themselves
 // because the next commit came first. That one holds the promotion as well.
 func addSkipped(ctx context.Context, st *store.Store, tags *normalize.TagResolver, r *WhereReport, deploys map[string]model.Event) error {
-	for _, in := range r.Intents {
+	for _, in := range r.placedIntents() {
 		if in.Env == "" || in.Service == "" || !promotes(in, tags, r.Sha) {
 			continue
 		}
@@ -255,6 +286,7 @@ func onlyRunning(ctx context.Context, st *store.Store, tags *normalize.TagResolv
 		return refsMatch(in.Ref, r.Sha) && len(bumpedTags(in.Payload)) > 0
 	})
 
+	placed := r.placedIntents()
 	unsure := map[string]string{}
 	other := map[string]model.Event{} // latest per env
 	runs := set{}
@@ -278,8 +310,8 @@ func onlyRunning(ctx context.Context, st *store.Store, tags *normalize.TagResolv
 			unsure[id] = fmt.Sprintf("it has this commit's manifests, and runs the image %s, which names no commit", tag)
 		case direct:
 			unsure[id] = "it has this commit's manifests; which image they run is unknown"
-		case !slices.ContainsFunc(r.Intents, func(in model.Event) bool { return refsMatch(in.Ref, d.Ref) && sameEnv(in.Env, d.Env) }):
-			delete(deploys, id) // the promotion was for another environment
+		case !brings(placed, d, tags, r.Sha):
+			delete(deploys, id) // the promotion was for another environment or service
 			continue
 		}
 		runs.add(d.Env)

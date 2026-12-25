@@ -10,6 +10,7 @@ import (
 	"regexp"
 	"strings"
 
+	"github.com/migueljfsc/wtc/internal/model"
 	"github.com/migueljfsc/wtc/internal/normalize"
 )
 
@@ -25,6 +26,15 @@ type ImageBump struct {
 	File string `json:"file,omitempty"`
 	Old  string `json:"old,omitempty"`
 	New  string `json:"new"`
+	// What the rules say about the file by itself, as a change can touch several
+	// places. A nil Env means they weren't asked, "" that they gave none.
+	Env     *string `json:"env,omitempty"`
+	Service string  `json:"service,omitempty"`
+}
+
+// payload is what a merged change's event keeps of its files.
+type payload struct {
+	ImageBumps []ImageBump `json:"image_bumps"`
 }
 
 // bumpPatterns find a tag in one line: kustomize newTag and plain yaml tag keys,
@@ -47,12 +57,50 @@ func Apply(ef *normalize.EventFacts, files []File, truncated bool) error {
 	if len(bumps) == 0 {
 		return nil
 	}
-	payload, err := json.Marshal(map[string]any{"image_bumps": bumps})
+	return keep(ef.Event, bumps)
+}
+
+func keep(ev *model.Event, bumps []ImageBump) error {
+	b, err := json.Marshal(payload{bumps})
 	if err != nil {
 		return fmt.Errorf("encode bumps: %w", err)
 	}
-	ef.Event.Payload = string(payload)
+	ev.Payload = string(b)
 	return nil
+}
+
+// Recorded lists the image-tag changes that an event's payload carries.
+func Recorded(ev *model.Event) []ImageBump {
+	if !strings.Contains(ev.Payload, `"image_bumps"`) {
+		return nil
+	}
+	var p payload
+	if err := json.Unmarshal([]byte(ev.Payload), &p); err != nil {
+		return nil // not a payload of ours
+	}
+	return p.ImageBumps
+}
+
+// Place gives every image-tag change the env and service that the rules find for
+// its file alone. The event has only one of each, from the first rules that match any
+// of the files. It has to run before the rules fill the event.
+func Place(rules *normalize.EngineHolder, ef normalize.EventFacts) error {
+	bumps := Recorded(ef.Event)
+	if len(bumps) == 0 {
+		return nil
+	}
+	facts := ef.Facts
+	facts.PathsTruncated = false // this one file is known
+	for i := range bumps {
+		b := &bumps[i]
+		ev := *ef.Event
+		facts.Paths = []string{b.File}
+		if err := rules.Infer(&ev, facts); err != nil {
+			return err
+		}
+		b.Env, b.Service = &ev.Env, ev.Service
+	}
+	return keep(ef.Event, bumps)
 }
 
 // Bumps finds the image tags a yaml file's diff adds, paired in order with the

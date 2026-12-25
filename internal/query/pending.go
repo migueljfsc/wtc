@@ -263,10 +263,12 @@ func (p *pending) shaOf(d model.Event) (string, error) {
 	if err != nil {
 		return "", err
 	}
+	var promotions []promotion
 	for _, e := range intents {
-		if sha := firstBumpSha(e.Payload, p.tags); sha != "" && sameEnv(e.Env, d.Env) {
-			return sha, nil
-		}
+		promotions = append(promotions, promotionsOf(e, p.tags)...)
+	}
+	if sha := promotedSha(promotions, d); sha != "" {
+		return sha, nil
 	}
 	if len(intents) > 0 {
 		return d.Ref, nil // the service lives next to its manifests
