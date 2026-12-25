@@ -156,8 +156,8 @@ func Where(ctx context.Context, st *store.Store, tags *normalize.TagResolver, in
 			we.Unknown = append(we.Unknown, "deploy has no env — check rules / wtc doctor")
 		}
 
-		if manifestsOnly(applied) && refsMatch(applied.Ref, r.Sha) && unsure[applied.ID] {
-			we.Unknown = append(we.Unknown, "it has this commit's manifests; which image they run is unknown")
+		if why := unsure[applied.ID]; why != "" {
+			we.Unknown = append(we.Unknown, why)
 		}
 
 		var intent, promotion *model.Event
@@ -245,8 +245,8 @@ func addSkipped(ctx context.Context, st *store.Store, tags *normalize.TagResolve
 // onlyRunning takes out the deploys that have the commit's manifests but run another
 // image: a service repo that holds the overlays of all environments is applied to
 // all of them with every commit. It returns the ids of those that it can't tell
-// about.
-func onlyRunning(ctx context.Context, st *store.Store, tags *normalize.TagResolver, r *WhereReport, deploys map[string]model.Event) (map[string]bool, error) {
+// about, and why.
+func onlyRunning(ctx context.Context, st *store.Store, tags *normalize.TagResolver, r *WhereReport, deploys map[string]model.Event) (map[string]string, error) {
 	img, err := imagesFor(ctx, st, slices.Collect(maps.Values(deploys)), time.Time{})
 	if err != nil {
 		return nil, err
@@ -255,7 +255,7 @@ func onlyRunning(ctx context.Context, st *store.Store, tags *normalize.TagResolv
 		return refsMatch(in.Ref, r.Sha) && len(bumpedTags(in.Payload)) > 0
 	})
 
-	unsure := map[string]bool{}
+	unsure := map[string]string{}
 	other := map[string]model.Event{} // latest per env
 	runs := set{}
 	for id, d := range deploys {
@@ -264,17 +264,21 @@ func onlyRunning(ctx context.Context, st *store.Store, tags *normalize.TagResolv
 			runs.add(d.Env)
 			continue
 		}
-		if tag := img.tag(d); tag != "" {
-			if sha := tags.Resolve(tag); sha != "" && !refsMatch(sha, r.Sha) {
-				delete(deploys, id)
-				if o, ok := other[d.Env]; direct && (!ok || d.TS.After(o.TS)) {
-					other[d.Env] = d
-				}
-				continue
+		tag := img.tag(d)
+		sha := tags.Resolve(tag)
+		switch {
+		case refsMatch(sha, r.Sha):
+		case sha != "":
+			delete(deploys, id)
+			if o, ok := other[d.Env]; direct && (!ok || d.TS.After(o.TS)) {
+				other[d.Env] = d
 			}
-		} else if direct {
-			unsure[id] = true
-		} else if !slices.ContainsFunc(r.Intents, func(in model.Event) bool { return refsMatch(in.Ref, d.Ref) && sameEnv(in.Env, d.Env) }) {
+			continue
+		case direct && tag != "":
+			unsure[id] = fmt.Sprintf("it has this commit's manifests, and runs the image %s, which names no commit", tag)
+		case direct:
+			unsure[id] = "it has this commit's manifests; which image they run is unknown"
+		case !slices.ContainsFunc(r.Intents, func(in model.Event) bool { return refsMatch(in.Ref, d.Ref) && sameEnv(in.Env, d.Env) }):
 			delete(deploys, id) // the promotion was for another environment
 			continue
 		}

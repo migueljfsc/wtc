@@ -361,3 +361,28 @@ func TestImageFromAMergeWithoutStatus(t *testing.T) {
 		t.Errorf("runs %q", got)
 	}
 }
+
+// prod gets the manifests of a promotion to staging, and its own tag names no commit.
+func TestWhereTagWithoutCommit(t *testing.T) {
+	o := overlays{newHistory(t)}
+	o.bump("bbb2222", "api", "staging", 8, "overlays/staging/k.yaml=bootstrap>sha-abc1234")
+	o.apply("bbb2222", 7.9, "staging", "prod")
+	o.commit("ddd4444", 7)
+	o.apply("ddd4444", 6.9, "prod")
+	o.bump("ccc3333", "api", "prod", 6, prodFile+"=bootstrap>sha-0000001")
+	where := func(ref string) *WhereReport {
+		t.Helper()
+		r, err := Where(t.Context(), o.st, resolver(t), ref)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return r
+	}
+	if r := where("abc1234"); len(r.Envs) != 1 || r.Envs[0].Env != "staging" {
+		t.Errorf("abc1234 is in %+v", r.Envs)
+	}
+	r := where("ddd4444")
+	if len(r.Envs) != 1 || len(r.Envs[0].Unknown) == 0 || !strings.Contains(r.Envs[0].Unknown[0], "bootstrap") {
+		t.Errorf("ddd4444 is in %+v", r.Envs)
+	}
+}

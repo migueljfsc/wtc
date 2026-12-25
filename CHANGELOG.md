@@ -164,6 +164,8 @@ Notable changes to wtc. Format loosely follows [Keep a Changelog](https://keepac
 
 ### Fixed
 
+- `wtc where` listed an environment that had only got the manifests of another one's
+  promotion, if the tag it ran holds no commit, such as `bootstrap` or `1.4.0`.
 - **`wtc dora` and the portal count new versions, not every commit Flux or Argo CD
   applies.** In a repo with the overlays of all environments, a change to dev counted as a
   deploy to prod as well, so there were too many deploys and the failure rate was off. Now
