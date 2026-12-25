@@ -68,5 +68,6 @@ func newRootCmd() *cobra.Command {
 		newDemoCmd(flags),
 		newMigrateCmd(),
 	)
+	addCompletion(root, flags)
 	return root
 }

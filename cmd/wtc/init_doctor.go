@@ -117,6 +117,9 @@ func newDoctorCmd(flags *clientFlags) *cobra.Command {
 			}
 			if r.ClockSkew24h > 0 {
 				_, _ = fmt.Fprintf(out, "\nevents dated in the future: %d — check the clock and time zone of the sender\n", r.ClockSkew24h)
+				for _, c := range r.ClockSkewSources {
+					_, _ = fmt.Fprintf(out, "  · %s: %d, the latest dated %s — %q\n", c.Source, c.Count, localTime(c.LatestTS), c.LatestTitle)
+				}
 			}
 			if len(r.Poll) > 0 {
 				_, _ = fmt.Fprintln(out, "\npoller watermarks:")

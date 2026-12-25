@@ -194,6 +194,18 @@ Every command that reads data takes `--json`.
 | `doctor`, `explain` | source health, and why an event was classified the way it was |
 | `export`, `backup` | take the data with you |
 | `mcp` | let an AI assistant ask these questions |
+| `completion` | Tab completion for your shell |
+
+Tab also completes the names in your ledger, such as `wtc log --env <Tab>` or
+`wtc diff staging <Tab>`. Add this to `~/.zshrc` (after `compinit`), or the same with
+`bash` to `~/.bashrc` (needs the `bash-completion` package):
+
+```bash
+source <(wtc completion zsh)
+```
+
+The names come from the server in `WTC_SERVER`, with the token in `WTC_API_TOKEN`; a
+read-only one is enough. Without them, Tab completes only commands and flags.
 
 ## How it works
 

@@ -90,6 +90,8 @@ func testDoctorWarnings(t *testing.T, s *Store) {
 	// A clock that is a little ahead is fine, one that is an hour ahead is not.
 	ingest("close", now.Add(5*time.Minute), now, set(model.KindDeploy, model.StatusSucceeded, "dev"))
 	ingest("future", now.Add(time.Hour), now, set(model.KindDeploy, model.StatusSucceeded, "dev"))
+	ingest("further", now.Add(2*time.Hour), now, set(model.KindDeploy, model.StatusSucceeded, "dev"))
+	ingest("flux future", now.Add(3*time.Hour), now, func(e *model.Event) { e.Source = model.SourceFlux })
 
 	r, err := s.Doctor(t.Context(), now)
 	if err != nil {
@@ -98,7 +100,14 @@ func testDoctorWarnings(t *testing.T, s *Store) {
 	if r.Unmapped24h != 2 || !slices.Equal(r.UnmappedSamples, []string{"alert", "deploy"}) {
 		t.Errorf("without an env = %d %v, want the alert and the deploy", r.Unmapped24h, r.UnmappedSamples)
 	}
-	if r.ClockSkew24h != 1 {
-		t.Errorf("wrong clock = %d, want only the event from the future", r.ClockSkew24h)
+	if r.ClockSkew24h != 3 {
+		t.Errorf("wrong clock = %d, want only the events from the future", r.ClockSkew24h)
+	}
+	want := []ClockSkew{
+		{Source: "flux", Count: 1, LatestTitle: "flux future", LatestTS: now.Add(3 * time.Hour).Truncate(time.Millisecond)},
+		{Source: "generic", Count: 2, LatestTitle: "further", LatestTS: now.Add(2 * time.Hour).Truncate(time.Millisecond)},
+	}
+	if !slices.Equal(r.ClockSkewSources, want) {
+		t.Errorf("wrong clocks = %+v, want %+v", r.ClockSkewSources, want)
 	}
 }

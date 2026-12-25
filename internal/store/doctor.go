@@ -50,6 +50,15 @@ type WebhookMappingError struct {
 // doctor calls the sender's clock wrong.
 const maxClockSkew = 10 * time.Minute
 
+// ClockSkew is a source that sent events dated in the future. The latest one's
+// title helps to find the sender behind a source shared by many, like generic.
+type ClockSkew struct {
+	Source      string    `json:"source"`
+	Count       int       `json:"count"`
+	LatestTitle string    `json:"latest_title"`
+	LatestTS    time.Time `json:"latest_ts"`
+}
+
 // DoctorReport is the /api/doctor payload (SPEC §6). OldestEvent lets an
 // operator eyeball retention (how far back the ledger reaches vs. keep); a
 // dedup-drop counter is still not tracked.
@@ -62,6 +71,7 @@ type DoctorReport struct {
 	UnmappedSamples      []string              `json:"unmapped_samples,omitempty"`
 	UnownedServices      []string              `json:"unowned_services,omitempty"` // services absent from the catalog (only when a catalog is in use)
 	ClockSkew24h         int                   `json:"clock_skew_24h"`
+	ClockSkewSources     []ClockSkew           `json:"clock_skew_sources,omitempty"` // who sent them
 	Poll                 []PollState           `json:"poll,omitempty"`
 	WebhookChurn         []WebhookChurn        `json:"webhook_churn,omitempty"`          // unstable dedup_key heuristic
 	WebhookMappingErrors []WebhookMappingError `json:"webhook_mapping_errors,omitempty"` // recent template eval failures
@@ -204,10 +214,8 @@ ORDER BY service LIMIT 50`)
 	// Only a time in the future proves a wrong clock. One in the past can also
 	// be a late delivery or a backfill, and ts moves on from ingested_at when a
 	// long run finishes.
-	if err := s.readDB.QueryRowContext(ctx,
-		`SELECT COUNT(*) FROM events WHERE ts > ?`, model.FormatTS(now.Add(maxClockSkew)),
-	).Scan(&r.ClockSkew24h); err != nil {
-		return nil, fmt.Errorf("doctor: clock skew: %w", err)
+	if err := s.clockSkew(ctx, r, now); err != nil {
+		return nil, err
 	}
 
 	poll, err := s.writeDB.QueryContext(ctx,
@@ -239,6 +247,38 @@ ORDER BY service LIMIT 50`)
 	}
 
 	return r, nil
+}
+
+// clockSkew counts the events dated in the future, per source.
+func (s *Store) clockSkew(ctx context.Context, r *DoctorReport, now time.Time) error {
+	rows, err := s.readDB.QueryContext(ctx, `
+SELECT source, n, title, ts FROM (
+  SELECT source, title, ts,
+         COUNT(*) OVER (PARTITION BY source) AS n,
+         ROW_NUMBER() OVER (PARTITION BY source ORDER BY ts DESC, id DESC) AS latest
+  FROM events WHERE ts > ?
+) AS ahead
+WHERE latest = 1 ORDER BY source`, model.FormatTS(now.Add(maxClockSkew)))
+	if err != nil {
+		return fmt.Errorf("doctor: clock skew: %w", err)
+	}
+	defer func() { _ = rows.Close() }()
+	for rows.Next() {
+		var c ClockSkew
+		var ts string
+		if err := rows.Scan(&c.Source, &c.Count, &c.LatestTitle, &ts); err != nil {
+			return fmt.Errorf("doctor: scan clock skew: %w", err)
+		}
+		if c.LatestTS, err = model.ParseTS(ts); err != nil {
+			return err
+		}
+		r.ClockSkew24h += c.Count
+		r.ClockSkewSources = append(r.ClockSkewSources, c)
+	}
+	if err := rows.Err(); err != nil {
+		return fmt.Errorf("doctor: clock skew: %w", err)
+	}
+	return nil
 }
 
 // churn heuristic thresholds: a cluster of >= churnMinRows rows sharing

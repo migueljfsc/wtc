@@ -246,6 +246,7 @@ wtc handoff [--since 7d] [--json]
 wtc record --kind K --env E --service S --title "..." [--ref R] [--artifact A] [--status S] [--ts T]
 wtc wrap [--env E] [--service S] -- <command...>
 wtc doctor [--json]
+wtc completion bash|zsh|fish|powershell   # Tab also completes the ledger's names
 ```
 
 Client resolution: `--server`/`WTC_SERVER` + `WTC_API_TOKEN`; default `http://localhost:8484`.
@@ -285,7 +286,7 @@ Computed per request, never stored as events. Four checks over the last 30 days:
 Digest: deploys per env (count, failures list), infra_changes, rollbacks, unmapped-event count (as in `wtc doctor`), top actors, first-seen services, alerts. Markdown to stdout (pipeable to Slack later).
 
 ### `wtc doctor`
-Per source: last event age, 24h counts, dedup-drop counts, unmapped (`env=""`) counts with 3 sample titles (builds, merges and pushes normally have no env and don't count), events dated more than 10 minutes in the future, db size, retention stats. Exit non-zero if any source silent > threshold.
+Per source: last event age, 24h counts, dedup-drop counts, unmapped (`env=""`) counts with 3 sample titles (builds, merges and pushes normally have no env and don't count), events dated more than 10 minutes in the future with the sources that sent them, db size, retention stats. Exit non-zero if any source silent > threshold.
 
 ## 7. GitHub API integration (requires `api_token`)
 

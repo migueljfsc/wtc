@@ -775,9 +775,20 @@
           "unmapped_samples": { "type": "array", "items": { "type": "string" } },
           "unowned_services": { "type": "array", "items": { "type": "string" }, "description": "Services absent from the catalog; only when a catalog is in use." },
           "clock_skew_24h": { "type": "integer", "description": "Events dated more than 10 minutes in the future, so their sender's clock is wrong." },
+          "clock_skew_sources": { "type": "array", "items": { "$ref": "#/components/schemas/ClockSkew" }, "description": "The sources that sent the events dated in the future." },
           "poll": { "type": "array", "items": { "$ref": "#/components/schemas/PollState" } },
           "webhook_churn": { "type": "array", "items": { "$ref": "#/components/schemas/WebhookChurn" }, "description": "Mapping-webhook sources with a probable unstable dedup_key." },
           "webhook_mapping_errors": { "type": "array", "items": { "$ref": "#/components/schemas/WebhookMappingError" }, "description": "Recent per-source mapping-template eval failures." }
+        }
+      },
+      "ClockSkew": {
+        "type": "object",
+        "required": ["source", "count", "latest_title", "latest_ts"],
+        "properties": {
+          "source": { "type": "string" },
+          "count": { "type": "integer" },
+          "latest_title": { "type": "string" },
+          "latest_ts": { "type": "string", "format": "date-time" }
         }
       },
       "WebhookChurn": {
