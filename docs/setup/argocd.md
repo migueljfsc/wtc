@@ -3,9 +3,9 @@
 Argo CD's notifications-controller pushes sync/health events to wtc from
 inside the cluster — outbound only, works in fully private deployments.
 Unlike Flux, Argo has **no fixed webhook schema**: the body is templated by
-the operator, so wtc ships the template. Apply
-[`argocd-notifications.yaml`](argocd-notifications.yaml) as-is — it IS the
-contract `/ingest/argocd` parses. Verified against Argo CD v3.4.5 with
+the operator, so wtc ships the template:
+[`argocd-notifications.yaml`](argocd-notifications.yaml) IS the
+contract `/ingest/argocd` parses. Verified against Argo CD v3.4.5 and v3.6.7 with
 captured deliveries.
 
 ## 1. Config (wtc side)
@@ -52,31 +52,83 @@ it is deliberately excluded from capture-mode header dumps.
 
 ## 2. Cluster side
 
-Apply [`argocd-notifications.yaml`](argocd-notifications.yaml) into the
-namespace Argo CD runs in, after editing:
+Argo CD already has the Secret and the ConfigMap that notifications are set up in, so
+these steps add to them. **Don't use `kubectl apply` here**, with or without
+`--server-side`: it can delete notifications you already have.
 
-- the Secret's `wtc-token` (= `webhook_secret`)
-- `service.webhook.wtc.url` — wtc's base URL reachable from that cluster
-  (each template appends its own `path: /ingest/argocd`)
+1. **The token**, the same value as `webhook_secret`:
 
-The shipped `subscriptions` block is a global default: every Application
-reports to wtc with no per-app annotations. Delete it to opt in per-app
-instead (annotation list at the top of the file).
+   ```bash
+   kubectl -n argocd patch secret argocd-notifications-secret --type merge \
+     -p '{"stringData":{"wtc-token":"'"$ARGOCD_TOKEN"'"}}'
+   ```
 
-Applied the template before it had the `message` field? Add that line to yours to see
-why a sync failed. Without it, everything else works as before.
+2. **The template and its triggers.** In
+   [`argocd-notifications.yaml`](argocd-notifications.yaml), set the `url` under
+   `service.webhook.wtc` to wtc's base URL as that cluster reaches it, such as
+   `http://wtc.wtc.svc.cluster.local:8484` or your ingress. Then:
 
-Gotchas the shipped file already handles (all found by live-testing — keep
-them if you adapt it):
+   ```bash
+   kubectl -n argocd patch configmap argocd-notifications-cm --type merge \
+     --patch-file docs/setup/argocd-notifications.yaml
+   ```
+
+3. **Which apps report.** See whether you have subscriptions already:
+
+   ```bash
+   kubectl -n argocd get configmap argocd-notifications-cm -o jsonpath='{.data.subscriptions}'
+   ```
+
+   - It prints nothing: make every Application report to wtc.
+
+     ```bash
+     kubectl -n argocd patch configmap argocd-notifications-cm --type merge \
+       --patch-file docs/setup/argocd-subscriptions.yaml
+     ```
+
+   - It prints yours: add the entry in
+     [`argocd-subscriptions.yaml`](argocd-subscriptions.yaml) to them, with
+     `kubectl -n argocd edit configmap argocd-notifications-cm`.
+   - To choose the apps one by one, skip both and annotate each Application:
+
+     ```yaml
+     notifications.argoproj.io/subscribe.wtc-sync-succeeded.wtc: ""
+     notifications.argoproj.io/subscribe.wtc-sync-failed.wtc: ""
+     notifications.argoproj.io/subscribe.wtc-sync-running.wtc: ""
+     notifications.argoproj.io/subscribe.wtc-deployed.wtc: ""
+     notifications.argoproj.io/subscribe.wtc-health-degraded.wtc: ""
+     ```
+
+If Argo CD itself is managed from git or with its Helm chart, put the same entries
+there instead.
+
+**wtc's certificate comes from an internal CA?** Argo CD has to trust it: add an entry
+named after wtc's host, such as `wtc.example.com`, with the CA's certificate (PEM) to the
+ConfigMap `argocd-tls-certs-cm`, then run
+`kubectl -n argocd rollout restart deploy/argocd-notifications-controller`.
+
+### Updating an older template
+
+`wtc doctor` says when the template in Argo CD is out of date. Do step 2 again; the
+token and your subscriptions stay as they are. Templates from before wtc 0.51.1 don't say
+which commit was synced, only which one Argo CD wants. For an app that is synced by hand,
+that can be a commit nobody has deployed yet, so wtc then leaves the commit out unless
+the sync has just finished. Versions before 0.51.1 reported it as deployed; entries
+recorded that way stay in the ledger.
+
+Gotchas the shipped files already handle (all found by live-testing — keep
+them if you adapt them):
 
 - Argo CD's install manifest needs `kubectl apply --server-side` (the
   ApplicationSet CRD blows the client-side annotation limit).
 - Webhook subscription recipients are the *name* half of
   `service.webhook.<name>` (`wtc`), not `webhook:wtc` — the wrong form fails
   with only a controller-log line, no delivery ever attempted.
-- Trigger `when` clauses need `?.` after `.status` — `operationState` is
-  absent until an app's first sync and the trigger silently never fires
+- Trigger `when` clauses need `?.` after `status`, `operationState` and `health` —
+  all are absent on a brand-new app, and the controller logs an error for each trigger
   without the guard.
+- The triggers have names of their own (`wtc-…`): `on-sync-failed` and the like are in
+  Argo CD's catalog, and may already send your team's messages.
 - `index .app.metadata.labels "env"` hard-errors on apps with no labels at
   all (untyped nil, not an empty map); the template guards with
   `{{if .app.metadata.labels}}`.
@@ -149,7 +201,8 @@ kubectl -n argocd patch application <app> --type merge \
 
 ## Behavior notes (from captured payloads)
 
-- The sync `revision` is the manifest-repo git sha and lands in `ref` —
+- The commit in `ref` is the one the last sync applied (`syncedRevision`), not the one
+  Argo CD wants (`revision`) —
   `wtc where <sha>` reports Argo-applied envs exactly like Flux reconciles,
   in the same picture.
 - `operationPhase` mapping: `Running` → started, `Succeeded` → succeeded,
@@ -163,7 +216,7 @@ kubectl -n argocd patch application <app> --type merge \
   nothing lower can overwrite that row — expect recovery to show as the next
   operation's row (a retry or a new revision), and treat a lingering
   `degraded` row as "this deploy went bad", not "still bad now".
-- One row per sync **operation** (`app`+`revision`+`startedAt`): a Running →
+- One row per sync **operation** (`app`+`startedAt`, and `cluster` when set): a Running →
   Succeeded/Error transition updates its row in place, while a *retry* of the
   same revision is a new operation → a new row — the ledger shows the failed
   attempt AND the successful retry.
@@ -182,6 +235,6 @@ kubectl -n argocd patch application <app> --type merge \
 - `triggeredBy` is only populated for syncs initiated through the Argo
   API/UI with a logged-in user; controller- or kubectl-driven syncs report
   actor `argocd`.
-- Multi-source apps (2.6+) emit `revisions[]`; captured fixtures cover
-  single-source only — the array is parsed and kept in the payload but the
-  primary `revision` drives the where join.
+- Apps with several sources (2.6+), such as a chart from a Helm repo with values from
+  git: the first revision that is a commit lands in `ref`, with the repo it is from.
+  All revisions are kept in the payload.

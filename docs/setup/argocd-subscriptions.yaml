@@ -1,0 +1,23 @@
+# Makes every Application of an Argo CD report to wtc, through the triggers in
+# argocd-notifications.yaml. Only for an Argo CD without `subscriptions` of its own:
+# this replaces them. See argocd.md for how to check, and for opting in per app.
+#
+#   kubectl -n argocd patch configmap argocd-notifications-cm --type merge \
+#     --patch-file argocd-subscriptions.yaml
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: argocd-notifications-cm
+  namespace: argocd
+data:
+  # The recipient is the NAME half of `service.webhook.<name>`: "wtc", not
+  # "webhook:wtc", which fails with only a line in the controller's log.
+  subscriptions: |
+    - recipients:
+      - wtc
+      triggers:
+      - wtc-sync-succeeded
+      - wtc-sync-failed
+      - wtc-sync-running
+      - wtc-deployed
+      - wtc-health-degraded

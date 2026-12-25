@@ -114,6 +114,7 @@ type Server struct {
 	mappers            map[string]*mapping.Mapper
 	mapErrs            *sourceErrors // templates of mapping webhooks that failed
 	refused            *sourceErrors // deliveries turned away
+	incomplete         *sourceErrors // deliveries stored without something they should have
 	ephemeralEnvs      string
 	captureDir         string
 	corsOrigins        []string
@@ -176,6 +177,7 @@ func New(st *store.Store, opts Options, log *slog.Logger) *Server {
 		mappers:            opts.Mappers,
 		mapErrs:            newSourceErrors(),
 		refused:            newSourceErrors(),
+		incomplete:         newSourceErrors(),
 		ephemeralEnvs:      opts.EphemeralEnvs,
 		captureDir:         opts.CaptureDir,
 		corsOrigins:        opts.CORSAllowedOrigins,

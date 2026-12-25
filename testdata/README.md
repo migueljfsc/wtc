@@ -40,6 +40,10 @@ headers (`raw/` is gitignored). Fixtures here are curated copies:
   triggeredBy) — no field in that list carries Application labels, and the
   "env app label" inference tier is untestable without it; flagged for
   operator confirmation before the parser stage.
+  From Argo CD v3.6.7, with the template that sends `syncedRevision`:
+  `first_sync_running.json` (no `revision` yet), `first_sync_succeeded.json`,
+  `unsynced_revision.json` (the same app pointed at another commit without a sync) and
+  `multi_source_succeeded.json` (a chart from a Helm repo plus a git source).
 - `gitlab/api/` — poller REST responses from a real gitlab.com project
   (`migueljfsc/wtc-demo-gitlab`, GitLab 19.x): pipeline detail
   success/failed, the sparse pipelines list, merged MRs, an MR *changes* diff
@@ -66,10 +70,6 @@ headers (`raw/` is gitignored). Fixtures here are curated copies:
 
 - **Flux ImageUpdateAutomation events** — need a cluster with image
   automation writing to a repo; capture when the real dev cluster exists.
-- **ArgoCD multi-source apps (`revisions[]`, 2.6+)** — all three test
-  Applications are single-source; `revisions` is captured as `null` in every
-  fixture. Needs an Application with `spec.sources` (plural) to pin the
-  array shape.
 - **ArgoCD `triggeredBy`** — `null` in every captured fixture. Every sync in
   this batch was triggered by patching `Application.operation` directly via
   `kubectl` (cluster-admin, no Argo user session), which never populates

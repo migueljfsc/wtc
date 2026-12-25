@@ -1,0 +1,23 @@
+{
+  "app": "web-prod",
+  "project": "default",
+  "revision": "5c2d89b897c4df42e06f94622f857dc4d7adc8f8",
+  "syncedRevision": "8088f4c0d970abb09e250248cc97e35623447cb5",
+  "syncedRevisions": null,
+  "revisions": null,
+  "syncStatus": "OutOfSync",
+  "healthStatus": "Healthy",
+  "operationPhase": "Succeeded",
+  "message": "successfully synced (all tasks run)",
+  "destServer": "https://kubernetes.default.svc",
+  "destNamespace": "prod",
+  "repoURL": "https://github.com/argoproj/argocd-example-apps.git",
+  "repoURLs": null,
+  "sourcePath": "guestbook",
+  "targetRevision": "5c2d89b897c4df42e06f94622f857dc4d7adc8f8",
+  "startedAt": "2026-12-25T16:36:15Z",
+  "finishedAt": "2026-12-25T16:36:15Z",
+  "triggeredBy": null,
+  "envLabel": "prod",
+  "cluster": ""
+}

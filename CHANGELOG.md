@@ -164,6 +164,16 @@ Notable changes to wtc. Format loosely follows [Keep a Changelog](https://keepac
 
 ### Fixed
 
+- **wtc no longer reports commits as deployed that Argo CD never synced.** Its
+  notifications name the commit Argo CD wants, which for an app that is synced by hand can
+  be one nobody has deployed yet. The template now also sends the commit that was synced.
+  **Update your template** as in [argocd.md](docs/setup/argocd.md#updating-an-older-template):
+  until then wtc leaves out a commit it can't be sure of, and `wtc doctor` says so. Entries
+  already recorded stay as they are.
+- The first sync of a new Argo CD app no longer leaves a second entry that never finishes,
+  and an app with several sources has its commit.
+- The Argo CD guide adds to the notifications you already have. Applying the template used
+  to be able to delete them. Its triggers have names of their own now.
 - `helm upgrade` restarts wtc after a change to a Secret it reads. It used to go on with
   the old value.
 - `wtc doctor` called events of the last half hour "0s" old.

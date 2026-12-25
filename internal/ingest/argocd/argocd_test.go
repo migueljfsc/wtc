@@ -41,8 +41,8 @@ func TestGoldenSyncSucceeded(t *testing.T) {
 	if ev.Ref != fixtureSha {
 		t.Errorf("ref = %q — must be the bare sync revision for the where join", ev.Ref)
 	}
-	if ev.DedupKey != "argocd:wtc-guestbook-labeled:"+fixtureSha+":2026-07-16T10:21:16Z" {
-		t.Errorf("dedup = %q — one row per sync OPERATION (app:revision:startedAt), no phase", ev.DedupKey)
+	if ev.DedupKey != "argocd:wtc-guestbook-labeled:2026-07-16T10:21:16Z" {
+		t.Errorf("dedup = %q — one row per sync OPERATION (app:startedAt), no phase", ev.DedupKey)
 	}
 	if suppress != ev.DedupKey+":Succeeded" {
 		t.Errorf("suppress key = %q — must append the phase discriminator", suppress)
@@ -103,7 +103,7 @@ func TestGoldenSyncRunning(t *testing.T) {
 	// Captured on a LATER operation (startedAt 10:22:05) than sync_succeeded
 	// (10:21:16): distinct operations get distinct rows — a resync/retry of
 	// the same revision is a new logical change for the ledger.
-	if ev.DedupKey != "argocd:wtc-guestbook-labeled:"+fixtureSha+":2026-07-16T10:22:05Z" {
+	if ev.DedupKey != "argocd:wtc-guestbook-labeled:2026-07-16T10:22:05Z" {
 		t.Errorf("dedup = %q", ev.DedupKey)
 	}
 	if suppress != ev.DedupKey+":Running" {
@@ -125,9 +125,7 @@ func TestGoldenSyncFailed(t *testing.T) {
 	if ev.Ref != "" {
 		t.Errorf("ref = %q — unresolved revision %q must not enter the where join", ev.Ref, "HEAD")
 	}
-	// The per-operation key handles unresolved revisions for free: distinct
-	// failed operations reporting "HEAD" don't collapse onto one stale row.
-	if ev.DedupKey != "argocd:wtc-guestbook-ns:HEAD:2026-07-16T10:18:06Z" {
+	if ev.DedupKey != "argocd:wtc-guestbook-ns:2026-07-16T10:18:06Z" {
 		t.Errorf("dedup = %q", ev.DedupKey)
 	}
 	if !strings.HasSuffix(suppress, ":Error") {
@@ -143,7 +141,7 @@ func TestGoldenHealthDegraded(t *testing.T) {
 	// The degraded body carries the previous completed sync's startedAt
 	// (10:18:53), so it keys onto THAT operation's row and upserts it in
 	// place — no separate alert row.
-	if ev.DedupKey != "argocd:demo-api-staging:"+fixtureSha+":2026-07-16T10:18:53Z" {
+	if ev.DedupKey != "argocd:demo-api-staging:2026-07-16T10:18:53Z" {
 		t.Errorf("dedup = %q", ev.DedupKey)
 	}
 	if suppress != ev.DedupKey+":Degraded" {
@@ -404,5 +402,96 @@ func TestMessageIsKeptForFailedSyncs(t *testing.T) {
 		if ev, _, _ := Normalize(n, testNow); strings.Contains(ev.Payload, `"message":"app path does not exist"`) != want {
 			t.Errorf("%s: payload %s", file, ev.Payload)
 		}
+	}
+}
+
+// What a sync applied is what the ledger says, whatever Argo CD wants next.
+func TestSyncedRevision(t *testing.T) {
+	running, _, _ := Normalize(loadNotification(t, "first_sync_running.json"), testNow)
+	succeeded, _, _ := Normalize(loadNotification(t, "first_sync_succeeded.json"), testNow)
+	if running.Status != model.StatusStarted || succeeded.Status != model.StatusSucceeded {
+		t.Fatalf("%s, %s", running.Status, succeeded.Status)
+	}
+	// While a new app's first sync runs, Argo CD has no revision to compare with.
+	if running.Ref != fixtureSha || succeeded.Ref != fixtureSha {
+		t.Errorf("refs %q, %q", running.Ref, succeeded.Ref)
+	}
+	if running.DedupKey != succeeded.DedupKey {
+		t.Errorf("one sync, two rows: %q, %q", running.DedupKey, succeeded.DedupKey)
+	}
+
+	// The app was pointed at another commit, and nobody synced it.
+	n := loadNotification(t, "unsynced_revision.json")
+	if n.Revision == fixtureSha || n.SyncStatus != "OutOfSync" {
+		t.Fatalf("not the case this is about: %+v", n)
+	}
+	later, _, _ := Normalize(n, testNow)
+	if later.Ref != fixtureSha || later.DedupKey != succeeded.DedupKey {
+		t.Errorf("ref %q, key %q; nothing was deployed since %q", later.Ref, later.DedupKey, succeeded.DedupKey)
+	}
+}
+
+// A chart from a Helm repo with values from git: the commit is the second one, and
+// so is its repo.
+func TestMultiSource(t *testing.T) {
+	n := loadNotification(t, "multi_source_succeeded.json")
+	ev, _, _ := Normalize(n, testNow)
+	if ev.Ref != fixtureSha || ev.Repo != "argoproj/argocd-example-apps" {
+		t.Errorf("ref %q of %q", ev.Ref, ev.Repo)
+	}
+	n.SyncedRevisions = []string{"6.7.1", "1.2.3"} // charts only
+	if ev, _, _ := Normalize(n, testNow); ev.Ref != "" {
+		t.Errorf("ref %q from chart versions", ev.Ref)
+	}
+}
+
+// A template from before syncedRevision only has the wanted one. That is right
+// just after a sync, when Argo CD hasn't compared again yet, and when it says so.
+func TestRevisionOfAnOldTemplate(t *testing.T) {
+	for _, tt := range []struct {
+		file  string
+		after time.Duration // since the sync finished
+		want  string
+	}{
+		{"first_sync_succeeded.json", time.Second, fixtureSha},
+		{"unsynced_revision.json", time.Hour, ""},
+		{"sync_succeeded.json", time.Hour, fixtureSha}, // Synced
+		{"health_degraded.json", time.Hour, ""},        // OutOfSync
+	} {
+		n := loadNotification(t, tt.file)
+		n.SyncedRevision, n.SyncedRevisions = nil, nil
+		if !n.OldTemplate() {
+			t.Error("not seen as an old template")
+		}
+		if ev, _, _ := Normalize(n, n.FinishedAt.Add(tt.after)); ev.Ref != tt.want {
+			t.Errorf("%s: ref %q, want %q", tt.file, ev.Ref, tt.want)
+		}
+	}
+	if loadNotification(t, "unsynced_revision.json").OldTemplate() {
+		t.Error("a new template seen as an old one")
+	}
+	n := loadNotification(t, "multi_source_succeeded.json")
+	n.SyncedRevision, n.SyncedRevisions, n.RepoURLs = nil, nil, nil
+	if ev, _, _ := Normalize(n, n.FinishedAt); ev.Ref != fixtureSha {
+		t.Errorf("old multi-source: ref %q", ev.Ref)
+	}
+}
+
+// Two Argo CDs can both have an app called web that starts at the same second. The
+// name the old template came with is nobody's.
+func TestClusterName(t *testing.T) {
+	n := loadNotification(t, "sync_succeeded.json")
+	plain, _, _ := Normalize(n, testNow)
+	n.Cluster = "argo-dev"
+	if dev, _, _ := Normalize(n, testNow); dev.DedupKey == plain.DedupKey {
+		t.Errorf("same key %q for two Argo CDs", dev.DedupKey)
+	}
+	n, err := Parse([]byte(`{"app":"wtc-guestbook-labeled","operationPhase":"Succeeded","startedAt":"2026-07-16T10:21:16Z","cluster":"CHANGEME-argo-instance-name"}`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	ev, facts, _ := Normalize(n, testNow)
+	if ev.Cluster != "" || facts.Cluster != "" || ev.DedupKey != plain.DedupKey {
+		t.Errorf("cluster %q, %q, key %q", ev.Cluster, facts.Cluster, ev.DedupKey)
 	}
 }

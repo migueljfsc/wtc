@@ -278,6 +278,7 @@ func (s *Server) handleDoctor(w http.ResponseWriter, r *http.Request) {
 	// What never became rows is only known here, not to the store.
 	report.WebhookMappingErrors = s.mapErrs.snapshot(now)
 	report.Refused = s.refused.snapshot(now)
+	report.Incomplete = s.incomplete.snapshot(now)
 	for _, p := range s.polls.Health() {
 		if !p.FailingSince.IsZero() {
 			report.PollFailures = append(report.PollFailures, store.PollFailure{

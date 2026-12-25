@@ -40,6 +40,10 @@ func (s *Server) handleIngestArgoCD(w http.ResponseWriter, r *http.Request) {
 		s.refuse(w, "argocd", http.StatusBadRequest, err.Error())
 		return
 	}
+	if n.OldTemplate() {
+		s.incomplete.record("argocd", "the notification template doesn't say which commit was synced; "+
+			"update it as in docs/setup/argocd.md, section 2", time.Now())
+	}
 	ev, facts, suppressKey := argocd.Normalize(n, time.Now())
 	s.ingestReconcile(w, r, "argocd", normalize.EventFacts{Event: ev, Facts: facts}, s.argocdScope, s.argocdSuppressor, suppressKey)
 }

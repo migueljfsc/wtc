@@ -265,15 +265,14 @@ cluster-per-env inference relies on.
 ## Step 4b — Wire Argo CD (per instance, if you run Argo CD)
 
 Argo CD has **no fixed webhook schema** — its notifications-controller sends
-whatever the operator templates. wtc therefore ships the contract:
-[`argocd-notifications.yaml`](argocd-notifications.yaml) contains the webhook
-service, the canonical body template the parser targets, and the triggers.
-Apply it per Argo instance and edit two things:
+whatever the operator templates, so wtc ships the template and its triggers in
+[`argocd-notifications.yaml`](argocd-notifications.yaml). Follow
+[argocd.md, section 2](argocd.md#2-cluster-side) once per Argo CD. It adds them to the
+notifications you already have, and needs two values from you:
 
-1. **`argocd-notifications-secret`'s `wtc-token`** = the same value as
-   `WTC_ARGOCD_WEBHOOK_SECRET`.
-2. **The webhook `url`** = wtc's `/ingest/argocd` address reachable from the
-   Argo cluster — in-cluster Service or ingress, same rules as Flux (Step 4.2).
+1. **The token**: `$ARGOCD_TOKEN`, the same value as `WTC_ARGOCD_WEBHOOK_SECRET`.
+2. **The `url`**: wtc's address as that Argo CD reaches it — in-cluster Service or
+   ingress, as for Flux (Step 4.2), but without a path.
 
 Unlike Flux there is **no cluster→env mapping**: one Argo instance manages many
 clusters and its "cluster" is a destination server URL. Env comes from the

@@ -431,3 +431,38 @@ func TestArgoCDDegradedAndWhere(t *testing.T) {
 		t.Fatalf("where must report the argocd deploy as APPLIED in prod; envs = %+v", report.Envs)
 	}
 }
+
+// The whole life of an app that is synced by hand: its next commit must not show up
+// as deployed, nor its first sync stay unfinished.
+func TestArgoCDUnsyncedCommitIsNotDeployed(t *testing.T) {
+	ts, st := newArgoCDTestServer(t, "", 0)
+	for _, f := range []string{"first_sync_running.json", "first_sync_succeeded.json", "unsynced_revision.json"} {
+		body, headers := withArgoToken(argocdFixture(t, f))
+		if resp, rbody := argocdPost(t, ts.URL+"/ingest/argocd", body, headers); resp.StatusCode >= 300 {
+			t.Fatalf("%s: %d %s", f, resp.StatusCode, rbody)
+		}
+	}
+	events, _, err := st.ListEvents(t.Context(), store.Filter{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(events) != 1 || events[0].Status != model.StatusSucceeded || events[0].Ref != "8088f4c0d970abb09e250248cc97e35623447cb5" {
+		t.Errorf("%+v", events)
+	}
+	doctor := func() (r store.DoctorReport) {
+		t.Helper()
+		_, body := doRequest(t, http.MethodGet, ts.URL+"/api/doctor", testToken, nil)
+		if err := json.Unmarshal(body, &r); err != nil {
+			t.Fatal(err)
+		}
+		return r
+	}
+	if r := doctor(); len(r.Incomplete) != 0 {
+		t.Errorf("incomplete %+v", r.Incomplete)
+	}
+	body, headers := withArgoToken(argocdFixture(t, "sync_succeeded.json")) // no syncedRevision
+	argocdPost(t, ts.URL+"/ingest/argocd", body, headers)
+	if r := doctor(); len(r.Incomplete) != 1 || r.Incomplete[0].Source != "argocd" || !strings.Contains(r.Incomplete[0].LastError, "docs/setup/argocd.md") {
+		t.Errorf("incomplete %+v", r.Incomplete)
+	}
+}

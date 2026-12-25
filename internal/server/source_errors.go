@@ -10,8 +10,8 @@ import (
 	"github.com/migueljfsc/wtc/internal/store"
 )
 
-// sourceErrors counts the deliveries of each source that weren't stored, with the
-// reason of the latest, so doctor can surface them: most senders keep an error to
+// sourceErrors counts the deliveries of each source that had one kind of problem,
+// with the reason of the latest, so doctor can surface them: most senders keep an error to
 // themselves. In-memory, and a source is forgotten after a day without one: it is
 // a "recent health" signal, not an audit log.
 type sourceErrors struct {

@@ -1,0 +1,32 @@
+{
+  "app": "two-sources",
+  "project": "default",
+  "revision": null,
+  "syncedRevision": "",
+  "syncedRevisions": [
+    "6.7.1",
+    "8088f4c0d970abb09e250248cc97e35623447cb5"
+  ],
+  "revisions": [
+    "6.7.1",
+    "8088f4c0d970abb09e250248cc97e35623447cb5"
+  ],
+  "syncStatus": "OutOfSync",
+  "healthStatus": "Progressing",
+  "operationPhase": "Succeeded",
+  "message": "successfully synced (all tasks run)",
+  "destServer": "https://kubernetes.default.svc",
+  "destNamespace": "two",
+  "repoURL": "https://stefanprodan.github.io/podinfo",
+  "repoURLs": [
+    "https://stefanprodan.github.io/podinfo",
+    "https://github.com/argoproj/argocd-example-apps.git"
+  ],
+  "sourcePath": null,
+  "targetRevision": "6.7.1",
+  "startedAt": "2026-12-25T16:34:38Z",
+  "finishedAt": "2026-12-25T16:34:39Z",
+  "triggeredBy": null,
+  "envLabel": "dev",
+  "cluster": ""
+}

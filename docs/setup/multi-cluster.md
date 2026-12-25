@@ -111,8 +111,7 @@ Two topologies, both supported:
   `cluster` field in each instance's notification template to a distinct,
   stable name (`argo-dev`, `argo-prod`, …). Unlike Flux's `eventMetadata`,
   Argo can't emit its own instance identity, so this is a static literal you
-  fill in per install (the shipped template carries a `CHANGEME-…`
-  placeholder). It lands in `Event.cluster` — a facet like any other — and in
+  fill in per install (the shipped template leaves it empty). It lands in `Event.cluster` — a facet like any other — and in
   the rule facts, so an env fallback for apps that carry no `env` label is one
   rule: `- match: { source: argocd, cluster: argo-dev } → set: { env: dev }`.
 

@@ -141,12 +141,16 @@ func printDoctor(out io.Writer, r *store.DoctorReport, now time.Time) {
 		}
 		_, _ = fmt.Fprintf(out, "  %s: failing for %s (%s)\n    · %s\n", p.Source, model.Span(now.Sub(p.Since)), repos, p.LastError)
 	}
-	if len(r.Refused) > 0 {
-		_, _ = fmt.Fprintln(out, "\ndeliveries refused — is the key or token the same on both sides?")
+	deliveries := func(heading string, list []store.SourceError) {
+		if len(list) > 0 {
+			_, _ = fmt.Fprintln(out, heading)
+		}
+		for _, e := range list {
+			_, _ = fmt.Fprintf(out, "  %s: %d, the last %s ago\n    · %s\n", e.Source, e.Count, model.Span(now.Sub(e.LastAt)), e.LastError)
+		}
 	}
-	for _, e := range r.Refused {
-		_, _ = fmt.Fprintf(out, "  %s: %d, the last %s ago\n    · %s\n", e.Source, e.Count, model.Span(now.Sub(e.LastAt)), e.LastError)
-	}
+	deliveries("\ndeliveries refused — is the key or token the same on both sides?", r.Refused)
+	deliveries("\ndeliveries stored, but with something missing:", r.Incomplete)
 
 	if r.Unmapped24h > 0 {
 		_, _ = fmt.Fprintf(out, "\nmissing an environment, 24h: %d — add a rule for them (`wtc explain <event-id>` shows what matched)\n", r.Unmapped24h)

@@ -800,6 +800,7 @@
           "waiting": { "type": "array", "items": { "type": "string" }, "description": "Sources that are set up but have sent nothing yet." },
           "poll_failures": { "type": "array", "items": { "$ref": "#/components/schemas/PollFailure" }, "description": "Pollers whose last sweep failed." },
           "refused": { "type": "array", "items": { "$ref": "#/components/schemas/SourceError" }, "description": "Deliveries turned away in the last day, with the reason of the latest. Counted since the server started." },
+          "incomplete": { "type": "array", "items": { "$ref": "#/components/schemas/SourceError" }, "description": "Deliveries of the last day that were stored although their sender leaves something out, such as an outdated Argo CD template." },
           "unmapped_24h": { "type": "integer", "description": "Events of the last 24h that should have an env and don't. Builds, merges and pushes don't count." },
           "unmapped_samples": { "type": "array", "items": { "type": "string" } },
           "unowned_services": { "type": "array", "items": { "type": "string" }, "description": "Services absent from the catalog; only when a catalog is in use." },

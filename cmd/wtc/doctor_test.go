@@ -21,7 +21,8 @@ func TestDoctorOutput(t *testing.T) {
 			Source: "github", Since: now.Add(-3 * time.Minute), Repos: []string{"acme/api", "acme/web", "acme/x"},
 			LastError: "github api /repos/acme/api/actions/runs: HTTP 401: Bad credentials",
 		}},
-		Refused: []store.SourceError{{Source: "flux", Count: 4, LastError: "invalid flux signature", LastAt: now.Add(-time.Minute)}},
+		Refused:    []store.SourceError{{Source: "flux", Count: 4, LastError: "invalid flux signature", LastAt: now.Add(-time.Minute)}},
+		Incomplete: []store.SourceError{{Source: "argocd", Count: 2, LastError: "old template", LastAt: now.Add(-time.Minute)}},
 	}, now)
 	got := strings.Join(strings.Fields(out.String()), " ")
 	for _, want := range []string{
@@ -30,6 +31,7 @@ func TestDoctorOutput(t *testing.T) {
 		"github nothing yet 0 flux nothing yet 0",
 		"github: failing for 3 min (acme/api and 2 more) · github api /repos/acme/api/actions/runs: HTTP 401: Bad credentials",
 		"flux: 4, the last 1 min ago · invalid flux signature",
+		"argocd: 2, the last 1 min ago · old template",
 	} {
 		if !strings.Contains(got, want) {
 			t.Errorf("no %q in:\n%s", want, out.String())

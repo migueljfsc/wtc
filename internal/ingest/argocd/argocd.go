@@ -2,8 +2,8 @@
 // is no fixed webhook schema like Flux's eventv1 — the body is templated by
 // the operator, and docs/setup/argocd-notifications.yaml ships the canonical
 // template this parser targets. Field semantics are verified against captured
-// fixtures under testdata/argocd/ (Argo CD v3.4.5), never documentation
-// memory.
+// fixtures under testdata/argocd/ (Argo CD v3.4.5 and v3.6.7), never
+// documentation memory.
 package argocd
 
 import (
@@ -11,6 +11,7 @@ import (
 	"fmt"
 	"net/url"
 	"regexp"
+	"slices"
 	"strings"
 	"time"
 
@@ -24,7 +25,7 @@ import (
 type Notification struct {
 	App            string    `json:"app"`
 	Project        string    `json:"project"`
-	Revision       string    `json:"revision"`  // sync git sha; may be unresolved (e.g. "HEAD") when the sync errored before resolution
+	Revision       string    `json:"revision"`  // what Argo CD wants, not what runs; "HEAD" when it couldn't be resolved, "" during an app's first sync
 	Revisions      []string  `json:"revisions"` // multi-source apps (2.6+); null for single-source
 	SyncStatus     string    `json:"syncStatus"`
 	HealthStatus   string    `json:"healthStatus"`
@@ -40,13 +41,57 @@ type Notification struct {
 	TriggeredBy    string    `json:"triggeredBy"` // empty for API/controller-initiated syncs (observed: always null on kubectl-driven syncs)
 	Message        string    `json:"message"`     // what the sync operation said; "" from templates before the field was added
 	EnvLabel       string    `json:"envLabel"`    // the Application's `env` label; top tier of env inference
+
+	// What the last sync applied, or was asked for while it runs. "" when nothing
+	// was ever synced, nil from a template before the field was added.
+	SyncedRevision  *string  `json:"syncedRevision"`
+	SyncedRevisions []string `json:"syncedRevisions"` // multi-source apps, in the order of RepoURLs
+	RepoURLs        []string `json:"repoURLs"`        // multi-source apps
 }
+
+// OldTemplate reports whether the sender's template only has the wanted revision.
+func (n *Notification) OldTemplate() bool { return n.SyncedRevision == nil }
+
+// justSynced is how long Argo CD may take to compare again after a sync. Until
+// then an app is OutOfSync although the wanted revision was just applied.
+const justSynced = time.Minute
+
+// deployed returns the commit that the sync is about, "" when unknown, and its repo.
+func (n *Notification) deployed(now time.Time) (sha, repoURL string) {
+	revision, revisions := n.Revision, n.Revisions
+	if !n.OldTemplate() {
+		revision, revisions = *n.SyncedRevision, n.SyncedRevisions
+	} else if (n.OperationPhase == "Succeeded" || n.HealthStatus == "Degraded") &&
+		n.SyncStatus != "Synced" && now.Sub(n.FinishedAt) > justSynced {
+		return "", n.RepoURL // may never have been synced
+	}
+	if shaLike.MatchString(revision) {
+		return revision, n.RepoURL
+	}
+	// Several sources: a chart comes with a version, git with a commit.
+	i := slices.IndexFunc(revisions, shaLike.MatchString)
+	switch {
+	case i < 0:
+		return "", n.RepoURL
+	case i < len(n.RepoURLs):
+		return revisions[i], n.RepoURLs[i]
+	default:
+		return revisions[i], n.RepoURL
+	}
+}
+
+// unnamedCluster is what the template called every Argo CD before it left the name
+// empty. Nobody means it.
+const unnamedCluster = "CHANGEME-argo-instance-name"
 
 // Parse decodes a raw delivery body.
 func Parse(raw []byte) (*Notification, error) {
 	var n Notification
 	if err := json.Unmarshal(raw, &n); err != nil {
 		return nil, fmt.Errorf("decode argocd notification: %w", err)
+	}
+	if n.Cluster == unnamedCluster {
+		n.Cluster = ""
 	}
 	if n.App == "" {
 		return nil, fmt.Errorf("argocd notification missing app")
@@ -96,9 +141,11 @@ func repoSlug(repoURL string) string {
 // the suppression key (Argo can re-notify on resyncs — though its own
 // notified-annotation hash gates some repeats; see docs/setup/argocd.md).
 //
-// The row dedup key is argocd:<app>:<revision>:<startedAt> — one row per
+// The row dedup key is argocd:[<cluster>/]<app>:<startedAt> — one row per
 // sync OPERATION, which is the "logical change" for Argo: a retry of
 // the same revision is a new change and the ledger must show both attempts.
+// The revision isn't part of it: Argo CD has none yet while an app's first sync
+// runs, and has the next one as soon as somebody commits.
 // Keying on (app, revision) alone froze rows live: a Failed sync followed by
 // a Succeeded retry of the same revision could never update the row (equal
 // terminal ranks never overwrite — flux avoids this only because reason is
@@ -106,8 +153,8 @@ func repoSlug(repoURL string) string {
 // Running→Succeeded/Error still upserts a single row. The suppression key
 // appends the phase-or-health discriminator so identical re-notifications
 // are shed while genuine transitions pass through. A zero startedAt
-// (pre-first-sync health events, where operationState is null) omits the
-// segment — folding in receipt time instead would break at-least-once
+// (pre-first-sync health events, where operationState is null) leaves the
+// revision to tell them apart — folding in receipt time instead would break at-least-once
 // idempotency across redeliveries.
 //
 // healthStatus=Degraded wins over operationPhase: on-health-degraded fires
@@ -152,17 +199,18 @@ func Normalize(n *Notification, now time.Time) (*model.Event, normalize.Facts, s
 	}
 
 	// The where join (APPLIED stage) keys on Ref carrying a bare sha, exactly
-	// like a Flux reconcile revision. Unresolved revisions must not pollute it.
-	var ref string
-	if shaLike.MatchString(n.Revision) {
-		ref = n.Revision
-	}
+	// like a Flux reconcile revision.
+	ref, repoURL := n.deployed(now)
 
-	opKey := n.Revision
-	if !n.StartedAt.IsZero() {
-		opKey += ":" + n.StartedAt.UTC().Format(time.RFC3339)
+	app := n.App
+	if n.Cluster != "" {
+		app = n.Cluster + "/" + app // several Argo CDs may have an app of that name
 	}
-	dedupKey := fmt.Sprintf("argocd:%s:%s", n.App, opKey)
+	opKey := n.StartedAt.UTC().Format(time.RFC3339)
+	if n.StartedAt.IsZero() {
+		opKey = n.Revision
+	}
+	dedupKey := fmt.Sprintf("argocd:%s:%s", app, opKey)
 
 	discriminator := n.OperationPhase
 	if degraded {
@@ -191,7 +239,7 @@ func Normalize(n *Notification, now time.Time) (*model.Event, normalize.Facts, s
 		Namespace:  n.DestNamespace,
 		// Set here (not left to the engine's Facts.Repo default) so the facet
 		// gets owner/name, matching github/gitlab, never the raw clone URL.
-		Repo:       repoSlug(n.RepoURL),
+		Repo:       repoSlug(repoURL),
 		Actor:      actor,
 		Ref:        ref,
 		Title:      title,
@@ -231,6 +279,10 @@ func mustPayload(n *Notification, status model.Status) string {
 		"repoURL":        n.RepoURL,
 		"sourcePath":     n.SourcePath,
 		"targetRevision": n.TargetRevision,
+	}
+	if !n.OldTemplate() {
+		body["syncedRevision"] = *n.SyncedRevision
+		body["syncedRevisions"] = n.SyncedRevisions
 	}
 	// A degraded app carries the message of the sync before, which went fine.
 	if n.Message != "" && status == model.StatusFailed {

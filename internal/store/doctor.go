@@ -36,7 +36,7 @@ type WebhookChurn struct {
 	WindowS int    `json:"window_s"` // seconds the cluster spans
 }
 
-// SourceError counts the recent deliveries of a source that weren't stored.
+// SourceError counts the recent deliveries of a source that had a problem.
 // Populated by the server (in-memory) and merged into the doctor report.
 type SourceError struct {
 	Source    string    `json:"source"`
@@ -77,6 +77,7 @@ type DoctorReport struct {
 	Waiting              []string       `json:"waiting,omitempty"`       // set up, but nothing has arrived yet
 	PollFailures         []PollFailure  `json:"poll_failures,omitempty"` // pollers that don't get through
 	Refused              []SourceError  `json:"refused,omitempty"`       // deliveries turned away, by the reason of the latest
+	Incomplete           []SourceError  `json:"incomplete,omitempty"`    // stored, but the sender leaves something out
 	Unmapped24h          int            `json:"unmapped_24h"`
 	UnmappedSamples      []string       `json:"unmapped_samples,omitempty"`
 	UnownedServices      []string       `json:"unowned_services,omitempty"` // services absent from the catalog (only when a catalog is in use)
