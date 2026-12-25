@@ -6,6 +6,12 @@ Notable changes to wtc. Format loosely follows [Keep a Changelog](https://keepac
 
 ### Added
 
+- **`wtc doctor` and the portal say which sources don't get through, and why**: a poller
+  whose token is wrong, deliveries refused because of a wrong key, and sources that are
+  set up but have sent nothing yet. All of these used to look like a source that isn't
+  there. The API has them as `poll_failures`, `refused` and `waiting`.
+- **The portal works through `kubectl port-forward`**, without an ingress. Its container
+  passes `/api` on to `WTC_API_UPSTREAM`, which the chart sets.
 - **`wtc show <event-id>` says why something failed**, in the source's own words, which
   version worked there before, whether anything has worked since, and which pull
   requests a deploy brought. The portal shows the same at the top of a change and an
@@ -100,6 +106,15 @@ Notable changes to wtc. Format loosely follows [Keep a Changelog](https://keepac
 
 ### Changed
 
+- **The Helm chart's ingress also routes `/ingest` and `/feed` to wtc.** Webhooks and
+  Flux or Argo CD in other clusters were told to use that address, but the portal
+  answered them with a 405. Every source there needs its key or token, and one that isn't
+  configured is refused. `ingress.ingest: false` keeps `/ingest` inside the cluster.
+- **The Helm chart installs fixed releases** of wtc and the portal instead of `latest`,
+  so an upgrade of the chart upgrades both. `image.tag` and `ui.image.tag` still choose
+  others.
+- `docs/setup/flux-provider.yaml` uses the `v1` notification API of Flux 2.10; it says
+  what to change for an older Flux. The guides all use the namespace `wtc`.
 - **The portal's filter bar only has the filters the page uses.** Diff asks for a
   moment (Now, or In the past) instead of a period. Filters set elsewhere are kept for
   the next page.
@@ -149,6 +164,9 @@ Notable changes to wtc. Format loosely follows [Keep a Changelog](https://keepac
 
 ### Fixed
 
+- `helm upgrade` restarts wtc after a change to a Secret it reads. It used to go on with
+  the old value.
+- `wtc doctor` called events of the last half hour "0s" old.
 - `wtc changes` says where a change stands now, such as `failed in prod` or `build
   failed`. A deploy that worked on a second try is no longer listed as failed.
 - `wtc where` and the portal pair a Helm or `wtc wrap` deploy with the pull request that

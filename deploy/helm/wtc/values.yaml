@@ -1,6 +1,6 @@
 image:
   repository: ghcr.io/migueljfsc/wtc
-  tag: latest
+  tag: ""                  # empty = the release this chart belongs to (appVersion)
   pullPolicy: IfNotPresent
 
 service:
@@ -168,23 +168,23 @@ config:
   #     hmac_key: ${WTC_FLUX_HMAC_KEY}
   #     suppression_window: 10m
 
-# Portal SPA. Deployed by default alongside the API. With the bundled
-# ingress below, the browser loads the SPA and calls the API on the SAME origin
-# (the ingress routes /api to wtc), so apiBaseUrl stays empty and no CORS is
-# needed. To instead serve the SPA on a DIFFERENT origin from the API, set
+# Portal SPA. Deployed by default alongside the API. The browser loads the SPA
+# and calls the API on the SAME origin: the ingress below routes /api to wtc, and
+# without it the portal passes /api on by itself, so a port-forward to it works.
+# apiBaseUrl stays empty and no CORS is needed. To instead serve the SPA on a DIFFERENT origin from the API, set
 # apiBaseUrl to the API's URL and add that SPA origin to
 # config.server.cors.allowed_origins above.
 ui:
   enabled: true
   image:
     repository: ghcr.io/migueljfsc/wtc-ui
-    tag: latest
+    tag: ""                # empty = the release in Chart.yaml's annotations
     pullPolicy: IfNotPresent
   service:
     type: ClusterIP
     port: 80
-  # Browser-facing wtc API URL. Empty => same origin (works with the ingress
-  # below, which proxies /api to wtc). Set it only for the cross-origin model.
+  # Browser-facing wtc API URL. Empty => same origin. Set it only for the
+  # cross-origin model.
   apiBaseUrl: ""
   replicas: 1
   resources:
@@ -194,11 +194,16 @@ ui:
     limits:
       memory: 128Mi
 
-# Optional single-host ingress: serves the portal at / and proxies /api to the
-# wtc API on the same origin (no CORS). Enable it and set host to expose the
+# Optional single-host ingress: serves the portal at / and routes /api and /feed
+# to wtc on the same origin (no CORS). Enable it and set host to expose the
 # portal; k8s probes hit the pods directly, so health isn't routed here.
 ingress:
   enabled: false
+  # Also route /ingest, for senders outside the cluster: GitHub and GitLab
+  # webhooks, Flux and Argo CD in other clusters, `wtc record` in CI. Every
+  # source there needs its signing key or token, and one without a key set in
+  # `config` is refused. Turn it off when everything that sends is in the cluster.
+  ingest: true
   className: ""            # e.g. "nginx"
   host: wtc.example.com
   annotations: {}

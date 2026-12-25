@@ -1,9 +1,10 @@
-# Flux → wtc wiring, one per cluster. Verified against notification-controller
-# v1beta3 (Flux v2.9) with real captured deliveries.
+# Flux → wtc wiring, one per cluster. For Flux v2.10 and later; before that, write
+# v1beta3 instead of v1 in the two apiVersion lines below.
 #
 # 1. Replace CHANGE-ME with the same value as sources.flux.hmac_key in wtc.yaml
 #    (prefer: create the secret out-of-band instead of committing it).
-# 2. Set spec.address to your wtc /ingest/flux URL reachable FROM the cluster.
+# 2. Set spec.address to your wtc /ingest/flux URL reachable FROM the cluster. The
+#    one below is for a wtc in this cluster: http://<release>.<namespace>.svc…
 # 3. Set eventMetadata.cluster to this cluster's name — it is how wtc knows
 #    which cluster (and via rules, which env) an event belongs to.
 apiVersion: v1
@@ -14,18 +15,18 @@ metadata:
 stringData:
   token: CHANGE-ME
 ---
-apiVersion: notification.toolkit.fluxcd.io/v1beta3
+apiVersion: notification.toolkit.fluxcd.io/v1
 kind: Provider
 metadata:
   name: wtc
   namespace: flux-system
 spec:
   type: generic-hmac
-  address: http://wtc.wtc-system.svc.cluster.local:8484/ingest/flux
+  address: http://wtc.wtc.svc.cluster.local:8484/ingest/flux
   secretRef:
     name: wtc-hmac
 ---
-apiVersion: notification.toolkit.fluxcd.io/v1beta3
+apiVersion: notification.toolkit.fluxcd.io/v1
 kind: Alert
 metadata:
   name: wtc

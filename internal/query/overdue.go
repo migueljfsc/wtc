@@ -81,6 +81,7 @@ type PollHealth struct {
 	Every        time.Duration
 	FailingSince time.Time // zero = it works
 	Repos        []string  // the ones that fail
+	Error        string    // why the first of them does
 }
 
 // OverdueReport lists what should have happened by now.
@@ -553,7 +554,7 @@ func (o *overdue) goneQuiet() []OverdueItem {
 		} else if n > 1 {
 			i.Detail += fmt.Sprintf(", for %s and %d more", p.Repos[0], n-1)
 		}
-		i.Detail += "; see the server's log"
+		i.Detail += "; wtc doctor says why"
 		out = append(out, i)
 	}
 

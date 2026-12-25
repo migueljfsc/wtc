@@ -50,6 +50,12 @@ in-cluster/outbound from the engine regardless of wtc's exposure.
 
 ## Prerequisites
 
+- A clone of this repo, because the chart is installed from it. Every command below
+  runs in its root:
+  `git clone https://github.com/migueljfsc/wtc.git && cd wtc`
+- The `wtc` command for Step 5, on your own machine: a binary from the
+  [releases page](https://github.com/migueljfsc/wtc/releases), or `make build`
+  (Go), which writes `bin/wtc`. The portal needs neither.
 - A cluster + `kubectl` and `helm`, and permission to create Secrets/Ingress.
 - Your GitOps engine running where your workloads deploy: **Flux v2.x**
   (notification-controller) and/or **Argo CD** (notifications-controller,
@@ -108,6 +114,10 @@ ingress:
   enabled: true
   className: nginx
   host: wtc.example.com            # your ingress host
+  tls:                             # tokens cross this connection: use TLS
+    - secretName: wtc-tls          # an existing TLS secret, e.g. from cert-manager
+      hosts: [wtc.example.com]
+  # ingest: false                  # when nothing outside the cluster sends events
 
 # Rendered verbatim to /etc/wtc/wtc.yaml. ${VAR} come from wtc-secrets above.
 config:
@@ -168,6 +178,10 @@ config:
 ```
 
 Notes:
+- **The ingress exposes `/ingest` too**, for webhooks and for Flux or Argo CD in other
+  clusters. Each source there needs its key or token, and a source without one in the
+  config is refused. If everything that sends events runs in this cluster, set
+  `ingress.ingest: false`.
 - `auth.api_tokens` must be set or the API rejects everything.
 - **`repos` is optional** — omit it to watch every repo the token can access
   (owner + collaborator + org member; archived repos skipped). The set is
@@ -207,9 +221,19 @@ kubectl -n wtc rollout status deploy/wtc
 ```
 
 This creates the `wtc` API (Service `wtc:8484`), the `wtc-ui` portal, and the
-Ingress. Open `https://wtc.example.com` and sign in with your `API_TOKEN`. The
-poller starts immediately; within one interval (~60s + a 24h first-run
+Ingress. Open `https://wtc.example.com` and sign in with your `API_TOKEN`. Without an
+ingress, forward a port and open <http://localhost:8080>:
+
+```bash
+kubectl -n wtc port-forward svc/wtc-ui 8080:80
+```
+
+The poller starts immediately; within one interval (~60s + a 24h first-run
 backfill) GitHub builds/merges appear in the timeline.
+
+**Changing a secret later:** update `wtc-secrets`, then run the same `helm upgrade`
+again. It restarts wtc when the Secret has changed. Argo CD and `helm template` can't
+see that; there, run `kubectl -n wtc rollout restart deploy/wtc`.
 
 ## Step 4 — Wire Flux (per cluster, if you run Flux)
 
@@ -261,9 +285,11 @@ notification gotchas found live).
 
 ```bash
 # Point the CLI at wtc (or just use the portal).
+# Without an ingress: kubectl -n wtc port-forward svc/wtc 8484:8484, and
+# WTC_SERVER=http://localhost:8484
 export WTC_SERVER=https://wtc.example.com WTC_API_TOKEN="$API_TOKEN"
 
-wtc doctor                      # per-source health: github + your engine(s), watermarks
+wtc doctor                      # is every source reporting, and if not, why?
 wtc log --since 24h             # builds/merges from GitHub
 
 # Force a deploy event from your engine:
@@ -273,7 +299,7 @@ wtc log --kind deploy --since 10m                     # the sync/reconcile shows
 wtc diff staging prod           # once a service is deployed to both
 ```
 
-In the portal: **Settings → Source health** shows the same counts; the
+In the portal: **Configuration → Source health** shows the same counts; the
 **Board** and **Timeline** update live over SSE.
 
 Signs it's working:
@@ -288,7 +314,7 @@ Signs it's working:
 
 Inference is the product's hard problem — everything flows through the ordered
 rules engine (SPEC §3), and unmatched events surface in `wtc doctor` rather than
-being guessed. You can **edit rules live** in the portal (Settings → Edit):
+being guessed. You can **edit rules live** in the portal (Configuration → Edit):
 saved rules are validated and hot-reloaded, and the **next** ingested event is
 routed by them — no restart, and it works even though the chart mounts the
 config read-only (the edit is stored in the DB).
@@ -324,11 +350,13 @@ prod` and the portal's env matrix then compare what's actually running per env.
 
 | Symptom | Likely cause |
 |---|---|
+| Nothing arrives, no idea why | `wtc doctor`, or **Configuration** in the portal: a poller that fails and deliveries that were refused are listed with the reason. |
 | Pod crashloops on start: "unset environment variable" | The config references a `${VAR}` not in `wtc-secrets`. Add the key. |
 | API returns 401 everywhere | `auth.api_tokens` empty, or wrong token. |
+| `/ingest/…` → 405 | The ingress sends it to the portal: `ingress.ingest` is `false`, or your own ingress doesn't route `/ingest` to the `wtc` Service. |
 | `/ingest/flux` → 503 | `sources.flux.hmac_key` unset (fails closed). |
 | `/ingest/argocd` → 503 | `sources.argocd.webhook_secret` unset (fails closed). |
-| Flux events never arrive | Provider `address` unreachable from that cluster, or the Secret `token` ≠ `WTC_FLUX_HMAC_KEY` (HMAC mismatch → rejected). |
+| Flux events never arrive | Provider `address` unreachable from that cluster, or the Secret `token` ≠ `WTC_FLUX_HMAC_KEY`. `wtc doctor` tells them apart: a wrong key is a refused delivery. |
 | Argo events never arrive | Wrong recipient format, a `notified.…` annotation suppressing re-sends, or template errors — see [argocd.md](argocd.md) §Troubleshooting. |
 | Flux events arrive with `env=""` | `eventMetadata.cluster` doesn't match any `cluster→env` rule. |
 | Argo events arrive with `env=""` | No inference tier matched (no `env` label, unmapped namespace, no name suffix) — add a rule; never inferred from cluster. |

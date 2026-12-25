@@ -75,7 +75,7 @@ func (c *Client) Get(ctx context.Context, path string, params url.Values) ([]byt
 		return nil, fmt.Errorf("github api %s: HTTP 404: %w", path, errNotFound)
 	}
 	if resp.StatusCode != http.StatusOK {
-		return nil, fmt.Errorf("github api %s: HTTP %d: %.200s", path, resp.StatusCode, body)
+		return nil, fmt.Errorf("github api %s: HTTP %d: %s", path, resp.StatusCode, poll.ErrorText(body))
 	}
 	return body, nil
 }

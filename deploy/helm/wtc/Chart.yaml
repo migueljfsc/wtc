@@ -5,3 +5,5 @@ type: application
 version: 0.1.0
 appVersion: "0.50.0"
 home: https://github.com/migueljfsc/wtc
+annotations:
+  wtc-ui-version: "0.47.0"   # the portal release this chart installs

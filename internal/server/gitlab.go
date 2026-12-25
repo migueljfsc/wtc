@@ -18,7 +18,7 @@ import (
 func (s *Server) handleIngestGitLab(w http.ResponseWriter, r *http.Request) {
 	if s.gitlabWebhookToken == "" {
 		// Fail closed: without a shared secret we cannot authenticate GitLab.
-		s.writeError(w, http.StatusServiceUnavailable, "gitlab webhooks not configured (sources.gitlab.webhook_secret)")
+		s.refuse(w, "gitlab", http.StatusServiceUnavailable, "gitlab webhooks not configured (sources.gitlab.webhook_secret)")
 		return
 	}
 
@@ -28,7 +28,7 @@ func (s *Server) handleIngestGitLab(w http.ResponseWriter, r *http.Request) {
 	}
 
 	if !sameSecret(s.gitlabWebhookToken, r.Header.Get("X-Gitlab-Token")) {
-		s.writeError(w, http.StatusUnauthorized, "invalid gitlab webhook token")
+		s.refuse(w, "gitlab", http.StatusUnauthorized, "invalid gitlab webhook token: it is not the one in sources.gitlab.webhook_secret")
 		return
 	}
 
@@ -37,7 +37,7 @@ func (s *Server) handleIngestGitLab(w http.ResponseWriter, r *http.Request) {
 
 	efs, err := gitlab.ParseWebhook(body, time.Now())
 	if err != nil {
-		s.writeError(w, http.StatusBadRequest, err.Error())
+		s.refuse(w, "gitlab", http.StatusBadRequest, err.Error())
 		return
 	}
 

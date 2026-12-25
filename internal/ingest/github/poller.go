@@ -93,7 +93,7 @@ func (p *Poller) Sweep(ctx context.Context) {
 					return
 				}
 				p.Log.Error("poll failed", "repo", repo, "resource", res.name, "error", err)
-				failed = append(failed, repo)
+				failed = append(failed, poll.Failure{Repo: repo, Err: err})
 			}
 		}
 	}
@@ -101,7 +101,7 @@ func (p *Poller) Sweep(ctx context.Context) {
 }
 
 // resolveScope returns the repos of this sweep, and what failed in finding them.
-func (p *Poller) resolveScope(ctx context.Context) (repos, failed []string) {
+func (p *Poller) resolveScope(ctx context.Context) (repos []string, failed []poll.Failure) {
 	if len(p.repos) > 0 && len(p.globs) == 0 {
 		return p.exact, nil
 	}
@@ -112,7 +112,7 @@ func (p *Poller) resolveScope(ctx context.Context) (repos, failed []string) {
 			return nil, nil
 		}
 		p.Log.Error("github repo discovery failed", "error", err)
-		return p.exact, []string{"finding the repos"} // the exact ones are still pollable
+		return p.exact, []poll.Failure{{Repo: "finding the repos", Err: err}} // the exact ones are still pollable
 	case len(p.repos) == 0:
 		p.Log.Info("github poller discovered repos", "count", len(discovered))
 		return discovered, nil

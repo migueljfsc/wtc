@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"errors"
 	"net/http"
+	"slices"
 	"time"
 
 	"github.com/migueljfsc/wtc/internal/ingest/generic"
@@ -268,14 +269,27 @@ func (s *Server) handleBlast(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) handleDoctor(w http.ResponseWriter, r *http.Request) {
-	report, err := s.store.Doctor(r.Context(), time.Now())
+	now := time.Now()
+	report, err := s.store.Doctor(r.Context(), now)
 	if err != nil {
 		s.queryFailed(w, "doctor", err)
 		return
 	}
-	// Merge in-memory mapping-webhook eval errors — they live on the
-	// server, not the DB, since they concern deliveries that never became rows.
-	report.WebhookMappingErrors = s.mapErrs.snapshot()
+	// What never became rows is only known here, not to the store.
+	report.WebhookMappingErrors = s.mapErrs.snapshot(now)
+	report.Refused = s.refused.snapshot(now)
+	for _, p := range s.polls.Health() {
+		if !p.FailingSince.IsZero() {
+			report.PollFailures = append(report.PollFailures, store.PollFailure{
+				Source: p.Source, Since: p.FailingSince.UTC(), Repos: p.Repos, LastError: p.Error,
+			})
+		}
+	}
+	for _, name := range s.configView.Sources.Configured() {
+		if !slices.ContainsFunc(report.Sources, func(h store.SourceHealth) bool { return h.Source == name }) {
+			report.Waiting = append(report.Waiting, name)
+		}
+	}
 	s.writeJSON(w, http.StatusOK, report)
 }
 

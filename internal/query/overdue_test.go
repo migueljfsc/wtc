@@ -299,7 +299,7 @@ func TestOverduePollers(t *testing.T) {
 		}
 	})
 	expect(t, items, "quiet github")
-	if i := items[0]; i.What != "poller" || i.Detail != "failing for 40 min, for acme/api and 2 more; see the server's log" {
+	if i := items[0]; i.What != "poller" || i.Detail != "failing for 40 min, for acme/api and 2 more; wtc doctor says why" {
 		t.Errorf("%+v", i)
 	}
 }

@@ -14,7 +14,7 @@ import (
 // runs the full pipeline: parse → normalize → rules → suppress → ingest.
 func (s *Server) handleIngestFlux(w http.ResponseWriter, r *http.Request) {
 	if s.fluxHMACKey == "" {
-		s.writeError(w, http.StatusServiceUnavailable, "flux ingest not configured (sources.flux.hmac_key)")
+		s.refuse(w, "flux", http.StatusServiceUnavailable, "flux ingest not configured (sources.flux.hmac_key)")
 		return
 	}
 
@@ -31,14 +31,14 @@ func (s *Server) handleIngestFlux(w http.ResponseWriter, r *http.Request) {
 		// about the header format is visible in the capture dir instead of
 		// silently dropping everything. Auth still fails closed.
 		s.capture(r, "flux", "unverified", body, "X-Signature", "Gotk-Component")
-		s.writeError(w, http.StatusUnauthorized, "invalid flux signature")
+		s.refuse(w, "flux", http.StatusUnauthorized, "invalid flux signature: the sender's key is not the one in sources.flux.hmac_key")
 		return
 	}
 	s.capture(r, "flux", "event", body, "X-Signature", "Gotk-Component")
 
 	fe, err := flux.Parse(body)
 	if err != nil {
-		s.writeError(w, http.StatusBadRequest, err.Error())
+		s.refuse(w, "flux", http.StatusBadRequest, err.Error())
 		return
 	}
 	ev, facts := flux.Normalize(fe, time.Now())

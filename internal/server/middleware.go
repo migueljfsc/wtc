@@ -23,16 +23,20 @@ const (
 // not do this gets 403, never 401: the portal signs out on a 401.
 func (s *Server) requireAccess(need access, next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		deny := s.writeError
+		if source, ok := strings.CutPrefix(r.URL.Path, "/ingest/"); ok {
+			deny = func(w http.ResponseWriter, code int, msg string) { s.refuse(w, source, code, msg) }
+		}
 		token := bearerToken(r)
 		if token == "" {
-			s.writeError(w, http.StatusUnauthorized, "missing bearer token")
+			deny(w, http.StatusUnauthorized, "missing bearer token")
 			return
 		}
 		switch got := s.tokenAccess(token); {
 		case got == noAccess:
-			s.writeError(w, http.StatusUnauthorized, "invalid bearer token")
+			deny(w, http.StatusUnauthorized, "invalid bearer token")
 		case got < need:
-			s.writeError(w, http.StatusForbidden, "this token is read-only")
+			deny(w, http.StatusForbidden, "this token is read-only")
 		default:
 			next.ServeHTTP(w, r)
 		}

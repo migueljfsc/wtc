@@ -25,6 +25,18 @@ spec:
         app.kubernetes.io/instance: {{ .Release.Name }}
       annotations:
         checksum/config: {{ toYaml .Values.config | sha256sum }}
+        {{- /* A pod reads its Secrets once, at the start, so an upgrade after a
+             change has to replace it. Only the version, nothing of the content.
+             Helm can't look without a cluster (helm template, Argo CD). */}}
+        {{- $secrets := list .Values.existingSecret }}
+        {{- range .Values.env }}
+        {{- $secrets = append $secrets (dig "valueFrom" "secretKeyRef" "name" "" .) }}
+        {{- end }}
+        {{- range $name := $secrets | compact | uniq }}
+        {{- with lookup "v1" "Secret" $.Release.Namespace $name }}
+        secret-version/{{ $name | trunc 63 | trimAll "-." }}: {{ .metadata.resourceVersion | quote }}
+        {{- end }}
+        {{- end }}
         {{- if and .Values.metrics.scrapeAnnotations .Values.metrics.port }}
         prometheus.io/scrape: "true"
         prometheus.io/port: {{ .Values.metrics.port | quote }}
@@ -49,7 +61,7 @@ spec:
       {{- end }}
       containers:
         - name: wtc
-          image: "{{ .Values.image.repository }}:{{ .Values.image.tag }}"
+          image: "{{ .Values.image.repository }}:{{ .Values.image.tag | default .Chart.AppVersion }}"
           imagePullPolicy: {{ .Values.image.pullPolicy }}
           args: ["serve", "--config", "/etc/wtc/wtc.yaml"]
           {{- with .Values.securityContext }}

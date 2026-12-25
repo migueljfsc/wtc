@@ -5,6 +5,7 @@ import (
 	"time"
 
 	"github.com/migueljfsc/wtc/internal/ingest/mapping"
+	"github.com/migueljfsc/wtc/internal/model"
 	"github.com/migueljfsc/wtc/internal/normalize"
 	"github.com/migueljfsc/wtc/internal/notify"
 	"github.com/migueljfsc/wtc/internal/query"
@@ -77,6 +78,24 @@ type SourcesView struct {
 	Flux     FluxView      `json:"flux"`
 	ArgoCD   ArgoCDView    `json:"argocd"`
 	Webhooks []WebhookView `json:"webhooks"`
+}
+
+// Configured names the sources that this server is set up to receive or poll.
+func (v SourcesView) Configured() []string {
+	var out []string
+	add := func(source model.Source, on bool) {
+		if on {
+			out = append(out, string(source))
+		}
+	}
+	add(model.SourceGitHub, v.GitHub.PollerEnabled || v.GitHub.WebhookSecret != "")
+	add(model.SourceGitLab, v.GitLab.PollerEnabled || v.GitLab.WebhookSecret != "")
+	add(model.SourceFlux, v.Flux.HMACKey != "")
+	add(model.SourceArgoCD, v.ArgoCD.WebhookSecret != "")
+	for _, w := range v.Webhooks {
+		add(model.Source(w.Name), true)
+	}
+	return out
 }
 
 // GitHubView mirrors config.GitHub. PollerEnabled restates the serve-time

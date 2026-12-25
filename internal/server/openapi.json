@@ -797,6 +797,9 @@
           "db_size_bytes": { "type": "integer", "format": "int64" },
           "oldest_event": { "type": "string", "format": "date-time", "nullable": true, "description": "Absent on an empty ledger." },
           "sources": { "type": "array", "items": { "$ref": "#/components/schemas/SourceHealth" } },
+          "waiting": { "type": "array", "items": { "type": "string" }, "description": "Sources that are set up but have sent nothing yet." },
+          "poll_failures": { "type": "array", "items": { "$ref": "#/components/schemas/PollFailure" }, "description": "Pollers whose last sweep failed." },
+          "refused": { "type": "array", "items": { "$ref": "#/components/schemas/SourceError" }, "description": "Deliveries turned away in the last day, with the reason of the latest. Counted since the server started." },
           "unmapped_24h": { "type": "integer", "description": "Events of the last 24h that should have an env and don't. Builds, merges and pushes don't count." },
           "unmapped_samples": { "type": "array", "items": { "type": "string" } },
           "unowned_services": { "type": "array", "items": { "type": "string" }, "description": "Services absent from the catalog; only when a catalog is in use." },
@@ -804,7 +807,7 @@
           "clock_skew_sources": { "type": "array", "items": { "$ref": "#/components/schemas/ClockSkew" }, "description": "The sources that sent the events dated in the future." },
           "poll": { "type": "array", "items": { "$ref": "#/components/schemas/PollState" } },
           "webhook_churn": { "type": "array", "items": { "$ref": "#/components/schemas/WebhookChurn" }, "description": "Mapping-webhook sources with a probable unstable dedup_key." },
-          "webhook_mapping_errors": { "type": "array", "items": { "$ref": "#/components/schemas/WebhookMappingError" }, "description": "Recent per-source mapping-template eval failures." }
+          "webhook_mapping_errors": { "type": "array", "items": { "$ref": "#/components/schemas/SourceError" }, "description": "Recent per-source mapping-template eval failures." }
         }
       },
       "ClockSkew": {
@@ -827,7 +830,17 @@
           "window_s": { "type": "integer" }
         }
       },
-      "WebhookMappingError": {
+      "PollFailure": {
+        "type": "object",
+        "required": ["source", "since", "repos", "last_error"],
+        "properties": {
+          "source": { "type": "string" },
+          "since": { "type": "string", "format": "date-time" },
+          "repos": { "type": "array", "items": { "type": "string" }, "description": "What it can't read, failing the longest first." },
+          "last_error": { "type": "string" }
+        }
+      },
+      "SourceError": {
         "type": "object",
         "required": ["source", "count", "last_error", "last_at"],
         "properties": {

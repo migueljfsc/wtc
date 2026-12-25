@@ -4,59 +4,13 @@ import (
 	"cmp"
 	"encoding/json"
 	"net/http"
-	"sort"
 	"strings"
-	"sync"
 	"time"
 
 	"github.com/migueljfsc/wtc/internal/ingest/mapping"
 	"github.com/migueljfsc/wtc/internal/metrics"
 	"github.com/migueljfsc/wtc/internal/normalize"
-	"github.com/migueljfsc/wtc/internal/store"
 )
-
-// mappingErrorTracker records the most recent per-source mapping-template
-// failure so doctor can surface it. In-memory and reset on
-// restart: it is a "recent health" signal, not an audit log. A template that
-// fails to render must never silently drop a delivery unnoticed — the delivery
-// is rejected (the sender can retry) AND the failure is counted here.
-type mappingErrorTracker struct {
-	mu sync.Mutex
-	by map[string]*store.WebhookMappingError
-}
-
-func newMappingErrorTracker() *mappingErrorTracker {
-	return &mappingErrorTracker{by: map[string]*store.WebhookMappingError{}}
-}
-
-func (t *mappingErrorTracker) record(source string, err error) {
-	metrics.MappingErrors.WithLabelValues(source).Inc()
-	t.mu.Lock()
-	defer t.mu.Unlock()
-	e := t.by[source]
-	if e == nil {
-		e = &store.WebhookMappingError{Source: source}
-		t.by[source] = e
-	}
-	e.Count++
-	e.LastError = err.Error()
-	e.LastAt = time.Now().UTC()
-}
-
-// snapshot returns a stable copy of the recorded errors for the doctor report.
-func (t *mappingErrorTracker) snapshot() []store.WebhookMappingError {
-	t.mu.Lock()
-	defer t.mu.Unlock()
-	if len(t.by) == 0 {
-		return nil
-	}
-	out := make([]store.WebhookMappingError, 0, len(t.by))
-	for _, e := range t.by {
-		out = append(out, *e)
-	}
-	sort.Slice(out, func(i, j int) bool { return out[i].Source < out[j].Source })
-	return out
-}
 
 // handleIngestWebhook is the config-declared mapping webhook. It resolves
 // the source by path name, authenticates (static token or HMAC per the source's
@@ -76,7 +30,7 @@ func (s *Server) handleIngestWebhook(w http.ResponseWriter, r *http.Request) {
 	}
 
 	if !authorizeWebhook(m.AuthConfig(), r, body) {
-		s.writeError(w, http.StatusUnauthorized, "webhook authentication failed")
+		s.refuse(w, name, http.StatusUnauthorized, "webhook authentication failed")
 		return
 	}
 
@@ -84,7 +38,7 @@ func (s *Server) handleIngestWebhook(w http.ResponseWriter, r *http.Request) {
 
 	var root any
 	if err := json.Unmarshal(body, &root); err != nil {
-		s.writeError(w, http.StatusBadRequest, "body is not valid JSON")
+		s.refuse(w, name, http.StatusBadRequest, "body is not valid JSON")
 		return
 	}
 
@@ -92,7 +46,8 @@ func (s *Server) handleIngestWebhook(w http.ResponseWriter, r *http.Request) {
 	if err != nil {
 		// Template/mapping failure: surface it (doctor) and reject so the sender
 		// can retry — never a silent drop.
-		s.mapErrs.record(name, err)
+		metrics.MappingErrors.WithLabelValues(name).Inc()
+		s.mapErrs.record(name, err.Error(), time.Now())
 		s.log.Error("mapping webhook", "source", name, "error", err)
 		s.writeError(w, http.StatusUnprocessableEntity, err.Error())
 		return

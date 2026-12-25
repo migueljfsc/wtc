@@ -16,7 +16,7 @@ import (
 func (s *Server) handleIngestGitHub(w http.ResponseWriter, r *http.Request) {
 	if s.webhookSecret == "" {
 		// Fail closed: without a shared secret we cannot authenticate GitHub.
-		s.writeError(w, http.StatusServiceUnavailable, "github webhooks not configured (sources.github.webhook_secret)")
+		s.refuse(w, "github", http.StatusServiceUnavailable, "github webhooks not configured (sources.github.webhook_secret)")
 		return
 	}
 
@@ -27,7 +27,7 @@ func (s *Server) handleIngestGitHub(w http.ResponseWriter, r *http.Request) {
 
 	sig, ok := strings.CutPrefix(r.Header.Get("X-Hub-Signature-256"), "sha256=")
 	if !ok || !validHexHMAC("sha256", s.webhookSecret, sig, body) {
-		s.writeError(w, http.StatusUnauthorized, "invalid webhook signature")
+		s.refuse(w, "github", http.StatusUnauthorized, "invalid webhook signature: the sender's secret is not the one in sources.github.webhook_secret")
 		return
 	}
 
@@ -37,7 +37,7 @@ func (s *Server) handleIngestGitHub(w http.ResponseWriter, r *http.Request) {
 
 	efs, err := github.ParseWebhook(event, body, time.Now())
 	if err != nil {
-		s.writeError(w, http.StatusBadRequest, err.Error())
+		s.refuse(w, "github", http.StatusBadRequest, err.Error())
 		return
 	}
 

@@ -38,7 +38,7 @@ the Deployment spec or ConfigMap. Password, one of:
 
 ```bash
 # operator-managed (recommended): one Secret for everything
-kubectl -n wtc-system create secret generic wtc-secrets \
+kubectl -n wtc create secret generic wtc-secrets \
   --from-literal=WTC_API_TOKEN=<random> \
   --from-literal=WTC_PG_PASSWORD=<random, URL-safe>
 ```

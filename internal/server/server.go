@@ -112,7 +112,8 @@ type Server struct {
 	ownerResolver      normalize.OwnerResolver
 	tags               *normalize.TagResolverHolder
 	mappers            map[string]*mapping.Mapper
-	mapErrs            *mappingErrorTracker
+	mapErrs            *sourceErrors // templates of mapping webhooks that failed
+	refused            *sourceErrors // deliveries turned away
 	ephemeralEnvs      string
 	captureDir         string
 	corsOrigins        []string
@@ -173,7 +174,8 @@ func New(st *store.Store, opts Options, log *slog.Logger) *Server {
 		ownerResolver:      opts.OwnerResolver,
 		tags:               tags,
 		mappers:            opts.Mappers,
-		mapErrs:            newMappingErrorTracker(),
+		mapErrs:            newSourceErrors(),
+		refused:            newSourceErrors(),
 		ephemeralEnvs:      opts.EphemeralEnvs,
 		captureDir:         opts.CaptureDir,
 		corsOrigins:        opts.CORSAllowedOrigins,

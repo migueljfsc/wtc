@@ -36,14 +36,21 @@ type WebhookChurn struct {
 	WindowS int    `json:"window_s"` // seconds the cluster spans
 }
 
-// WebhookMappingError is a per-source count of recent mapping-template eval
-// failures. Populated by the server (in-memory), merged into
-// the doctor report — a mapping error must surface, never be guessed at.
-type WebhookMappingError struct {
+// SourceError counts the recent deliveries of a source that weren't stored.
+// Populated by the server (in-memory) and merged into the doctor report.
+type SourceError struct {
 	Source    string    `json:"source"`
 	Count     int       `json:"count"`
 	LastError string    `json:"last_error"`
 	LastAt    time.Time `json:"last_at"`
+}
+
+// PollFailure is a poller that can't read some of its repos.
+type PollFailure struct {
+	Source    string    `json:"source"`
+	Since     time.Time `json:"since"`
+	Repos     []string  `json:"repos"` // the ones failing the longest first
+	LastError string    `json:"last_error"`
 }
 
 // maxClockSkew is how far ahead of the server an event's time may be before
@@ -63,18 +70,21 @@ type ClockSkew struct {
 // operator eyeball retention (how far back the ledger reaches vs. keep); a
 // dedup-drop counter is still not tracked.
 type DoctorReport struct {
-	TotalEvents          int64                 `json:"total_events"`
-	DBSizeBytes          int64                 `json:"db_size_bytes"`
-	OldestEvent          *time.Time            `json:"oldest_event,omitempty"` // nil on an empty ledger
-	Sources              []SourceHealth        `json:"sources"`
-	Unmapped24h          int                   `json:"unmapped_24h"`
-	UnmappedSamples      []string              `json:"unmapped_samples,omitempty"`
-	UnownedServices      []string              `json:"unowned_services,omitempty"` // services absent from the catalog (only when a catalog is in use)
-	ClockSkew24h         int                   `json:"clock_skew_24h"`
-	ClockSkewSources     []ClockSkew           `json:"clock_skew_sources,omitempty"` // who sent them
-	Poll                 []PollState           `json:"poll,omitempty"`
-	WebhookChurn         []WebhookChurn        `json:"webhook_churn,omitempty"`          // unstable dedup_key heuristic
-	WebhookMappingErrors []WebhookMappingError `json:"webhook_mapping_errors,omitempty"` // recent template eval failures
+	TotalEvents          int64          `json:"total_events"`
+	DBSizeBytes          int64          `json:"db_size_bytes"`
+	OldestEvent          *time.Time     `json:"oldest_event,omitempty"` // nil on an empty ledger
+	Sources              []SourceHealth `json:"sources"`
+	Waiting              []string       `json:"waiting,omitempty"`       // set up, but nothing has arrived yet
+	PollFailures         []PollFailure  `json:"poll_failures,omitempty"` // pollers that don't get through
+	Refused              []SourceError  `json:"refused,omitempty"`       // deliveries turned away, by the reason of the latest
+	Unmapped24h          int            `json:"unmapped_24h"`
+	UnmappedSamples      []string       `json:"unmapped_samples,omitempty"`
+	UnownedServices      []string       `json:"unowned_services,omitempty"` // services absent from the catalog (only when a catalog is in use)
+	ClockSkew24h         int            `json:"clock_skew_24h"`
+	ClockSkewSources     []ClockSkew    `json:"clock_skew_sources,omitempty"` // who sent them
+	Poll                 []PollState    `json:"poll,omitempty"`
+	WebhookChurn         []WebhookChurn `json:"webhook_churn,omitempty"`          // unstable dedup_key heuristic
+	WebhookMappingErrors []SourceError  `json:"webhook_mapping_errors,omitempty"` // recent template eval failures
 }
 
 // SizeBytes returns the database size in bytes (per-dialect query). Shared by

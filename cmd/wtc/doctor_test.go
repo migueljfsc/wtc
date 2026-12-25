@@ -1,0 +1,44 @@
+package main
+
+import (
+	"bytes"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/migueljfsc/wtc/internal/store"
+)
+
+func TestDoctorOutput(t *testing.T) {
+	now := time.Date(2026, 7, 20, 12, 0, 0, 0, time.UTC)
+	oldest := now.Add(-23 * time.Minute)
+	var out bytes.Buffer
+	printDoctor(&out, &store.DoctorReport{
+		TotalEvents: 3, OldestEvent: &oldest,
+		Sources: []store.SourceHealth{{Source: "generic", Count24h: 3, LastTS: now.Add(-2 * time.Minute)}},
+		Waiting: []string{"github", "flux"},
+		PollFailures: []store.PollFailure{{
+			Source: "github", Since: now.Add(-3 * time.Minute), Repos: []string{"acme/api", "acme/web", "acme/x"},
+			LastError: "github api /repos/acme/api/actions/runs: HTTP 401: Bad credentials",
+		}},
+		Refused: []store.SourceError{{Source: "flux", Count: 4, LastError: "invalid flux signature", LastAt: now.Add(-time.Minute)}},
+	}, now)
+	got := strings.Join(strings.Fields(out.String()), " ")
+	for _, want := range []string{
+		"oldest 23 min ago",
+		"generic 2 min ago 3",
+		"github nothing yet 0 flux nothing yet 0",
+		"github: failing for 3 min (acme/api and 2 more) · github api /repos/acme/api/actions/runs: HTTP 401: Bad credentials",
+		"flux: 4, the last 1 min ago · invalid flux signature",
+	} {
+		if !strings.Contains(got, want) {
+			t.Errorf("no %q in:\n%s", want, out.String())
+		}
+	}
+
+	out.Reset()
+	printDoctor(&out, &store.DoctorReport{}, now)
+	if s := out.String(); strings.Contains(s, "poll") || strings.Contains(s, "refused") {
+		t.Errorf("trouble without any:\n%s", s)
+	}
+}

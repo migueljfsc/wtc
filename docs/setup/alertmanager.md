@@ -17,7 +17,7 @@ Add a webhook receiver pointing at wtc, authenticated with an API token:
 receivers:
   - name: wtc
     webhook_configs:
-      - url: http://wtc.wtc-system.svc.cluster.local:8484/ingest/alertmanager
+      - url: http://wtc.wtc.svc.cluster.local:8484/ingest/alertmanager
         http_config:
           authorization:
             credentials: <one of auth.api_tokens>

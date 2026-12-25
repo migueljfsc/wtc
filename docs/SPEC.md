@@ -289,7 +289,7 @@ Computed per request, never stored as events. Four checks over the last 30 days:
 Digest: deploys per env (count, failures list), infra_changes, rollbacks, unmapped-event count (as in `wtc doctor`), top actors, first-seen services, alerts. Markdown to stdout (pipeable to Slack later).
 
 ### `wtc doctor`
-Per source: last event age, 24h counts, dedup-drop counts, unmapped (`env=""`) counts with 3 sample titles (builds, merges and pushes normally have no env and don't count), events dated more than 10 minutes in the future with the sources that sent them, db size, retention stats. Exit non-zero if any source silent > threshold.
+Per source: last event age and 24h counts, including sources that are set up and have sent nothing yet; pollers that fail, since when and why; deliveries refused in the last day (wrong key or token, source not configured, unreadable body) with the latest reason, kept in memory; unmapped (`env=""`) counts with 3 sample titles (builds, merges and pushes normally have no env and don't count), events dated more than 10 minutes in the future with the sources that sent them, db size, retention stats. Exit non-zero if any source silent > threshold.
 
 ## 7. GitHub API integration (requires `api_token`)
 

@@ -2,11 +2,15 @@ package main
 
 import (
 	"fmt"
+	"io"
 	"os"
 	"text/tabwriter"
 	"time"
 
 	"github.com/spf13/cobra"
+
+	"github.com/migueljfsc/wtc/internal/model"
+	"github.com/migueljfsc/wtc/internal/store"
 )
 
 // initTemplate is the scaffold written by `wtc init` — a minimal working
@@ -90,60 +94,14 @@ func newDoctorCmd(flags *clientFlags) *cobra.Command {
 				return jsonOut(cmd, r)
 			}
 
-			out := cmd.OutOrStdout()
-			_, _ = fmt.Fprintf(out, "events: %d total · db %s", r.TotalEvents, humanBytes(r.DBSizeBytes))
-			if r.OldestEvent != nil {
-				_, _ = fmt.Fprintf(out, " · oldest %s ago", time.Since(*r.OldestEvent).Round(time.Hour))
-			}
-			_, _ = fmt.Fprint(out, "\n\n")
-
-			w := tabwriter.NewWriter(out, 2, 4, 2, ' ', 0)
-			_, _ = fmt.Fprintln(w, "SOURCE\tLAST EVENT\t24H COUNT")
+			now := time.Now()
+			printDoctor(cmd.OutOrStdout(), &r, now)
 			var silent []string
-			for _, s := range r.Sources {
-				age := time.Since(s.LastTS).Round(time.Minute)
-				_, _ = fmt.Fprintf(w, "%s\t%s ago\t%d\n", s.Source, age, s.Count24h)
-				if maxSilence > 0 && age > maxSilence {
-					silent = append(silent, s.Source)
+			for _, h := range r.Sources {
+				if maxSilence > 0 && now.Sub(h.LastTS) > maxSilence {
+					silent = append(silent, h.Source)
 				}
 			}
-			_ = w.Flush()
-
-			if r.Unmapped24h > 0 {
-				_, _ = fmt.Fprintf(out, "\nmissing an environment, 24h: %d — add a rule for them (`wtc explain <event-id>` shows what matched)\n", r.Unmapped24h)
-				for _, t := range r.UnmappedSamples {
-					_, _ = fmt.Fprintf(out, "  · %s\n", t)
-				}
-			}
-			if r.ClockSkew24h > 0 {
-				_, _ = fmt.Fprintf(out, "\nevents dated in the future: %d — check the clock and time zone of the sender\n", r.ClockSkew24h)
-				for _, c := range r.ClockSkewSources {
-					_, _ = fmt.Fprintf(out, "  · %s: %d, the latest dated %s — %q\n", c.Source, c.Count, localTime(c.LatestTS), c.LatestTitle)
-				}
-			}
-			if len(r.Poll) > 0 {
-				_, _ = fmt.Fprintln(out, "\npoller watermarks:")
-				pw := tabwriter.NewWriter(out, 2, 4, 2, ' ', 0)
-				for _, p := range r.Poll {
-					_, _ = fmt.Fprintf(pw, "  %s\t%s\t%s\n", p.Repo, p.Resource,
-						localTime(p.Watermark))
-				}
-				_ = pw.Flush()
-			}
-			if len(r.WebhookChurn) > 0 {
-				_, _ = fmt.Fprintln(out, "\nwebhook dedup_key churn (rows that should have collapsed — check the dedup_key template):")
-				for _, c := range r.WebhookChurn {
-					_, _ = fmt.Fprintf(out, "  %s: %d rows in %ds — %q\n", c.Source, c.Rows, c.WindowS, c.Title)
-				}
-			}
-			if len(r.WebhookMappingErrors) > 0 {
-				_, _ = fmt.Fprintln(out, "\nwebhook mapping errors (deliveries rejected — template never guessed):")
-				for _, e := range r.WebhookMappingErrors {
-					_, _ = fmt.Fprintf(out, "  %s: %d error(s), last %s — %s\n",
-						e.Source, e.Count, localTime(e.LastAt), e.LastError)
-				}
-			}
-
 			if len(silent) > 0 {
 				return fmt.Errorf("source(s) silent longer than %s: %v", maxSilence, silent)
 			}
@@ -153,6 +111,77 @@ func newDoctorCmd(flags *clientFlags) *cobra.Command {
 	cmd.Flags().BoolVar(&asJSON, "json", false, "output JSON")
 	cmd.Flags().DurationVar(&maxSilence, "max-silence", 0, "exit non-zero if any source's last event is older than this (0 = disabled)")
 	return cmd
+}
+
+// printDoctor writes the report for people.
+func printDoctor(out io.Writer, r *store.DoctorReport, now time.Time) {
+	_, _ = fmt.Fprintf(out, "events: %d total · db %s", r.TotalEvents, humanBytes(r.DBSizeBytes))
+	if r.OldestEvent != nil {
+		_, _ = fmt.Fprintf(out, " · oldest %s ago", model.Span(now.Sub(*r.OldestEvent)))
+	}
+	_, _ = fmt.Fprint(out, "\n\n")
+
+	w := tabwriter.NewWriter(out, 2, 4, 2, ' ', 0)
+	_, _ = fmt.Fprintln(w, "SOURCE\tLAST EVENT\t24H COUNT")
+	for _, s := range r.Sources {
+		_, _ = fmt.Fprintf(w, "%s\t%s ago\t%d\n", s.Source, model.Span(now.Sub(s.LastTS)), s.Count24h)
+	}
+	for _, name := range r.Waiting {
+		_, _ = fmt.Fprintf(w, "%s\tnothing yet\t0\n", name)
+	}
+	_ = w.Flush()
+
+	if len(r.PollFailures) > 0 {
+		_, _ = fmt.Fprintln(out, "\npolling fails:")
+	}
+	for _, p := range r.PollFailures {
+		repos := p.Repos[0]
+		if n := len(p.Repos) - 1; n > 0 {
+			repos += fmt.Sprintf(" and %d more", n)
+		}
+		_, _ = fmt.Fprintf(out, "  %s: failing for %s (%s)\n    · %s\n", p.Source, model.Span(now.Sub(p.Since)), repos, p.LastError)
+	}
+	if len(r.Refused) > 0 {
+		_, _ = fmt.Fprintln(out, "\ndeliveries refused — is the key or token the same on both sides?")
+	}
+	for _, e := range r.Refused {
+		_, _ = fmt.Fprintf(out, "  %s: %d, the last %s ago\n    · %s\n", e.Source, e.Count, model.Span(now.Sub(e.LastAt)), e.LastError)
+	}
+
+	if r.Unmapped24h > 0 {
+		_, _ = fmt.Fprintf(out, "\nmissing an environment, 24h: %d — add a rule for them (`wtc explain <event-id>` shows what matched)\n", r.Unmapped24h)
+		for _, t := range r.UnmappedSamples {
+			_, _ = fmt.Fprintf(out, "  · %s\n", t)
+		}
+	}
+	if r.ClockSkew24h > 0 {
+		_, _ = fmt.Fprintf(out, "\nevents dated in the future: %d — check the clock and time zone of the sender\n", r.ClockSkew24h)
+		for _, c := range r.ClockSkewSources {
+			_, _ = fmt.Fprintf(out, "  · %s: %d, the latest dated %s — %q\n", c.Source, c.Count, localTime(c.LatestTS), c.LatestTitle)
+		}
+	}
+	if len(r.Poll) > 0 {
+		_, _ = fmt.Fprintln(out, "\npoller watermarks:")
+		pw := tabwriter.NewWriter(out, 2, 4, 2, ' ', 0)
+		for _, p := range r.Poll {
+			_, _ = fmt.Fprintf(pw, "  %s\t%s\t%s\n", p.Repo, p.Resource,
+				localTime(p.Watermark))
+		}
+		_ = pw.Flush()
+	}
+	if len(r.WebhookChurn) > 0 {
+		_, _ = fmt.Fprintln(out, "\nwebhook dedup_key churn (rows that should have collapsed — check the dedup_key template):")
+		for _, c := range r.WebhookChurn {
+			_, _ = fmt.Fprintf(out, "  %s: %d rows in %ds — %q\n", c.Source, c.Rows, c.WindowS, c.Title)
+		}
+	}
+	if len(r.WebhookMappingErrors) > 0 {
+		_, _ = fmt.Fprintln(out, "\nwebhook mapping errors (deliveries rejected — template never guessed):")
+		for _, e := range r.WebhookMappingErrors {
+			_, _ = fmt.Fprintf(out, "  %s: %d error(s), last %s — %s\n",
+				e.Source, e.Count, localTime(e.LastAt), e.LastError)
+		}
+	}
 }
 
 func humanBytes(n int64) string {

@@ -66,7 +66,7 @@ func NewPoller(client *Client, st *store.Store, engine *normalize.EngineHolder, 
 // failed namespace listing degrades to the exact entries (logged) — the
 // watermark model makes the next successful sweep catch up. failed names the
 // namespaces.
-func (p *Poller) resolveScope(ctx context.Context) (projects, failed []string) {
+func (p *Poller) resolveScope(ctx context.Context) (projects []string, failed []poll.Failure) {
 	if len(p.globs) == 0 {
 		return p.exact, nil
 	}
@@ -78,7 +78,7 @@ func (p *Poller) resolveScope(ctx context.Context) (projects, failed []string) {
 				return nil, nil
 			}
 			p.Log.Error("gitlab scope discovery failed", "namespace", ns, "error", err)
-			failed = append(failed, ns)
+			failed = append(failed, poll.Failure{Repo: ns, Err: err})
 			continue
 		}
 		candidates = append(candidates, paths...)
@@ -118,7 +118,7 @@ func (p *Poller) Sweep(ctx context.Context) {
 					return
 				}
 				p.Log.Error("poll failed", "project", project, "resource", res.name, "error", err)
-				failed = append(failed, project)
+				failed = append(failed, poll.Failure{Repo: project, Err: err})
 			}
 		}
 	}

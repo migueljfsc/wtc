@@ -8,9 +8,14 @@ portal only if you want the promotion board and the richer views.
 Two moving parts:
 
 - **wtc** — the Go server, serving `/api/v1/*` (bearer-authed) + `/api/openapi.json`.
-- **wtc-ui** — an nginx container serving the built SPA. The browser calls the
-  wtc API **directly**, cross-origin, so wtc must allow the SPA's origin via
-  CORS.
+- **wtc-ui** — an nginx container serving the built SPA.
+
+The browser can reach the API in two ways:
+
+- **Same origin** (the Helm chart): one host serves the portal at `/` and wtc at `/api`.
+  Nothing to configure.
+- **Cross origin** (Docker Compose, or two hosts): the browser calls wtc **directly**,
+  so wtc must allow the SPA's origin via CORS. Section 1 is about this one.
 
 ```
    browser ── GET http://ui-host/            ──▶  wtc-ui (nginx, static assets)
@@ -26,6 +31,9 @@ Two moving parts:
 
 They point at each other: `WTC_API_BASE_URL` is where the SPA sends requests;
 `allowed_origins` is where those requests come *from*.
+
+`WTC_API_UPSTREAM` on the wtc-ui container is for same origin without a proxy in front:
+nginx passes `/api` on to that address, such as `http://wtc:8484`. The chart sets it.
 
 ## 2. Docker Compose (both containers)
 
@@ -54,8 +62,8 @@ docker compose up -d
 
 The chart deploys the portal **by default** (`ui.enabled: true`) — a `wtc-ui`
 Deployment + Service alongside the `wtc` API. It also ships an **opt-in
-single-host Ingress** that serves the SPA at `/` and proxies `/api` to the API
-on the **same origin**, so no CORS is needed and `apiBaseUrl` stays empty:
+single-host Ingress** that serves the SPA at `/` and routes `/api`, `/feed` and
+`/ingest` to wtc on the **same origin**, so no CORS is needed and `apiBaseUrl` stays empty:
 
 ```yaml
 # values.yaml — the recommended same-origin setup
@@ -71,9 +79,12 @@ helm upgrade --install wtc deploy/helm/wtc -f values.yaml
 ```
 
 Open `https://wtc.example.com` and sign in with an `auth.api_tokens` value. The
-Ingress routes `/api/*` to the `wtc` Service (8484) and everything else to the
-`wtc-ui` Service (80). (With `ui.enabled: false`, the same Ingress routes
+Ingress routes `/api`, `/feed` and `/ingest` to the `wtc` Service (8484) and everything
+else to the `wtc-ui` Service (80); `ingress.ingest: false` leaves `/ingest` out. (With `ui.enabled: false`, the same Ingress routes
 everything to `wtc`, which serves the embedded timeline + API.)
+
+Without an ingress, `kubectl port-forward svc/wtc-ui 8080:80` is enough: the portal
+passes `/api` on to wtc by itself.
 
 ### Cross-origin alternative (CORS)
 

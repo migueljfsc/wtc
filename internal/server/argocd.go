@@ -19,7 +19,7 @@ import (
 func (s *Server) handleIngestArgoCD(w http.ResponseWriter, r *http.Request) {
 	if s.argocdWebhookToken == "" {
 		// Fail closed: without a shared secret we cannot authenticate Argo CD.
-		s.writeError(w, http.StatusServiceUnavailable, "argocd webhooks not configured (sources.argocd.webhook_secret)")
+		s.refuse(w, "argocd", http.StatusServiceUnavailable, "argocd webhooks not configured (sources.argocd.webhook_secret)")
 		return
 	}
 
@@ -29,7 +29,7 @@ func (s *Server) handleIngestArgoCD(w http.ResponseWriter, r *http.Request) {
 	}
 
 	if !sameSecret(s.argocdWebhookToken, r.Header.Get(wtcTokenHeader)) {
-		s.writeError(w, http.StatusUnauthorized, "invalid argocd webhook token")
+		s.refuse(w, "argocd", http.StatusUnauthorized, "invalid argocd webhook token: it is not the one in sources.argocd.webhook_secret")
 		return
 	}
 
@@ -37,7 +37,7 @@ func (s *Server) handleIngestArgoCD(w http.ResponseWriter, r *http.Request) {
 
 	n, err := argocd.Parse(body)
 	if err != nil {
-		s.writeError(w, http.StatusBadRequest, err.Error())
+		s.refuse(w, "argocd", http.StatusBadRequest, err.Error())
 		return
 	}
 	ev, facts, suppressKey := argocd.Normalize(n, time.Now())
