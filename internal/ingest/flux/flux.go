@@ -7,9 +7,11 @@ import (
 	"encoding/json"
 	"fmt"
 	"regexp"
+	"strings"
 	"sync"
 	"time"
 
+	"github.com/migueljfsc/wtc/internal/ingest/enrich"
 	"github.com/migueljfsc/wtc/internal/model"
 	"github.com/migueljfsc/wtc/internal/normalize"
 )
@@ -45,16 +47,29 @@ func Parse(raw []byte) (*Event, error) {
 // join `wtc where` depends on.
 var gitRevision = regexp.MustCompile(`@sha1:([0-9a-f]{7,40})$`)
 
+// noOutcome are reasons of events that come before an outcome, which follows as an
+// event of its own.
+var noOutcome = map[string]bool{"Progressing": true, "ProgressingWithRetry": true, "DependencyNotReady": true}
+
+// helmAction matches the reasons of what helm-controller does to a release. It
+// reports each action once; everything else is a state, reported again and again.
+var helmAction = regexp.MustCompile(`^(Install|Upgrade|Rollback|Uninstall|Test)(Succeeded|Failed)$`)
+
+// Repeats says what makes an event a repeat: the latest one in the ledger about
+// Object has the same State. Both are beginnings of dedup keys. Empty for an event
+// that is always news.
+type Repeats struct{ Object, State string }
+
 // Normalize maps a notification event onto the Event schema + facts.
 // kind=deploy: a reconcile applies change to a runtime env. severity info →
 // succeeded, error → failed (reconciles report outcomes, never "started").
-// Progressing events return nil: they precede every reconcile outcome by
-// seconds and — because reason is part of the dedup key — would otherwise
-// leave a permanent phantom row per revision (observed live on the demo
-// stack; the outcome event carries all the signal).
-func Normalize(fe *Event, now time.Time) (*model.Event, normalize.Facts) {
-	if fe.Reason == "Progressing" {
-		return nil, normalize.Facts{}
+// Events without an outcome return nil.
+//
+// The dedup key ends in the event's own time: an object can come back to a revision
+// and reason it had before, when it recovers or is rolled back.
+func Normalize(fe *Event, now time.Time) (*model.Event, normalize.Facts, Repeats) {
+	if noOutcome[fe.Reason] {
+		return nil, normalize.Facts{}, Repeats{}
 	}
 	status := model.StatusUnknown
 	switch fe.Severity {
@@ -64,23 +79,12 @@ func Normalize(fe *Event, now time.Time) (*model.Event, normalize.Facts) {
 		status = model.StatusFailed
 	}
 
-	cluster := fe.Metadata["cluster"] // Alert eventMetadata; "" when unset
-	revision := fe.Metadata["revision"]
-
-	var ref, artifact string
-	if m := gitRevision.FindStringSubmatch(revision); m != nil {
-		ref = m[1] // git-sourced revision → joinable sha
-	} else if revision != "" {
-		// e.g. Helm chart version "6.14.0" — an artifact version, not a sha.
-		artifact = fe.InvolvedObject.Name + "@" + revision
-	}
-
 	obj := fe.InvolvedObject
+	cluster := fe.Metadata["cluster"] // Alert eventMetadata; "" when unset
 	ts := fe.Timestamp
 	if ts.IsZero() {
 		ts = now
 	}
-
 	ev := &model.Event{
 		ID:         model.NewID(),
 		TS:         ts.UTC(),
@@ -91,12 +95,47 @@ func Normalize(fe *Event, now time.Time) (*model.Event, normalize.Facts) {
 		Cluster:    cluster,
 		Namespace:  obj.Namespace,
 		Actor:      "flux",
-		Ref:        ref,
-		Artifact:   artifact,
 		Title:      fmt.Sprintf("%s %s/%s: %s", obj.Kind, obj.Namespace, obj.Name, fe.Reason),
-		DedupKey: fmt.Sprintf("flux:%s:%s/%s/%s:%s:%s",
-			cluster, obj.Kind, obj.Namespace, obj.Name, revision, fe.Reason),
-		Payload: mustPayload(fe.Message, revision),
+	}
+
+	revision := fe.Metadata["revision"]
+	payload := map[string]any{"message": fe.Message, "revision": revision}
+	switch m := gitRevision.FindStringSubmatch(revision); {
+	case obj.Kind == "ImageUpdateAutomation":
+		// It commits to git and deploys nothing.
+		ev.Kind = model.KindPush
+		p := pushed.FindStringSubmatch(fe.Message)
+		if p == nil {
+			if status == model.StatusSucceeded {
+				return nil, normalize.Facts{}, Repeats{} // nothing to update
+			}
+			break
+		}
+		revision, ev.Ref = p[1], p[1]
+		ev.Title = "Image automation pushed " + ev.Ref
+		if bumps := bumpsIn(p[2]); len(bumps) > 0 {
+			payload["image_bumps"] = bumps
+			ev.Title += fmt.Sprintf(": %s -> %s", bumps[0].Old, bumps[0].New)
+			if n := len(bumps) - 1; n > 0 {
+				ev.Title += fmt.Sprintf(" and %d more", n)
+			}
+		}
+	case m != nil:
+		ev.Ref = m[1] // git-sourced revision → joinable sha
+	case revision != "":
+		// e.g. Helm chart version "6.14.0" — an artifact version, not a sha.
+		ev.Artifact = obj.Name + "@" + revision
+	}
+	ev.Payload = mustPayload(payload)
+
+	object := fmt.Sprintf("flux:%s:%s/%s/%s:", cluster, obj.Kind, obj.Namespace, obj.Name)
+	repeats := Repeats{Object: object, State: object + revision + ":" + fe.Reason}
+	ev.DedupKey = repeats.State
+	if !fe.Timestamp.IsZero() {
+		ev.DedupKey += ":" + fe.Timestamp.UTC().Format(time.RFC3339)
+	}
+	if obj.Kind == "HelmRelease" && helmAction.MatchString(fe.Reason) {
+		repeats = Repeats{}
 	}
 	facts := normalize.Facts{
 		Source:     "flux",
@@ -106,53 +145,91 @@ func Normalize(fe *Event, now time.Time) (*model.Event, normalize.Facts) {
 		Namespace:  obj.Namespace,
 		Reason:     fe.Reason,
 	}
-	return ev, facts
+	return ev, facts, repeats
 }
 
-func mustPayload(message, revision string) string {
-	b, err := json.Marshal(map[string]string{"message": message, "revision": revision})
+// pushed matches what image-automation-controller says about a commit it made. The
+// commit's own message follows, which spec.git.commit.messageTemplate decides on.
+var pushed = regexp.MustCompile(`(?s)^pushed commit '([0-9a-f]{7,40})' to branch '[^']*'\n?(.*)`)
+
+// change matches a line of the commit message as in the examples of Flux's
+// documentation: "- {{ .OldValue }} -> {{ .NewValue }}".
+var change = regexp.MustCompile(`(?m)^\s*(?:- )?(\S+) -> (\S+)\s*$`)
+
+// bumpsIn finds the image tags that a commit message says were replaced.
+func bumpsIn(message string) []enrich.ImageBump {
+	var out []enrich.ImageBump
+	for _, m := range change.FindAllStringSubmatch(message, -1) {
+		before, after := tagOf(m[1]), tagOf(m[2])
+		if before != "" && after != "" {
+			out = append(out, enrich.ImageBump{Old: before, New: after})
+		}
+	}
+	return out
+}
+
+// tagOf returns the tag of an image, or the text itself when it is only a tag.
+func tagOf(image string) string {
+	name := image[strings.LastIndex(image, "/")+1:]
+	if _, tag, ok := strings.Cut(name, ":"); ok {
+		return tag
+	}
+	if name != image {
+		return "" // an image without a tag
+	}
+	return image
+}
+
+func mustPayload(payload map[string]any) string {
+	b, err := json.Marshal(payload)
 	if err != nil {
-		return "" // map[string]string cannot fail; belt and braces
+		return "" // strings cannot fail; belt and braces
 	}
 	return string(b)
 }
 
-// Suppressor drops repeats of the same dedup key inside a window:
-// notification-controller re-emits on every reconcile; without this the
-// write path is hammered with no-ops. The store's strict-rank upsert already
-// guarantees one row — this is load shedding, not correctness.
+// Suppressor drops what repeats the last thing it heard about the same key within a
+// window: notification-controller re-emits on every reconcile, which would hammer
+// the write path with no-ops. The ledger recognizes repeats, too — this is load
+// shedding, not correctness.
 type Suppressor struct {
 	mu     sync.Mutex
 	window time.Duration
-	seen   map[string]time.Time
+	seen   map[string]sighting
+}
+
+type sighting struct {
+	state string
+	at    time.Time
 }
 
 // NewSuppressor builds a suppressor; window <= 0 disables suppression.
 func NewSuppressor(window time.Duration) *Suppressor {
-	return &Suppressor{window: window, seen: map[string]time.Time{}}
+	return &Suppressor{window: window, seen: map[string]sighting{}}
 }
 
-// Suppress reports whether key was already seen within the window, recording
-// it otherwise. Evicts stale entries opportunistically to bound memory.
-func (s *Suppressor) Suppress(key string, now time.Time) bool {
+// Suppress reports whether key was last seen in the same state and within the
+// window, recording it otherwise. Evicts stale entries opportunistically to bound
+// memory.
+func (s *Suppressor) Suppress(key, state string, now time.Time) bool {
 	if s.window <= 0 {
 		return false
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
 
-	if last, ok := s.seen[key]; ok && now.Sub(last) < s.window {
+	if last, ok := s.seen[key]; ok && last.state == state && now.Sub(last.at) < s.window {
 		return true
 	}
 	// Opportunistic eviction keeps the map bounded across long uptimes.
 	if len(s.seen) > 4096 {
 		for k, v := range s.seen {
-			if now.Sub(v) >= s.window {
+			if now.Sub(v.at) >= s.window {
 				delete(s.seen, k)
 			}
 		}
 	}
-	s.seen[key] = now
+	s.seen[key] = sighting{state, now}
 	return false
 }
 

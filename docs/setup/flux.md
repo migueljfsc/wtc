@@ -81,10 +81,23 @@ a bad pattern or an all-empty entry fails `wtc serve` at startup.
   `artifact` as `<release>@<version>`.
 - severity `info` → status succeeded, `error` → failed. Reconciles never
   produce `started`.
-- notification-controller re-emits on every reconcile interval. The
-  suppression window sheds these before the write path; even with it
-  disabled, the dedup upsert stores exactly one row per
-  (object, revision, reason).
-- Image-automation events (`ImageUpdateAutomation`) are covered by the Alert
-  but their normalizer fixture is pending capture from a cluster with image
-  automation running (needs a writable manifests repo).
+- A Kustomization repeats its state on every reconcile interval. wtc stores an entry
+  when the state (revision and reason) differs from the last one it has for that
+  object, so a recovery or a rollback to an earlier commit is an entry of its own. The
+  suppression window sheds most repeats before the ledger is asked.
+- A HelmRelease reports each install, upgrade, rollback and test once, and each is an
+  entry, also when only values changed and the chart version is the same.
+- `Progressing` and `DependencyNotReady` are skipped: the outcome follows.
+- An `ImageUpdateAutomation` is recorded when it pushes a commit, as a `push`. If its
+  commit message lists the changes, wtc also knows the image tags:
+
+  ```yaml
+  spec:
+    git:
+      commit:
+        messageTemplate: |
+          Automated image update
+          {{ range .Changed.Changes }}
+          - {{ .OldValue }} -> {{ .NewValue }}
+          {{ end }}
+  ```

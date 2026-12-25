@@ -91,7 +91,7 @@ docs/                 SPEC.md, PLAN.md, setup/ wiring guides
 
 ## Known traps — respect these while implementing
 
-1. **Flux event spam.** notification-controller re-emits on every reconcile. Dedup on `(object kind/ns/name, revision, reason)`; drop repeats within a suppression window (default 10m, configurable). Without this the timeline is unusable.
+1. **Flux event spam.** notification-controller re-emits on every reconcile. An event is a repeat when `(revision, reason)` equal those of the latest row for that object — not of any earlier row, or recoveries and rollbacks vanish. HelmRelease actions are never repeats (values can change under one chart version). A suppression window (default 10m, configurable) sheds repeats before the ledger is asked. Without this the timeline is unusable.
 2. **Env/service inference is the product's hard problem.** Never trust payload fields directly; every event passes through the ordered rules engine (see SPEC). Unmatched events get `env=""` and are surfaced by `wtc doctor` — never guess silently.
 3. **GitHub push payloads truncate file lists** on large pushes. Path-based env inference must treat a truncated list as "unknown", not "no match". Accurate backfill via the compare API comes with the phase-4 sweeper (requires an API token).
 4. **Webhook loss.** Not the operator's problem in v1 (the poller is the primary path), but for webhook-mode deployments: stable dedup keys (done by design), GitHub redelivery, and the poller doubling as a sweeper that re-ingests idempotently.

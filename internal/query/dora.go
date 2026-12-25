@@ -91,6 +91,7 @@ func DORA(ctx context.Context, st *store.Store, tags *normalize.TagResolver, sin
 		ts  time.Time
 		env string
 	}
+	recovered := recoveries{}
 	var signals []signal // alerts + rollbacks, for failure attribution
 	for _, e := range evs {
 		if !scope.Match(e.Env, e.Cluster, e.Service, e.Owner) {
@@ -98,6 +99,9 @@ func DORA(ctx context.Context, st *store.Store, tags *normalize.TagResolver, sin
 		}
 		switch e.Kind {
 		case model.KindDeploy:
+			if recovered.from(e) {
+				continue
+			}
 			if e.Status == model.StatusSucceeded || e.Status == model.StatusFailed {
 				deploys = append(deploys, e)
 			}
@@ -190,6 +194,30 @@ func DORA(ctx context.Context, st *store.Store, tags *normalize.TagResolver, sin
 		ByOwner:       doraGroups(byOwner),
 		LeadTime:      leadTime(evs, tags, scope),
 	}, nil
+}
+
+// recoveries tells deployments from the reports of a GitOps engine that an app works
+// again on the commit it had. It must see all deploys, oldest first.
+type recoveries map[target]run
+
+type run struct {
+	ref    string
+	worked bool
+}
+
+func (r recoveries) from(d model.Event) bool {
+	if d.Source != model.SourceFlux || d.Ref == "" {
+		return false
+	}
+	key := target{d.Env, d.Cluster, d.Service}
+	last := r[key]
+	if last.ref != d.Ref {
+		last = run{ref: d.Ref}
+	}
+	again := last.worked && d.Status == model.StatusSucceeded
+	last.worked = last.worked || d.Status == model.StatusSucceeded
+	r[key] = last
+	return again
 }
 
 func doraGroups(m map[string]*doraAccum) []DORAGroup {

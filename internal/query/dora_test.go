@@ -2,6 +2,7 @@ package query
 
 import (
 	"context"
+	"fmt"
 	"path/filepath"
 	"testing"
 	"time"
@@ -151,5 +152,37 @@ func TestDORACountsAlertsFromWhenTheyBegan(t *testing.T) {
 					r.Overall.Failures, r.Overall.Incidents, tc.wantFailures, tc.wantIncidents)
 			}
 		})
+	}
+}
+
+// Flux reports a commit as applied again after it recovered. That is no deployment;
+// going back to an older commit is.
+func TestDORACountsNoRecoveries(t *testing.T) {
+	st := doraStore(t)
+	for i, d := range []struct {
+		ref    string
+		status model.Status
+		source model.Source
+	}{
+		{"aaa1111", model.StatusSucceeded, model.SourceFlux},
+		{"aaa1111", model.StatusFailed, model.SourceFlux},
+		{"aaa1111", model.StatusSucceeded, model.SourceFlux}, // recovered
+		{"bbb2222", model.StatusFailed, model.SourceFlux},
+		{"bbb2222", model.StatusSucceeded, model.SourceFlux}, // slow, but it is the first time
+		{"aaa1111", model.StatusSucceeded, model.SourceFlux}, // rolled back
+		{"ccc3333", model.StatusSucceeded, model.SourceHelm},
+		{"ccc3333", model.StatusSucceeded, model.SourceHelm}, // somebody ran it again
+	} {
+		ingestEv(t, st, &model.Event{
+			DedupKey: fmt.Sprint(i), Title: "deploy", Source: d.source, Kind: model.KindDeploy, Status: d.status,
+			Env: "prod", Service: string(d.source), Ref: d.ref, TS: t0.Add(time.Duration(i) * time.Minute),
+		})
+	}
+	r, err := DORA(t.Context(), st, resolver(t), t0, t0.Add(time.Hour), 0, store.AggScope{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if r.Overall.Deploys != 7 {
+		t.Errorf("%d deployments, want 7", r.Overall.Deploys)
 	}
 }

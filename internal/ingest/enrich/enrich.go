@@ -22,7 +22,7 @@ type File struct {
 
 // ImageBump is one image-tag change found in a yaml file.
 type ImageBump struct {
-	File string `json:"file"`
+	File string `json:"file,omitempty"`
 	Old  string `json:"old,omitempty"`
 	New  string `json:"new"`
 }

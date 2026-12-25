@@ -20,6 +20,10 @@ headers (`raw/` is gitignored). Fixtures here are curated copies:
   running Flux v2.9 (podinfo reconciles): Kustomization success + failure,
   HelmRelease install. These pinned the real `X-Signature: sha256=<hex>`
   format and the `metadata.revision` shape (`master@sha1:<sha>`).
+  From Flux v2.10: `helmrelease_upgrade_v8.json` and `_v9.json` (two upgrades to other
+  values of the same chart version), `image_automation_up_to_date.json` and
+  `image_automation_pushed.json` (the text after the first line is the commit message,
+  which `messageTemplate` decides on).
 - `argocd/` — notifications-controller webhook deliveries from Argo CD
   v3.4.5 (kind cluster, `argocd` namespace) driven by
   `docs/setup/argocd-notifications.yaml` against three guestbook
@@ -68,8 +72,6 @@ headers (`raw/` is gitignored). Fixtures here are curated copies:
 
 ## Gaps (deliberate)
 
-- **Flux ImageUpdateAutomation events** — need a cluster with image
-  automation writing to a repo; capture when the real dev cluster exists.
 - **ArgoCD `triggeredBy`** — `null` in every captured fixture. Every sync in
   this batch was triggered by patching `Application.operation` directly via
   `kubectl` (cluster-admin, no Argo user session), which never populates

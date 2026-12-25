@@ -128,6 +128,8 @@ func TestPGListSearchAndCursor(t *testing.T) {
 	}
 }
 
+func TestPGLatestKey(t *testing.T) { testLatestKey(t, openTestPG(t)) }
+
 func TestPGDoctorWarnings(t *testing.T) { testDoctorWarnings(t, openTestPG(t)) }
 
 // TestPGDoctor exercises the postgres variants: pg_database_size and the churn

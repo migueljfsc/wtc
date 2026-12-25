@@ -142,6 +142,7 @@ type Server struct {
 	overdueIgnore *query.OverdueIgnores
 	polls         *poll.Status
 	heard         heard
+	reconciling   sync.Mutex // held from asking the ledger about an object to storing the answer
 }
 
 // New builds the HTTP surface.

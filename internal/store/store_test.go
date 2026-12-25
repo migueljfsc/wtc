@@ -551,3 +551,34 @@ func TestNotifyFuncTransitions(t *testing.T) {
 		t.Fatalf("redelivery re-notified: %d calls, want 2", len(calls))
 	}
 }
+
+func TestLatestKey(t *testing.T) { testLatestKey(t, openTestStore(t)) }
+
+func testLatestKey(t *testing.T, s *Store) {
+	start := time.Date(2026, 7, 13, 20, 0, 0, 0, time.UTC)
+	ids := map[string]string{}
+	for i, key := range []string{
+		"flux:dev:Kustomization/f/shop:main@sha1:aaa:ok",
+		"flux:dev:Kustomization/f/shop:main@sha1:bbb:ok:2026-07-13T20:01:00Z",
+		"flux:dev:Kustomization/f/shop-api:main@sha1:ccc:ok",
+		"flux:Dev:Kustomization/f/shop:main@sha1:ddd:ok",
+		"flux:dev:Kustomization/f/shop:main@sha1:eee:ok",
+	} {
+		id, _, err := s.Ingest(t.Context(), testEvent(key, start.Add(time.Duration(i)*time.Minute)))
+		if err != nil {
+			t.Fatal(err)
+		}
+		ids[key] = id
+	}
+	for minute, want := range map[int]string{
+		-1: "",
+		0:  "flux:dev:Kustomization/f/shop:main@sha1:aaa:ok",
+		3:  "flux:dev:Kustomization/f/shop:main@sha1:bbb:ok:2026-07-13T20:01:00Z",
+		9:  "flux:dev:Kustomization/f/shop:main@sha1:eee:ok",
+	} {
+		id, key, err := s.LatestKey(t.Context(), "flux:dev:Kustomization/f/shop:", start.Add(time.Duration(minute)*time.Minute))
+		if err != nil || key != want || id != ids[want] {
+			t.Errorf("minute %d: %q, %v, want %q", minute, key, err, want)
+		}
+	}
+}

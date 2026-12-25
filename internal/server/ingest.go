@@ -1,6 +1,7 @@
 package server
 
 import (
+	"cmp"
 	"crypto/hmac"
 	"crypto/sha1"
 	"crypto/sha256"
@@ -11,6 +12,7 @@ import (
 	"hash"
 	"io"
 	"net/http"
+	"strings"
 	"time"
 
 	"github.com/migueljfsc/wtc/internal/ingest/flux"
@@ -119,7 +121,7 @@ func (s *Server) ingestAll(w http.ResponseWriter, r *http.Request, source string
 // ingestReconcile is the rest of the pipeline for GitOps engines, which report
 // every reconcile of every object: drop what is out of scope and what repeats,
 // store the rest.
-func (s *Server) ingestReconcile(w http.ResponseWriter, r *http.Request, source string, ef normalize.EventFacts, scope *normalize.CompiledScope, sup *flux.Suppressor, suppressKey string) {
+func (s *Server) ingestReconcile(w http.ResponseWriter, r *http.Request, source string, ef normalize.EventFacts, scope *normalize.CompiledScope, sup *flux.Suppressor, repeats flux.Repeats) {
 	// Scope matches raw facts only, so the decision is independent of
 	// inference and third-party controllers never enter the ledger.
 	if !scope.Permit(ef.Facts) {
@@ -130,16 +132,32 @@ func (s *Server) ingestReconcile(w http.ResponseWriter, r *http.Request, source 
 	s.applyRules(ef)
 	s.heard.from(ef.Event) // dropped repeats are a sign of life, too
 
-	// Repeats inside the window are shed before the write path; the strict-rank
-	// upsert guarantees one row regardless.
-	if sup.Suppress(suppressKey, time.Now()) {
+	// Repeats inside the window are shed before the ledger is asked.
+	key := cmp.Or(repeats.Object, repeats.State, ef.Event.DedupKey)
+	if sup.Suppress(key, repeats.State, time.Now()) {
 		metrics.Suppressed.WithLabelValues(source).Inc()
 		s.writeStatus(w, "suppressed")
 		return
 	}
+	if repeats.Object != "" {
+		// Two deliveries about one object must not both find the ledger unaware.
+		s.reconciling.Lock()
+		defer s.reconciling.Unlock()
+		id, last, err := s.store.LatestKey(r.Context(), repeats.Object, ef.Event.TS)
+		if err != nil {
+			sup.Forget(key)
+			s.log.Error("ingest", "source", source, "error", err)
+			s.writeError(w, http.StatusInternalServerError, "storage error")
+			return
+		}
+		if last == repeats.State || strings.HasPrefix(last, repeats.State+":") {
+			s.writeStored(w, id, true)
+			return
+		}
+	}
 	id, deduped, ok := s.storeEvent(w, r, source, ef.Event)
 	if !ok {
-		sup.Forget(suppressKey) // not stored: let the sender's retry through
+		sup.Forget(key) // not stored: let the sender's retry through
 		return
 	}
 	s.log.Info("reconcile", "source", source, "object", ef.Event.Title, "deduped", deduped)

@@ -3,6 +3,7 @@ package store
 import (
 	"context"
 	"database/sql"
+	"errors"
 	"fmt"
 	"slices"
 	"strings"
@@ -104,6 +105,27 @@ func (s *Store) EventsArtifactContaining(ctx context.Context, needle string, kin
 		`SELECT `+eventColumns+` FROM events
 		 WHERE kind IN (`+ph+`) AND artifact LIKE ? ESCAPE '\'
 		 ORDER BY ts ASC`, args...)
+}
+
+// LatestKey returns the latest event up to a moment whose dedup key begins with
+// prefix, which must end in a colon. Both results are "" when there is none.
+func (s *Store) LatestKey(ctx context.Context, prefix string, until time.Time) (id, key string, err error) {
+	collate := ""
+	if s.dialect == dialectPostgres {
+		collate = ` COLLATE "C"` // byte order; the database's own may skip punctuation
+	}
+	err = s.readDB.QueryRowContext(ctx, `
+SELECT id, dedup_key FROM events
+WHERE dedup_key`+collate+` >= ? AND dedup_key`+collate+` < ? AND ts <= ?
+ORDER BY ts DESC, id DESC LIMIT 1`,
+		prefix, strings.TrimSuffix(prefix, ":")+";", model.FormatTS(until)).Scan(&id, &key)
+	if errors.Is(err, sql.ErrNoRows) {
+		return "", "", nil
+	}
+	if err != nil {
+		return "", "", fmt.Errorf("latest key: %w", err)
+	}
+	return id, key, nil
 }
 
 // LatestSucceededDeploys returns, for each (env, service) pair in envs, the

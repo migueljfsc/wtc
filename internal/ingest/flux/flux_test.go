@@ -28,7 +28,7 @@ func loadEvent(t *testing.T, name string) *Event {
 var testNow = time.Date(2026, 7, 13, 22, 0, 0, 0, time.UTC)
 
 func TestGoldenKustomizationSucceeded(t *testing.T) {
-	ev, facts := Normalize(loadEvent(t, "kustomization_reconcile_succeeded.json"), testNow)
+	ev, facts, _ := Normalize(loadEvent(t, "kustomization_reconcile_succeeded.json"), testNow)
 	if err := ev.Validate(); err != nil {
 		t.Fatalf("invalid: %v", err)
 	}
@@ -44,7 +44,7 @@ func TestGoldenKustomizationSucceeded(t *testing.T) {
 	if ev.Ref != "46b93c870014ed9ee43488f0463b0f0744ac327c" {
 		t.Errorf("ref = %q — must be the bare sha extracted from master@sha1:… for the where join", ev.Ref)
 	}
-	if ev.DedupKey != "flux:dev:Kustomization/flux-system/podinfo:master@sha1:46b93c870014ed9ee43488f0463b0f0744ac327c:ReconciliationSucceeded" {
+	if ev.DedupKey != "flux:dev:Kustomization/flux-system/podinfo:master@sha1:46b93c870014ed9ee43488f0463b0f0744ac327c:ReconciliationSucceeded:2026-07-13T21:02:02Z" {
 		t.Errorf("dedup = %q", ev.DedupKey)
 	}
 	if ev.Title != "Kustomization flux-system/podinfo: ReconciliationSucceeded" {
@@ -59,20 +59,20 @@ func TestGoldenKustomizationSucceeded(t *testing.T) {
 }
 
 func TestGoldenKustomizationFailed(t *testing.T) {
-	ev, _ := Normalize(loadEvent(t, "kustomization_artifact_failed.json"), testNow)
+	ev, _, _ := Normalize(loadEvent(t, "kustomization_artifact_failed.json"), testNow)
 	if ev.Status != model.StatusFailed {
 		t.Errorf("status = %s, want failed (severity error)", ev.Status)
 	}
 	if ev.Ref != "46b93c870014ed9ee43488f0463b0f0744ac327c" {
 		t.Errorf("ref = %q — failures keep their revision", ev.Ref)
 	}
-	if !strings.Contains(ev.DedupKey, ":ArtifactFailed") {
+	if !strings.Contains(ev.DedupKey, ":ArtifactFailed:") {
 		t.Errorf("dedup = %q must include reason", ev.DedupKey)
 	}
 }
 
 func TestGoldenHelmReleaseInstalled(t *testing.T) {
-	ev, facts := Normalize(loadEvent(t, "helmrelease_install_succeeded.json"), testNow)
+	ev, facts, _ := Normalize(loadEvent(t, "helmrelease_install_succeeded.json"), testNow)
 	if ev.Status != model.StatusSucceeded || ev.Kind != model.KindDeploy {
 		t.Errorf("kind/status = %s/%s", ev.Kind, ev.Status)
 	}
@@ -90,10 +90,12 @@ func TestGoldenHelmReleaseInstalled(t *testing.T) {
 func TestProgressingDropped(t *testing.T) {
 	// Reason string observed live on the demo stack; payload shape identical
 	// to the captured success fixture.
-	fe := loadEvent(t, "kustomization_reconcile_succeeded.json")
-	fe.Reason = "Progressing"
-	if ev, _ := Normalize(fe, testNow); ev != nil {
-		t.Fatalf("Progressing must be dropped, got %+v", ev)
+	for _, reason := range []string{"Progressing", "DependencyNotReady"} {
+		fe := loadEvent(t, "kustomization_reconcile_succeeded.json")
+		fe.Reason = reason
+		if ev, _, _ := Normalize(fe, testNow); ev != nil {
+			t.Fatalf("%s must be dropped, got %+v", reason, ev)
+		}
 	}
 }
 
@@ -106,28 +108,92 @@ func TestParseRejectsGarbage(t *testing.T) {
 	}
 }
 
+// Kustomizations repeat their state on every interval, so the state decides whether
+// one is news. A HelmRelease reports each Helm action once.
+func TestWhatRepeats(t *testing.T) {
+	_, _, repeats := Normalize(loadEvent(t, "kustomization_reconcile_succeeded.json"), testNow)
+	const object = "flux:dev:Kustomization/flux-system/podinfo:"
+	if repeats.Object != object || repeats.State != object+"master@sha1:46b93c870014ed9ee43488f0463b0f0744ac327c:ReconciliationSucceeded" {
+		t.Errorf("%+v", repeats)
+	}
+
+	// Two upgrades to other values of the same chart version.
+	v8, _, r8 := Normalize(loadEvent(t, "helmrelease_upgrade_v8.json"), testNow)
+	v9, _, r9 := Normalize(loadEvent(t, "helmrelease_upgrade_v9.json"), testNow)
+	if v8.Artifact != v9.Artifact {
+		t.Fatalf("not the case this is about: %s, %s", v8.Artifact, v9.Artifact)
+	}
+	if v8.DedupKey == v9.DedupKey || r8.Object != "" || r9.Object != "" {
+		t.Errorf("one key for two upgrades: %s; %+v", v8.DedupKey, r8)
+	}
+	again, _, _ := Normalize(loadEvent(t, "helmrelease_upgrade_v8.json"), testNow.Add(time.Hour))
+	if again.DedupKey != v8.DedupKey {
+		t.Errorf("a delivery sent twice has two keys: %s, %s", v8.DedupKey, again.DedupKey)
+	}
+}
+
+func TestImageAutomation(t *testing.T) {
+	if ev, _, _ := Normalize(loadEvent(t, "image_automation_up_to_date.json"), testNow); ev != nil {
+		t.Errorf("nothing happened, got %+v", ev)
+	}
+	fe := loadEvent(t, "image_automation_pushed.json")
+	ev, facts, _ := Normalize(fe, testNow)
+	if err := ev.Validate(); err != nil {
+		t.Fatal(err)
+	}
+	if ev.Kind != model.KindPush || ev.Status != model.StatusSucceeded || ev.Ref != "af10abe" || ev.Title != "Image automation pushed af10abe: 6.7.1 -> 6.8.0" {
+		t.Errorf("%s %s %q %q", ev.Kind, ev.Status, ev.Ref, ev.Title)
+	}
+	if !strings.Contains(ev.Payload, `"image_bumps":[{"old":"6.7.1","new":"6.8.0"}]`) || facts.ObjectName != "shop" {
+		t.Errorf("payload %s, facts %+v", ev.Payload, facts)
+	}
+
+	// The commit message is up to the messageTemplate.
+	for message, want := range map[string]string{
+		"Update from image update automation":                                                    "",
+		"Automated update\n\nChanges:\n- ghcr.io/acme/shop:1.0 -> ghcr.io/acme/shop:sha-aaa1111": `"old":"1.0","new":"sha-aaa1111"`,
+		"localhost:5000/shop -> localhost:5000/store":                                            "", // no tags
+	} {
+		fe.Message = "pushed commit 'af10abe' to branch 'main'\n" + message
+		ev, _, _ := Normalize(fe, testNow)
+		if ev.Ref != "af10abe" || !strings.Contains(ev.Payload, want) || strings.Contains(ev.Payload, "image_bumps") != (want != "") {
+			t.Errorf("%q: %s", message, ev.Payload)
+		}
+	}
+
+	fe.Severity, fe.Reason, fe.Message = "error", "GitOperationFailed", "failed to push"
+	if ev, _, _ := Normalize(fe, testNow); ev.Kind != model.KindPush || ev.Status != model.StatusFailed {
+		t.Errorf("%s %s", ev.Kind, ev.Status)
+	}
+}
+
 func TestSuppressor(t *testing.T) {
 	s := NewSuppressor(10 * time.Minute)
 	t0 := testNow
 
-	if s.Suppress("k1", t0) {
+	if s.Suppress("k1", "a", t0) {
 		t.Fatal("first sighting must not be suppressed")
 	}
-	if !s.Suppress("k1", t0.Add(time.Minute)) {
+	if !s.Suppress("k1", "a", t0.Add(time.Minute)) {
 		t.Fatal("repeat within window must be suppressed")
 	}
-	if s.Suppress("k2", t0.Add(time.Minute)) {
+	if s.Suppress("k2", "a", t0.Add(time.Minute)) {
 		t.Fatal("different key must not be suppressed")
 	}
-	if s.Suppress("k1", t0.Add(11*time.Minute)) {
+	if s.Suppress("k1", "a", t0.Add(11*time.Minute)) {
 		t.Fatal("repeat after window must pass")
 	}
 
+	// Back to an earlier state within the window is news.
+	if s.Suppress("k1", "b", t0.Add(12*time.Minute)) || s.Suppress("k1", "a", t0.Add(13*time.Minute)) {
+		t.Fatal("a change of state must pass")
+	}
+
 	off := NewSuppressor(0)
-	if off.Suppress("k1", t0) {
+	if off.Suppress("k1", "a", t0) {
 		t.Fatal("window 0 disables suppression (first call)")
 	}
-	if off.Suppress("k1", t0) {
+	if off.Suppress("k1", "a", t0) {
 		t.Fatal("window 0 disables suppression (repeat call)")
 	}
 }

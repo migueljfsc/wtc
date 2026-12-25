@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"github.com/migueljfsc/wtc/internal/ingest/argocd"
+	"github.com/migueljfsc/wtc/internal/ingest/flux"
 	"github.com/migueljfsc/wtc/internal/normalize"
 )
 
@@ -45,7 +46,7 @@ func (s *Server) handleIngestArgoCD(w http.ResponseWriter, r *http.Request) {
 			"update it as in docs/setup/argocd.md, section 2", time.Now())
 	}
 	ev, facts, suppressKey := argocd.Normalize(n, time.Now())
-	s.ingestReconcile(w, r, "argocd", normalize.EventFacts{Event: ev, Facts: facts}, s.argocdScope, s.argocdSuppressor, suppressKey)
+	s.ingestReconcile(w, r, "argocd", normalize.EventFacts{Event: ev, Facts: facts}, s.argocdScope, s.argocdSuppressor, flux.Repeats{State: suppressKey})
 }
 
 // argoCDCaptureName best-effort extracts app+trigger identity from the

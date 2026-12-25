@@ -164,6 +164,15 @@ Notable changes to wtc. Format loosely follows [Keep a Changelog](https://keepac
 
 ### Fixed
 
+- **Flux deploys that bring back an earlier state are recorded.** After a failed health
+  check, wtc went on saying that nothing had worked since, although the app had recovered
+  on the same commit. A rollback to an earlier commit was missing, too, so `wtc diff` and
+  the portal showed the version before it. What changed before this release can't be
+  recovered, but the next reconcile records the current state.
+- **Every Helm upgrade by Flux is recorded.** Upgrades that only changed values, such as
+  the image tag, were taken for repeats, and so was going back to an earlier chart version.
+- Flux image automation is recorded when it pushes a commit, as a push. It used to appear
+  as a deploy, once, when there was nothing to update.
 - **wtc no longer reports commits as deployed that Argo CD never synced.** Its
   notifications name the commit Argo CD wants, which for an app that is synced by hand can
   be one nobody has deployed yet. The template now also sends the commit that was synced.

@@ -41,12 +41,11 @@ func (s *Server) handleIngestFlux(w http.ResponseWriter, r *http.Request) {
 		s.refuse(w, "flux", http.StatusBadRequest, err.Error())
 		return
 	}
-	ev, facts := flux.Normalize(fe, time.Now())
+	ev, facts, repeats := flux.Normalize(fe, time.Now())
 	if ev == nil {
-		// Progressing pre-events carry no outcome; the reconcile result
-		// arrives seconds later.
+		// Nothing happened, or not yet: the outcome is an event of its own.
 		s.writeStatus(w, "ignored")
 		return
 	}
-	s.ingestReconcile(w, r, "flux", normalize.EventFacts{Event: ev, Facts: facts}, s.fluxScope, s.fluxSuppressor, ev.DedupKey)
+	s.ingestReconcile(w, r, "flux", normalize.EventFacts{Event: ev, Facts: facts}, s.fluxScope, s.fluxSuppressor, repeats)
 }
