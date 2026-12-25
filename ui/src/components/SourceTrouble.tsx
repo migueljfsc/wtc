@@ -1,7 +1,7 @@
 import { useDoctor } from "@/lib/queries";
 import { sourceTrouble } from "@/lib/sourceTrouble";
 
-/** Sources that are set up but don't get through, and why. Nothing when all do. */
+/** Sources with a problem, and why. Nothing when all is well. */
 export function SourceTrouble({ className }: { className?: string }) {
   const trouble = sourceTrouble(useDoctor(15_000).data);
   if (trouble.length === 0) return null;

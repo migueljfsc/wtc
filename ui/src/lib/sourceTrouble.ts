@@ -12,6 +12,7 @@ interface SourceError {
 interface Doctor {
   poll_failures?: { source: string; since: string; repos: string[]; last_error: string }[];
   refused?: SourceError[];
+  incomplete?: SourceError[];
   webhook_mapping_errors?: SourceError[];
 }
 
@@ -35,6 +36,7 @@ export function sourceTrouble(d: Doctor | undefined, now = Date.now()): Trouble[
       why: p.last_error,
     })),
     ...sent(d?.refused, "was refused", "were refused"),
+    ...sent(d?.incomplete, "misses something", "miss something"),
     ...sent(d?.webhook_mapping_errors, "doesn’t fit its mapping", "don’t fit its mapping"),
   ];
 }

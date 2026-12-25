@@ -819,6 +819,8 @@ export interface components {
             poll_failures?: components["schemas"]["PollFailure"][];
             /** @description Deliveries turned away in the last day, with the reason of the latest. Counted since the server started. */
             refused?: components["schemas"]["SourceError"][];
+            /** @description Deliveries of the last day that were stored although their sender leaves something out, such as an outdated Argo CD template. */
+            incomplete?: components["schemas"]["SourceError"][];
             /** @description Events of the last 24h that should have an env and don't. Builds, merges and pushes don't count. */
             unmapped_24h: number;
             unmapped_samples?: string[];
