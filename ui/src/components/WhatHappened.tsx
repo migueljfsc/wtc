@@ -1,10 +1,21 @@
 import type { components } from "@/api/schema";
-import { isBroken, sinceThen, whyTitle } from "@/lib/failure";
+import { attempts, isBroken, sinceThen, whyTitle } from "@/lib/failure";
 import { useEvent } from "@/lib/queries";
 
 type Event = components["schemas"]["Event"];
 
 const SHOWN = 5;
+
+function Reason({ children }: { children: string }) {
+  return (
+    <p
+      tabIndex={0}
+      className="max-h-60 overflow-auto rounded-xl bg-failed-bg px-3.5 py-2.5 break-words whitespace-pre-wrap text-failed"
+    >
+      {children}
+    </p>
+  );
+}
 
 /** Why an event failed, and what a deploy brought. `named` puts its env in the title. */
 export function WhatHappened({ event, named }: { event: Event; named?: boolean }) {
@@ -26,6 +37,7 @@ export function WhatHappened({ event, named }: { event: Event; named?: boolean }
   const more = (step?.total ?? 0) - Math.min(changes.length, SHOWN);
   const lines = sinceThen(report);
   const objects = report.changed ?? [];
+  const tried = attempts(report);
   if (!failed && changes.length + objects.length === 0) return null;
 
   return (
@@ -34,12 +46,7 @@ export function WhatHappened({ event, named }: { event: Event; named?: boolean }
         <>
           <h3 className="mb-2 font-semibold">{whyTitle(event, named)}</h3>
           {report.reason ? (
-            <p
-              tabIndex={0}
-              className="max-h-60 overflow-auto rounded-xl bg-failed-bg px-3.5 py-2.5 break-words whitespace-pre-wrap text-failed"
-            >
-              {report.reason}
-            </p>
+            <Reason>{report.reason}</Reason>
           ) : (
             <p className="text-muted-foreground">
               {event.source} gave no reason.{" "}
@@ -49,6 +56,12 @@ export function WhatHappened({ event, named }: { event: Event; named?: boolean }
                 </a>
               )}
             </p>
+          )}
+          {tried && <p className="mt-2 text-[13px] text-muted-foreground">{tried}</p>}
+          {report.last_reason && (
+            <div className="mt-2">
+              <Reason>{report.last_reason}</Reason>
+            </div>
           )}
         </>
       )}

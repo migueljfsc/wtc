@@ -805,6 +805,12 @@ export interface components {
             event: components["schemas"]["Event"];
             /** @description Why it failed, in the source's words. Absent when it worked or the source gave none. */
             reason?: string;
+            /** @description How often Flux tried it, if more than once. The event's own time is that of the first attempt. */
+            attempts?: number;
+            /** Format: date-time */
+            last_attempt?: string;
+            /** @description Why the last attempt failed, if for another reason than the first. */
+            last_reason?: string;
             /** @description The objects that a GitOps engine changed, such as "Deployment/shop/api configured". */
             changed?: string[];
             /** @description The last deploy that worked there before this one. */
@@ -875,6 +881,8 @@ export interface components {
             previews: components["schemas"]["EnvStats"];
             /** @description Failed deploys in window. */
             failures?: components["schemas"]["Event"][];
+            /** @description Deploys that failed before the window and that Flux tried again in it, unless something else was deployed there since. */
+            still_failing?: components["schemas"]["Event"][];
             infra_changes: number;
             rollbacks: number;
             removals: number;
