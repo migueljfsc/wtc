@@ -21,7 +21,8 @@ export function PendingChanges({ from, to, at, scope }: { from: string; to: stri
   const report = pending.data;
   if (pending.isLoading) return null; // the bars above are there already
   if (pending.error) return <div className="mt-10"><Notice tone="failed">The changes between {from} and {to} didn’t load. Reload the page to try again.</Notice></div>;
-  if (!report || (report.services.length === 0 && report.same.length === 0 && report.same_commit.length === 0)) return null;
+  const sameChart = report?.same_chart ?? []; // older servers don't send it
+  if (!report || (report.services.length === 0 && report.same.length === 0 && report.same_commit.length === 0 && sameChart.length === 0)) return null;
   const now = Date.parse(report.as_of);
 
   return (
@@ -52,6 +53,11 @@ export function PendingChanges({ from, to, at, scope }: { from: string; to: stri
       {report.same_commit.length > 0 && (
         <p className="mt-3 text-[13px] text-muted-foreground">
           On the same commit in both, with images wtc doesn’t know: {report.same_commit.join(", ")}
+        </p>
+      )}
+      {sameChart.length > 0 && (
+        <p className="mt-3 text-[13px] text-muted-foreground">
+          On the same chart version in both, with images wtc doesn’t know: {sameChart.join(", ")}
         </p>
       )}
     </section>

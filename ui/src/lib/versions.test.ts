@@ -1,6 +1,18 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { type Cell, diffTitle, isUnsure, nameLabel, pendingTitle, splitRows, versionLabel, versionSegments, whereRef } from "./versions.ts";
+import {
+  type Cell,
+  diffTitle,
+  fullVersion,
+  isUnsure,
+  nameLabel,
+  pendingTitle,
+  splitRows,
+  traceable,
+  versionLabel,
+  versionSegments,
+  whereRef,
+} from "./versions.ts";
 
 const c = (artifact: string, ts: string) => ({ artifact, ts });
 const A = "ghcr.io/acme/api:sha-6dc6819";
@@ -106,6 +118,10 @@ test("says what a promotion ships", () => {
     pendingTitle({ from: "staging", to: "prod", services: [], same_commit: ["api"] }),
     "Promoting staging to prod ships nothing that wtc knows of",
   );
+  assert.equal(
+    pendingTitle({ from: "staging", to: "prod", services: [], same_commit: [], same_chart: ["api"] }),
+    "Promoting staging to prod ships nothing that wtc knows of",
+  );
   assert.equal(title([1, true, false]), "Promoting staging to prod ships 1 change");
   assert.equal(title([2, true, false], [3, false, true]), "Promoting staging to prod ships at least 5 changes");
   assert.equal(title([0, false, false]), "Promoting staging to prod ships changes that aren’t known");
@@ -174,4 +190,42 @@ test("a tag with a digest", () => {
   assert.equal(envs(cell("1.4.0@sha256:0a1b2c3d4e5f"), full("ghcr.io/acme/api:1.4.0")), 1);
   assert.equal(envs(cell("main@sha256:0a1b2c3d4e5f"), full(`ghcr.io/acme/api:main@sha256:0a1b2c3d4e5f${"0".repeat(52)}`)), 1);
   assert.equal(envs(cell("sha256:0a1b2c3d4e5f"), cell("1.4.0")), 2);
+});
+
+test("a Helm chart with its image tag", () => {
+  const [x, y] = ["6dc681905d6e18ca", "667ed6905d6e18ca"];
+  const release = (chart: string, ref?: string, tag?: string): Cell => ({ artifact: chart, ref, tag, basis: tag ? "image" : "chart", ts: at });
+  assert.equal(versionLabel(release("api@2.0.0", x, "1.5.0")), "1.5.0");
+  assert.equal(versionLabel(release("api@2.0.0", x, "sha-667ed69")), "667ed69");
+  assert.equal(versionLabel(release("api@2.0.0", x)), "api@2.0.0");
+  assert.equal(whereRef(release("api@2.0.0", x, "sha-667ed69")), "667ed69");
+  assert.equal(whereRef(release("api@2.0.0", x)), x);
+  assert.equal(traceable(release("api@2.0.0", x)), true);
+  assert.equal(traceable(release("api@2.0.0")), false);
+
+  assert.equal(joined(release("api@2.0.0", x, "1.5.0"), release("api@2.0.0", y, "1.4.0")), false);
+  assert.equal(joined(release("api@2.0.0", x, "1.5.0"), release("api@2.0.0", y, "1.5.0")), true);
+  assert.equal(joined(release("api@2.1.0", x, "1.5.0"), release("api@2.0.0", y, "1.5.0")), false);
+  assert.equal(joined(release("api@2.0.0", x), release("api-prod@2.0.0", y)), true, "named after the release");
+  assert.equal(joined(release("api@2.0.0", x), release("api@2.1.0", x)), false);
+  assert.equal(joined(release("api@2.0.0", x, "1.5.0"), release("api@2.0.0")), false, "only one image is known");
+  assert.equal(joined(release("api@2.0.0", x, "sha-6dc6819"), { artifact: A, basis: "image" }), true);
+
+  assert.equal(fullVersion([release("api@2.0.0", x, "1.5.0")]), `1.5.0 with chart api@2.0.0, applied from commit ${x}`);
+  assert.equal(fullVersion([applied(x, "1.5.0")]), `1.5.0, applied from commit ${x}`);
+  assert.equal(fullVersion([release("api@2.0.0", x)]), `api@2.0.0, applied from commit ${x}. Its images aren’t known.`);
+  assert.equal(fullVersion([release("api@2.0.0")]), "api@2.0.0. Its images aren’t known.");
+  assert.equal(fullVersion([release("api@2.0.0", x), release("api@2.0.0", y)]), "api@2.0.0. Its images aren’t known, so they can differ.");
+  assert.equal(fullVersion([applied(x), applied(x)]), `Commit ${x}. Its images aren’t known, so they can differ.`);
+  assert.equal(fullVersion([c(A, at)]), A);
+  assert.equal(fullVersion([{ ts: at }]), "No version reported");
+});
+
+test("the chart is named when it is all that differs", () => {
+  const release = (chart: string, tag: string): Cell => ({ artifact: chart, ref: "6dc6819", tag, basis: "image", ts: at });
+  const charts = (...cells: Cell[]) =>
+    versionSegments(envs, Object.fromEntries(cells.map((cell, i) => [envs[i], cell]))).filter((s) => s.cells.length > 0).map((s) => s.chart);
+  assert.deepEqual(charts(release("api@2.1.0", "1.5.0"), release("api@2.0.0", "1.5.0")), ["2.1.0", "2.0.0"]);
+  assert.deepEqual(charts(release("api@2.1.0", "1.5.0"), release("api@2.1.0", "1.4.0")), [undefined, undefined]);
+  assert.deepEqual(charts(release("api@2.1.0", "1.6.0"), release("api@2.1.0", "1.5.0"), release("api@2.0.0", "1.5.0")), [undefined, "2.1.0", "2.0.0"]);
 });

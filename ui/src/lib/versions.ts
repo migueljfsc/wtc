@@ -21,6 +21,8 @@ export interface Segment {
   envs: string[];
   cells: Cell[];
   behind: boolean;
+  /** The Helm chart's version, where the image is the same as next to it and the chart isn't. */
+  chart?: string;
 }
 
 type Cells = Record<string, Cell>;
@@ -30,8 +32,22 @@ export function versionId(cell: Cell): string {
   return cell.artifact || cell.ref || "";
 }
 
-/** The image as far as it is known, written like an artifact. */
-const image = (cell: Cell) => cell.artifact || (cell.tag ? `:${cell.tag}` : "");
+/** Whether two deploys brought the same: a chart can come with the values of another commit. */
+export function sameDeploy(a: Cell, b: Cell): boolean {
+  return versionId(a) === versionId(b) && !(chart(a) && a.ref && b.ref && a.ref !== b.ref);
+}
+
+/** The chart's version in "api@2.0.0", which is how a HelmRelease is reported. */
+function chart(cell: Cell): string {
+  const version = cell.artifact?.split("@")[1] ?? "";
+  return version.startsWith("sha256:") ? "" : version;
+}
+
+/** What names the version best, written like an artifact. */
+const artifactOf = (cell: Cell) => (cell.tag ? `:${cell.tag}` : (cell.artifact ?? ""));
+
+/** The image as far as it is known, which a chart alone doesn't tell. */
+const image = (cell: Cell) => (!cell.tag && chart(cell) ? "" : artifactOf(cell));
 
 /** The tag and the digest of an image, "" for what it doesn't name. */
 function pinned(name: string): { tag: string; digest: string } {
@@ -49,7 +65,9 @@ function sameImage(a: string, b: string): boolean {
 
 /** Whether two envs run the same, by the best that is known of both. */
 function same(a: Cell, b: Cell): boolean {
-  if (!a.tag && !b.tag) return versionId(a) === versionId(b);
+  const charts = !!chart(a) && !!chart(b);
+  if (charts && chart(a) !== chart(b)) return false;
+  if (!a.tag && !b.tag) return charts || versionId(a) === versionId(b);
   if (image(a) && image(b)) return sameImage(image(a), image(b));
   return !!a.ref && a.ref === b.ref;
 }
@@ -65,12 +83,12 @@ const TAG_SHA = /^(?:sha-([0-9a-f]{7,40})|(?:.+-)?(?=\d*[a-f])([0-9a-f]{7,40})(?
 /** Short form for display: the sha when the tag carries one, else the tag. */
 export function versionLabel(cell: Cell): string {
   const { ref } = cell;
-  const artifact = image(cell);
+  const artifact = artifactOf(cell);
   if (!artifact) {
     if (!ref) return "Unknown";
     return GIT_SHA.test(ref) ? ref.slice(0, 7) : ref;
   }
-  if (!cell.artifact) {
+  if (cell.tag) {
     const { tag, digest } = pinned(artifact);
     const sha = shaIn(tag);
     if (sha || !digest) return sha ?? tag;
@@ -90,13 +108,28 @@ function shaIn(tag: string): string | undefined {
   return (match?.[1] ?? match?.[2])?.slice(0, 7);
 }
 
+/** All that is known about what neighbouring envs on one version run. */
+export function fullVersion(cells: Cell[]): string {
+  const [first] = cells;
+  const id = versionId(first);
+  if (!id) return "No version reported";
+  const commit = cells.every((c) => c.ref === first.ref) ? first.ref : undefined;
+  if (first.tag) {
+    const parts = [first.tag, chart(first) && ` with chart ${first.artifact}`, commit && `, applied from commit ${commit}`];
+    return parts.filter(Boolean).join("");
+  }
+  if (!vague(first)) return id;
+  const name = first.basis === "manifests" ? `Commit ${id}` : `${id}${commit ? `, applied from commit ${commit}` : ""}`;
+  return `${name}. Its images aren’t known${cells.length > 1 ? ", so they can differ" : ""}.`;
+}
+
 /** versionLabel for a version as the server names it: an image, a chart, a tag or a commit. */
 export const nameLabel = (version: string) =>
   versionLabel(/[:/@]/.test(version) && !/^([^:/@]+@)?sha256:/.test(version) ? { artifact: version, ts: "" } : { tag: version, ts: "" });
 
 /** The ref Where should trace for this cell (ref wins over artifact). */
 export function whereRef(cell: Cell): string {
-  return changeRef({ ref: cell.ref, artifact: image(cell) }) || cell.artifact || "";
+  return changeRef({ ref: cell.ref, artifact: artifactOf(cell) }) || cell.artifact || "";
 }
 
 /**
@@ -143,6 +176,14 @@ export function versionSegments(envs: string[], cells: Cells): Segment[] {
       });
     }
   }
+  segments.forEach((s, i) => {
+    const [cell] = s.cells;
+    const onlyChart = [segments[i - 1], segments[i + 1]].some((next) => {
+      const other = next?.cells[0];
+      return cell?.tag && other?.tag && chart(cell) !== chart(other) && sameImage(image(cell), image(other));
+    });
+    if (onlyChart) s.chart = chart(cell);
+  });
   return segments;
 }
 
@@ -183,9 +224,9 @@ export function diffTitle(envs: string[], rows: { cells: Cells }[]): string {
 }
 
 /** "Promoting staging to prod ships 4 changes". */
-export function pendingTitle(r: { from: string; to: string; services: { total: number; complete: boolean; back: boolean }[]; same_commit?: string[] }): string {
+export function pendingTitle(r: { from: string; to: string; services: { total: number; complete: boolean; back: boolean }[]; same_commit?: string[]; same_chart?: string[] }): string {
   const step = `Promoting ${r.from} to ${r.to}`;
-  if (r.services.length === 0) return `${step} ships nothing ${r.same_commit?.length ? "that wtc knows of" : "new"}`;
+  if (r.services.length === 0) return `${step} ships nothing ${r.same_commit?.length || r.same_chart?.length ? "that wtc knows of" : "new"}`;
   const n = r.services.reduce((sum, s) => sum + s.total, 0);
   if (n === 0 && r.services.some((s) => !s.complete)) return `${step} ships changes that aren’t known`;
   const least = r.services.some((s) => !s.complete) ? "at least " : "";

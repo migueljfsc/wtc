@@ -5,9 +5,9 @@ import { useScopedLink } from "@/lib/useScopedLink";
 import { targetEnv } from "@/lib/envOrder";
 import { relativeTime } from "@/lib/format";
 import {
+  fullVersion,
   nameLabel,
   traceable,
-  versionId,
   versionLabel,
   versionSegments,
   whereRef,
@@ -22,17 +22,6 @@ export interface VersionRow {
 }
 
 const MAX_CLUSTERS = 4;
-
-/** All that is known about what a bar's environments run. */
-function fullVersion(cells: Cell[]): string {
-  const [first] = cells;
-  const id = versionId(first);
-  if (!id) return "No version reported";
-  if (first.tag) return `${first.tag}, applied from commit ${id}`;
-  if (first.basis === "manifests") return `Commit ${id}. Its images aren’t known${cells.length > 1 ? ", so they can differ" : ""}.`;
-  if (first.basis === "chart" && cells.length > 1) return `${id}. The values can still differ.`;
-  return id;
-}
 
 function Bar({ segment, now }: { segment: Segment; now?: number }) {
   const heat = useHeat(now);
@@ -92,6 +81,9 @@ function Bar({ segment, now }: { segment: Segment; now?: number }) {
               </Hint>
             ) : (
               <span className="sr-only">{label}</span>
+            )}
+            {i === 0 && !cell.clusters && segment.chart && (
+              <span className="block truncate text-[13px] font-normal text-muted-foreground">chart {segment.chart}</span>
             )}
             {i > 0 && <>&nbsp;</>}
           </div>

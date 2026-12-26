@@ -582,7 +582,7 @@ export interface components {
         };
         /** @description When the first suspect is a deploy: the newest earlier version of that service that ran in the environment without an alert on the service beginning. Absent when there is none. Nobody checked that it was good. */
         QuietVersion: {
-            /** @description Image tag, or the short revision when the deploy names no image. */
+            /** @description Image tag, or the short revision when the deploy names no image. For a Helm chart whose image isn't known, the chart and the commit of its manifests. */
             version: string;
             event: components["schemas"]["Event"];
             /**
@@ -675,6 +675,7 @@ export interface components {
              */
             drift_seconds?: number | null;
             last_actor?: string;
+            /** @description Also false when both have the same chart version and pull requests set the service's image, but which one runs isn't known. */
             in_sync: boolean;
             /** @description Env name when deployed to exactly one side. */
             only_in?: string;
@@ -685,6 +686,10 @@ export interface components {
              * @enum {string}
              */
             basis: "image" | "commit" | "manifests" | "chart";
+            /** @description Version of the Helm chart in env A, for a Flux HelmRelease. With basis image, the row is only in sync if the charts are the same, too. */
+            a_chart?: string;
+            /** @description Same for env B. */
+            b_chart?: string;
             /** @description What each cluster runs, when those of the environment don't all run the same. */
             a_clusters?: components["schemas"]["ClusterVersion"][];
             /** @description What each cluster runs, when those of the environment don't all run the same. */
@@ -744,6 +749,8 @@ export interface components {
             same: string[];
             /** @description Services on the same manifests commit in both, with images that aren't known. */
             same_commit: string[];
+            /** @description Services on the same version of a Helm chart in both, with images in its values that aren't known. */
+            same_chart: string[];
             /** @description Services with nothing to promote. */
             only_in_to: string[];
             /** @description The report as text for a pull request. */

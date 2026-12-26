@@ -4,7 +4,7 @@ import { changeRef, isSameSha } from "./board.ts";
 import { targetEnv } from "./envOrder.ts";
 import { envsOf, listed } from "./places.ts";
 import { eventTone } from "./tone.ts";
-import { versionId, type Cell } from "./versions.ts";
+import { sameDeploy, versionId, type Cell } from "./versions.ts";
 
 const MINUTE = 60_000;
 const HOUR = 60 * MINUTE;
@@ -114,7 +114,7 @@ function deploysOf<E extends TimelineEvent>(events: E[]): Deploy<E>[] {
       last.failed === failed &&
       last.progress === progress &&
       !!versionId(e) &&
-      versionId(last.events[0]) === versionId(e) &&
+      last.events.every((o) => sameDeploy(o, e)) &&
       !!e.cluster &&
       last.events.every((o) => o.cluster && o.cluster !== e.cluster);
     if (sameRollout) last.events.push(e);
@@ -153,7 +153,7 @@ export function serviceRows<E extends TimelineEvent>({ events, alerts, before, e
     const inOrder = [...g.events].sort((a, b) => time(a) - time(b));
     const deploys = inOrder.filter((e) => DEPLOYS.includes(e.kind));
     const landed = deploys.filter((e) => e.status === "succeeded");
-    const perCluster = new Map(landed.map((e) => [e.cluster ?? "", versionId(e)]));
+    const perCluster = new Map(landed.map((e) => [e.cluster ?? "", e]));
     return {
       service,
       deploys: deploysOf(deploys),
@@ -162,7 +162,7 @@ export function serviceRows<E extends TimelineEvent>({ events, alerts, before, e
       before: g.before,
       running: landed[landed.length - 1] ?? g.before,
       clusters: [...new Set(deploys.map((e) => e.cluster).filter((c): c is string => !!c))].sort(),
-      differs: new Set(perCluster.values()).size > 1,
+      differs: [...perCluster.values()].some((a, i, all) => all.slice(i + 1).some((b) => !sameDeploy(a, b))),
     };
   });
 

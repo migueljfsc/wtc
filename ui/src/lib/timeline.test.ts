@@ -116,6 +116,13 @@ test("clusters running different versions are told apart", () => {
   const split = rowsOf([ev({ h: 1, artifact: img("a"), cluster: "eu" }), ev({ h: 2, artifact: img("b"), cluster: "us" })]);
   assert.equal(split[0].differs, true);
   assert.deepEqual(split[0].clusters, ["eu", "us"]);
+  const charts = (eu?: string, us?: string) =>
+    rowsOf([ev({ h: 1, artifact: "api@2.0.0", ref: eu, cluster: "eu" }), ev({ h: 1.1, artifact: "api@2.0.0", ref: us, cluster: "us" })])[0];
+  assert.equal(charts("aaa1111", "bbb2222").differs, true, "one chart with the values of two commits");
+  assert.equal(charts("aaa1111", "bbb2222").deploys.length, 2);
+  assert.equal(charts("aaa1111", "aaa1111").differs, false);
+  assert.equal(charts("aaa1111").differs, false, "nothing says that they differ");
+  assert.equal(charts("aaa1111").deploys.length, 1);
 });
 
 test("dots that would overlap merge, except numbered causes", () => {
