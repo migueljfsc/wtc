@@ -125,18 +125,18 @@ function deploysOf<E extends TimelineEvent>(events: E[]): Deploy<E>[] {
   return out;
 }
 
-const chartName = (artifact = "") => (artifact.includes("@") ? artifact.split("@")[0] : "");
+/** What Flux or Argo CD deployed, by the title of the event: "HelmRelease apps/web". */
+const objectOf = (title = "") => /^(?:HelmRelease|Kustomization|Application) \S+(?=: )/.exec(title)?.[0];
 
 /**
- * Whether a removal ended what a deploy brought. A service can consist of several Flux
- * objects, which the chart's name tells apart; others remove all of it.
+ * Whether a removal ended what a deploy brought. A service can consist of several
+ * objects. If one of the two names none, it means all of the service.
  */
 function removes(removal: TimelineEvent, deploy: Cell & { cluster?: string }): boolean {
   if (removal.status !== "succeeded" || time(removal) < time(deploy)) return false;
   if (removal.cluster && deploy.cluster && removal.cluster !== deploy.cluster) return false;
-  const chart = chartName(deploy.artifact);
-  const notFlux = !!deploy.artifact && !chart;
-  return removal.source !== "flux" || notFlux || chartName(removal.artifact) === chart;
+  const [object, other] = [objectOf(removal.title), objectOf(deploy.title)];
+  return !object || !other || object === other;
 }
 
 export function serviceRows<E extends TimelineEvent>({ events, alerts, before, env, from, to, now }: {

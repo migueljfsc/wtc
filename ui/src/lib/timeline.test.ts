@@ -48,27 +48,37 @@ test("a rollout to several clusters is one dot, a second deploy of it is another
 });
 
 test("what was removed no longer runs", () => {
-  const removal = (h: number, o: Partial<TimelineEvent> = {}) => ev({ h, kind: "removal", source: "flux", artifact: "api@2.0.0", ...o });
-  const chart = { source: "flux", artifact: "api@2.0.0" };
+  const removal = (h: number, o: Partial<TimelineEvent> = {}) => ev({ h, kind: "removal", title: "HelmRelease apps/api: UninstallSucceeded", ...o });
+  const chart = { title: "HelmRelease apps/api: UpgradeSucceeded", artifact: "api@2.0.0" };
+  const cache = { title: "HelmRelease apps/api-cache: UninstallSucceeded" };
   const running = (events: TimelineEvent[], more = {}) => rowsOf(events, more)[0].running?.artifact;
 
   assert.equal(running([ev({ h: 1, ...chart }), removal(2)]), undefined);
   assert.equal(running([ev({ h: 1, ...chart }), removal(2), ev({ h: 3, ...chart, artifact: "api@2.1.0" })]), "api@2.1.0");
   assert.equal(running([ev({ h: 1, ...chart }), removal(2, { status: "failed" })]), "api@2.0.0");
   // Another release of the same service.
-  assert.equal(running([ev({ h: 1, ...chart }), removal(2, { artifact: "api-cache@7.0.0" })]), "api@2.0.0");
+  assert.equal(running([ev({ h: 1, ...chart }), removal(2, cache)]), "api@2.0.0");
   // In one of two clusters.
   assert.equal(running([ev({ h: 1, ...chart, cluster: "eu" }), ev({ h: 1, ...chart, artifact: "api@2.1.0", cluster: "us" }), removal(2, { cluster: "us" })]), "api@2.0.0");
   // By hand, whatever it was.
-  assert.equal(running([ev({ h: 1, artifact: img("a") }), removal(2, { source: "helm", artifact: "" })]), undefined);
+  assert.equal(running([ev({ h: 1, artifact: img("a") }), removal(2, { title: "helm uninstall api" })]), undefined);
 
   assert.equal(running([ev({ h: 1, artifact: img("a") }), removal(2)]), undefined);
   // The Kustomization of the service is still there.
-  assert.equal(rowsOf([ev({ h: 1, source: "flux", ref: "a".repeat(40) }), removal(2)])[0].running?.ref, "a".repeat(40));
+  assert.equal(rowsOf([ev({ h: 1, title: "Kustomization apps/api: ReconciliationSucceeded", ref: "a".repeat(40) }), removal(2)])[0].running?.ref, "a".repeat(40));
 
-  const before = [{ service: "api", cells: { prod: { artifact: "api@2.0.0", ts: at(-9) } } }];
+  const before = [{ service: "api", cells: { prod: { ...chart, ts: at(-9) } } }];
   assert.equal(running([removal(2)], { before }), undefined);
-  assert.equal(running([removal(2, { artifact: "api-cache@7.0.0" })], { before }), "api@2.0.0");
+  assert.equal(running([removal(2, cache)], { before }), "api@2.0.0");
+
+  // One of two apps of the same service. Its title names it.
+  const app = (name: string, what: string) => ({ title: `Application ${name}: ${what}` });
+  const synced = ev({ h: 1, ...app("api", "sync Succeeded"), ref: "a".repeat(40) });
+  assert.equal(rowsOf([synced, removal(2, app("api", "deleted"))])[0].running, undefined);
+  assert.equal(rowsOf([synced, removal(2, app("api-worker", "deleted"))])[0].running?.ref, "a".repeat(40));
+  const ran = [{ service: "api", cells: { prod: { ref: "b".repeat(40), ts: at(-9), title: "Application api: sync Succeeded" } } }];
+  assert.equal(rowsOf([removal(2, app("api", "deleted"))], { before: ran })[0].running, undefined);
+  assert.equal(rowsOf([removal(2, app("api-worker", "deleted"))], { before: ran })[0].running?.ref, "b".repeat(40));
 
   const [row] = rowsOf([ev({ h: 1, ...chart }), removal(2)]);
   assert.deepEqual([row.deploys.length, row.others.length, row.removed], [1, 1, true]);

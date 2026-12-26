@@ -1080,6 +1080,8 @@ export interface components {
         MatrixCell: {
             /** @description Deploy event id, for deep-linking. */
             id: string;
+            /** @description The deploy event's title. For Flux and Argo CD it begins with the object, as in "HelmRelease apps/web: UpgradeSucceeded". */
+            title: string;
             ref?: string;
             artifact?: string;
             /** Format: date-time */

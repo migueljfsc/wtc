@@ -8,6 +8,7 @@ export interface Cell {
   ref?: string;
   artifact?: string;
   ts: string;
+  title?: string;
   /** The image tag, when the deploy itself names only a commit. */
   tag?: string;
   /** What identifies the version. Absent on events. */
