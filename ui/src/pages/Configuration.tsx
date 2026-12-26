@@ -529,13 +529,21 @@ function Normalization() {
         <h3 className="font-semibold">Tag patterns ({cfg.data.tag_patterns.length})</h3>
         <OverrideBadge on={cfg.data.tag_patterns_overridden} />
       </div>
-      <ul className="space-y-1">
-        {cfg.data.tag_patterns.map((p, i) => (
-          <li key={i} className="rounded-md bg-background px-2.5 py-1.5 font-mono text-xs break-all">
-            {p}
-          </li>
-        ))}
-      </ul>
+      {cfg.data.tag_patterns.length === 0 ? (
+        <p className="text-muted-foreground">
+          None of your own. wtc finds a commit that is a part of the image tag, as in{" "}
+          <code className="font-mono text-xs">sha-abc1234</code>, <code className="font-mono text-xs">1.4.2-abc1234</code> or{" "}
+          <code className="font-mono text-xs">main-abc1234-1700000000</code>.
+        </p>
+      ) : (
+        <ul className="space-y-1">
+          {cfg.data.tag_patterns.map((p, i) => (
+            <li key={i} className="rounded-md bg-background px-2.5 py-1.5 font-mono text-xs break-all">
+              {p}
+            </li>
+          ))}
+        </ul>
+      )}
 
       {imagePatterns && (
         <>
