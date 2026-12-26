@@ -65,8 +65,8 @@ func newLogCmd(flags *clientFlags) *cobra.Command {
 			for _, ev := range resp.Events {
 				_, _ = fmt.Fprintf(w, "%s\t%s\t%s\t%s\t%s\t%s\t%s\n",
 					localTime(ev.TS),
-					cmp.Or(ev.Env, "-"), ev.Kind, ev.Status,
-					cmp.Or(ev.Service, "-"), ev.Title, cmp.Or(ev.Actor, "-"),
+					cmp.Or(model.Names(ev.Envs()), "-"), ev.Kind, ev.Status,
+					cmp.Or(model.Names(ev.Services()), "-"), ev.Title, cmp.Or(ev.Actor, "-"),
 				)
 			}
 			if err := w.Flush(); err != nil {

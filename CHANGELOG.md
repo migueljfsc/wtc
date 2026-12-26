@@ -175,6 +175,14 @@ Notable changes to wtc. Format loosely follows [Keep a Changelog](https://keepac
 
 ### Fixed
 
+- **`wtc log --env prod` missed pull requests that change prod and another environment
+  together.** They were listed under the first one that matched only. Now the CLI, the
+  portal, the feed, notifications and `wtc blast` find them under every environment,
+  service, cluster and owner they change, with or without an image tag. The API and
+  the export have them in a new `places` field. Pull requests recorded earlier stay as
+  they are.
+- With both the webhook and the poller on, a merged pull request that sets no image tag
+  still had no environment.
 - With both the webhook and the poller on, merged pull requests never got the
   environment, service and image tags that only the poller can read.
 - `wtc where` listed an environment that had only got the manifests of another one's

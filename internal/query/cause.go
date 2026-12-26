@@ -3,6 +3,7 @@ package query
 import (
 	"context"
 	"fmt"
+	"slices"
 	"strings"
 	"time"
 
@@ -51,9 +52,9 @@ func AlertCause(ctx context.Context, st *store.Store, alert model.Event) (*Cause
 	}
 	c := &Cause{WindowMS: r.WindowMS}
 	for _, s := range r.Suspects {
-		fits := s.Event.Env == alert.Env
+		fits := slices.Contains(s.Event.Envs(), alert.Env)
 		if alert.Env == "" {
-			fits = s.Event.Service == alert.Service
+			fits = slices.Contains(s.Event.Services(), alert.Service)
 		}
 		switch {
 		case !fits || !altersSystems[s.Event.Kind]:

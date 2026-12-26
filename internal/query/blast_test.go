@@ -259,3 +259,32 @@ func TestBlastEffectsUseWhenAlertsBegan(t *testing.T) {
 		t.Errorf("reason = %q, want the time until the alert began", got)
 	}
 }
+
+// A pull request that changes several places counts as the one that fits best.
+func TestBlastLooksAtEveryPlace(t *testing.T) {
+	s := seedBlast(t)
+	merge := func(key string, places ...model.Place) string {
+		ev := &model.Event{ID: model.NewID(), TS: bt0.Add(-40 * time.Minute), IngestedAt: bt0, Source: model.SourceGitHub, Kind: model.KindMerge,
+			Status: model.StatusSucceeded, Env: places[0].Env, Service: places[0].Service, Title: key, DedupKey: key, Places: places}
+		if _, _, err := s.st.Ingest(t.Context(), ev); err != nil {
+			t.Fatal(err)
+		}
+		return ev.ID
+	}
+	whole := merge("whole", model.Place{Env: "staging", Service: "api"}, model.Place{Env: "prod", Service: "api"})
+	halves := merge("halves", model.Place{Env: "staging", Service: "api"}, model.Place{Env: "prod", Service: "web"})
+	r, err := Blast(t.Context(), s.st, BlastInput{Anchor: s.alert, TS: s.alert.TS})
+	if err != nil {
+		t.Fatal(err)
+	}
+	reasons := map[string]string{}
+	for _, sp := range r.Suspects {
+		reasons[sp.Event.ID] = strings.Join(sp.Reasons, " · ")
+	}
+	if got := reasons[whole]; !strings.Contains(got, "same env (prod) · same service (api)") {
+		t.Errorf("prod/api: %q", got)
+	}
+	if got := reasons[halves]; !strings.Contains(got, "same env (prod)") || strings.Contains(got, "same service") {
+		t.Errorf("prod/web and staging/api: %q", got)
+	}
+}

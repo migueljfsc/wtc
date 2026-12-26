@@ -3,6 +3,7 @@ package notify
 import (
 	"fmt"
 	"regexp"
+	"slices"
 
 	"github.com/migueljfsc/wtc/internal/model"
 	"github.com/migueljfsc/wtc/internal/normalize"
@@ -152,7 +153,8 @@ func validateSink(s Sink) error {
 
 func (cs *compiledSub) matches(ev model.Event) bool {
 	check := func(re *regexp.Regexp, val string) bool { return re == nil || re.MatchString(val) }
-	return check(cs.env, ev.Env) && check(cs.service, ev.Service) &&
-		check(cs.repo, ev.Repo) && check(cs.owner, ev.Owner) &&
-		check(cs.kind, string(ev.Kind)) && check(cs.status, string(ev.Status))
+	return check(cs.repo, ev.Repo) && check(cs.kind, string(ev.Kind)) && check(cs.status, string(ev.Status)) &&
+		slices.ContainsFunc(ev.Everywhere(), func(p model.Place) bool {
+			return check(cs.env, p.Env) && check(cs.service, p.Service) && check(cs.owner, p.Owner)
+		})
 }

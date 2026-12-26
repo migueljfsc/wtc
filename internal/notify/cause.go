@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"html"
 	"net/url"
+	"slices"
 	"strings"
 	"time"
 
@@ -64,10 +65,10 @@ func causeLine(alert model.Event, c *query.Cause, title string, escape func(stri
 		when = string(e.Status) + " " + when
 	}
 	var why []string
-	if alert.Env != "" && e.Env == alert.Env {
+	if slices.Contains(e.Envs(), alert.Env) {
 		why = append(why, "same environment")
 	}
-	if alert.Service != "" && e.Service == alert.Service {
+	if slices.Contains(e.Services(), alert.Service) {
 		why = append(why, "same service")
 	}
 	return fmt.Sprintf("%s, %s · %s", title, when, strings.Join(why, ", "))

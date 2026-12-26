@@ -93,8 +93,9 @@ type compiledRule struct {
 // Engine evaluates ordered rules: every rule is tried (no short-circuit); a
 // matching rule fills only fields still unset (first-writer-wins per field).
 type Engine struct {
-	rules []compiledRule
-	owner OwnerResolver
+	rules  []compiledRule
+	byPath bool // some rule looks at the changed files
+	owner  OwnerResolver
 }
 
 // OwnerResolver maps (service, repo) to an owning team. Set via WithOwnerResolver;
@@ -167,6 +168,7 @@ func NewEngine(rules []Rule, opts ...EngineOption) (*Engine, error) {
 			var re *regexp.Regexp
 			if re, err = CompileGlob(p); err == nil {
 				c.globs.paths = append(c.globs.paths, re)
+				e.byPath = true
 			}
 		}
 		if err != nil {
@@ -200,7 +202,7 @@ func NewEngine(rules []Rule, opts ...EngineOption) (*Engine, error) {
 // It also records the facts + the pre-rules field snapshot on ev.Facts so
 // `wtc explain` can later replay the inference.
 func (e *Engine) Apply(ev *model.Event, f Facts) error {
-	preset := presetFields(ev)
+	preset, before := presetFields(ev), *ev
 	if err := e.Infer(ev, f); err != nil {
 		return err
 	}
@@ -217,9 +219,44 @@ func (e *Engine) Apply(ev *model.Event, f Facts) error {
 	if ev.Owner == "" && e.owner != nil {
 		ev.Owner = e.owner(ev.Service, ev.Repo)
 	}
+	err := e.setPlaces(ev, before, f)
 	ev.Facts = EncodeFactsRecord(f, preset)
 	RedactEvent(ev)
-	return nil
+	return err
+}
+
+// setPlaces asks the rules about every changed file by itself: a change can touch
+// several environments and services, of which the event's own fields name one each.
+// before is the event as it was when the rules started.
+func (e *Engine) setPlaces(ev *model.Event, before model.Event, f Facts) error {
+	if !e.byPath {
+		return nil
+	}
+	var found []model.Place
+	var failed error
+	facts := f
+	facts.PathsTruncated = false // this one file is known
+	for _, path := range f.Paths {
+		facts.Paths = []string{path}
+		at := before
+		if err := e.Infer(&at, facts); err != nil {
+			failed = err
+			continue
+		}
+		p := at.Place()
+		if p.Env == "" && p.Cluster == "" && p.Service == "" || slices.ContainsFunc(found, p.Within) {
+			continue
+		}
+		if p.Owner == "" && e.owner != nil {
+			p.Owner = e.owner(p.Service, ev.Repo)
+		}
+		// A base belongs to the overlays next to it.
+		found = append(slices.DeleteFunc(found, func(q model.Place) bool { return q.Within(p) }), p)
+	}
+	if len(found) > 1 || len(found) == 1 && !found[0].Within(ev.Place()) {
+		ev.Places = found
+	}
+	return failed
 }
 
 // Infer only runs the rules over ev, filling unset fields.

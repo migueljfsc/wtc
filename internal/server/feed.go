@@ -4,6 +4,7 @@ import (
 	"encoding/xml"
 	"fmt"
 	"net/http"
+	"strings"
 	"time"
 
 	"github.com/migueljfsc/wtc/internal/model"
@@ -107,11 +108,11 @@ func (s *Server) handleFeed(w http.ResponseWriter, r *http.Request) {
 }
 
 func feedEntry(ev model.Event) atomEntry {
-	env := ev.Env
+	env := model.Names(ev.Envs())
 	if env == "" {
 		env = "unmapped"
 	}
-	subject := ev.Service
+	subject := model.Names(ev.Services())
 	if subject == "" {
 		subject = ev.Repo
 	}
@@ -130,7 +131,7 @@ func feedEntry(ev model.Event) atomEntry {
 		ID:      fmt.Sprintf("urn:wtc:%s:%s", ev.ID, ev.Status),
 		Updated: ev.TS.Format(time.RFC3339),
 		Content: fmt.Sprintf("source=%s env=%s service=%s repo=%s kind=%s status=%s ref=%s",
-			ev.Source, ev.Env, ev.Service, ev.Repo, ev.Kind, ev.Status, ev.Ref),
+			ev.Source, strings.Join(ev.Envs(), ","), strings.Join(ev.Services(), ","), ev.Repo, ev.Kind, ev.Status, ev.Ref),
 	}
 	if ev.URL != "" {
 		e.Link = &atomLink{Href: ev.URL}

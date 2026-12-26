@@ -72,6 +72,11 @@ func TestPollerPlacesEveryTag(t *testing.T) {
 	if err != nil || len(bumps) != 1 || bumps[0].Payload != placedTags || bumps[0].Env != "staging" {
 		t.Errorf("%v %+v", err, bumps)
 	}
+	for _, env := range []string{"staging", "prod"} {
+		if found, _, err := st.ListEvents(t.Context(), store.Filter{Envs: []string{env}}); err != nil || len(found) != 1 {
+			t.Errorf("%s: %v %+v", env, err, found)
+		}
+	}
 }
 
 // The webhook tells of a merge first, and can't know its files.

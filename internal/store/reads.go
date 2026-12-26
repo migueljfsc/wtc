@@ -178,9 +178,10 @@ func (s *Store) latestSucceeded(ctx context.Context, per string, envs []string, 
 		args = append(args, model.FormatTS(asOf))
 	}
 	// scope narrows by service/owner (env is the caller's column axis above).
-	cond, cargs := scope.sqlConds()
-	where += cond
-	args = append(args, cargs...)
+	if own, _, cargs := scope.conds(s.dialect); own != "" {
+		where += ` AND ` + own
+		args = append(args, cargs...)
+	}
 	return s.queryEvents(ctx,
 		`SELECT `+eventColumns+` FROM events WHERE id IN (
 			SELECT id FROM (

@@ -55,7 +55,9 @@ notifications:
   glob dialect as `rules[].match`. Empty fields are unconstrained; an empty
   match subscribes to everything. Matching runs against the **post-merge
   row**, so a lifecycle completion that omits env still matches `env: prod`
-  via what the ledger kept.
+  via what the ledger kept. A pull request that changes several environments or
+  services matches if one of them does; `env`, `service` and `owner` then have to fit
+  the same one, and it is sent once.
 - Config is validated at startup: an unknown sink type or missing URL/token
   fails `wtc serve`, never a delivery.
 - Sink URLs and tokens are secrets: masked in `wtc config` and `/api/config`.

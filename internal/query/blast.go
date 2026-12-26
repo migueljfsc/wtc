@@ -209,11 +209,12 @@ func rank(ctx context.Context, st *store.Store, in BlastInput) (*BlastReport, er
 		s.Score += rec
 		s.Reasons = append(s.Reasons, fmt.Sprintf("%s %s", age.Round(time.Second), side))
 
-		if env != "" && ev.Env == env {
+		inEnv, ofService := inCommon(&ev, env, service)
+		if inEnv {
 			s.Score += blastSameEnv
 			s.Reasons = append(s.Reasons, "same env ("+env+")")
 		}
-		if service != "" && ev.Service == service {
+		if ofService {
 			s.Score += blastSameService
 			s.Reasons = append(s.Reasons, "same service ("+service+")")
 		}
@@ -284,4 +285,23 @@ func absDur(d time.Duration) time.Duration {
 		return -d
 	}
 	return d
+}
+
+// inCommon says what the event has in common with an env and a service, by the one of
+// its places that is closest to them.
+func inCommon(ev *model.Event, env, service string) (inEnv, ofService bool) {
+	best := 0
+	for _, p := range ev.Everywhere() {
+		e, s, score := env != "" && p.Env == env, service != "" && p.Service == service, 0
+		if e {
+			score += blastSameEnv
+		}
+		if s {
+			score += blastSameService
+		}
+		if score > best {
+			inEnv, ofService, best = e, s, score
+		}
+	}
+	return inEnv, ofService
 }

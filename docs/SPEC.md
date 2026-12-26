@@ -26,7 +26,8 @@ CREATE TABLE events (
   url         TEXT NOT NULL DEFAULT '',    -- deep link into the source system
   duration_ms INTEGER,
   dedup_key   TEXT NOT NULL UNIQUE,
-  payload     TEXT                         -- redacted raw JSON; may include "artifacts": [...]
+  payload     TEXT,                        -- redacted raw JSON; may include "artifacts": [...]
+  places      TEXT                         -- every [env, cluster, service, owner] the change reaches; NULL unless the columns can't name them all
 );
 CREATE INDEX idx_events_ts         ON events(ts);
 CREATE INDEX idx_events_env_ts     ON events(env, ts);
@@ -34,11 +35,14 @@ CREATE INDEX idx_events_service_ts ON events(service, ts);
 CREATE INDEX idx_events_repo_ts    ON events(repo, ts);
 CREATE INDEX idx_events_ref        ON events(ref);
 CREATE INDEX idx_events_kind_ts    ON events(kind, ts);
+CREATE INDEX idx_events_places_ts  ON events(ts, kind) WHERE places IS NOT NULL;
 ```
 
-Full-text search: FTS5 external-content table over `(title, service, actor, artifact)` maintained by triggers, plus a substring match on the facet columns `ref/env/cluster/repo/owner` (so a query also matches a sha, environment, cluster, repo or owning team); backs `wtc log -q <text>`.
+`places`: a change can touch files of several environments and services, while `env`, `cluster`, `service` and `owner` hold one value each, from the first rules that match any file. The rules therefore also run for every changed file by itself, and all distinct results are kept (one that says less than another, such as a shared base, is left out). The API returns them as `places: [{env, cluster, service, owner}]`. Filters on those four fields, notification matches and the correlation of `wtc blast` look at every place, and all their conditions have to hold for the same one. With an incomplete file list, the files that are known still count.
 
-Upsert rule: `INSERT ... ON CONFLICT(dedup_key) DO UPDATE` — only when the incoming status **strictly outranks** the stored one (`unknown < started < succeeded|failed < degraded`; equal rank never overwrites, so a stale terminal replay cannot flip `succeeded↔failed` or move `ts` backward). `degraded` (argocd on-health-degraded) outranks the terminal pair by design: a health regression is observed AFTER the sync operation's row already completed and must win the upsert; a fix arrives as a new revision (or a retry — a new operation, hence a new row), so recovery stays visible. On update: `status`, `ts`, `title` always; `duration_ms`, `payload`, `url`, and identity fields (`env`, `cluster`, `namespace`, `service`, `repo`, `actor`, `ref`, `artifact`) follow **non-empty-wins merge** — a later event enriches the row but never blanks what an earlier event recorded. `kind` and `source` are set by the first event and never updated. One exception at equal rank: if the status is the same and the row has no payload yet, a repeat fills in the payload and the empty identity fields (webhook first, then the poller with the PR's files); nothing already set changes.
+Full-text search: FTS5 external-content table over `(title, service, actor, artifact)` maintained by triggers, plus a substring match on the facet columns `ref/env/cluster/repo/owner` and on `places` (so a query also matches a sha, environment, cluster, repo or owning team); backs `wtc log -q <text>`.
+
+Upsert rule: `INSERT ... ON CONFLICT(dedup_key) DO UPDATE` — only when the incoming status **strictly outranks** the stored one (`unknown < started < succeeded|failed < degraded`; equal rank never overwrites, so a stale terminal replay cannot flip `succeeded↔failed` or move `ts` backward). `degraded` (argocd on-health-degraded) outranks the terminal pair by design: a health regression is observed AFTER the sync operation's row already completed and must win the upsert; a fix arrives as a new revision (or a retry — a new operation, hence a new row), so recovery stays visible. On update: `status`, `ts`, `title` always; `duration_ms`, `payload`, `url`, and identity fields (`env`, `cluster`, `namespace`, `service`, `repo`, `actor`, `ref`, `artifact`) follow **non-empty-wins merge** — a later event enriches the row but never blanks what an earlier event recorded. `kind` and `source` are set by the first event and never updated. One exception at equal rank: if the status is the same and the row has neither a payload nor places yet, a repeat fills in both and the empty identity fields (webhook first, then the poller with the PR's files); nothing already set changes.
 
 ### kind semantics
 

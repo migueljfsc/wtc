@@ -91,7 +91,7 @@ func (s *Server) handleExplain(w http.ResponseWriter, r *http.Request) {
 var exportColumns = []string{
 	"id", "ts", "ingested_at", "source", "kind", "status", "env", "cluster",
 	"namespace", "service", "repo", "actor", "ref", "artifact", "title", "url",
-	"duration_ms", "dedup_key", "owner",
+	"duration_ms", "dedup_key", "owner", "places",
 }
 
 func exportRow(ev *model.Event) []string {
@@ -99,11 +99,16 @@ func exportRow(ev *model.Event) []string {
 	if ev.DurationMS != nil {
 		dur = strconv.FormatInt(*ev.DurationMS, 10)
 	}
+	places := ""
+	if len(ev.Places) > 0 {
+		b, _ := json.Marshal(ev.Places) // strings only, so it can't fail
+		places = string(b)
+	}
 	return []string{
 		ev.ID, model.FormatTS(ev.TS), model.FormatTS(ev.IngestedAt),
 		string(ev.Source), string(ev.Kind), string(ev.Status), ev.Env, ev.Cluster,
 		ev.Namespace, ev.Service, ev.Repo, ev.Actor, ev.Ref, ev.Artifact,
-		ev.Title, ev.URL, dur, ev.DedupKey, ev.Owner,
+		ev.Title, ev.URL, dur, ev.DedupKey, ev.Owner, places,
 	}
 }
 

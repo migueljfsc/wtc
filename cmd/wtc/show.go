@@ -43,9 +43,9 @@ func printEvent(out io.Writer, r *query.EventReport) error {
 	line := func(format string, args ...any) { _, _ = fmt.Fprintf(out, format+"\n", args...) }
 	e := r.Event
 	line("%s", e.Title)
-	where := cmp.Or(e.Service, e.Repo)
-	if e.Env != "" {
-		where = strings.TrimSpace(where + " in " + e.Env)
+	where := cmp.Or(model.Names(e.Services()), e.Repo)
+	if envs := e.Envs(); len(envs) > 0 {
+		where = strings.TrimSpace(where + " in " + model.Names(envs))
 	}
 	about := []string{string(e.Status) + " " + string(e.Kind)}
 	if where != "" {

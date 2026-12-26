@@ -54,6 +54,7 @@ func TestSubscriptionMatch(t *testing.T) {
 	ev := model.Event{
 		Env: "prod", Service: "api", Repo: "acme/api",
 		Kind: model.KindDeploy, Status: model.StatusFailed,
+		Places: []model.Place{{Env: "prod", Service: "api"}, {Env: "qa", Service: "web", Owner: "shop"}},
 	}
 	tests := []struct {
 		name  string
@@ -70,6 +71,8 @@ func TestSubscriptionMatch(t *testing.T) {
 		{"repo star is single-segment", Match{Repo: "*"}, false}, // acme/api has a /
 		{"repo doublestar", Match{Repo: "**"}, true},
 		{"service", Match{Service: "api"}, true},
+		{"another place it changes", Match{Env: "qa", Service: "web", Owner: "shop"}, true},
+		{"parts of two places", Match{Env: "qa", Service: "api"}, false},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -241,6 +244,7 @@ func TestGrafanaAnnotationRequest(t *testing.T) {
 	go d.Run(ctx)
 
 	ev := notifyEvent()
+	ev.Places = []model.Place{{Env: "prod", Service: "api"}, {Env: "qa", Service: "api"}}
 	d.Enqueue(ev, false)
 
 	select {
@@ -254,7 +258,7 @@ func TestGrafanaAnnotationRequest(t *testing.T) {
 		if c.body.Time != ev.TS.UnixMilli() {
 			t.Fatalf("time = %d, want %d", c.body.Time, ev.TS.UnixMilli())
 		}
-		want := []string{"wtc", "deploy", "env:prod", "service:api"}
+		want := []string{"wtc", "deploy", "env:prod", "env:qa", "service:api"}
 		if len(c.body.Tags) != len(want) {
 			t.Fatalf("tags = %v, want %v", c.body.Tags, want)
 		}
@@ -279,6 +283,10 @@ func TestEventSlackText(t *testing.T) {
 		if !strings.Contains(text, want) {
 			t.Fatalf("slack text %q missing %q", text, want)
 		}
+	}
+	ev.Places = []model.Place{{Env: "prod", Service: "api"}, {Env: "staging", Service: "web"}}
+	if text := eventSlackText(ev, false); !strings.Contains(text, "*[prod, staging]* deploy api, web") {
+		t.Errorf("slack text %q leaves places out", text)
 	}
 	if strings.Contains(eventSlackText(ev, false), "→") {
 		t.Fatal("non-transition must not carry the arrow")

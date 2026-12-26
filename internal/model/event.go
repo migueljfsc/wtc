@@ -179,6 +179,7 @@ type Event struct {
 	DedupKey   string    `json:"dedup_key"`
 	Payload    string    `json:"payload,omitempty"` // redacted raw JSON
 	Facts      string    `json:"facts,omitempty"`   // redacted ingest-time rule facts + pre-rules snapshot (for `wtc explain`); "" = not recorded
+	Places     []Place   `json:"places,omitempty"`  // every place it changes, when Env, Cluster, Service and Owner can't name them all
 }
 
 // Began is when the event started to matter for correlation. A resolved alert's

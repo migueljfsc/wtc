@@ -105,7 +105,10 @@ function row(ev, ts) {
   const r = el("div", "ev " + (ev.status || ""));
   r.append(el("span", "t", ts.toLocaleTimeString(undefined, { hour: "2-digit", minute: "2-digit" })));
 
-  const env = el("span", "chip env-" + (ev.env || "none"), ev.env || "—");
+  // A pull request can change several environments and services.
+  const all = (field) => [...new Set([ev, ...(ev.places || [])].map((p) => p[field]).filter(Boolean))];
+  const env = el("span", "chip", all("env").join(", ") || "—");
+  env.title = env.textContent;
   r.append(env);
   r.append(el("span", "chip kind", ev.kind + (ev.status === "failed" ? " ✗" : ev.status === "started" ? " …" : ev.status === "degraded" ? " ⚠" : "")));
 
@@ -121,7 +124,7 @@ function row(ev, ts) {
   } else {
     title.textContent = ev.title;
   }
-  const meta = [ev.service, ev.actor].filter(Boolean).join(" · ");
+  const meta = [all("service").join(", "), ev.actor].filter(Boolean).join(" · ");
   if (meta) title.append(" ", el("span", "meta", meta));
   r.append(title);
   return r;

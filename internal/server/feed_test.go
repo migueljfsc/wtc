@@ -4,7 +4,17 @@ import (
 	"net/http"
 	"strings"
 	"testing"
+
+	"github.com/migueljfsc/wtc/internal/model"
 )
+
+func TestFeedNamesEveryPlace(t *testing.T) {
+	e := feedEntry(model.Event{Env: "staging", Service: "api", Kind: model.KindMerge, Status: model.StatusSucceeded, Title: "PR #7",
+		Places: []model.Place{{Env: "staging", Service: "api"}, {Env: "prod", Service: "api"}}})
+	if want := "[staging, prod] merge api succeeded — PR #7"; e.Title != want {
+		t.Errorf("title = %q, want %q", e.Title, want)
+	}
+}
 
 func TestFeed(t *testing.T) {
 	ts := newTestServer(t)

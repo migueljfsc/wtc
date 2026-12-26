@@ -82,7 +82,8 @@ environment. They need three things:
 One pull request can change several environments and services: the rules run for each
 file that sets a tag, so give every overlay its own path rule. In a repo with several
 services, let rules set the service by path, too, or name it in the same rule as the
-environment. The pull request itself is listed under the first ones that match.
+environment. `wtc log`, the portal's filters and notifications find the pull request
+under each environment and service it changes, whether it sets a tag or not.
 
 ### How the version is written
 

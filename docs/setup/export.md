@@ -22,7 +22,8 @@ Formats:
 - **csv** (default) — the flat columns in a **stable, append-only order**
   (`id, ts, ingested_at, source, kind, status, env, cluster, namespace,
   service, repo, actor, ref, artifact, title, url, duration_ms, dedup_key,
-  owner`). Safe to build audit scripts against; new columns only ever append.
+  owner, places`). `places` is JSON, and only filled for pull requests that change
+  several environments or services. Safe to build audit scripts against; new columns only ever append.
 - **ndjson** — one full event per line, `payload` and `facts` included.
   The right input for `jq`, warehouse loads, or re-ingestion tooling.
 - **json** — the same events as a single array, for tools that want one

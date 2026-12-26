@@ -378,7 +378,7 @@ func newAroundCmd(flags *clientFlags) *cobra.Command {
 			for _, ev := range resp.Events {
 				_, _ = fmt.Fprintf(w, "%s\t%s\t%s\t%s\t%s\t%s\n",
 					ev.TS.Local().Format("15:04:05"),
-					cmp.Or(ev.Env, "-"), ev.Kind, ev.Status, cmp.Or(ev.Service, "-"), ev.Title)
+					cmp.Or(model.Names(ev.Envs()), "-"), ev.Kind, ev.Status, cmp.Or(model.Names(ev.Services()), "-"), ev.Title)
 			}
 			return w.Flush()
 		},
@@ -458,7 +458,7 @@ that ran there without an alert on the service: a candidate to go back to.`,
 					e := sp.Event
 					_, _ = fmt.Fprintf(w, "%d\t%s\t%s\t%s\t%s\t%s\t%s\t%s\n",
 						sp.Score, e.TS.Local().Format("15:04:05"),
-						cmp.Or(e.Env, "-"), e.Kind, e.Status, cmp.Or(e.Service, "-"),
+						cmp.Or(model.Names(e.Envs()), "-"), e.Kind, e.Status, cmp.Or(model.Names(e.Services()), "-"),
 						e.Title, strings.Join(sp.Reasons, " · "))
 				}
 				if err := w.Flush(); err != nil {

@@ -6,6 +6,7 @@ import (
 	"encoding/base64"
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 	"time"
 
@@ -24,7 +25,7 @@ var ErrInvalidCursor = errors.New("invalid cursor")
 // eventColumns is the canonical select list scanEvent expects.
 const eventColumns = `id, ts, ingested_at, source, kind, status, env, cluster,
 	namespace, service, repo, owner, actor, ref, artifact, title, url,
-	duration_ms, dedup_key, payload, facts`
+	duration_ms, dedup_key, payload, facts, places`
 
 // aggColumns is eventColumns for queries that read a whole window: facts are left
 // out, and the payload is kept only where the image bumps live. The raw bodies are
@@ -32,7 +33,7 @@ const eventColumns = `id, ts, ingested_at, source, kind, status, env, cluster,
 const aggColumns = `id, ts, ingested_at, source, kind, status, env, cluster,
 	namespace, service, repo, owner, actor, ref, artifact, title, url,
 	duration_ms, dedup_key,
-	CASE WHEN kind IN ('merge', 'push', 'rollback') THEN payload END, NULL`
+	CASE WHEN kind IN ('merge', 'push', 'rollback') THEN payload END, NULL, places`
 
 // Filter selects events for ListEvents. Zero values mean "no constraint".
 type Filter struct {
@@ -88,11 +89,7 @@ func (s *Store) ListEvents(ctx context.Context, f Filter) (events []model.Event,
 		add(col+" IN ("+strings.Join(ph, ", ")+")", as...)
 	}
 	addIn("source", f.Sources)
-	addIn("env", f.Envs)
-	addIn("cluster", f.Clusters)
-	addIn("service", f.Services)
 	addIn("repo", f.Repos)
-	addIn("owner", f.Owners)
 	addIn("kind", f.Kinds)
 	addIn("status", f.Statuses)
 	addIn("actor", f.Actors)
@@ -113,16 +110,16 @@ func (s *Store) ListEvents(ctx context.Context, f Filter) (events []model.Event,
 			// each term substring-matches a searchable column via ILIKE.
 			for _, term := range strings.Fields(f.Query) {
 				p := "%" + escapeLike(term) + "%"
-				add(`(title ILIKE ? ESCAPE '\' OR service ILIKE ? ESCAPE '\' OR actor ILIKE ? ESCAPE '\' OR artifact ILIKE ? ESCAPE '\' OR ref ILIKE ? ESCAPE '\' OR env ILIKE ? ESCAPE '\' OR cluster ILIKE ? ESCAPE '\' OR repo ILIKE ? ESCAPE '\' OR owner ILIKE ? ESCAPE '\')`,
-					p, p, p, p, p, p, p, p, p)
+				add(`(title ILIKE ? ESCAPE '\' OR service ILIKE ? ESCAPE '\' OR actor ILIKE ? ESCAPE '\' OR artifact ILIKE ? ESCAPE '\' OR ref ILIKE ? ESCAPE '\' OR env ILIKE ? ESCAPE '\' OR cluster ILIKE ? ESCAPE '\' OR repo ILIKE ? ESCAPE '\' OR owner ILIKE ? ESCAPE '\' OR places ILIKE ? ESCAPE '\')`,
+					p, p, p, p, p, p, p, p, p, p)
 			}
 		} else {
 			// FTS5 prefix match on the text columns, plus a substring LIKE on the
 			// facet columns the FTS index doesn't cover. Per term so both are ANDed.
 			for _, term := range strings.Fields(f.Query) {
 				p := "%" + escapeLike(term) + "%"
-				add(`(rowid IN (SELECT rowid FROM events_fts WHERE events_fts MATCH ?) OR ref LIKE ? ESCAPE '\' OR env LIKE ? ESCAPE '\' OR cluster LIKE ? ESCAPE '\' OR repo LIKE ? ESCAPE '\' OR owner LIKE ? ESCAPE '\')`,
-					ftsQuery(term), p, p, p, p, p)
+				add(`(rowid IN (SELECT rowid FROM events_fts WHERE events_fts MATCH ?) OR ref LIKE ? ESCAPE '\' OR env LIKE ? ESCAPE '\' OR cluster LIKE ? ESCAPE '\' OR repo LIKE ? ESCAPE '\' OR owner LIKE ? ESCAPE '\' OR places LIKE ? ESCAPE '\')`,
+					ftsQuery(term), p, p, p, p, p, p)
 			}
 		}
 	}
@@ -134,12 +131,27 @@ func (s *Store) ListEvents(ctx context.Context, f Filter) (events []model.Event,
 		add("(ts < ? OR (ts = ? AND id < ?))", ts, ts, id)
 	}
 
-	q := `SELECT ` + eventColumns + ` FROM events`
-	if len(conds) > 0 {
-		q += " WHERE " + strings.Join(conds, " AND ")
+	page := func(columns, from string, conds []string) string {
+		q := `SELECT ` + columns + ` FROM ` + from
+		if len(conds) > 0 {
+			q += " WHERE " + strings.Join(conds, " AND ")
+		}
+		return q + " ORDER BY ts DESC, id DESC LIMIT ?"
 	}
-	q += " ORDER BY ts DESC, id DESC LIMIT ?"
-	args = append(args, limit+1) // one extra row to detect a next page
+	var q string
+	own, places, scoped := AggScope{Envs: f.Envs, Clusters: f.Clusters, Services: f.Services, Owners: f.Owners}.conds(s.dialect)
+	if own == "" {
+		q = page(eventColumns, "events", conds)
+		args = append(args, limit+1) // one extra row to detect a next page
+	} else {
+		// The page is among the newest that match by themselves and the newest that
+		// match by one of their places.
+		args = slices.Concat(args, scoped, []any{limit + 1})
+		args = slices.Concat(args, args, []any{limit + 1})
+		q = page(eventColumns, "events", []string{`id IN (
+			SELECT id FROM (` + page("id", "events", append(slices.Clone(conds), own)) + `) AS own UNION
+			SELECT id FROM (` + page("id", s.dialect.placedEvents(), append(slices.Clone(conds), places)) + `) AS placed)`})
+	}
 
 	rows, err := s.readDB.QueryContext(ctx, q, args...)
 	if err != nil {
@@ -173,12 +185,13 @@ func scanEvent(rows *sql.Rows) (model.Event, error) {
 		ts, ingestedAt string
 		durationMS     sql.NullInt64
 		payload, facts sql.NullString
+		places         sql.NullString
 	)
 	if err := rows.Scan(
 		&ev.ID, &ts, &ingestedAt, &ev.Source, &ev.Kind, &ev.Status,
 		&ev.Env, &ev.Cluster, &ev.Namespace, &ev.Service, &ev.Repo, &ev.Owner, &ev.Actor,
 		&ev.Ref, &ev.Artifact, &ev.Title, &ev.URL,
-		&durationMS, &ev.DedupKey, &payload, &facts,
+		&durationMS, &ev.DedupKey, &payload, &facts, &places,
 	); err != nil {
 		return model.Event{}, fmt.Errorf("scan event: %w", err)
 	}
@@ -195,6 +208,9 @@ func scanEvent(rows *sql.Rows) (model.Event, error) {
 	}
 	ev.Payload = payload.String
 	ev.Facts = facts.String
+	if ev.Places, err = decodePlaces(places.String); err != nil {
+		return model.Event{}, err
+	}
 	return ev, nil
 }
 

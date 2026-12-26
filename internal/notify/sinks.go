@@ -68,11 +68,11 @@ type grafanaAnnotation struct {
 func (d *Dispatcher) sendGrafanaAnnotation(ctx context.Context, dl delivery) error {
 	ev := dl.ev
 	tags := []string{"wtc", string(ev.Kind)}
-	if ev.Env != "" {
-		tags = append(tags, "env:"+ev.Env)
+	for _, env := range ev.Envs() {
+		tags = append(tags, "env:"+env)
 	}
-	if ev.Service != "" {
-		tags = append(tags, "service:"+ev.Service)
+	for _, service := range ev.Services() {
+		tags = append(tags, "service:"+service)
 	}
 	tags = append(tags, dl.sub.sink.Tags...)
 
@@ -117,11 +117,11 @@ func (d *Dispatcher) do(req *http.Request, sink string) error {
 // eventSlackText renders one event as a Slack mrkdwn line, structurally
 // consistent with the digest's bullet style.
 func eventSlackText(ev model.Event, transitioned bool) string {
-	env := ev.Env
+	env := model.Names(ev.Envs())
 	if env == "" {
 		env = "(unmapped)"
 	}
-	subject := ev.Service
+	subject := model.Names(ev.Services())
 	if subject == "" {
 		subject = ev.Repo
 	}

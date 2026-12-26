@@ -36,6 +36,8 @@ type event struct {
 	URL      string       `json:"url,omitempty"`
 	Took     string       `json:"took,omitempty"`
 	Source   model.Source `json:"source"`
+	// Every place it changes, when that is more than env and service say.
+	Places []model.Place `json:"places,omitempty"`
 }
 
 type eventList struct {
@@ -181,7 +183,7 @@ func viewEvent(e model.Event) event {
 	out := event{
 		ID: e.ID, Time: e.TS, Kind: e.Kind, Status: e.Status, Title: shorten(e.Title),
 		Env: e.Env, Cluster: e.Cluster, Service: e.Service, Repo: e.Repo, Owner: e.Owner,
-		Actor: e.Actor, Ref: e.Ref, Artifact: e.Artifact, URL: e.URL, Source: e.Source,
+		Actor: e.Actor, Ref: e.Ref, Artifact: e.Artifact, URL: e.URL, Source: e.Source, Places: e.Places,
 	}
 	if e.Cluster == e.Env {
 		out.Cluster = ""

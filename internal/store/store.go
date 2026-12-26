@@ -108,8 +108,8 @@ func dsn(path string, readOnly bool) string {
 const upsertSQL = `
 INSERT INTO events (id, ts, ingested_at, source, kind, status, env, cluster,
                     namespace, service, repo, owner, actor, ref, artifact, title, url,
-                    duration_ms, dedup_key, payload, facts)
-VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                    duration_ms, dedup_key, payload, facts, places)
+VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 ON CONFLICT(dedup_key) DO UPDATE SET
   status      = excluded.status,
   ts          = excluded.ts,
@@ -117,6 +117,7 @@ ON CONFLICT(dedup_key) DO UPDATE SET
   duration_ms = coalesce(excluded.duration_ms, events.duration_ms),
   payload     = coalesce(excluded.payload, events.payload),
   facts       = coalesce(nullif(excluded.facts, ''), events.facts),
+  places      = coalesce(excluded.places, events.places),
   url         = coalesce(nullif(excluded.url, ''), events.url),
   env         = coalesce(nullif(excluded.env, ''), events.env),
   cluster     = coalesce(nullif(excluded.cluster, ''), events.cluster),
@@ -129,7 +130,7 @@ ON CONFLICT(dedup_key) DO UPDATE SET
   artifact    = coalesce(nullif(excluded.artifact, ''), events.artifact)
 WHERE ? > (CASE events.status WHEN 'degraded' THEN 3 WHEN 'succeeded' THEN 2 WHEN 'failed' THEN 2 WHEN 'started' THEN 1 ELSE 0 END)
 RETURNING id, ts, ingested_at, source, kind, status, env, cluster, namespace,
-          service, repo, owner, actor, ref, artifact, title, url, duration_ms, dedup_key`
+          service, repo, owner, actor, ref, artifact, title, url, duration_ms, dedup_key, places`
 
 // fillSQL adds what a repeated delivery knows and the first one didn't: a webhook tells
 // of a merge, and only the poller reads which files it changed. Nothing that is there
@@ -138,12 +139,16 @@ const fillSQL = `
 UPDATE events SET
   payload   = ?,
   facts     = coalesce(?, facts),
+  places    = ?,
   env       = coalesce(nullif(env, ''), ?),
   cluster   = coalesce(nullif(cluster, ''), ?),
   namespace = coalesce(nullif(namespace, ''), ?),
   service   = coalesce(nullif(service, ''), ?),
   owner     = coalesce(nullif(owner, ''), ?)
-WHERE dedup_key = ? AND status = ? AND payload IS NULL`
+WHERE dedup_key = ? AND status = ? AND payload IS NULL AND places IS NULL`
+
+// fillEnvSQL is for a repeat with nothing new to keep but the environment.
+const fillEnvSQL = fillSQL + ` AND env = ''`
 
 // Open opens (creating if needed) the SQLite database at path, applies
 // pragmas and migrations, prepares the hot-path statements, and starts the
@@ -340,6 +345,10 @@ func (s *Store) Ingest(ctx context.Context, ev *model.Event) (id string, deduped
 
 func (s *Store) upsert(ev *model.Event) writeResp {
 	var payload, facts any
+	places, err := encodePlaces(ev.Places)
+	if err != nil {
+		return writeResp{err: err}
+	}
 	if ev.Payload != "" {
 		payload = ev.Payload
 	}
@@ -351,19 +360,20 @@ func (s *Store) upsert(ev *model.Event) writeResp {
 		merged         model.Event
 		ts, ingestedAt string
 		durationMS     sql.NullInt64
+		allPlaces      sql.NullString
 	)
-	err := s.upsertStmt.QueryRow(
+	err = s.upsertStmt.QueryRow(
 		ev.ID, model.FormatTS(ev.TS), model.FormatTS(ev.IngestedAt),
 		string(ev.Source), string(ev.Kind), string(ev.Status),
 		ev.Env, ev.Cluster, ev.Namespace, ev.Service, ev.Repo, ev.Owner, ev.Actor,
 		ev.Ref, ev.Artifact, ev.Title, ev.URL,
-		ev.DurationMS, ev.DedupKey, payload, facts,
+		ev.DurationMS, ev.DedupKey, payload, facts, places,
 		model.StatusRank(ev.Status), // strict-outrank guard on the update arm
 	).Scan(
 		&merged.ID, &ts, &ingestedAt, &merged.Source, &merged.Kind, &merged.Status,
 		&merged.Env, &merged.Cluster, &merged.Namespace, &merged.Service,
 		&merged.Repo, &merged.Owner, &merged.Actor, &merged.Ref, &merged.Artifact,
-		&merged.Title, &merged.URL, &durationMS, &merged.DedupKey,
+		&merged.Title, &merged.URL, &durationMS, &merged.DedupKey, &allPlaces,
 	)
 
 	switch {
@@ -372,6 +382,9 @@ func (s *Store) upsert(ev *model.Event) writeResp {
 			return writeResp{err: err}
 		}
 		if merged.IngestedAt, err = model.ParseTS(ingestedAt); err != nil {
+			return writeResp{err: err}
+		}
+		if merged.Places, err = decodePlaces(allPlaces.String); err != nil {
 			return writeResp{err: err}
 		}
 		if durationMS.Valid {
@@ -386,8 +399,12 @@ func (s *Store) upsert(ev *model.Event) writeResp {
 		if err := s.idByDedupStmt.QueryRow(ev.DedupKey).Scan(&storedID); err != nil {
 			return writeResp{err: fmt.Errorf("read back event id: %w", err)}
 		}
-		if payload != nil {
-			if _, err := s.writeDB.ExecContext(context.Background(), fillSQL, payload, facts, ev.Env, ev.Cluster, ev.Namespace,
+		if fill := payload != nil || places != nil; fill || ev.Env != "" {
+			stmt := fillSQL
+			if !fill {
+				stmt = fillEnvSQL
+			}
+			if _, err := s.writeDB.ExecContext(context.Background(), stmt, payload, facts, places, ev.Env, ev.Cluster, ev.Namespace,
 				ev.Service, ev.Owner, ev.DedupKey, string(ev.Status)); err != nil {
 				return writeResp{err: fmt.Errorf("fill event: %w", err)}
 			}

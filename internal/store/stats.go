@@ -8,7 +8,6 @@ import (
 	"maps"
 	"slices"
 	"sort"
-	"strings"
 	"time"
 
 	"github.com/migueljfsc/wtc/internal/model"
@@ -22,32 +21,6 @@ type AggScope struct {
 	Clusters []string
 	Services []string
 	Owners   []string
-}
-
-// sqlConds builds the ` AND col IN (…)` fragment + args for SQL-side filtering.
-// Columns are fixed literals, never user input. ("", nil) when unconstrained.
-func (a AggScope) sqlConds() (string, []any) {
-	var frags []string
-	var args []any
-	in := func(col string, vals []string) {
-		if len(vals) == 0 {
-			return
-		}
-		ph := make([]string, len(vals))
-		for i, v := range vals {
-			ph[i] = "?"
-			args = append(args, v)
-		}
-		frags = append(frags, col+" IN ("+strings.Join(ph, ",")+")")
-	}
-	in("env", a.Envs)
-	in("cluster", a.Clusters)
-	in("service", a.Services)
-	in("owner", a.Owners)
-	if len(frags) == 0 {
-		return "", nil
-	}
-	return " AND " + strings.Join(frags, " AND "), args
 }
 
 // Match reports whether (env, cluster, service, owner) is in scope — for
@@ -127,15 +100,21 @@ func (s *Store) ActivityStats(ctx context.Context, since, until time.Time, bucke
 		return nil, fmt.Errorf("%w: window too large for %s buckets (max %d), narrow the range", ErrInvalidBucket, bucket, maxBuckets)
 	}
 
-	cond, cargs := scope.sqlConds()
-	args := append([]any{model.FormatTS(since), model.FormatTS(until)}, cargs...)
+	window := ` WHERE ts >= ? AND ts <= ?`
+	from := `events` + window
+	args := []any{model.FormatTS(since), model.FormatTS(until)}
+	if own, places, cargs := scope.conds(s.dialect); own != "" {
+		args = append(args, cargs...)
+		from = `(SELECT ts, status FROM ` + from + ` AND ` + own + ` UNION ALL
+SELECT ts, status FROM ` + s.dialect.placedEvents() + window + ` AND ` + places + ` AND NOT (` + own + `)) AS scoped`
+		args = slices.Concat(args, args, cargs)
+	}
 	rows, err := s.readDB.QueryContext(ctx, `
 SELECT `+spec.sqlExpr+` AS bucket,
        COUNT(*),
        SUM(CASE WHEN status = 'succeeded' THEN 1 ELSE 0 END),
        SUM(CASE WHEN status = 'failed' THEN 1 ELSE 0 END)
-FROM events
-WHERE ts >= ? AND ts <= ?`+cond+`
+FROM `+from+`
 GROUP BY bucket`, args...)
 	if err != nil {
 		return nil, fmt.Errorf("activity stats: %w", err)
@@ -192,13 +171,14 @@ type DeployStats struct {
 // per-environment; env="" is surfaced by doctor instead.
 func (s *Store) DeployStats(ctx context.Context, since, until time.Time, scope AggScope) (*DeployStats, error) {
 	since, until = since.UTC(), until.UTC()
-	cond, cargs := scope.sqlConds()
-	args := append([]any{model.FormatTS(since), model.FormatTS(until)}, cargs...)
-	rows, err := s.readDB.QueryContext(ctx, `
-SELECT env, status, ts, service
-FROM events
-WHERE kind = 'deploy' AND env != '' AND ts >= ? AND ts <= ?`+cond+`
-ORDER BY ts DESC`, args...)
+	where := `kind = 'deploy' AND env != '' AND ts >= ? AND ts <= ?`
+	args := []any{model.FormatTS(since), model.FormatTS(until)}
+	if own, _, cargs := scope.conds(s.dialect); own != "" {
+		where += ` AND ` + own
+		args = append(args, cargs...)
+	}
+	rows, err := s.readDB.QueryContext(ctx,
+		`SELECT env, status, ts, service FROM events WHERE `+where+` ORDER BY ts DESC`, args...)
 	if err != nil {
 		return nil, fmt.Errorf("deploy stats: %w", err)
 	}
@@ -284,7 +264,7 @@ const maxFacetLinks = 5000
 // One pass over the events finds them all; each on its own would take one as well.
 func (s *Store) Facets(ctx context.Context) (*Facets, error) {
 	rows, err := s.readDB.QueryContext(ctx,
-		`SELECT DISTINCT source, env, cluster, service, repo, owner, actor FROM events`)
+		`SELECT DISTINCT source, env, cluster, service, repo, owner, actor, coalesce(places, '') FROM events`)
 	if err != nil {
 		return nil, fmt.Errorf("facets: %w", err)
 	}
@@ -297,14 +277,23 @@ func (s *Store) Facets(ctx context.Context) (*Facets, error) {
 	links := map[FacetLink]bool{}
 	for rows.Next() {
 		var v [7]string
-		if err := rows.Scan(&v[0], &v[1], &v[2], &v[3], &v[4], &v[5], &v[6]); err != nil {
+		var encoded string
+		if err := rows.Scan(&v[0], &v[1], &v[2], &v[3], &v[4], &v[5], &v[6], &encoded); err != nil {
 			return nil, fmt.Errorf("facets scan: %w", err)
 		}
-		for i := range v {
-			seen[i][v[i]] = true
+		places, err := decodePlaces(encoded)
+		if err != nil {
+			return nil, fmt.Errorf("facets: %w", err)
 		}
-		if l := (FacetLink{Service: v[3], Repo: v[4], Owner: v[5]}); l.Service != "" || l.Repo != "" && l.Owner != "" {
-			links[l] = true
+		ev := model.Event{Env: v[1], Cluster: v[2], Service: v[3], Owner: v[5], Places: places}
+		for _, p := range ev.Everywhere() {
+			v[1], v[2], v[3], v[5] = p.Env, p.Cluster, p.Service, p.Owner
+			for i := range v {
+				seen[i][v[i]] = true
+			}
+			if l := (FacetLink{Service: v[3], Repo: v[4], Owner: v[5]}); l.Service != "" || l.Repo != "" && l.Owner != "" {
+				links[l] = true
+			}
 		}
 	}
 	if err := rows.Err(); err != nil {

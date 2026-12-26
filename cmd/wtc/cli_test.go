@@ -9,6 +9,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/migueljfsc/wtc/internal/model"
 	"github.com/migueljfsc/wtc/internal/query"
@@ -18,6 +19,13 @@ import (
 
 // cli runs wtc commands against a server of its own.
 func cli(t *testing.T) func(args ...string) (string, error) {
+	t.Helper()
+	run, _ := cliWithStore(t)
+	return run
+}
+
+// cliWithStore also gives the server's store, for events no command can record.
+func cliWithStore(t *testing.T) (func(args ...string) (string, error), *store.Store) {
 	t.Helper()
 	st, err := store.Open(filepath.Join(t.TempDir(), "wtc.db"))
 	if err != nil {
@@ -33,6 +41,35 @@ func cli(t *testing.T) func(args ...string) (string, error) {
 		root.SetArgs(append([]string{"--server", ts.URL, "--token", "t"}, args...))
 		err := root.Execute()
 		return out.String(), err
+	}, st
+}
+
+// A pull request that changes staging and prod is an answer to "what changed in prod?".
+func TestLogShowsEveryPlace(t *testing.T) {
+	run, st := cliWithStore(t)
+	at := time.Now().UTC().Add(-time.Minute)
+	ev := &model.Event{
+		ID: model.NewID(), TS: at, IngestedAt: at, Source: model.SourceGitHub, Kind: model.KindMerge,
+		Status: model.StatusSucceeded, Env: "staging", Service: "api", Title: "PR #7 merged: bump", DedupKey: "pr:7",
+		Places: []model.Place{{Env: "staging", Service: "api"}, {Env: "prod", Service: "web"}},
+	}
+	if _, _, err := st.Ingest(t.Context(), ev); err != nil {
+		t.Fatal(err)
+	}
+	for args, want := range map[string]string{
+		"log --env prod":    "staging, prod",
+		"log --service web": "api, web",
+		"show " + ev.ID:     "api, web in staging, prod",
+		"around " + at.Add(time.Second).Format(time.RFC3339Nano): "staging, prod",
+		"export --env prod --format csv":                         `""env"":""prod""`,
+		"log --env prod --json":                                  `"places"`,
+	} {
+		if out, err := run(strings.Fields(args)...); err != nil || !strings.Contains(out, want) {
+			t.Errorf("wtc %s: %v, want %q in\n%s", args, err, want, out)
+		}
+	}
+	if out, err := run("log", "--env", "prod", "--service", "api"); err != nil || strings.Contains(out, "PR #7") {
+		t.Errorf("api didn't change in prod: %v\n%s", err, out)
 	}
 }
 

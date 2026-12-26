@@ -111,7 +111,7 @@ func (f *clientFlags) eventIDs(kind model.Kind) cobra.CompletionFunc {
 		}
 		var ids []string
 		for _, ev := range resp.Events {
-			about := strings.Join(strings.Fields(ev.TS.Local().Format("Jan 2 15:04")+" "+ev.Env+" "+ev.Title), " ")
+			about := strings.Join(strings.Fields(ev.TS.Local().Format("Jan 2 15:04")+" "+model.Names(ev.Envs())+" "+ev.Title), " ")
 			ids = append(ids, cobra.CompletionWithDesc(ev.ID, about))
 		}
 		return startingWith(typed, ids), cobra.ShellCompDirectiveNoFileComp | cobra.ShellCompDirectiveKeepOrder

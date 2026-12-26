@@ -539,7 +539,18 @@
           "duration_ms": { "type": "integer", "format": "int64", "nullable": true },
           "dedup_key": { "type": "string" },
           "payload": { "type": "string", "description": "Redacted raw JSON; may be omitted." },
-          "facts": { "type": "string", "description": "Redacted ingest-time rule facts + pre-rules snapshot (JSON, for /explain); absent when not recorded." }
+          "facts": { "type": "string", "description": "Redacted ingest-time rule facts + pre-rules snapshot (JSON, for /explain); absent when not recorded." },
+          "places": { "type": "array", "items": { "$ref": "#/components/schemas/Place" }, "description": "Every place the change reaches, its own included. Only for changes that touch more than env, cluster, service and owner can name, such as a pull request for two environments. Filters look at each place." }
+        }
+      },
+      "Place": {
+        "type": "object",
+        "description": "Somewhere a change reaches. A missing field is unknown.",
+        "properties": {
+          "env": { "type": "string" },
+          "cluster": { "type": "string" },
+          "service": { "type": "string" },
+          "owner": { "type": "string", "description": "Owning team of the service." }
         }
       },
       "EventsResponse": {

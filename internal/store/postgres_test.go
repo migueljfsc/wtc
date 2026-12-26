@@ -302,7 +302,11 @@ func TestPGMigrateLedger(t *testing.T) {
 	}
 	now := time.Now().UTC()
 	for i := 0; i < 3; i++ {
-		if _, _, err := src.Ingest(ctx, testEvent(filterKey("mig", i), now.Add(time.Duration(i)*time.Minute))); err != nil {
+		if _, _, err := src.Ingest(ctx, testEvent(filterKey("mig", i), now.Add(time.Duration(i)*time.Minute), func(e *model.Event) {
+			if i == 0 {
+				e.Places = []model.Place{{Env: "dev", Service: "api"}, {Env: "prod", Service: "api"}}
+			}
+		})); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -350,6 +354,9 @@ func TestPGMigrateLedger(t *testing.T) {
 	}
 	if len(evs) != 3 {
 		t.Errorf("migrated events = %d, want 3", len(evs))
+	}
+	if evs, _, err := dst.ListEvents(ctx, Filter{Envs: []string{"prod"}}); err != nil || len(evs) != 1 {
+		t.Errorf("%d events in prod, want 1 (%v)", len(evs), err)
 	}
 	wm, err := dst.PollWatermark(ctx, "acme/api", "runs")
 	if err != nil || wm.IsZero() {
