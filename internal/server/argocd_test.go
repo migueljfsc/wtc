@@ -7,6 +7,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -457,12 +458,73 @@ func TestArgoCDUnsyncedCommitIsNotDeployed(t *testing.T) {
 		}
 		return r
 	}
-	if r := doctor(); len(r.Incomplete) != 0 {
-		t.Errorf("incomplete %+v", r.Incomplete)
+	incomplete := func(want string) {
+		t.Helper()
+		if r := doctor(); len(r.Incomplete) != 1 || r.Incomplete[0].Source != "argocd" ||
+			!strings.Contains(r.Incomplete[0].LastError, want) || !strings.Contains(r.Incomplete[0].LastError, "docs/setup/argocd.md") {
+			t.Errorf("incomplete %+v, want %q", r.Incomplete, want)
+		}
 	}
+	incomplete("whether an app was deleted")
 	body, headers := withArgoToken(argocdFixture(t, "sync_succeeded.json")) // no syncedRevision
 	argocdPost(t, ts.URL+"/ingest/argocd", body, headers)
-	if r := doctor(); len(r.Incomplete) != 1 || r.Incomplete[0].Source != "argocd" || !strings.Contains(r.Incomplete[0].LastError, "docs/setup/argocd.md") {
-		t.Errorf("incomplete %+v", r.Incomplete)
+	incomplete("which commit was synced")
+}
+
+func TestArgoCDDeletedApp(t *testing.T) {
+	ts, st := newArgoCDTestServer(t, "", 10*time.Minute)
+	send := func(want int, fixture string, change map[string]any) {
+		t.Helper()
+		change["envLabel"] = "prod"
+		body, headers := withArgoToken(mutateArgoCDBody(t, fixture, change))
+		if resp, rbody := argocdPost(t, ts.URL+"/ingest/argocd", body, headers); resp.StatusCode != want {
+			t.Fatalf("%s: %d %s, want %d", fixture, resp.StatusCode, rbody, want)
+		}
+	}
+	running := func(want ...string) {
+		t.Helper()
+		latest, err := st.LatestSucceededDeploys(t.Context(), []string{"prod"}, time.Time{}, store.AggScope{})
+		if err != nil {
+			t.Fatal(err)
+		}
+		var got []string
+		for _, e := range latest {
+			got = append(got, e.Service)
+		}
+		slices.Sort(got)
+		if !slices.Equal(got, want) {
+			t.Errorf("running %v, want %v", got, want)
+		}
+	}
+	synced := func(app string) map[string]any { return map[string]any{"app": app, "deletedAt": ""} }
+
+	send(http.StatusCreated, "app_deleted.json", synced("cascade"))
+	send(http.StatusCreated, "app_deleted_kept.json", synced("foreign"))
+	running("cascade", "foreign")
+
+	send(http.StatusCreated, "app_deleted.json", map[string]any{})
+	send(http.StatusAccepted, "app_deleted.json", map[string]any{}) // once more
+	send(http.StatusAccepted, "app_deleted_kept.json", map[string]any{})
+	send(http.StatusAccepted, "app_deleted_never_synced.json", map[string]any{})
+	running("foreign")
+
+	send(http.StatusCreated, "app_deleted_mid_sync.json", map[string]any{"deletedAt": ""})
+	send(http.StatusCreated, "app_deleted_mid_sync.json", map[string]any{})
+	send(http.StatusAccepted, "app_deleted_mid_sync_done.json", map[string]any{})
+	running("foreign")
+
+	// An app of that name again.
+	again := synced("cascade")
+	again["startedAt"], again["finishedAt"] = "2026-12-26T15:07:00Z", "2026-12-26T15:07:01Z"
+	send(http.StatusCreated, "app_deleted.json", again)
+	running("cascade", "foreign")
+
+	_, body := doRequest(t, http.MethodGet, ts.URL+"/api/doctor", testToken, nil)
+	var r store.DoctorReport
+	if err := json.Unmarshal(body, &r); err != nil {
+		t.Fatal(err)
+	}
+	if len(r.Incomplete) != 0 || len(r.Refused) != 0 {
+		t.Errorf("incomplete %+v, refused %+v", r.Incomplete, r.Refused)
 	}
 }

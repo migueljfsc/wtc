@@ -5,7 +5,7 @@ inside the cluster — outbound only, works in fully private deployments.
 Unlike Flux, Argo has **no fixed webhook schema**: the body is templated by
 the operator, so wtc ships the template:
 [`argocd-notifications.yaml`](argocd-notifications.yaml) IS the
-contract `/ingest/argocd` parses. Verified against Argo CD v3.4.5 and v3.6.7 with
+contract `/ingest/argocd` parses. Verified against Argo CD v3.4 and v3.6 with
 captured deliveries.
 
 ## 1. Config (wtc side)
@@ -116,6 +116,10 @@ that can be a commit nobody has deployed yet, so wtc then leaves the commit out 
 the sync has just finished. Versions before 0.52 reported it as deployed; entries
 recorded that way stay in the ledger.
 
+Templates that don't send `deletedAt` never report a deleted app, so its services seem to
+run on. `wtc doctor` says so, too. For apps that were deleted before you updated, use
+`wtc record --kind removal --env <env> --service <service> --status succeeded --title "..."`.
+
 The triggers were called `on-…` before 0.52 and are `wtc-…` now. Old subscriptions keep
 working, because the old triggers are still there and send the new template. To move to
 the new ones, do step 3 again if your subscriptions came from wtc's file; otherwise
@@ -221,6 +225,11 @@ kubectl -n argocd patch application <app> --type merge \
   nothing lower can overwrite that row — expect recovery to show as the next
   operation's row (a retry or a new revision), and treat a lingering
   `degraded` row as "this deploy went bad", not "still bad now".
+- A deleted app is recorded as `removal`, and its service no longer counts as running
+  there, unless another app of the same service still is. That happens when the deletion
+  begins; Argo CD doesn't say when it is done, or that it hangs.
+- If an app is deleted without its resources (`--cascade=false`, or no
+  `resources-finalizer.argocd.argoproj.io`), they keep running, and wtc says so.
 - One row per sync **operation** (`app`+`startedAt`, and `cluster` when set): a Running →
   Succeeded/Error transition updates its row in place, while a *retry* of the
   same revision is a new operation → a new row — the ledger shows the failed

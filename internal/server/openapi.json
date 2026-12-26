@@ -1062,9 +1062,10 @@
       },
       "MatrixCell": {
         "type": "object",
-        "required": ["id", "ts", "basis"],
+        "required": ["id", "ts", "title", "basis"],
         "properties": {
           "id": { "type": "string", "description": "Deploy event id, for deep-linking." },
+          "title": { "type": "string", "description": "The deploy event's title. For Flux and Argo CD it begins with the object, as in \"HelmRelease apps/web: UpgradeSucceeded\"." },
           "ref": { "type": "string" },
           "artifact": { "type": "string" },
           "ts": { "type": "string", "format": "date-time" },

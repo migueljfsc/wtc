@@ -47,10 +47,37 @@ type Notification struct {
 	SyncedRevision  *string  `json:"syncedRevision"`
 	SyncedRevisions []string `json:"syncedRevisions"` // multi-source apps, in the order of RepoURLs
 	RepoURLs        []string `json:"repoURLs"`        // multi-source apps
+
+	// When the app was deleted (RFC3339). "" when it wasn't, nil from a template before
+	// the field was added.
+	DeletedAt  *string  `json:"deletedAt"`
+	Finalizers []string `json:"finalizers"`
+
+	deletedAt time.Time // DeletedAt, zero when it wasn't
 }
 
 // OldTemplate reports whether the sender's template only has the wanted revision.
 func (n *Notification) OldTemplate() bool { return n.SyncedRevision == nil }
+
+// Missing names what the sender's template should say and doesn't, "" if nothing.
+func (n *Notification) Missing() string {
+	switch {
+	case n.OldTemplate():
+		return "which commit was synced"
+	case n.DeletedAt == nil:
+		return "whether an app was deleted"
+	}
+	return ""
+}
+
+// cascade begins the finalizers that make Argo CD delete what an app deployed.
+// Without one, deleting the app leaves all of it running.
+const cascade = "resources-finalizer.argocd.argoproj.io"
+
+// removed reports whether the app was deleted with everything it deployed.
+func (n *Notification) removed() bool {
+	return !n.deletedAt.IsZero() && slices.ContainsFunc(n.Finalizers, func(f string) bool { return strings.HasPrefix(f, cascade) })
+}
 
 // justSynced is how long Argo CD may take to compare again after a sync. Until
 // then an app is OutOfSync although the wanted revision was just applied.
@@ -96,7 +123,14 @@ func Parse(raw []byte) (*Notification, error) {
 	if n.App == "" {
 		return nil, fmt.Errorf("argocd notification missing app")
 	}
-	if n.OperationPhase == "" && n.HealthStatus == "" {
+	if n.DeletedAt != nil && *n.DeletedAt != "" {
+		at, err := time.Parse(time.RFC3339, *n.DeletedAt)
+		if err != nil {
+			return nil, fmt.Errorf("argocd notification for %q: deletedAt: %w", n.App, err)
+		}
+		n.deletedAt = at
+	}
+	if n.OperationPhase == "" && n.HealthStatus == "" && n.deletedAt.IsZero() {
 		return nil, fmt.Errorf("argocd notification for %q carries neither operationPhase nor healthStatus", n.App)
 	}
 	return &n, nil
@@ -161,7 +195,16 @@ func repoSlug(repoURL string) string {
 // carrying the LAST completed sync's phase and startedAt (observed: phase
 // stays Succeeded), so it keys onto that operation's row and upserts it to
 // status=degraded rather than creating an alert row.
+//
+// A deleted app is a removal, a row of its own, whatever else the notification says:
+// that is about its last sync, or about its health while its resources disappear.
+// Argo CD reports the deletion when it begins and never that it is done. The event is
+// nil if the app was never synced, since nothing ran then, unless it is Synced all the
+// same: then its resources were there before the app.
 func Normalize(n *Notification, now time.Time) (*model.Event, normalize.Facts, string) {
+	if !n.deletedAt.IsZero() && n.OperationPhase == "" && (!n.removed() || n.SyncStatus != "Synced") {
+		return nil, normalize.Facts{}, ""
+	}
 	degraded := n.HealthStatus == "Degraded"
 
 	status := model.StatusUnknown
@@ -259,6 +302,19 @@ func Normalize(n *Notification, now time.Time) (*model.Event, normalize.Facts, s
 		DestServer: n.DestServer,
 		SourcePath: n.SourcePath,
 		EnvLabel:   n.EnvLabel,
+	}
+	if n.removed() {
+		ev.Kind, ev.Status = model.KindRemoval, model.StatusSucceeded
+		ev.Title = fmt.Sprintf("Application %s: deleted", n.App)
+		ev.TS, ev.DurationMS = n.deletedAt.UTC(), nil
+		ev.Actor = "argocd" // triggeredBy is who synced it last
+		if n.OperationPhase != "Succeeded" {
+			ev.Ref = "" // not what ran
+		}
+		ev.DedupKey = fmt.Sprintf("argocd:%s:deleted:%s", app, ev.TS.Format(time.RFC3339))
+		ev.Payload = mustPayload(n, ev.Status)
+		facts.Reason = "Deleted"
+		suppressKey = ev.DedupKey
 	}
 	return ev, facts, suppressKey
 }

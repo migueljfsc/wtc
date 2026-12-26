@@ -20,6 +20,7 @@ type MatrixCell struct {
 	Ref      string    `json:"ref,omitempty"`      // git sha / revision
 	Artifact string    `json:"artifact,omitempty"` // registry/app:tag
 	TS       time.Time `json:"ts"`                 // deploy time
+	Title    string    `json:"title"`              // of the deploy
 
 	Deploys []model.Event `json:"-"` // the latest per cluster, newest first
 }
@@ -63,7 +64,7 @@ func (s *Store) Matrix(ctx context.Context, envs []string, asOf time.Time, scope
 		}
 		cell, ok := row.Cells[ev.Env]
 		if !ok { // newest first
-			cell = MatrixCell{ID: ev.ID, Ref: ev.Ref, Artifact: ev.Artifact, TS: ev.TS}
+			cell = MatrixCell{ID: ev.ID, Ref: ev.Ref, Artifact: ev.Artifact, TS: ev.TS, Title: ev.Title}
 		}
 		cell.Deploys = append(cell.Deploys, ev)
 		row.Cells[ev.Env] = cell

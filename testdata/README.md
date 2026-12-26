@@ -58,6 +58,11 @@ headers (`raw/` is gitignored). Fixtures here are curated copies:
   `first_sync_running.json` (no `revision` yet), `first_sync_succeeded.json`,
   `unsynced_revision.json` (the same app pointed at another commit without a sync) and
   `multi_source_succeeded.json` (a chart from a Helm repo plus a git source).
+  With the template that sends `deletedAt`: `app_deleted.json`, `app_deleted_kept.json`
+  (its resources stay), `app_deleted_never_synced.json`, `app_deleted_adopted.json` (its
+  resources were there before it, so it was never synced either),
+  `app_deleted_mid_sync.json` and `app_deleted_mid_sync_done.json` (the same app 43
+  seconds later).
 - `gitlab/api/` — poller REST responses from a real gitlab.com project
   (`migueljfsc/wtc-demo-gitlab`, GitLab 19.x): pipeline detail
   success/failed, the sparse pipelines list, merged MRs, an MR *changes* diff
@@ -88,11 +93,7 @@ headers (`raw/` is gitignored). Fixtures here are curated copies:
   `operation.initiatedBy.username`. Needs a sync triggered through an
   authenticated `argocd` CLI/UI session (or Argo's own auto-sync) to pin the
   populated shape.
-- **ArgoCD parser/normalizer** — this stage is capture-only;
-  `/ingest/argocd` authenticates (`X-WTC-Token`, constant-time compare) and
-  captures, same posture as `/ingest/github` before its fixtures existed.
 
 Golden tests live next to their normalizers
-(`internal/ingest/github/normalize_test.go`, `internal/ingest/flux/flux_test.go`).
-ArgoCD's normalizer/golden tests land in a later stage
-(`internal/ingest/argocd/`, not yet created).
+(`internal/ingest/github/normalize_test.go`, `internal/ingest/flux/flux_test.go`,
+`internal/ingest/argocd/argocd_test.go`).

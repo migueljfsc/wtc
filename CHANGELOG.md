@@ -190,6 +190,12 @@ Notable changes to wtc. Format loosely follows [Keep a Changelog](https://keepac
 
 ### Fixed
 
+- **Services of a deleted Argo CD app still counted as running.** Deleting an app together
+  with its resources is now a `removal`. **Update your template** as in
+  [argocd.md](docs/setup/argocd.md#updating-an-older-template); your subscriptions can stay
+  as they are, and `wtc doctor` reminds you until it is done.
+- The portal's timeline tells apart the Argo CD apps and Kustomizations that make up one
+  service when one of them is removed.
 - **Uninstalled services still counted as running.** `wtc diff`, `pending`, `overdue` and the
   portal kept showing the last version. An uninstalled Flux HelmRelease and a deleted
   Kustomization are now events of their own kind, `removal`, and so is
