@@ -219,6 +219,12 @@ func (c *Client) ListMRFiles(ctx context.Context, project string, iid int) (file
 	return mc.files(), mc.Overflow, nil
 }
 
+// File returns a file as it is in a commit.
+func (c *Client) File(ctx context.Context, project, commit, file string) ([]byte, error) {
+	path := fmt.Sprintf("/projects/%s/repository/files/%s/raw", encodeProject(project), url.PathEscape(file))
+	return c.get(ctx, path, url.Values{"ref": {commit}})
+}
+
 func pageParams(page int) url.Values {
 	return url.Values{"per_page": {strconv.Itoa(poll.PerPage)}, "page": {strconv.Itoa(page)}}
 }

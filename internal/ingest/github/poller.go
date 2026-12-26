@@ -218,7 +218,7 @@ func (p *Poller) pollPRs(ctx context.Context, repo string) error {
 			ev, facts := NormalizeMergedPR(pr, repo, time.Now())
 			ef := normalize.EventFacts{Event: ev, Facts: facts}
 			// Failing to read the files degrades to an unenriched event, never a drop.
-			if err := p.enrich(ctx, &ef, repo, pr.Number); err != nil {
+			if err := p.enrich(ctx, &ef, repo, pr); err != nil {
 				p.Log.Error("pr enrichment", "repo", repo, "pr", pr.Number, "error", err)
 			}
 			out.Events = append(out.Events, ef)
@@ -227,12 +227,16 @@ func (p *Poller) pollPRs(ctx context.Context, repo string) error {
 	})
 }
 
-func (p *Poller) enrich(ctx context.Context, ef *normalize.EventFacts, repo string, number int) error {
-	files, truncated, err := p.client.ListPRFiles(ctx, repo, number)
-	if err != nil {
-		return err
-	}
-	return enrich.Apply(ef, files, truncated, p.Images.Load())
+func (p *Poller) enrich(ctx context.Context, ef *normalize.EventFacts, repo string, pr restPullRequest) error {
+	// The head is what the diff leads to, and stays readable without its branch. The
+	// merge commit can have other changes in the same file.
+	id := fmt.Sprintf("%s#%d@%s", repo, pr.Number, pr.Head.SHA)
+	return p.Enrich(ef, id, func() (enrich.Change, error) {
+		files, truncated, err := p.client.ListPRFiles(ctx, repo, pr.Number)
+		return enrich.Change{Files: files, Truncated: truncated, Read: func(file string) ([]byte, error) {
+			return p.client.File(ctx, repo, pr.Head.SHA, file)
+		}}, err
+	})
 }
 
 func (p *Poller) pollCommits(ctx context.Context, repo string) error {

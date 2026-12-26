@@ -64,6 +64,9 @@ type found struct {
 	// named is the image a version belongs to, for those that count only if it is the
 	// service's: manifests name databases and sidecars, too.
 	named *string
+	// The pattern of the user's that matched, and what it says about the place.
+	own   *pattern
+	names names
 }
 
 // mapping is a YAML mapping that the scan is in.
@@ -73,25 +76,32 @@ type mapping struct {
 }
 
 // Bumps finds the image versions that a file's diff adds, paired in order with the ones
-// it removes. own are the user's patterns, tried before the built-in ones.
+// it removes. own are the user's patterns for lines, tried before the built-in ones.
 func Bumps(f File, own *Patterns) []ImageBump {
-	patterns := own.of(f.Name)
+	patterns := own.of(f.Name, false)
 	if f.Diff == "" || !isYAML(f.Name) && len(patterns) == 0 {
 		return nil
 	}
 	lines := strings.Split(f.Diff, "\n")
 	olds, news := scan(lines, '-', isYAML(f.Name), patterns), scan(lines, '+', isYAML(f.Name), patterns)
+	left := map[names][]*found{}
+	for _, o := range olds {
+		left[o.names] = append(left[o.names], o)
+	}
 	var bumps []ImageBump
-	for i, n := range news {
+	for _, n := range news {
 		b := ImageBump{File: f.Name, New: n.String()}
+		if same := left[n.names]; len(same) > 0 {
+			b.Old, left[n.names] = same[0].String(), same[1:]
+		}
 		if n.named != nil {
 			if *n.named == "" {
 				continue // can't be told whose it is
 			}
 			b.Image = *n.named
 		}
-		if i < len(olds) {
-			b.Old = olds[i].String()
+		if n.own != nil {
+			n.own.place(&b, n.names)
 		}
 		bumps = append(bumps, b)
 	}
@@ -141,8 +151,9 @@ func scan(lines []string, sign byte, yaml bool, own []pattern) []*found {
 			return f
 		}
 
-		if v, ok := ownVersion(text, own); ok {
-			add(v, nil)
+		if p, v, at := ownVersion(text, own); p != nil {
+			f := add(v, nil)
+			f.own, f.names = p, at
 			continue
 		}
 		if !yaml {
@@ -188,14 +199,26 @@ func scan(lines []string, sign byte, yaml bool, own []pattern) []*found {
 	return out
 }
 
-func ownVersion(text string, own []pattern) (version, bool) {
-	for _, p := range own {
-		if m := p.line.FindStringSubmatch(text); m != nil {
-			_, v := parseVersion(m[p.tag])
-			return v, v != version{}
+// ownVersion finds a version with the first of the user's patterns that matches a line.
+func ownVersion(text string, own []pattern) (*pattern, version, names) {
+	for i := range own {
+		p := &own[i]
+		m := p.line.FindStringSubmatch(text)
+		if m == nil {
+			continue
 		}
+		group := func(n int) string {
+			if n < 0 {
+				return ""
+			}
+			return m[n]
+		}
+		if _, v := parseVersion(m[p.tag]); v != (version{}) {
+			return p, v, names{group(p.env), group(p.service)}
+		}
+		break
 	}
-	return version{}, false
+	return nil, version{}, names{}
 }
 
 // fits reports whether an image looks like the one of a service, which often has the

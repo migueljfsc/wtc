@@ -258,6 +258,12 @@ func TestImagePatternsEdit(t *testing.T) {
 	if _, again := start(); !finds(again, "newKey") {
 		t.Error("lost by a restart")
 	}
+	send(url+path, "PUT", testToken, `{"image_patterns":[{"path":"{stage}.tag","files":["versions.yaml"]}]}`, 400)
+	named := `[{"path":"{env}.{service}","files":["versions.yaml"],"names":{"production":"prod"}}]`
+	cfg = send(url+path, "PUT", testToken, `{"image_patterns":`+named+`}`, 200)
+	if got, err := json.Marshal(cfg.ImagePatterns); err != nil || string(got) != named {
+		t.Errorf("%s, %v", got, err)
+	}
 	if cfg := send(url+path, "DELETE", testToken, "", 200); cfg.ImagePatternsOverridden || !finds(h, "fileTag") {
 		t.Errorf("not reset: %+v", cfg.ImagePatterns)
 	}

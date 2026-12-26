@@ -49,7 +49,7 @@ func TestPlace(t *testing.T) {
 			for _, f := range c.files {
 				files = append(files, File{f, diff})
 			}
-			if err := Apply(&ef, files, c.truncated, nil); err != nil {
+			if err := Apply(&ef, Change{Files: files, Truncated: c.truncated}, nil); err != nil {
 				t.Fatal(err)
 			}
 			if err := Place(normalize.NewEngineHolder(e), ef); err != nil {

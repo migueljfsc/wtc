@@ -121,8 +121,11 @@ tag_patterns:                            # ordered; first regex with a <sha> gro
 
 image_patterns:                          # more ways to write an image version in a PR's files, on top of newTag/tag/digest/image
   - key: imageTag                                       # name before ":" or "="; all YAML files unless `files` is set
-  - regex: 'release\("(?P<tag>[^"]+)"\)'                # tried per line; needs a <tag> group
+  - regex: 'release\("(?P<tag>[^"]+)"\)'                # tried per line; needs a <tag> group, can have <env> and <service>
     files: ["**/*.hcl"]
+  - path: "{env}.image.tag"                             # one YAML/JSON file for several envs, read whole; `files` required
+    files: ["apps/*/values.yaml"]
+    names: { production: prod }                         # file name → wtc name, others stay as they are
 
 rules:                                   # ordered; see §3
   - match: { source: flux, cluster: prod }
@@ -308,7 +311,7 @@ Per source: last event age and 24h counts, including sources that are set up and
 
 **Poller — primary ingest when wtc has no public endpoint.** Every `poll_interval`, for each configured repo: list workflow runs, merged PRs, and default-branch commits since the per-repo high-water mark (persisted in the DB); normalize through the same parsers and rules pipeline as webhooks. Idempotent via dedup_key, so poller and webhooks can run simultaneously — the poller doubles as the webhook-loss sweeper. First run backfills a bounded window (default 24h).
 
-**PR-diff enrichment.** On merged PRs: fetch changed files, extract image versions from YAML (`newTag`, `tag`, `digest`, and `image` if its name fits the service) and from the lines that `image_patterns` describes, store old→new tags in payload. The rules also run for each of those files alone, and their env and service are stored with the tag, since one PR can change several of both. This creates the tag↔manifest-revision link that `where` step 2/3 depends on. Diff bodies beyond matched lines are not stored.
+**PR-diff enrichment.** On merged PRs: fetch changed files, extract image versions from YAML (`newTag`, `tag`, `digest`, and `image` if its name fits the service) and from what `image_patterns` describes, store old→new tags in payload. For a `path`, the file is fetched at the head commit of the PR and compared with itself before the diff, so that every tag has the env and service that the file names; those go before the rules. If that fails, the bump is kept without a version, which reads as "unknown". The rules also run for each of those files alone, and their env and service are stored with the tag, since one PR can change several of both. This creates the tag↔manifest-revision link that `where` step 2/3 depends on. Diffs and files beyond the matched values are not stored. What a PR did is kept in memory while sweeps still return it, so its files are fetched once.
 
 **Webhook parity.** `/ingest/github` normalizes `workflow_run`/`push`/`pull_request` deliveries through the *same* normalizers as the poller — the nested resource objects are field-identical to the REST structs — so both modes converge on identical Events + dedup keys. Webhook and poller are peer modes: run the webhook for latency and the poller as the idempotent loss-recovery sweeper, or either alone (posture is per-installation; see docs/setup/onboarding.md). Auth is `X-Hub-Signature-256` (HMAC-SHA256 over the raw body), constant-time.
 

@@ -70,6 +70,15 @@ func TestImagesOfOnePullRequest(t *testing.T) {
 			o.commit("aaa1111", 9)
 			o.promoteAll("ccc3333", "api", "staging", 8, "api/staging=2>3", "api/prod=1>2")
 		}, map[string]string{"api/staging": "2", "api/prod": "1", "web/staging": "", "web/prod": ""}},
+		// The file was changed, but couldn't be read or understood.
+		"a file that says nothing": {func(o overlays) {
+			o.promoteAll("ccc3333", "api", "staging", 10, "api/staging=1>2", "api/prod=0>1", "web/staging=7>8", "web/prod=6>7")
+			o.promoteAll("aaa1111", "api", "", 9, "api/=>", "web/prod=>")
+		}, map[string]string{"api/staging": "", "api/prod": "", "web/staging": "8", "web/prod": ""}},
+		"nor whose it is": {func(o overlays) {
+			o.promoteAll("ccc3333", "api", "staging", 10, "api/staging=1>2", "web/prod=6>7")
+			o.promoteAll("aaa1111", "", "", 9, "/=>")
+		}, map[string]string{"api/staging": "", "api/prod": "", "web/staging": "", "web/prod": ""}},
 		"an overlay beats the base": {func(o overlays) {
 			o.promoteAll("aaa1111", "api", "prod", 9, "api/=1>2", "api/prod=0>1")
 		}, map[string]string{"api/staging": "", "api/prod": "1", "web/staging": "", "web/prod": ""}},
@@ -163,6 +172,21 @@ func TestChangesetsOnePullRequestSeveralPlaces(t *testing.T) {
 	}
 	if len(r.Changesets) != 1 || r.Changesets[0].Events != 3 || !slices.Equal(r.Changesets[0].Envs, []string{"prod", "staging"}) {
 		t.Errorf("%+v", r.Changesets)
+	}
+}
+
+// Without a version there is nothing to wait for or to look for.
+func TestFileThatSaysNothing(t *testing.T) {
+	o := overlays{newHistory(t)}
+	o.applyTo("ccc3333", 200, "api/prod")
+	o.promoteAll("aaa1111", "api", "prod", 190, "api/prod=>")
+	for _, i := range o.overdue() {
+		if i.Check == CheckNotDeployed {
+			t.Errorf("%+v", i)
+		}
+	}
+	if tags := bumpedTags(`{"image_bumps":[{"file":"a","new":""},{"file":"b","new":"v2"}]}`); !slices.Equal(tags, []string{"v2"}) {
+		t.Errorf("tags = %q", tags)
 	}
 }
 

@@ -73,3 +73,60 @@ func TestPlacesKeepWhatIsKnown(t *testing.T) {
 		t.Errorf("places = %+v, want %+v", ev.Places, want)
 	}
 }
+
+// One file can hold several environments. It says itself which of them changed, and the
+// rules only add what it doesn't name.
+func TestPlacesThatFilesName(t *testing.T) {
+	rules := []Rule{
+		{Match: RuleMatch{Paths: []string{"apps/api/**"}}, Set: RuleSet{Service: "api"}},
+		{Match: RuleMatch{Paths: []string{"overlays/dev/**"}}, Set: RuleSet{Env: "dev", Service: "web"}},
+		{Match: RuleMatch{Source: "github"}, Set: RuleSet{Env: "main"}},
+	}
+	owners := WithOwnerResolver(func(service, _ string) string { return map[string]string{"api": "payments"}[service] })
+	for name, tt := range map[string]struct {
+		rules        []Rule
+		facts        Facts
+		env, service string
+		want         []model.Place
+	}{
+		"one environment": {rules[:2], Facts{Paths: []string{"apps/api/values.yaml"}, Named: map[string][]model.Place{"apps/api/values.yaml": {{Env: "prod"}}}},
+			"prod", "api", nil},
+		"two": {rules[:2], Facts{Paths: []string{"apps/api/values.yaml"}, Named: map[string][]model.Place{"apps/api/values.yaml": {{Env: "staging"}, {Env: "prod"}}}},
+			"staging", "api", []model.Place{{Env: "staging", Service: "api", Owner: "payments"}, {Env: "prod", Service: "api", Owner: "payments"}}},
+		"next to an overlay": {rules[:2], Facts{Paths: []string{"overlays/dev/k.yaml", "apps/api/values.yaml"}, Named: map[string][]model.Place{"apps/api/values.yaml": {{Env: "prod"}}}},
+			"prod", "api", []model.Place{{Env: "dev", Service: "web"}, {Env: "prod", Service: "api", Owner: "payments"}}},
+		"before what a rule says": {rules, Facts{Source: "github", Paths: []string{"versions.yaml"}, Named: map[string][]model.Place{"versions.yaml": {{Env: "prod", Service: "api"}}}},
+			"prod", "api", nil},
+		"without rules": {nil, Facts{Paths: []string{"versions.yaml"}, Named: map[string][]model.Place{"versions.yaml": {{Env: "prod", Service: "api"}, {Env: "prod", Service: "web"}}}},
+			"prod", "api", []model.Place{{Env: "prod", Service: "api", Owner: "payments"}, {Env: "prod", Service: "web"}}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			engine, err := NewEngine(tt.rules, owners)
+			if err != nil {
+				t.Fatal(err)
+			}
+			ev := &model.Event{Title: "t"}
+			if err := engine.Apply(ev, tt.facts); err != nil {
+				t.Fatal(err)
+			}
+			if ev.Env != tt.env || ev.Service != tt.service || !reflect.DeepEqual(ev.Places, tt.want) {
+				t.Errorf("%s/%s and %+v, want %s/%s and %+v", ev.Env, ev.Service, ev.Places, tt.env, tt.service, tt.want)
+			}
+
+			// wtc explain comes to the same.
+			facts, preset, err := DecodeFactsRecord(ev.Facts)
+			if err != nil {
+				t.Fatal(err)
+			}
+			traces, err := engine.Explain(facts, preset)
+			if err != nil {
+				t.Fatal(err)
+			}
+			for _, tr := range traces {
+				if tr.Value != FieldValue(ev, tr.Field) || tr.Field == "env" && tr.Origin != "file" {
+					t.Errorf("explained as %+v", tr)
+				}
+			}
+		})
+	}
+}

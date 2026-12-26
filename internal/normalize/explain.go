@@ -84,14 +84,15 @@ func FieldValue(ev *model.Event, field string) string {
 type FieldTrace struct {
 	Field     string `json:"field"`
 	Value     string `json:"value,omitempty"`
-	Origin    string `json:"origin"` // "rule" | "normalizer" | "unmatched"
+	Origin    string `json:"origin"` // "rule" | "file" | "normalizer" | "unmatched"
 	RuleIndex *int   `json:"rule_index,omitempty"`
 	RuleMatch string `json:"rule_match,omitempty"` // compact match spec of the winning rule
 }
 
 // Explain replays the rules over a recorded facts+preset pair and reports,
 // per field, which rule set it (index + match spec), that the normalizer had
-// pre-filled it (rules never ran for it), or that nothing matched. It runs
+// pre-filled it (rules never ran for it), that a changed file names it (see
+// image_patterns), or that nothing matched. It runs
 // the engine's CURRENT rules — "what would happen now" — which may differ
 // from the ingest-time outcome after a rules edit; callers compare against
 // the stored row to surface that.
@@ -102,6 +103,9 @@ func (e *Engine) Explain(f Facts, preset map[string]string) ([]FieldTrace, error
 	}
 
 	byField := map[string]FieldTrace{}
+	for _, field := range takeNamed(shadow, f) {
+		byField[field] = FieldTrace{Field: field, Value: FieldValue(shadow, field), Origin: "file"}
+	}
 	for i := range e.rules {
 		r := &e.rules[i]
 		if !r.matches(f) {

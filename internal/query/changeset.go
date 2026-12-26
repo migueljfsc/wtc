@@ -415,7 +415,9 @@ func bumpedTags(payload string) []string {
 	bumps := enrich.Recorded(&model.Event{Payload: payload})
 	tags := make([]string, 0, len(bumps))
 	for _, b := range bumps {
-		tags = append(tags, b.New)
+		if b.New != "" { // of a file that couldn't be understood
+			tags = append(tags, b.New)
+		}
 	}
 	return tags
 }

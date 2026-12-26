@@ -107,7 +107,8 @@ func newExplainCmd(flags *clientFlags) *cobra.Command {
 		Short: "Show which rule set each inferred field of an event",
 		Long: `Replay the rules engine over an event's recorded ingest-time facts and
 report, per field, which rule set it (index + match spec), that the source's
-normalizer had already filled it, or that nothing matched. Runs the CURRENT
+normalizer had already filled it, that a changed file names it (image_patterns),
+or that nothing matched. Runs the CURRENT
 rules — after a rules edit the trace may differ from the stored row, and the
 output says so. Events ingested before the facts migration (or via
 generic/record/wrap, which set fields directly) report "facts not recorded".`,

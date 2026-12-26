@@ -601,7 +601,7 @@
         "properties": {
           "field": { "type": "string", "description": "env | cluster | namespace | service | kind | actor." },
           "value": { "type": "string" },
-          "origin": { "type": "string", "enum": ["rule", "normalizer", "unmatched"], "description": "rule: a rules-engine entry set it. normalizer: the source parser pre-filled it. unmatched: nothing set it." },
+          "origin": { "type": "string", "enum": ["rule", "file", "normalizer", "unmatched"], "description": "rule: a rules-engine entry set it. file: a changed file names it, found by an image pattern. normalizer: the source parser pre-filled it. unmatched: nothing set it." },
           "rule_index": { "type": "integer", "description": "Zero-based index into the effective rules list; present when origin=rule." },
           "rule_match": { "type": "string", "description": "Compact match spec of the winning rule, e.g. 'source=flux namespace=prod-*'." }
         }
@@ -639,7 +639,8 @@
           "source_path": { "type": "string" },
           "env_label": { "type": "string" },
           "paths": { "type": "array", "items": { "type": "string" } },
-          "paths_truncated": { "type": "boolean" }
+          "paths_truncated": { "type": "boolean" },
+          "named": { "type": "object", "additionalProperties": { "type": "array", "items": { "$ref": "#/components/schemas/Place" } }, "description": "Environments and services that changed files name themselves, by file (see image_patterns)." }
         }
       },
       "WhereEnv": {
@@ -1317,11 +1318,13 @@
       },
       "ImagePattern": {
         "type": "object",
-        "description": "A way to write an image version in the files of a pull request, on top of the built-in ones. Has either a key or a regex.",
+        "description": "A way to write an image version in the files of a pull request, on top of the built-in ones. Has one of key, regex and path.",
         "properties": {
           "key": { "type": "string", "description": "The name before a \":\" or \"=\"." },
-          "regex": { "type": "string", "description": "Matched against each line; the group named tag is the version." },
-          "files": { "type": "array", "items": { "type": "string" }, "description": "Globs of the files to look in. Empty: all YAML files." }
+          "regex": { "type": "string", "description": "Matched against each line; the group named tag is the version. Groups named env and service say whose it is." },
+          "path": { "type": "string", "description": "Leads to the version in a YAML or JSON file, which is read whole. {env} and {service} take the names that are there, * is any key, [] any item of a list and [key={env}] the items with that key. Example: spec.generators[].list.elements[env={env}].tag" },
+          "files": { "type": "array", "items": { "type": "string" }, "description": "Globs of the files to look in. Empty: all YAML files. Required with a path." },
+          "names": { "type": "object", "additionalProperties": { "type": "string" }, "description": "What environments and services in the file are called in wtc, for those that have another name. An empty one means that it is no environment or service." }
         }
       }
     }

@@ -10,7 +10,7 @@ backfills anything a webhook deployment missed.
 Fine-grained PAT scoped to the repos you want watched, **read-only**:
 
 - Actions (workflow runs)
-- Contents (commits)
+- Contents (commits, and files that an [image pattern](flux.md#one-file-for-several-environments) has a path for)
 - Pull requests
 - Metadata (implicit)
 

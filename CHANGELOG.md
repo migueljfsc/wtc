@@ -16,6 +16,14 @@ Notable changes to wtc. Format loosely follows [Keep a Changelog](https://keepac
 - **More ways to write an image version are recognised in pull requests**: `image:` lines
   of plain manifests, and digests, alone or with a tag. Images of databases and sidecars
   are left out.
+- **One file can hold the image tags of several environments and services.** An image
+  pattern with a `path`, such as `{env}.image.tag` or
+  `spec.generators[].list.elements[env={env}].tag`, says where in a YAML or JSON file they
+  are, and a `regex` can have groups named `env` and `service`. `names` translates names
+  like `production`. Before, all tags in such a file had one environment at most, and
+  `wtc diff` said `same commit`. See `docs/setup/flux.md`.
+- **The pollers ask GitHub and GitLab less often**: the files of a merged pull request are
+  fetched once, and no longer on every round while the pull request is among the latest.
 - **`image_patterns` teaches wtc your own**, by key (`imageTag`, `API_VERSION`) or by regex,
   in any kind of file. They can be edited on the portal's Configuration page, too. See
   `docs/setup/flux.md`.

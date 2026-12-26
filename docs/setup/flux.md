@@ -111,6 +111,9 @@ image_patterns:
     files: ["**/*.tfvars"]
 ```
 
+For a file that holds the tags of several environments or services, see
+[below](#one-file-for-several-environments).
+
 - `key` is the name before a `:` or `=`, exactly as written, in YAML, JSON, TOML, HCL
   or `.env` files. `regex` is tried on each line, without its indentation, and needs a
   group named `tag`.
@@ -121,6 +124,62 @@ image_patterns:
 - The patterns add to the built-in ones and apply to pull requests that wtc reads from
   then on. They can also be edited on the portal's Configuration page, without a restart.
 - The value that is found gets stored, so don't name a key that holds a secret.
+
+### One file for several environments
+
+The path of the file can't say which environment a tag belongs to if they are all in it.
+A `path` can, in YAML and JSON files:
+
+```yaml
+image_patterns:
+  # staging:
+  #   image: { tag: 1.5.0 }
+  # production:
+  #   image: { tag: 1.4.0 }
+  - path: "{env}.image.tag"
+    files: ["apps/*/values.yaml"]
+    names: { production: prod }         # only for names that differ from yours
+  # prod: { api: 1.4.0, web: 2.0.0 }
+  - path: "{env}.{service}"
+    files: ["versions.yaml"]
+  # an ApplicationSet, with elements such as { env: prod, tag: 1.4.0 }
+  - path: "spec.generators[].list.elements[env={env}].tag"
+    files: ["appsets/*.yaml"]
+  # manifests of several environments in one file
+  - path: "[kind=HelmRelease,metadata.namespace={env},metadata.name={service}].spec.values.image.tag"
+    files: ["releases.yaml"]
+  # prod_image_tag = "1.4.0", in a file that is neither
+  - regex: '^(?P<env>\w+)_image_tag\s*=\s*"(?P<tag>[^"]+)"'
+    files: ["**/*.tfvars"]
+```
+
+| In a path | Means |
+|---|---|
+| `{env}`, `{service}` | the name that is there. It can be a part of a key, as in `{env}Tag` |
+| `*` | any key, or any part of one |
+| `"api.tag"` | a key with a dot in it |
+| `[]` | every item of a list |
+| `[env={env},app={service}]` | the items with these keys. `[name=image.tag]` asks for a fixed value |
+| `[kind=HelmRelease]` at the start | the documents of the file, which `---` separates, with these keys |
+
+- What the path doesn't name comes from the rules, such as the service in
+  `apps/*/values.yaml`. A name from the file goes before one from a rule.
+- `names` says what an environment or a service in the file is called in wtc. Names that
+  it doesn't list stay as they are. An empty name is for a key that is no environment,
+  as in `names: { defaults: "" }`. A tag that changes there makes the image unknown
+  until the next change that names the environment.
+- `files` is required. In a file that a path is for, only what paths lead to counts, and
+  no other line with a `tag`.
+- wtc reads these files whole, once per pull request that changes them. The token for the
+  poller is enough for that. Only the versions are stored, never the file.
+- A path also helps without any names in it, where a tag isn't on a line of its own:
+  `image.tag` finds `image: { tag: 1.4.0 }`.
+- A path goes on into YAML that is written as a string, as in a ConfigMap:
+  `data."values.yaml".image.tag`. It follows anchors and `<<`, too.
+- A file that can't be read, such as a Helm template or one over 1 MiB, leads to a line
+  in wtc's log. Its image is unknown until the next change.
+- `wtc explain <event-id>` shows `file` next to an environment or service that a file
+  named.
 
 If the tag can't be told, for example because it is set in a `base` that all overlays
 share, wtc compares the commits and says `same commit` instead of `in sync`. A tag that

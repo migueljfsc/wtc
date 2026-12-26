@@ -1,6 +1,7 @@
 package normalize
 
 import (
+	"cmp"
 	"fmt"
 	"regexp"
 	"slices"
@@ -39,6 +40,9 @@ type Facts struct {
 	// caps push payloads; list APIs omit files). Path-based rules are then
 	// SKIPPED — never treated as "no match".
 	PathsTruncated bool `json:"paths_truncated,omitempty"`
+	// Named are the places that changed files name themselves, by file, where one holds
+	// several environments or services. They go before what rules say.
+	Named map[string][]model.Place `json:"named,omitempty"`
 }
 
 // EventFacts pairs a normalized event with its facts. Every parser returns these,
@@ -203,6 +207,7 @@ func NewEngine(rules []Rule, opts ...EngineOption) (*Engine, error) {
 // `wtc explain` can later replay the inference.
 func (e *Engine) Apply(ev *model.Event, f Facts) error {
 	preset, before := presetFields(ev), *ev
+	takeNamed(ev, f)
 	if err := e.Infer(ev, f); err != nil {
 		return err
 	}
@@ -225,33 +230,61 @@ func (e *Engine) Apply(ev *model.Event, f Facts) error {
 	return err
 }
 
+// takeNamed gives an event the first place that one of its files names, and lists the
+// fields that this sets.
+func takeNamed(ev *model.Event, f Facts) (fields []string) {
+	for _, path := range f.Paths {
+		if len(f.Named[path]) == 0 {
+			continue
+		}
+		p := f.Named[path][0]
+		for field, value := range map[string]string{"env": p.Env, "service": p.Service} {
+			if value != "" && fieldEmpty(ev, field) {
+				setField(ev, field, value)
+				fields = append(fields, field)
+			}
+		}
+		break
+	}
+	return fields
+}
+
 // setPlaces asks the rules about every changed file by itself: a change can touch
 // several environments and services, of which the event's own fields name one each.
 // before is the event as it was when the rules started.
 func (e *Engine) setPlaces(ev *model.Event, before model.Event, f Facts) error {
-	if !e.byPath {
+	if !e.byPath && len(f.Named) == 0 {
 		return nil
 	}
 	var found []model.Place
 	var failed error
 	facts := f
 	facts.PathsTruncated = false // this one file is known
-	for _, path := range f.Paths {
-		facts.Paths = []string{path}
-		at := before
+	infer := func(at model.Event) {
 		if err := e.Infer(&at, facts); err != nil {
 			failed = err
-			continue
+			return
 		}
 		p := at.Place()
 		if p.Env == "" && p.Cluster == "" && p.Service == "" || slices.ContainsFunc(found, p.Within) {
-			continue
+			return
 		}
 		if p.Owner == "" && e.owner != nil {
 			p.Owner = e.owner(p.Service, ev.Repo)
 		}
 		// A base belongs to the overlays next to it.
 		found = append(slices.DeleteFunc(found, func(q model.Place) bool { return q.Within(p) }), p)
+	}
+	for _, path := range f.Paths {
+		facts.Paths = []string{path}
+		if len(f.Named[path]) == 0 {
+			infer(before)
+		}
+		for _, p := range f.Named[path] {
+			at := before
+			at.Env, at.Service = cmp.Or(p.Env, at.Env), cmp.Or(p.Service, at.Service)
+			infer(at)
+		}
 	}
 	if len(found) > 1 || len(found) == 1 && !found[0].Within(ev.Place()) {
 		ev.Places = found

@@ -49,6 +49,8 @@ type Poller struct {
 	CaptureDir string        // "" disables capture
 	Status     *Status       // told how each sweep went; may be nil
 	Log        *slog.Logger
+
+	known map[string]*change // by id; one sweep runs at a time
 }
 
 // Run sweeps until ctx is cancelled, starting immediately.

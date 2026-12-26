@@ -17,7 +17,8 @@ Works against gitlab.com and self-managed GitLab (`base_url`).
 
 A **project**, **group**, or **personal** access token with:
 
-- `api` scope (or `read_api`) — pipelines, MRs, commits, and MR *changes*.
+- `api` scope (or `read_api`) — pipelines, MRs, commits, MR *changes*, and the files that
+  an [image pattern](flux.md#one-file-for-several-environments) has a path for.
 - `read_repository` is implied by `api`; not needed separately for ingest.
 
 Read-only is enough. A project access token scoped to each watched project is

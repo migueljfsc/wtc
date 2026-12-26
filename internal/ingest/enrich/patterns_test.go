@@ -108,11 +108,11 @@ func TestOwnPatterns(t *testing.T) {
 		}
 	}
 	for want, bad := range map[string]ImagePattern{
-		"image_patterns[0]: needs either a key or a regex": {},
-		"image_patterns[0]: has both a key and a regex":    {Key: "a", Regex: "(?P<tag>b)"},
-		"image_patterns[0]: missing (?P<tag>...)":          {Regex: "a(b)"},
-		"image_patterns[0]: error parsing regexp":          {Regex: "(?P<tag>"},
-		"image_patterns[0]: files[0] is empty":             {Key: "a", Files: []string{""}},
+		"image_patterns[0]: needs a key, a regex or a path":           {},
+		"image_patterns[0]: has more than one of key, regex and path": {Key: "a", Regex: "(?P<tag>b)"},
+		"image_patterns[0]: missing (?P<tag>...)":                     {Regex: "a(b)"},
+		"image_patterns[0]: error parsing regexp":                     {Regex: "(?P<tag>"},
+		"image_patterns[0]: files[0] is empty":                        {Key: "a", Files: []string{""}},
 	} {
 		if _, err := NewPatterns([]ImagePattern{bad}); err == nil || !strings.HasPrefix(err.Error(), want) {
 			t.Errorf("got %v, want %s", err, want)
@@ -153,7 +153,7 @@ func TestPlaceKeepsTheServicesImages(t *testing.T) {
 			Event: &model.Event{Source: model.SourceGitHub, Kind: model.KindMerge},
 			Facts: normalize.Facts{Source: "github", Repo: "acme/platform"},
 		}
-		if err := Apply(&ef, []File{{c.dir + "k.yaml", "+" + c.line}}, false, nil); err != nil {
+		if err := Apply(&ef, Change{Files: []File{{c.dir + "k.yaml", "+" + c.line}}}, nil); err != nil {
 			t.Fatal(err)
 		}
 		if err := Place(normalize.NewEngineHolder(engine), ef); err != nil {

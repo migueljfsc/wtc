@@ -53,7 +53,10 @@ type restPullRequest struct {
 	MergeCommitSHA string     `json:"merge_commit_sha"`
 	HTMLURL        string     `json:"html_url"`
 	User           restUser   `json:"user"`
-	Base           struct {
+	Head           struct {
+		SHA string `json:"sha"`
+	} `json:"head"`
+	Base struct {
 		Ref  string   `json:"ref"`
 		Repo restRepo `json:"repo"`
 	} `json:"base"`

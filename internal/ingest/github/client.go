@@ -47,6 +47,10 @@ func NewClient(token, base string) *Client {
 // Get performs one authenticated GET and returns the raw body. Callers
 // decode; capture mode wants the untouched bytes.
 func (c *Client) Get(ctx context.Context, path string, params url.Values) ([]byte, error) {
+	return c.get(ctx, "application/vnd.github+json", path, params)
+}
+
+func (c *Client) get(ctx context.Context, accept, path string, params url.Values) ([]byte, error) {
 	u := c.base + path
 	if len(params) > 0 {
 		u += "?" + params.Encode()
@@ -55,7 +59,7 @@ func (c *Client) Get(ctx context.Context, path string, params url.Values) ([]byt
 	if err != nil {
 		return nil, fmt.Errorf("build request: %w", err)
 	}
-	req.Header.Set("Accept", "application/vnd.github+json")
+	req.Header.Set("Accept", accept)
 	req.Header.Set("X-GitHub-Api-Version", "2022-11-28")
 	if c.token != "" {
 		req.Header.Set("Authorization", "Bearer "+c.token)
@@ -143,6 +147,12 @@ func (c *Client) ListPRFiles(ctx context.Context, repo string, number int) (file
 		files = append(files, enrich.File{Name: f.Filename, Diff: f.Patch})
 	}
 	return files, len(list) >= poll.PerPage, nil
+}
+
+// File returns a file as it is in a commit.
+func (c *Client) File(ctx context.Context, repo, commit, file string) ([]byte, error) {
+	path := (&url.URL{Path: "/repos/" + repo + "/contents/" + file}).EscapedPath()
+	return c.get(ctx, "application/vnd.github.raw+json", path, url.Values{"ref": {commit}})
 }
 
 func pageParams(page int) url.Values {

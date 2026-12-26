@@ -10,6 +10,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/migueljfsc/wtc/internal/ingest/enrich"
 	"github.com/migueljfsc/wtc/internal/model"
 	"github.com/migueljfsc/wtc/internal/normalize"
 	"github.com/migueljfsc/wtc/internal/store"
@@ -101,5 +102,69 @@ func TestPollerAddsTagsToWebhookEvents(t *testing.T) {
 	}
 	if all[0].Payload != placedTags || all[0].Env != "staging" || all[0].Service != "api" {
 		t.Errorf("%q %q %s", all[0].Env, all[0].Service, all[0].Payload)
+	}
+}
+
+// One file has the versions of both environments. The diff shows whose they are only
+// by luck, so the file is read as it was at the end of the pull request.
+func TestPollerReadsFilesWithAPath(t *testing.T) {
+	raw, err := os.ReadFile(filepath.Join(fixtureDir, "pull_request_merged.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	list, _ := json.Marshal([]json.RawMessage{raw})
+	files, _ := json.Marshal([]prFile{{Filename: "charts/my app/values.yaml", Status: "modified", Patch: "@@ -8,1 +8,1 @@ staging:\n-    tag: v1\n+    tag: v2"}})
+	asked := 0
+	mux := http.NewServeMux()
+	serve := func(path string, body []byte) {
+		mux.HandleFunc("GET /repos/migueljfsc/wtc/"+path, func(w http.ResponseWriter, _ *http.Request) { _, _ = w.Write(body) })
+	}
+	serve("actions/runs", []byte(`{"workflow_runs":[]}`))
+	serve("commits", []byte(`[]`))
+	serve("pulls", list)
+	serve("pulls/1/files", files)
+	mux.HandleFunc("GET /repos/migueljfsc/wtc/contents/charts/my app/values.yaml", func(w http.ResponseWriter, r *http.Request) {
+		asked++
+		if ref := r.URL.Query().Get("ref"); ref != "1da5010e8a8eb2f98fd344037f1c5e956fd23cf8" {
+			t.Errorf("ref = %s, want the head of the pull request", ref)
+		}
+		if got := r.Header.Get("Accept"); got != "application/vnd.github.raw+json" {
+			t.Errorf("Accept = %s", got)
+		}
+		_, _ = w.Write([]byte("production:\n  replicas: 3\n  image:\n    tag: v1\nstaging:\n  replicas: 1\n  image:\n    tag: v2\n"))
+	})
+	srv := httptest.NewServer(mux)
+	t.Cleanup(srv.Close)
+
+	st, err := store.Open(filepath.Join(t.TempDir(), "wtc.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = st.Close() })
+	engine, err := normalize.NewEngine([]normalize.Rule{{Match: normalize.RuleMatch{Paths: []string{"charts/my app/**"}}, Set: normalize.RuleSet{Service: "api"}}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := st.SetPollWatermark(t.Context(), "migueljfsc/wtc", "prs", time.Date(2026, 6, 1, 0, 0, 0, 0, time.UTC)); err != nil {
+		t.Fatal(err)
+	}
+	images, err := enrich.NewPatterns([]enrich.ImagePattern{{Path: "{env}.image.tag", Files: []string{"charts/*/values.yaml"}}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	p := NewPoller(NewClient("test-token", srv.URL), st, normalize.NewEngineHolder(engine), []string{"migueljfsc/wtc"}, time.Minute, 0, "", slog.New(slog.DiscardHandler))
+	p.Images = enrich.NewPatternsHolder(images)
+	p.Sweep(t.Context())
+	p.Sweep(t.Context())
+
+	found, _, err := st.ListEvents(t.Context(), store.Filter{Envs: []string{"staging"}, Services: []string{"api"}})
+	if err != nil || len(found) != 1 {
+		t.Fatalf("%v %+v", err, found)
+	}
+	if want := `{"image_bumps":[{"file":"charts/my app/values.yaml","old":"v1","new":"v2","env":"staging","service":"api"}]}`; found[0].Payload != want {
+		t.Errorf("got  %s\nwant %s", found[0].Payload, want)
+	}
+	if asked != 1 {
+		t.Errorf("the file was read %d times", asked)
 	}
 }

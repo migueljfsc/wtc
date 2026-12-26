@@ -11,6 +11,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/migueljfsc/wtc/internal/ingest/enrich"
 	"github.com/migueljfsc/wtc/internal/model"
 	"github.com/migueljfsc/wtc/internal/normalize"
 	"github.com/migueljfsc/wtc/internal/store"
@@ -116,6 +117,48 @@ func TestPollerEnrichesMR(t *testing.T) {
 	}
 	if !found {
 		t.Fatal("merged MR row not found")
+	}
+}
+
+// A pattern with a path needs the whole file, as it was at the end of the merge request.
+func TestPollerReadsFilesWithAPath(t *testing.T) {
+	gl := fakeGitLab(t)
+	const file = "infrastructure%2Foverlays%2Fdev%2Fkustomization.yaml"
+	asked := 0
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.EscapedPath() != "/api/v4/projects/migueljfsc%2Fwtc-demo-gitlab/repository/files/"+file+"/raw" {
+			gl.Config.Handler.ServeHTTP(w, r)
+			return
+		}
+		asked++
+		if ref := r.URL.Query().Get("ref"); ref != "14f099315c8e1b58d1d634c80b905c3262f80cfb" {
+			t.Errorf("ref = %s, want the head of the merge request", ref)
+		}
+		_, _ = w.Write([]byte("apiVersion: kustomize.config.k8s.io/v1beta1\nkind: Kustomization\nnamespace: dev\nresources:\n" +
+			"  - ../../base\nimages:\n  - name: registry.gitlab.com/migueljfsc/wtc-demo-gitlab\n    newTag: sha-190b65d7\n"))
+	}))
+	t.Cleanup(srv.Close)
+	st, err := store.Open(filepath.Join(t.TempDir(), "wtc.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = st.Close() })
+	images, err := enrich.NewPatterns([]enrich.ImagePattern{{
+		Path: "images[name=*/{service}].newTag", Files: []string{"**/kustomization.yaml"}, Names: map[string]string{"wtc-demo-gitlab": "demo"},
+	}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	p := NewPoller(NewClient("t", srv.URL), st, newEngine(t), []string{testProject}, time.Minute, 0, "", slog.New(slog.DiscardHandler))
+	p.Images = enrich.NewPatternsHolder(images)
+	p.Sweep(t.Context())
+	p.Sweep(t.Context())
+	found, _, err := st.ListEvents(t.Context(), store.Filter{Kinds: []string{string(model.KindMerge)}, Services: []string{"demo"}})
+	if err != nil || len(found) != 1 || asked != 1 {
+		t.Fatalf("%v %+v, read %d times", err, found, asked)
+	}
+	if want := `{"image_bumps":[{"file":"infrastructure/overlays/dev/kustomization.yaml","old":"sha-0000000","new":"sha-190b65d7","env":"","service":"demo"}]}`; found[0].Payload != want {
+		t.Errorf("got  %s\nwant %s", found[0].Payload, want)
 	}
 }
 
