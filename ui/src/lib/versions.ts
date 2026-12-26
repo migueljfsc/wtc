@@ -11,6 +11,8 @@ export interface Cell {
   title?: string;
   /** The image tag, when the deploy itself names only a commit. */
   tag?: string;
+  /** The Helm chart's version, without the commit that one from git has behind it. */
+  chart?: string;
   /** What identifies the version. Absent on events. */
   basis?: string;
   /** What each cluster runs, when they don't all run the same. */
@@ -49,8 +51,10 @@ function sameVersion(a: Cell, b: Cell): boolean {
   return x && y ? x === y : versionId(a) === versionId(b);
 }
 
-/** The chart's version in "api@2.0.0", which is how a HelmRelease is reported. */
-const chart = (cell: Cell) => (manifestsDigest(cell) ? "" : (/@(?!sha256:)([^@]*)/.exec(cell.artifact ?? "")?.[1] ?? ""));
+/** The chart's version in "api@2.0.0+448665d2d977", which is how a HelmRelease is reported. */
+const chartBuild = (cell: Cell) => (manifestsDigest(cell) ? "" : (/@(?!sha256:)([^@]*)/.exec(cell.artifact ?? "")?.[1] ?? ""));
+
+const chart = (cell: Cell) => cell.chart ?? chartBuild(cell);
 
 /** What names the version best, written like an artifact. */
 const artifactOf = (cell: Cell) => (cell.tag ? `:${cell.tag}` : (cell.artifact ?? ""));
@@ -76,7 +80,7 @@ function sameImage(a: string, b: string): boolean {
 function same(a: Cell, b: Cell): boolean {
   const charts = !!chart(a) && !!chart(b);
   if (charts && chart(a) !== chart(b)) return false;
-  if (!a.tag && !b.tag) return charts || sameVersion(a, b);
+  if (!a.tag && !b.tag) return charts ? chartBuild(a) === chartBuild(b) : sameVersion(a, b);
   if (image(a) && image(b)) return sameImage(image(a), image(b));
   return !!a.ref && a.ref === b.ref;
 }
@@ -122,7 +126,7 @@ export function fullVersion(cells: Cell[]): string {
   const [first] = cells;
   const id = versionId(first);
   if (!id) return "No version reported";
-  const commit = cells.every((c) => c.ref === first.ref) ? first.ref : undefined;
+  const commit = first.ref && cells.every((c) => c.ref === first.ref) && !first.artifact?.endsWith(`+${first.ref}`) ? first.ref : undefined;
   if (first.tag) {
     const parts = [first.tag, chart(first) && ` with chart ${first.artifact}`, commit && `, applied from commit ${commit}`];
     return parts.filter(Boolean).join("");

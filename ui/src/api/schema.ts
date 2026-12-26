@@ -731,7 +731,7 @@ export interface components {
              * @enum {string}
              */
             basis: "image" | "commit" | "manifests" | "chart";
-            /** @description Version of the Helm chart in env A, for a Flux HelmRelease. With basis image, the row is only in sync if the charts are the same, too. */
+            /** @description Version of the Helm chart in env A, for a Flux HelmRelease. With basis image, the row is only in sync if the charts are the same, too. With basis chart, it includes the commit of a chart from git. */
             a_chart?: string;
             /** @description Same for env B. */
             b_chart?: string;
@@ -1167,6 +1167,8 @@ export interface components {
             ts: string;
             /** @description The image tag, when the deploy doesn't name one but the pull request or push that set it is known. */
             tag?: string;
+            /** @description Version of the Helm chart, for a Flux HelmRelease. The artifact also has the commit, if the chart comes from git with reconcileStrategy: Revision. */
+            chart?: string;
             /**
              * @description What identifies the version. manifests: only the commit of the manifests is known, whose overlays can differ in the image. chart: only the chart's version is known, the values can differ.
              * @enum {string}

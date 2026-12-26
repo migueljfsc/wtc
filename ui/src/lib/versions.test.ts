@@ -224,6 +224,14 @@ test("a Helm chart with its image tag", () => {
   assert.equal(joined(release("api@2.0.0", x, "1.5.0"), release("api@2.0.0")), false, "only one image is known");
   assert.equal(joined(release("api@2.0.0", x, "sha-6dc6819"), { artifact: A, basis: "image" }), true);
 
+  // A chart from git has a commit behind its version, which changes with every push.
+  const fromGit = (commit: string, tag?: string) => ({ ...release(`api@2.0.0+${commit}`, commit, tag), chart: "2.0.0" });
+  assert.equal(joined(fromGit("448665d2d977", "1.5.0"), fromGit("79291ed929cb", "1.5.0")), true);
+  assert.equal(joined(fromGit("448665d2d977"), fromGit("79291ed929cb")), false, "nothing else is known");
+  assert.equal(joined(fromGit("448665d2d977"), fromGit("448665d2d977")), true);
+  assert.equal(fullVersion([fromGit("448665d2d977")]), "api@2.0.0+448665d2d977. Its images aren’t known.");
+  assert.equal(fullVersion([fromGit("448665d2d977", "1.5.0")]), "1.5.0 with chart api@2.0.0+448665d2d977");
+
   assert.equal(fullVersion([release("api@2.0.0", x, "1.5.0")]), `1.5.0 with chart api@2.0.0, applied from commit ${x}`);
   assert.equal(fullVersion([applied(x, "1.5.0")]), `1.5.0, applied from commit ${x}`);
   assert.equal(fullVersion([release("api@2.0.0", x)]), `api@2.0.0, applied from commit ${x}. Its images aren’t known.`);
