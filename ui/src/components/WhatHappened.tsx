@@ -25,7 +25,8 @@ export function WhatHappened({ event, named }: { event: Event; named?: boolean }
   const changes = step?.changes ?? [];
   const more = (step?.total ?? 0) - Math.min(changes.length, SHOWN);
   const lines = sinceThen(report);
-  if (!failed && changes.length === 0) return null;
+  const objects = report.changed ?? [];
+  if (!failed && changes.length + objects.length === 0) return null;
 
   return (
     <section>
@@ -75,6 +76,16 @@ export function WhatHappened({ event, named }: { event: Event; named?: boolean }
             ))}
           </ul>
           {more > 0 && <p className="text-[13px] text-muted-foreground">And {more} more.</p>}
+        </>
+      )}
+      {objects.length > 0 && (
+        <>
+          <h3 className={failed || changes.length > 0 ? "mt-4 mb-1 font-medium" : "mb-2 font-semibold"}>Changed there</h3>
+          <ul className="max-h-60 overflow-auto">
+            {objects.map((o) => (
+              <li key={o} className="py-0.5 break-words">{o}</li>
+            ))}
+          </ul>
         </>
       )}
       {lines.length > 0 && <p className="mt-3 text-[13px] text-muted-foreground">{lines.join(" ")}</p>}

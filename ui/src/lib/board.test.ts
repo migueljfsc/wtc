@@ -25,6 +25,19 @@ test("a change in an earlier stage waits for prod, one in prod has reached it", 
   ]), { new: "waiting", old: "reached" });
 });
 
+test("a change that does nothing in prod isn't waiting for it", () => {
+  const list = [
+    change("devonly", 10, { dev: "succeeded" }, { unchanged: ["prod", "staging"] }),
+    change("code", 11, {}, { unchanged: ["dev", "staging", "prod"], services: ["web"] }),
+    change("halfway", 12, { dev: "succeeded" }, { unchanged: ["staging"], services: ["worker"] }),
+  ];
+  assert.deepEqual(groups(list), { devonly: "reached", code: "undeployed", halfway: "waiting" });
+  const rows = classify(list, COLS, "prod");
+  assert.equal(rows[0].running, false);
+  assert.deepEqual(cells(rows[0], COLS).map((c) => c.label), ["Built", "Deployed", "No change", "No change"]);
+  assert.deepEqual(cells(rows[1], COLS).map((c) => c.label), ["Built", "No change", "No change", "No change"]);
+});
+
 test("a change is replaced, not waiting, once a newer one is in prod", () => {
   assert.deepEqual(groups([
     change("newer", 10, { dev: "succeeded", prod: "succeeded" }),

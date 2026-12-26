@@ -507,10 +507,10 @@ export interface components {
             /** @enum {string} */
             source: "github" | "flux" | "argocd" | "helm" | "terraform" | "manual" | "generic" | "alertmanager";
             /**
-             * @description removal: what a deploy brought was taken away again; ref and artifact say what ran until then.
+             * @description removal: what a deploy brought was taken away again; ref and artifact say what ran until then. reconcile: a GitOps engine applied a commit that changed nothing there, or only objects that report themselves.
              * @enum {string}
              */
-            kind: "build" | "merge" | "push" | "deploy" | "config_change" | "infra_change" | "rollback" | "removal" | "alert" | "manual";
+            kind: "build" | "merge" | "push" | "deploy" | "config_change" | "infra_change" | "rollback" | "removal" | "reconcile" | "alert" | "manual";
             /** @enum {string} */
             status: "started" | "succeeded" | "failed" | "degraded" | "unknown";
             /** @description Empty string means unmapped (surfaced by doctor). */
@@ -664,7 +664,16 @@ export interface components {
             builds: components["schemas"]["Event"][];
             intents: components["schemas"]["Event"][];
             envs: components["schemas"]["WhereEnv"][];
+            /** @description Envs that have applied the commit, where it changed nothing. */
+            unchanged?: string[];
+            /** @description Objects that an earlier commit broke, and that this one doesn't repair. */
+            still_failing?: components["schemas"]["StillFailing"][];
             notes?: string[];
+        };
+        StillFailing: {
+            env: string;
+            /** @description Such as "Kustomization api". */
+            object: string;
         };
         DiffRow: {
             service: string;
@@ -767,6 +776,8 @@ export interface components {
             event: components["schemas"]["Event"];
             /** @description Why it failed, in the source's words. Absent when it worked or the source gave none. */
             reason?: string;
+            /** @description The objects that a GitOps engine changed, such as "Deployment/shop/api configured". */
+            changed?: string[];
             /** @description The last deploy that worked there before this one. */
             previous?: components["schemas"]["Event"];
             /** @description After a failed deploy: the first that worked there again. */
@@ -1005,7 +1016,7 @@ export interface components {
         Changeset: {
             /** @description Longest known form of the app commit sha. */
             sha: string;
-            /** @description Representative title (merge > build > other). */
+            /** @description Representative title (merge > push of the commit > build > other). */
             title: string;
             services: string[];
             /** @description Envs with a succeeded deploy of this sha. */
@@ -1032,6 +1043,8 @@ export interface components {
             build?: components["schemas"]["ChangeStage"];
             /** @description Where the change stands per env: its latest deploy, or the one still failing or running when an env has several clusters or services. In promotion order. Servers up to v0.34.0 omit it. */
             stages?: components["schemas"]["ChangeStage"][];
+            /** @description Other envs that have applied the commit itself, where it changed nothing. */
+            unchanged?: string[];
         };
         ChangeStage: {
             /** @description Empty on the build. */
@@ -1425,7 +1438,7 @@ export interface operations {
                 repo?: string;
                 /** @description Facet OR-set (comma-separated): owning team. */
                 owner?: string;
-                /** @description Facet OR-set (comma-separated). */
+                /** @description Facet OR-set (comma-separated). Without it, reconciles are left out. */
                 kind?: string;
                 /** @description Facet OR-set (comma-separated). */
                 status?: string;
@@ -1731,7 +1744,7 @@ export interface operations {
                 repo?: string;
                 /** @description Owning team(s), comma-separated. */
                 owner?: string;
-                /** @description Kind(s), comma-separated. */
+                /** @description Kind(s), comma-separated. Without it, reconciles are left out. */
                 kind?: string;
                 /** @description Status(es), comma-separated. */
                 status?: string;

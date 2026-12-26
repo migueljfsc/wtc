@@ -7,6 +7,7 @@ import { Journey } from "@/components/board/Journey";
 import { people } from "@/lib/board";
 import { isBroken } from "@/lib/failure";
 import { dateTime, duration, shortSha } from "@/lib/format";
+import { listed } from "@/lib/places";
 import { useAlertsAfter, useWhere } from "@/lib/queries";
 import { investigate, useScopedLink } from "@/lib/useScopedLink";
 
@@ -65,7 +66,9 @@ export function ChangePanel({ reference, change, waitingFor, asOf, onClose }: {
   const report = where.data;
 
   const events = [...(report?.builds ?? []), ...(report?.intents ?? []), ...(report?.envs ?? []).flatMap((e) => e.applied ?? [])];
-  const known = events.length > 0;
+  const unchanged = report?.unchanged ?? [];
+  const failing = report?.still_failing ?? [];
+  const known = events.length + unchanged.length + failing.length > 0;
   const sha = change?.sha ?? report?.sha ?? "";
   const services = change?.services ?? unique(events.map((e) => e.service));
   const title = change?.title || report?.intents?.[0]?.title || report?.builds?.[0]?.title;
@@ -123,7 +126,14 @@ export function ChangePanel({ reference, change, waitingFor, asOf, onClose }: {
                 </p>
               )}
               <Journey report={report} change={asOf ? undefined : change} waitingFor={asOf ? undefined : waitingFor} />
-              {deploys.length === 0 && (
+              {failing.map((f) => (
+                <p key={f.env + f.object} className="mt-4 text-failed">
+                  {f.object} still fails in {f.env} with this commit, for the same reason as before.
+                </p>
+              ))}
+              {unchanged.length > 0 ? (
+                <p className="mt-4 text-muted-foreground">It’s applied in {listed(unchanged)}{deploys.length > 0 && " as well"}, where it changed nothing.</p>
+              ) : deploys.length + failing.length === 0 && (
                 <p className="mt-4 text-muted-foreground">It hasn’t been deployed to any environment yet.</p>
               )}
               {gaps.length > 0 && (

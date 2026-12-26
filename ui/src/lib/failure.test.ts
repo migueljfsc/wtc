@@ -16,7 +16,7 @@ test("says what worked before and since", () => {
   const failed = { ...at(12, "v2"), status: "failed" };
   assert.deepEqual(sinceThen({ event: failed, previous: at(10, "v1"), brought: { next: "v2" } }), [
     "v1 was the last one that worked, 2h before.",
-    "Nothing has worked there since.",
+    "No deploy has worked there since.",
   ]);
   assert.deepEqual(sinceThen({ event: failed, later: at(13, "v3"), brought: { next: "v2" } }), ["v3 was the first to work again, 1h after."]);
   // Without an env or a service nobody knows what else ran there.

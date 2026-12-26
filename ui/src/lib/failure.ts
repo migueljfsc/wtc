@@ -34,7 +34,7 @@ export function sinceThen({ event, previous, later, brought }: Report): string[]
   out.push(
     later
       ? `${versionLabel(later)} was the first to work again, ${duration(Date.parse(later.ts) - at)} after.`
-      : "Nothing has worked there since.",
+      : "No deploy has worked there since.",
   );
   return out;
 }

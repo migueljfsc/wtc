@@ -26,6 +26,7 @@ export interface Change {
   last_ts: string;
   build?: Stage;
   stages?: Stage[]; // absent on servers up to v0.34.0
+  unchanged?: string[]; // envs that have it, where it changed nothing
 }
 
 export type Group = "waiting" | "reached" | "stopped" | "undeployed" | "replaced" | "all";
@@ -94,6 +95,8 @@ export function classify<C extends Change>(changes: C[], columns: string[], targ
       return reached(c) ? "reached" : "replaced";
     }
     if (reached(c)) return "reached";
+    // It ships no image, or its image is there: there is nothing left to do.
+    if (c.envs.length > 0 && c.unchanged?.includes(target)) return "reached";
     if (overtaken(c, reached)) return "replaced";
     return earlier.some((env) => c.envs.includes(env)) ? "waiting" : "undeployed";
   };
@@ -103,7 +106,7 @@ export function classify<C extends Change>(changes: C[], columns: string[], targ
 
 export interface Cell {
   /** "" is an empty slot: not there, and nothing to say about it. */
-  state: StepState | "waiting" | "unseen" | "";
+  state: StepState | "waiting" | "unseen" | "unchanged" | "";
   label: string;
   ts?: string;
 }
@@ -112,13 +115,18 @@ export interface Cell {
 export function cells(row: Row, columns: string[]): Cell[] {
   const stages = stagesOf(row.change);
   const stops = [
-    { kind: "build" as const, stage: row.change.build },
-    ...columns.map((env) => ({ kind: "deploy" as const, stage: stages.find((s) => s.env === env) })),
+    { kind: "build" as const, stage: row.change.build, unchanged: false },
+    ...columns.map((env) => ({
+      kind: "deploy" as const,
+      stage: stages.find((s) => s.env === env),
+      unchanged: row.change.unchanged?.includes(env),
+    })),
   ];
   const furthest = stops.map((s) => !!s.stage).lastIndexOf(true);
   const inOrder = stops[furthest]?.stage?.status === "succeeded";
-  return stops.map(({ kind, stage }, i) => {
+  return stops.map(({ kind, stage, unchanged }, i) => {
     if (stage) return { ...step(kind, stage.status), ts: stage.ts };
+    if (unchanged) return { state: "unchanged", label: "No change" };
     if (i < furthest) return { state: "unseen", label: "Not seen" };
     if (i === furthest + 1 && row.group === "waiting" && inOrder) return { state: "waiting", label: "Waiting" };
     return { state: "", label: "" };
