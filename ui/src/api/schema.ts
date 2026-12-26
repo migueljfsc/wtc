@@ -896,6 +896,8 @@ export interface components {
             unheard?: components["schemas"]["Unheard"][];
             /** @description Services that Flux deploys in several namespaces under one name and to one env. Whichever changed last counts as what the service runs. */
             conflicts?: components["schemas"]["Conflict"][];
+            /** @description Services that are deployed under one name, while the builds and merges of their repo have another. A rule that gives the repo the service's name brings them together. */
+            aliases?: components["schemas"]["Alias"][];
             /** @description Events of the last 24h that should have an env and don't. Builds, merges and pushes don't count. */
             unmapped_24h: number;
             /** @description The latest of them per source and cluster, with the names of both. */
@@ -911,6 +913,15 @@ export interface components {
             webhook_churn?: components["schemas"]["WebhookChurn"][];
             /** @description Recent per-source mapping-template eval failures. */
             webhook_mapping_errors?: components["schemas"]["SourceError"][];
+        };
+        Alias: {
+            /** @description The name that it's deployed under. */
+            service: string;
+            /** @description What the current rules call it in the repo. */
+            called: string;
+            repo: string;
+            /** @description Where the builds and merges come from, such as github. */
+            source: string;
         };
         Conflict: {
             env: string;

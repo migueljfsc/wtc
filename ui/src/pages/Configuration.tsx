@@ -19,8 +19,10 @@ import {
 } from "@/lib/queries";
 import { bytes, dateTime, relativeTime } from "@/lib/format";
 import { listed } from "@/lib/places";
+import { aliasRuleText, withAliasRules } from "@/lib/aliases";
 
 type Rule = components["schemas"]["Rule"];
+type Alias = components["schemas"]["Alias"];
 type ImagePattern = components["schemas"]["ImagePattern"];
 type ConfigResponse = components["schemas"]["ConfigResponse"];
 type SourceHealthRow = components["schemas"]["SourceHealth"];
@@ -276,8 +278,9 @@ function Jobs({ cfg }: { cfg: ConfigResponse }) {
 
 // ---------- source health (doctor) ----------
 
-function SourceHealth() {
+function SourceHealth({ onAddRules }: { onAddRules: (aliases: Alias[]) => void }) {
   const doctor = useDoctor();
+  const canEdit = useCanEdit();
   if (doctor.isLoading) return <Notice>Loading…</Notice>;
   if (doctor.error || !doctor.data)
     return <Notice tone="failed">Source health didn’t load. Reload the page to try again.</Notice>;
@@ -368,6 +371,30 @@ function SourceHealth() {
           </ul>
         </div>
       )}
+      {d.aliases && d.aliases.length > 0 && (
+        <div className="max-w-3xl space-y-1.5">
+          <p>
+            These services have another name in their repo, so wtc takes the builds and pull requests there for
+            another service’s. If they are the same, put these rules before the others.
+          </p>
+          <ul className="space-y-2 text-muted-foreground">
+            {d.aliases.map((a) => (
+              <li key={`${a.repo}/${a.service}`}>
+                <span className="font-medium text-foreground">{a.service}</span> is{" "}
+                <span className="font-medium text-foreground">{a.called}</span> in {a.repo}
+                <code className="mt-1 block rounded-md bg-background px-2.5 py-1.5 font-mono text-xs break-all">
+                  {aliasRuleText(a)}
+                </code>
+              </li>
+            ))}
+          </ul>
+          {canEdit && (
+            <Button size="sm" variant="secondary" onClick={() => onAddRules(d.aliases ?? [])}>
+              {d.aliases.length === 1 ? "Add this rule" : "Add these rules"}
+            </Button>
+          )}
+        </div>
+      )}
       {d.unmapped_samples && d.unmapped_samples.length > 0 && (
         <p className="text-[13px] text-muted-foreground">
           The latest events without an environment, per sender: {d.unmapped_samples.join(", ")}
@@ -418,26 +445,32 @@ function OverrideBadge({ on }: { on: boolean }) {
   );
 }
 
-function Normalization() {
+const pretty = (v: unknown) => JSON.stringify(v, null, 2);
+
+/** Starts as the editor if there are aliases to add rules for. */
+function Normalization({ aliases }: { aliases: Alias[] }) {
   const qc = useQueryClient();
   const cfg = useConfig();
   const canEdit = useCanEdit();
-  const [editing, setEditing] = useState(false);
-  const [rulesText, setRulesText] = useState("");
-  const [tagsText, setTagsText] = useState("");
-  const [imagesText, setImagesText] = useState("");
+  const [editing, setEditing] = useState(aliases.length > 0);
+  const [rulesText, setRulesText] = useState(() => pretty(withAliasRules(cfg.data?.rules ?? [], aliases)));
+  const [tagsText, setTagsText] = useState(() => pretty(cfg.data?.tag_patterns ?? []));
+  const [imagesText, setImagesText] = useState(() => pretty(cfg.data?.image_patterns ?? []));
   // Servers up to v0.55 don't have them.
   const imagePatterns = cfg.data?.image_patterns as ImagePattern[] | undefined;
 
   function startEdit() {
     if (!cfg.data) return;
-    setRulesText(JSON.stringify(cfg.data.rules, null, 2));
-    setTagsText(JSON.stringify(cfg.data.tag_patterns, null, 2));
-    setImagesText(JSON.stringify(imagePatterns ?? [], null, 2));
+    setRulesText(pretty(cfg.data.rules));
+    setTagsText(pretty(cfg.data.tag_patterns));
+    setImagesText(pretty(imagePatterns ?? []));
     save.reset();
     reset.reset();
     setEditing(true);
   }
+
+  // What doctor says goes by the rules, too.
+  const relabelled = () => Promise.all([qc.invalidateQueries({ queryKey: ["config"] }), qc.invalidateQueries({ queryKey: ["doctor"] })]);
 
   const save = useMutation({
     mutationFn: async () => {
@@ -464,7 +497,7 @@ function Normalization() {
       if (imagePatterns && JSON.stringify(images) !== JSON.stringify(imagePatterns)) await putImagePatterns(images);
     },
     // Rules are saved first, so they may be in place even when this fails.
-    onSettled: () => qc.invalidateQueries({ queryKey: ["config"] }),
+    onSettled: relabelled,
     onSuccess: () => setEditing(false),
   });
 
@@ -474,7 +507,7 @@ function Normalization() {
       await resetTagPatterns();
       if (imagePatterns) await resetImagePatterns();
     },
-    onSettled: () => qc.invalidateQueries({ queryKey: ["config"] }),
+    onSettled: relabelled,
     onSuccess: () => setEditing(false),
   });
 
@@ -487,7 +520,7 @@ function Normalization() {
       <div className="space-y-4">
         <div>
           <h3 className="mb-2 font-semibold">Inference rules</h3>
-          <Textarea aria-label="Inference rules" className="bg-background" rows={12} value={rulesText} onChange={(e) => setRulesText(e.target.value)} />
+          <Textarea autoFocus={aliases.length > 0} aria-label="Inference rules" className="bg-background" rows={12} value={rulesText} onChange={(e) => setRulesText(e.target.value)} />
         </div>
         <div>
           <h3 className="mb-2 font-semibold">Tag patterns</h3>
@@ -527,7 +560,8 @@ function Normalization() {
           </Button>
         </div>
         <p className="text-[13px] text-muted-foreground">
-          Saved rules apply to the next event that arrives. No restart is needed.
+          Saved rules replace those of the config file. They apply to the next event that arrives, without a
+          restart.
         </p>
       </div>
     );
@@ -616,6 +650,7 @@ function Normalization() {
 
 export function Configuration() {
   const cfg = useConfig();
+  const [adding, setAdding] = useState<{ aliases: Alias[]; asked: number }>({ aliases: [], asked: 0 });
 
   return (
     <div className="max-w-6xl space-y-10">
@@ -650,14 +685,14 @@ export function Configuration() {
             <SectionTitle>How events are labelled</SectionTitle>
             <Card>
               <CardContent className="pt-5">
-                <Normalization />
+                <Normalization key={adding.asked} aliases={adding.aliases} />
               </CardContent>
             </Card>
           </section>
 
           <section>
             <SectionTitle>Source health</SectionTitle>
-            <SourceHealth />
+            <SourceHealth onAddRules={(aliases) => setAdding((a) => ({ aliases, asked: a.asked + 1 }))} />
           </section>
         </>
       )}
