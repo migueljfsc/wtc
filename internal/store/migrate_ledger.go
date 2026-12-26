@@ -57,6 +57,19 @@ func MigrateLedger(ctx context.Context, sqlitePath, pgDSN string) (*MigrateResul
 		 VALUES (?, ?, ?) ON CONFLICT DO NOTHING`, 3, &res.Overrides); err != nil {
 		return nil, err
 	}
+	// A ledger that this version hasn't served yet doesn't have the table.
+	if err := src.QueryRowContext(ctx, `SELECT COUNT(*) FROM sqlite_master WHERE name = 'flux_releases'`).Scan(&n); err != nil {
+		return nil, fmt.Errorf("read sqlite tables: %w", err)
+	}
+	if n > 0 {
+		var releases int64 // nothing a person would count
+		if err := copyTable(ctx, src, dst.writeDB,
+			`SELECT `+releaseColumns+` FROM flux_releases`,
+			`INSERT INTO flux_releases (`+releaseColumns+`)
+			 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT DO NOTHING`, 13, &releases); err != nil {
+			return nil, err
+		}
+	}
 	return res, nil
 }
 

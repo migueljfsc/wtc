@@ -1,0 +1,30 @@
+{
+  "involvedObject": {
+    "kind": "HelmRelease",
+    "namespace": "apps",
+    "name": "api",
+    "uid": "2e73c314-d9a5-4d4e-ad8f-e3eda403a66f",
+    "apiVersion": "helm.toolkit.fluxcd.io/v2",
+    "resourceVersion": "915"
+  },
+  "relatedObject": {
+    "kind": "HelmChart",
+    "namespace": "flux-system",
+    "name": "apps-api",
+    "uid": "c63c94ba-4a34-43eb-b31f-2f3a527060a5",
+    "apiVersion": "source.toolkit.fluxcd.io/v1",
+    "resourceVersion": "911"
+  },
+  "severity": "info",
+  "timestamp": "2026-12-26T12:58:53Z",
+  "message": "Helm upgrade succeeded for release apps/api.v2 with chart api@2.0.0",
+  "reason": "UpgradeSucceeded",
+  "action": "HelmUpgrade",
+  "metadata": {
+    "app-version": "2.0",
+    "cluster": "staging",
+    "revision": "2.0.0"
+  },
+  "reportingController": "helm-controller",
+  "reportingInstance": "helm-controller-774c675b6-r7nsr"
+}

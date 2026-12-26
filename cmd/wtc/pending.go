@@ -55,7 +55,7 @@ is there to check.`,
 				if err := printPending(out, &r.PendingReport); err != nil {
 					return err
 				}
-				inBoth := len(r.Same) > 0 || len(r.SameCommit) > 0 || slices.ContainsFunc(r.Services, func(s query.PendingService) bool { return s.Current != "" })
+				inBoth := len(r.Same) > 0 || len(r.SameCommit)+len(r.SameChart) > 0 || slices.ContainsFunc(r.Services, func(s query.PendingService) bool { return s.Current != "" })
 				if !inBoth {
 					explainNothing(cmd, flags, map[string]string{"env": args[0] + "," + args[1]}, filter.values())
 				}
@@ -98,6 +98,9 @@ func printPending(out io.Writer, r *query.PendingReport) error {
 	}
 	if len(r.SameCommit) > 0 {
 		_, _ = fmt.Fprintf(out, "\n%s: %s\n", query.SameCommitText, strings.Join(r.SameCommit, ", "))
+	}
+	if len(r.SameChart) > 0 {
+		_, _ = fmt.Fprintf(out, "\n%s: %s\n", query.SameChartText, strings.Join(r.SameChart, ", "))
 	}
 	if len(r.OnlyInTo) > 0 {
 		_, _ = fmt.Fprintf(out, "\nNot in %s: %s\n", r.From, strings.Join(r.OnlyInTo, ", "))

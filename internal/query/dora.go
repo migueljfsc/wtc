@@ -238,7 +238,7 @@ func (v *versions) isNew(d model.Event, window time.Duration) bool {
 	key := target{d.Env, d.Cluster, d.Service}
 	r := v.now[key]
 	if r != nil {
-		if same, _ := v.img.same(r.deploy, d); !same {
+		if !v.img.again(d, r.deploy) {
 			r = nil
 		}
 	}

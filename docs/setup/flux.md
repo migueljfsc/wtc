@@ -123,9 +123,28 @@ image_patterns:
 - The value that is found gets stored, so don't name a key that holds a secret.
 
 If the tag can't be told, for example because it is set in a `base` that all overlays
-share, wtc compares the commits and says `same commit` instead of `in sync`. A
-HelmRelease has its chart's version, and two with the same one show `same chart`. A tag
-that somebody pushes to the branch without a pull request stays unnoticed.
+share, wtc compares the commits and says `same commit` instead of `in sync`. A tag that
+somebody pushes to the branch without a pull request stays unnoticed.
+
+### HelmReleases
+
+A HelmRelease reports its chart's version, which stays the same when only an image tag in
+its values changes. Its git commit comes from the Kustomization that applies it: after a
+change, Flux sends an event such as `HelmRelease/apps/api configured` with the commit.
+wtc keeps the commit and gives it to the next install or upgrade of that release. For
+this, the Alert needs `Kustomization` in its `eventSources` and `eventSeverity: info`, as
+in the template. It works with a `scope` that leaves the Kustomizations out, too.
+
+- Values in a ConfigMap or Secret count as well, if the same Kustomization applies it to
+  the release's namespace.
+- A rollback gets the commit of the version that it goes back to.
+- When a second commit arrives before the upgrade for the first is over, that upgrade has
+  no commit, because it could be either. The next one has it again.
+- `wtc diff` and `pending` compare the images, and the chart's version as well.
+- Without a commit, `wtc diff` says `same chart`. After an update from wtc 0.57 or older
+  that is so until the manifest of the HelmRelease changes for the first time. It stays so
+  for releases that no Kustomization applies, and when Flux gets its manifests from an OCI
+  registry.
 
 ## Scope: keep third-party reconciles out of the ledger
 
@@ -164,7 +183,8 @@ a bad pattern or an all-empty entry fails `wtc serve` at startup.
 - Kustomization events carry `metadata.revision` like
   `master@sha1:<full-sha>`; wtc extracts the bare sha into `ref` — the join
   `wtc where` uses. HelmRelease revisions are chart versions and land in
-  `artifact` as `<release>@<version>`.
+  `artifact` as `<release>@<version>`; their `ref` is the commit that the Kustomization
+  applied.
 - severity `info` → status succeeded, `error` → failed. Reconciles never
   produce `started`.
 - A Kustomization repeats its state on every reconcile interval. wtc stores an entry
@@ -176,7 +196,8 @@ a bad pattern or an all-empty entry fails `wtc serve` at startup.
   between are lost, and so is every HelmRelease action.
 - A HelmRelease reports each install, upgrade, rollback and test once, and each is an
   entry, also when only values changed and the chart version is the same.
-- `Progressing` and `DependencyNotReady` are skipped: the outcome follows.
+- `Progressing` and `DependencyNotReady` are skipped: the outcome follows. What a
+  Kustomization changed about HelmReleases is remembered, but is no entry.
 - An `ImageUpdateAutomation` is recorded when it pushes a commit, as a `push`. If its
   commit message lists the changes, wtc also knows the image tags:
 

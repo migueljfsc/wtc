@@ -22,11 +22,30 @@ type DiffRow struct {
 	OnlyIn       string     `json:"only_in,omitempty"` // env name when deployed to exactly one side
 	RevisionOnly bool       `json:"revision_only"`     // compared refs because artifact data is missing
 	Basis        string     `json:"basis"`             // what was compared: image, commit, manifests or chart
+	AChart       string     `json:"a_chart,omitempty"` // version of the Helm chart, from a Flux HelmRelease
+	BChart       string     `json:"b_chart,omitempty"`
 
 	// What each cluster runs, when those of an env don't all run the same. The row
 	// is then not in sync, and compares the latest deploy of either env.
 	AClusters []ClusterVersion `json:"a_clusters,omitempty"`
 	BClusters []ClusterVersion `json:"b_clusters,omitempty"`
+}
+
+// Unsure reports whether both sides are on the same commit or chart version, and that
+// is all that is known: the images can still differ.
+func (r DiffRow) Unsure() bool {
+	if r.Basis == BasisChart && r.AClusters == nil && r.BClusters == nil && r.AChart != "" && r.AChart == r.BChart {
+		return true
+	}
+	return r.InSync && (r.Basis == BasisManifests || r.Basis == BasisChart)
+}
+
+// Versions are A and B in words, with the chart's version where that differs as well.
+func (r DiffRow) Versions() (a, b string) {
+	if r.Basis != BasisImage || r.AChart == "" || r.BChart == "" || r.AChart == r.BChart {
+		return r.A, r.B
+	}
+	return r.A + " (chart " + r.AChart + ")", r.B + " (chart " + r.BChart + ")"
 }
 
 // DiffReport is the full A-vs-B comparison.
@@ -71,10 +90,12 @@ func Diff(ctx context.Context, st *store.Store, envA, envB string, asOf time.Tim
 		row := DiffRow{Service: svc, AClusters: img.clusters(p.a), BClusters: img.clusters(p.b)}
 		if len(p.a) > 0 {
 			row.A, row.Basis = img.version(p.a[0])
+			row.AChart = chart(p.a[0])
 			row.ATS = &p.a[0].TS
 		}
 		if len(p.b) > 0 {
 			row.B, row.Basis = img.version(p.b[0])
+			row.BChart = chart(p.b[0])
 			row.BTS = &p.b[0].TS
 		}
 
@@ -89,10 +110,15 @@ func Diff(ctx context.Context, st *store.Store, envA, envB string, asOf time.Tim
 			a, b := p.a[0], p.b[0]
 			row.InSync, row.Basis = img.same(a, b)
 			row.InSync = row.InSync && row.AClusters == nil && row.BClusters == nil
-			if row.Basis == BasisManifests && manifestsOnly(a) && manifestsOnly(b) {
-				row.A, row.B = short(a.Ref), short(b.Ref) // one of the tags is unknown
+			switch { // one of the tags is unknown
+			case row.Basis == BasisManifests && manifestsOnly(a) && manifestsOnly(b):
+				row.A, row.B = short(a.Ref), short(b.Ref)
+			case row.Basis == BasisChart && row.AChart != "" && row.BChart != "":
+				row.A, row.B = a.Artifact, b.Artifact
 			}
-			if !row.InSync {
+			if row.InSync && img.unsure(a, b) {
+				row.InSync = false // as far as anyone knows
+			} else if !row.InSync {
 				d := int64(a.TS.Sub(b.TS).Abs().Seconds())
 				row.DriftSeconds = &d
 			}

@@ -307,12 +307,12 @@ func printDiff(out io.Writer, r *query.DiffReport) error {
 			state = "DIFFERS in " + r.EnvA
 		case row.BClusters != nil:
 			state = "DIFFERS in " + r.EnvB
+		case row.Unsure() && row.Basis == query.BasisChart:
+			state = "same chart"
+		case row.Unsure():
+			state = "same commit"
 		case !row.InSync:
 			state = "DRIFT"
-		case row.Basis == query.BasisManifests:
-			state = "same commit"
-		case row.Basis == query.BasisChart:
-			state = "same chart"
 		}
 		drift := "-"
 		if row.DriftSeconds != nil {
@@ -323,8 +323,9 @@ func printDiff(out io.Writer, r *query.DiffReport) error {
 			mark = "*"
 			unsure = true
 		}
+		a, b := row.Versions()
 		_, _ = fmt.Fprintf(w, "%s%s\t%s\t%s\t%s\t%s\t%s\n",
-			row.Service, mark, cmp.Or(row.A, "-"), cmp.Or(row.B, "-"), state, drift, cmp.Or(row.LastActor, "-"))
+			row.Service, mark, cmp.Or(a, "-"), cmp.Or(b, "-"), state, drift, cmp.Or(row.LastActor, "-"))
 	}
 	if err := w.Flush(); err != nil {
 		return err

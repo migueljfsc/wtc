@@ -154,6 +154,7 @@ type Server struct {
 	polls         *poll.Status
 	heard         heard
 	reconciling   sync.Mutex // held from asking the ledger about an object to storing the answer
+	releases      sync.Mutex // the same for what is known of HelmReleases
 }
 
 // New builds the HTTP surface.

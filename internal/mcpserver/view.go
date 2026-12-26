@@ -224,15 +224,16 @@ func viewComparison(r query.DiffReport) comparison {
 	out := comparison{A: r.EnvA, B: r.EnvB, Different: []diffRow{}}
 	for _, row := range r.Rows {
 		switch {
-		case row.InSync && (row.Basis == query.BasisManifests || row.Basis == query.BasisChart):
+		case row.Unsure():
 			out.Unsure = append(out.Unsure, row.Service)
 			continue
 		case row.InSync:
 			out.InSync++
 			continue
 		}
+		a, b := row.Versions()
 		out.Different = append(out.Different, diffRow{
-			Service: row.Service, A: row.A, B: row.B, ATime: row.ATS, BTime: row.BTS,
+			Service: row.Service, A: a, B: b, ATime: row.ATS, BTime: row.BTS,
 			OnlyIn: row.OnlyIn, Actor: row.LastActor, By: row.Basis, AClusters: row.AClusters, BClusters: row.BClusters,
 		})
 	}
@@ -262,7 +263,7 @@ func viewOverdue(r *query.OverdueReport) overdueList {
 }
 
 func viewPromotion(r *query.PendingReport) promotion {
-	out := promotion{Summary: r.Headline(), Services: []shipment{}, Same: r.Same, Unknown: r.SameCommit, OnlyInTo: r.OnlyInTo}
+	out := promotion{Summary: r.Headline(), Services: []shipment{}, Same: r.Same, Unknown: slices.Concat(r.SameCommit, r.SameChart), OnlyInTo: r.OnlyInTo}
 	for _, s := range r.Services {
 		v := shipment{
 			Service: s.Service, Current: s.Current, Next: s.Next, Age: r.Age(s),

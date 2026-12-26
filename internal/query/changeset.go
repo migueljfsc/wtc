@@ -373,10 +373,7 @@ func joinChanges(evs []model.Event, tags *normalize.TagResolver, img *images, vi
 	// promoted a change to their env, or a ref that is itself the app sha (e.g. dev
 	// image-automation).
 	for _, d := range deploys {
-		sha := tags.Resolve(d.Artifact)
-		if sha == "" {
-			sha = tags.Resolve(img.tag(d))
-		}
+		sha := img.appSha(tags, d)
 		if sha == "" {
 			sha = promotedSha(promotions[short(d.Ref)], d)
 		}

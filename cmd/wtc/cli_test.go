@@ -236,6 +236,10 @@ func TestShowListsWhatADeployBrought(t *testing.T) {
 	if out := show(); !strings.HasSuffix(out, want) {
 		t.Errorf("got\n%s", out)
 	}
+	r.Event.Source, r.Event.Artifact, r.Event.Ref = model.SourceFlux, "api@2.0.0", "abc1234"
+	if out := show(); !strings.Contains(out, "\n  api@2.0.0, commit abc1234\n") {
+		t.Errorf("a Helm release:\n%s", out)
+	}
 	r.Brought.Back = true
 	if out := show(); !strings.Contains(out, "Taken out, because") || strings.Contains(out, "New in it") {
 		t.Errorf("going back:\n%s", out)

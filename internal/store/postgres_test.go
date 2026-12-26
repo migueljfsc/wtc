@@ -33,7 +33,7 @@ func openTestPG(t *testing.T) *Store {
 		t.Fatalf("OpenPostgres: %v", err)
 	}
 	if _, err := s.writeDB.ExecContext(context.Background(),
-		`TRUNCATE events, github_poll_state, config_overrides`); err != nil {
+		`TRUNCATE events, github_poll_state, config_overrides, flux_releases`); err != nil {
 		_ = s.Close()
 		t.Fatalf("truncate: %v", err)
 	}
@@ -316,6 +316,9 @@ func TestPGMigrateLedger(t *testing.T) {
 	if err := src.SetConfigOverride(ctx, "rules", `[]`); err != nil {
 		t.Fatal(err)
 	}
+	if err := src.SaveRelease(ctx, model.Release{Cluster: "prod", Namespace: "apps", Name: "api", Running: "abc", Waiting: 1}); err != nil {
+		t.Fatal(err)
+	}
 	if err := src.Close(); err != nil {
 		t.Fatal(err)
 	}
@@ -361,6 +364,9 @@ func TestPGMigrateLedger(t *testing.T) {
 	wm, err := dst.PollWatermark(ctx, "acme/api", "runs")
 	if err != nil || wm.IsZero() {
 		t.Errorf("migrated watermark = %s err=%v", wm, err)
+	}
+	if r, err := dst.Release(ctx, "prod", "apps", "api"); err != nil || r.Running != "abc" || r.Waiting != 1 {
+		t.Errorf("migrated release = %+v err=%v", r, err)
 	}
 }
 

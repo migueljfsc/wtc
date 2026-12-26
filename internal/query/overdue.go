@@ -260,16 +260,16 @@ func (o *overdue) brought(e model.Event) string {
 // version identifies what a deploy brought, comparable between environments. "" =
 // it can't be told.
 func (o *overdue) version(d model.Event) string {
-	if sha := o.tags.Resolve(cmp.Or(d.Artifact, o.img.tag(d))); sha != "" {
+	if sha := o.img.appSha(o.tags, d); sha != "" {
 		return short(sha)
 	}
 	if tag := o.img.tag(d); tag != "" {
 		return tag
 	}
-	if sha := o.brought(d); d.Artifact == "" && sha != "" {
+	if sha := o.brought(d); (d.Artifact == "" || chart(d) != "") && sha != "" {
 		return short(sha)
 	}
-	if d.Artifact != "" {
+	if d.Artifact != "" && (chart(d) == "" || !o.img.sets(d.Service)) {
 		return versionOf(d)
 	}
 	return ""
@@ -363,8 +363,8 @@ func (o *overdue) notDeployed() []OverdueItem {
 	return out
 }
 
-// arrival is when a merged promotion showed up in its environment: as itself, or as
-// anything other than what ran there before.
+// arrival is when a merged promotion showed up in its environment: as itself, as
+// anything other than what ran there before, or as something that can't be told.
 func (o *overdue) arrival(p place, m model.Event) (time.Time, bool) {
 	tags := bumpedTags(m.Payload)
 	carries := func(d model.Event) bool {
@@ -380,7 +380,7 @@ func (o *overdue) arrival(p place, m model.Event) (time.Time, bool) {
 			}
 			continue
 		}
-		if carries(d) || before == nil || !sameVersion(d, *before) {
+		if carries(d) || before == nil || !sameVersion(d, *before) || commitUnknown(d) {
 			return d.TS, true
 		}
 	}
@@ -493,7 +493,11 @@ func (o *overdue) waiting(ctx context.Context, st *store.Store) ([]OverdueItem, 
 
 func (o *overdue) waitingIn(here, next place, now map[place]model.Event) (OverdueItem, bool) {
 	d, there := now[here], now[next]
-	v, w := o.version(d), o.version(there)
+	version := o.version
+	if version(d) == version(there) && otherChart(d, there) {
+		version = versionOf // the image is there, but not the chart
+	}
+	v, w := version(d), version(there)
 	if v == "" || w == "" || v == w || o.coming[next] {
 		return OverdueItem{}, false
 	}
@@ -501,7 +505,7 @@ func (o *overdue) waitingIn(here, next place, now map[place]model.Event) (Overdu
 		return OverdueItem{}, false // the next one is ahead
 	}
 	for _, e := range o.deploys[next] {
-		if o.version(e) == v {
+		if version(e) == v {
 			return OverdueItem{}, false // it was there, or it was tried
 		}
 	}
@@ -511,12 +515,12 @@ func (o *overdue) waitingIn(here, next place, now map[place]model.Event) (Overdu
 		if e.Status != model.StatusSucceeded {
 			continue
 		}
-		if o.version(e) != v {
+		if version(e) != v {
 			break
 		}
 		since = e.TS
 	}
-	after, usual := late(o.promotions(here, next), waitFloor, waitUnknown)
+	after, usual := late(o.promotions(here, next, version), waitFloor, waitUnknown)
 	if o.in.Now.Sub(since) <= after {
 		return OverdueItem{}, false
 	}
@@ -524,7 +528,9 @@ func (o *overdue) waitingIn(here, next place, now map[place]model.Event) (Overdu
 	i.Env, i.From = next.env, here.env
 	i.Key += "|" + next.env
 	name := v
-	if d.Artifact != "" {
+	if tag := o.img.tag(d); chart(d) != "" && tag != "" && v != versionOf(d) {
+		name = tag
+	} else if d.Artifact != "" {
 		name = versionOf(d)
 	}
 	i.What = fmt.Sprintf("%s in %s, not in %s", name, here.env, next.env)
@@ -537,17 +543,17 @@ func (o *overdue) waitingIn(here, next place, now map[place]model.Event) (Overdu
 }
 
 // promotions says how long versions took from one environment to the next.
-func (o *overdue) promotions(here, next place) []time.Duration {
+func (o *overdue) promotions(here, next place, version func(model.Event) string) []time.Duration {
 	first := map[string]time.Time{}
 	for _, e := range o.deploys[here] {
-		if v := o.version(e); v != "" && e.Status == model.StatusSucceeded && first[v].IsZero() {
+		if v := version(e); v != "" && e.Status == model.StatusSucceeded && first[v].IsZero() {
 			first[v] = e.TS
 		}
 	}
 	var took []time.Duration
 	seen := set{}
 	for _, e := range o.deploys[next] {
-		v := o.version(e)
+		v := version(e)
 		if v == "" || seen[v] || e.Status != model.StatusSucceeded {
 			continue
 		}
@@ -652,7 +658,7 @@ func (o *overdue) item(check string, e model.Event, since time.Time, after time.
 		Subject: cmp.Or(e.Service, e.Repo, string(e.Source)),
 		Service: e.Service, Env: e.Env, Source: string(e.Source), Cluster: e.Cluster,
 		Repo: e.Repo, Owner: e.Owner, URL: e.URL,
-		Ref: cmp.Or(o.tags.Resolve(cmp.Or(e.Artifact, o.img.tag(e))), o.brought(e), e.Ref),
+		Ref: cmp.Or(o.img.appSha(o.tags, e), o.brought(e), e.Ref),
 	}
 	if i.Owner == "" {
 		if ds := o.deploys[place{e.Service, e.Env}]; len(ds) > 0 {

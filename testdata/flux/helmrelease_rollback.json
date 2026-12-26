@@ -1,0 +1,30 @@
+{
+  "involvedObject": {
+    "kind": "HelmRelease",
+    "namespace": "apps",
+    "name": "rb",
+    "uid": "24197ec2-c0a7-4a5a-9f83-1cbb8532fcc5",
+    "apiVersion": "helm.toolkit.fluxcd.io/v2",
+    "resourceVersion": "3066"
+  },
+  "relatedObject": {
+    "kind": "HelmChart",
+    "namespace": "flux-system",
+    "name": "apps-rb",
+    "uid": "542103ad-e230-429e-914d-931f73bf65a0",
+    "apiVersion": "source.toolkit.fluxcd.io/v1",
+    "resourceVersion": "2647"
+  },
+  "severity": "info",
+  "timestamp": "2026-12-26T13:05:57Z",
+  "message": "Helm rollback to previous release apps/rb.v1 with chart api@2.0.0 succeeded",
+  "reason": "RollbackSucceeded",
+  "action": "HelmRollback",
+  "metadata": {
+    "app-version": "2.0",
+    "cluster": "staging",
+    "revision": "2.0.0"
+  },
+  "reportingController": "helm-controller",
+  "reportingInstance": "helm-controller-774c675b6-r7nsr"
+}

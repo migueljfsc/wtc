@@ -31,7 +31,10 @@ type PendingReport struct {
 	Same     []string         `json:"same"`     // run the same version in both
 	// Run from the same manifests commit in both, but with images that wtc doesn't know.
 	SameCommit []string `json:"same_commit"`
-	OnlyInTo   []string `json:"only_in_to"` // nothing to promote
+	// Run the same version of a chart in both, with images in its values that wtc
+	// doesn't know.
+	SameChart []string `json:"same_chart"`
+	OnlyInTo  []string `json:"only_in_to"` // nothing to promote
 }
 
 // PendingService is one service's step from the version in To to the one in From.
@@ -71,6 +74,9 @@ const pendingMaxChanges = 100
 // SameCommitText introduces PendingReport.SameCommit.
 const SameCommitText = "On the same manifests commit in both, with images that aren't known"
 
+// SameChartText introduces PendingReport.SameChart.
+const SameChartText = "On the same chart version in both, with images that aren't known"
+
 // mergedTitle is how the GitHub and GitLab sources title a merged change.
 var mergedTitle = regexp.MustCompile(`^(?:PR (#\d+)|MR (!\d+)) merged: (.*)`)
 
@@ -79,7 +85,7 @@ var mergedTitle = regexp.MustCompile(`^(?:PR (#\d+)|MR (!\d+)) merged: (.*)`)
 // one running in From.
 func Pending(ctx context.Context, st *store.Store, tags *normalize.TagResolver, in PendingInput) (*PendingReport, error) {
 	p := pending{ctx: ctx, st: st, tags: tags, in: in}
-	r := &PendingReport{From: in.From, To: in.To, AsOf: in.At, Services: []PendingService{}, Same: []string{}, SameCommit: []string{}, OnlyInTo: []string{}}
+	r := &PendingReport{From: in.From, To: in.To, AsOf: in.At, Services: []PendingService{}, Same: []string{}, SameCommit: []string{}, SameChart: []string{}, OnlyInTo: []string{}}
 	if r.AsOf.IsZero() {
 		r.AsOf = in.Now
 	}
@@ -127,20 +133,19 @@ func Pending(ctx context.Context, st *store.Store, tags *normalize.TagResolver, 
 			r.OnlyInTo = append(r.OnlyInTo, svc)
 			continue
 		}
-		to, err := p.commitOf(n)
+		to, from, err := p.commitsOf(n, c, there)
 		if err != nil {
 			return nil, err
 		}
-		var from commit
 		if there {
-			if from, err = p.commitOf(c); err != nil {
-				return nil, err
-			}
 			switch same, basis := p.img.same(n, c); {
+			case p.img.unsure(n, c):
+				r.SameChart = append(r.SameChart, svc)
+				continue
 			case same && basis == BasisManifests:
 				r.SameCommit = append(r.SameCommit, svc)
 				continue
-			case same || refsMatch(from.sha, to.sha):
+			case same || refsMatch(from.sha, to.sha) && !otherChart(n, c):
 				r.Same = append(r.Same, svc)
 				continue
 			}
@@ -252,13 +257,10 @@ func (p *pending) eventsOf(ref string) ([]model.Event, error) {
 
 // shaOf returns the app commit a deploy runs, or "" when it leads to none.
 func (p *pending) shaOf(d model.Event) (string, error) {
-	if sha := p.tags.Resolve(d.Artifact); sha != "" || !hexRef.MatchString(d.Ref) {
+	if sha := p.img.appSha(p.tags, d); sha != "" || p.img.tag(d) != "" || !hexRef.MatchString(d.Ref) {
 		return sha, nil
 	}
-	// Flux and Argo CD name the manifests commit, which names the image.
-	if tag := p.img.tag(d); tag != "" {
-		return p.tags.Resolve(tag), nil
-	}
+	// Flux and Argo CD name the manifests commit, which can name the app's.
 	intents, err := p.eventsOf(d.Ref)
 	if err != nil {
 		return "", err
@@ -276,11 +278,36 @@ func (p *pending) shaOf(d model.Event) (string, error) {
 	return "", nil
 }
 
+// onlyChart reports whether two deploys run one image from other versions of a chart.
+func (p *pending) onlyChart(a, b model.Event) bool {
+	return otherChart(a, b) && p.img.tag(a) != "" && p.img.tag(a) == p.img.tag(b)
+}
+
+// commitsOf returns the commits that lie between two versions: those of the app or,
+// where only the chart differs, those of the manifests.
+func (p *pending) commitsOf(next, current model.Event, there bool) (to, from commit, err error) {
+	find := p.commitOf
+	if there && p.onlyChart(next, current) {
+		find = func(d model.Event) (commit, error) { return p.commitAt(d.Ref, d.Repo) }
+	}
+	if to, err = find(next); err == nil && there {
+		from, err = find(current)
+	}
+	return to, from, err
+}
+
 func (p *pending) commitOf(d model.Event) (commit, error) {
 	sha, err := p.shaOf(d)
-	c := commit{sha: sha, repo: d.Repo}
-	if err != nil || sha == "" {
-		return c, err
+	if err != nil {
+		return commit{}, err
+	}
+	return p.commitAt(sha, d.Repo)
+}
+
+func (p *pending) commitAt(sha, repo string) (commit, error) {
+	c := commit{sha: sha, repo: repo}
+	if sha == "" {
+		return c, nil
 	}
 	events, err := p.eventsOf(sha)
 	if err != nil {
@@ -328,6 +355,13 @@ func (p *pending) step(next model.Event, to commit, current model.Event, from co
 	}
 	if there {
 		s.Current = p.versionFrom(current, from)
+		switch {
+		case p.onlyChart(next, current):
+			note("only the chart changes, the image is %s in both", s.Next)
+			s.Current, s.Next = versionOf(current), versionOf(next)
+		case otherChart(next, current) && p.img.tag(next) != "" && p.img.tag(current) != "":
+			note("the chart changes as well, from %s to %s", chart(current), chart(next))
+		}
 		older, newer := from.sha, to.sha
 		if s.Back {
 			older, newer = newer, older
@@ -533,7 +567,7 @@ func (r *PendingReport) Headline() string {
 	n, atLeast := r.Total()
 	if len(r.Services) == 0 {
 		known := ""
-		if len(r.SameCommit) > 0 {
+		if len(r.SameCommit)+len(r.SameChart) > 0 {
 			known = " that wtc knows of"
 		}
 		return fmt.Sprintf("%s to %s: nothing to promote%s", r.From, r.To, known)
@@ -639,6 +673,9 @@ func (r *PendingReport) Markdown() string {
 	}
 	if len(r.SameCommit) > 0 {
 		fmt.Fprintf(&b, "\n%s: %s.\n", SameCommitText, markdownText.Replace(strings.Join(r.SameCommit, ", ")))
+	}
+	if len(r.SameChart) > 0 {
+		fmt.Fprintf(&b, "\n%s: %s.\n", SameChartText, markdownText.Replace(strings.Join(r.SameChart, ", ")))
 	}
 	if len(r.OnlyInTo) > 0 {
 		fmt.Fprintf(&b, "\nNot in %s: %s.\n", r.From, markdownText.Replace(strings.Join(r.OnlyInTo, ", ")))

@@ -24,6 +24,12 @@ headers (`raw/` is gitignored). Fixtures here are curated copies:
   values of the same chart version), `image_automation_up_to_date.json` and
   `image_automation_pushed.json` (the text after the first line is the commit message,
   which `messageTemplate` decides on).
+  From Flux v2.10 in a kind cluster, to link HelmReleases to commits:
+  `kustomization_changed_release.json`, `_changed_values.json` (a ConfigMap that holds a
+  release's values), `_deleted_release.json` and `_changed_release_partly.json` (a quota
+  stopped the apply halfway; the message doesn't say that `HelmRelease/apps/api` had been
+  changed), and what helm-controller sent: `helmrelease_upgrade_same_chart.json`,
+  `_upgrade_failed.json`, `_rollback.json`, `_uninstall.json`.
 - `argocd/` — notifications-controller webhook deliveries from Argo CD
   v3.4.5 (kind cluster, `argocd` namespace) driven by
   `docs/setup/argocd-notifications.yaml` against three guestbook

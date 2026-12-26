@@ -6,6 +6,13 @@ Notable changes to wtc. Format loosely follows [Keep a Changelog](https://keepac
 
 ### Added
 
+- **Flux HelmReleases know their git commit and image tag.** Two environments with the same
+  chart version and different image tags used to look the same: `wtc pending` had
+  nothing to ship, `wtc where` found the commit nowhere, and `wtc overdue` said it was never
+  deployed. wtc now takes the commit from the Kustomization that applied the release,
+  without anything to set up. Where it isn't known, `diff` and `pending` say that the
+  images aren't. It starts when the manifest of a HelmRelease first changes after the
+  update.
 - **More ways to write an image version are recognised in pull requests**: `image:` lines
   of plain manifests, and digests, alone or with a tag. Images of databases and sidecars
   are left out.

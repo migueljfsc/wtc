@@ -590,7 +590,7 @@
         "description": "When the first suspect is a deploy: the newest earlier version of that service that ran in the environment without an alert on the service beginning. Absent when there is none. Nobody checked that it was good.",
         "required": ["version", "event", "ran_ms"],
         "properties": {
-          "version": { "type": "string", "description": "Image tag, or the short revision when the deploy names no image." },
+          "version": { "type": "string", "description": "Image tag, or the short revision when the deploy names no image. For a Helm chart whose image isn't known, the chart and the commit of its manifests." },
           "event": { "$ref": "#/components/schemas/Event" },
           "ran_ms": { "type": "integer", "format": "int64", "description": "How long it ran, until the next version replaced it." }
         }
@@ -676,10 +676,12 @@
           "b_ts": { "type": "string", "format": "date-time", "nullable": true },
           "drift_seconds": { "type": "integer", "format": "int64", "nullable": true, "description": "|aTS - bTS| when both exist and differ." },
           "last_actor": { "type": "string" },
-          "in_sync": { "type": "boolean" },
+          "in_sync": { "type": "boolean", "description": "Also false when both have the same chart version and pull requests set the service's image, but which one runs isn't known." },
           "only_in": { "type": "string", "description": "Env name when deployed to exactly one side." },
           "revision_only": { "type": "boolean", "description": "Compared refs because artifact data was missing." },
           "basis": { "type": "string", "enum": ["image", "commit", "manifests", "chart"], "description": "What identifies the version. manifests: only the commit of the manifests is known, whose overlays can differ in the image. chart: only the chart's version is known, the values can differ." },
+          "a_chart": { "type": "string", "description": "Version of the Helm chart in env A, for a Flux HelmRelease. With basis image, the row is only in sync if the charts are the same, too." },
+          "b_chart": { "type": "string", "description": "Same for env B." },
           "a_clusters": { "type": "array", "items": { "$ref": "#/components/schemas/ClusterVersion" }, "description": "What each cluster runs, when those of the environment don't all run the same." },
           "b_clusters": { "type": "array", "items": { "$ref": "#/components/schemas/ClusterVersion" }, "description": "What each cluster runs, when those of the environment don't all run the same." }
         }
@@ -726,7 +728,7 @@
       },
       "PendingReport": {
         "type": "object",
-        "required": ["from", "to", "as_of", "services", "same", "same_commit", "only_in_to", "markdown"],
+        "required": ["from", "to", "as_of", "services", "same", "same_commit", "same_chart", "only_in_to", "markdown"],
         "properties": {
           "from": { "type": "string" },
           "to": { "type": "string" },
@@ -734,6 +736,7 @@
           "services": { "type": "array", "items": { "$ref": "#/components/schemas/PendingService" }, "description": "Services whose version differs, by name." },
           "same": { "type": "array", "items": { "type": "string" }, "description": "Services running the same version in both." },
           "same_commit": { "type": "array", "items": { "type": "string" }, "description": "Services on the same manifests commit in both, with images that aren't known." },
+          "same_chart": { "type": "array", "items": { "type": "string" }, "description": "Services on the same version of a Helm chart in both, with images in its values that aren't known." },
           "only_in_to": { "type": "array", "items": { "type": "string" }, "description": "Services with nothing to promote." },
           "markdown": { "type": "string", "description": "The report as text for a pull request." }
         }

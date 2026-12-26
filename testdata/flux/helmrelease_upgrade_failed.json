@@ -1,0 +1,30 @@
+{
+  "involvedObject": {
+    "kind": "HelmRelease",
+    "namespace": "apps",
+    "name": "rb",
+    "uid": "24197ec2-c0a7-4a5a-9f83-1cbb8532fcc5",
+    "apiVersion": "helm.toolkit.fluxcd.io/v2",
+    "resourceVersion": "3066"
+  },
+  "relatedObject": {
+    "kind": "HelmChart",
+    "namespace": "flux-system",
+    "name": "apps-rb",
+    "uid": "542103ad-e230-429e-914d-931f73bf65a0",
+    "apiVersion": "source.toolkit.fluxcd.io/v1",
+    "resourceVersion": "2647"
+  },
+  "severity": "error",
+  "timestamp": "2026-12-26T13:05:52Z",
+  "message": "Helm upgrade failed for release apps/rb with chart api@2.0.0: timeout waiting for: [Deployment/apps/rb status: 'InProgress']\n\nLast Helm logs:\n\n2026-12-26T13:05:37.450168417Z: preparing upgrade: {\"name\":\"rb\"}\n2026-12-26T13:05:37.451162084Z: resetting values to the chart's original version: {}\n2026-12-26T13:05:37.454767334Z: determined release apply method: {\"previous_release_apply_method\":\"ssa\",\"server_side_apply\":true}\n2026-12-26T13:05:37.475857126Z: performing update: {\"name\":\"rb\"}\n2026-12-26T13:05:37.485886917Z: creating upgraded release: {\"name\":\"rb\"}\n2026-12-26T13:05:37.492024542Z: using server-side apply for resource creation: {\"dryRun\":false,\"fieldValidationDirective\":\"Strict\",\"forceConflicts\":true}\n2026-12-26T13:05:37.492031834Z: using server-side apply for resource update: {\"dryRun\":false,\"fieldValidationDirective\":\"Strict\",\"forceConflicts\":true,\"upgradeClientSideFieldManager\":false}\n2026-12-26T13:05:37.492035167Z: checking resources for changes: {\"resources\":1}\n2026-12-26T13:05:37.495126709Z: Patched resource: {\"gvk\":\"apps/v1, Kind=Deployment\",\"name\":\"rb\",\"namespace\":\"apps\"}\n2026-12-26T13:05:52.504673633Z: warning: upgrade failed: {\"error\":{},\"name\":\"rb\"}",
+  "reason": "UpgradeFailed",
+  "action": "HelmUpgrade",
+  "metadata": {
+    "app-version": "2.0",
+    "cluster": "staging",
+    "revision": "2.0.0"
+  },
+  "reportingController": "helm-controller",
+  "reportingInstance": "helm-controller-774c675b6-r7nsr"
+}

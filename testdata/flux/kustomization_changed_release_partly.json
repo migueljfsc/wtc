@@ -1,0 +1,29 @@
+{
+  "involvedObject": {
+    "kind": "Kustomization",
+    "namespace": "flux-system",
+    "name": "apps",
+    "uid": "47aae03f-7cd2-4e1b-a9ba-7b54893e4333",
+    "apiVersion": "kustomize.toolkit.fluxcd.io/v1",
+    "resourceVersion": "4514"
+  },
+  "relatedObject": {
+    "kind": "GitRepository",
+    "namespace": "flux-system",
+    "name": "repo",
+    "uid": "808f9274-1e22-431f-bdae-c6c94256c3ec",
+    "apiVersion": "source.toolkit.fluxcd.io/v1",
+    "resourceVersion": "4523"
+  },
+  "severity": "error",
+  "timestamp": "2026-12-26T13:11:37Z",
+  "message": "HelmRelease/apps/zz2 apply failed: helmreleases.helm.toolkit.fluxcd.io \"zz2\" is forbidden: exceeded quota: hrs, requested: count/helmreleases.helm.toolkit.fluxcd.io=1, used: count/helmreleases.helm.toolkit.fluxcd.io=4, limited: count/helmreleases.helm.toolkit.fluxcd.io=4\n",
+  "reason": "ReconciliationFailed",
+  "action": "Reconcile",
+  "metadata": {
+    "cluster": "staging",
+    "revision": "main@sha1:f03bbbfac3b621586d4f6f790c1ca42b08093369"
+  },
+  "reportingController": "kustomize-controller",
+  "reportingInstance": "kustomize-controller-65cb885b7c-2mwj4"
+}

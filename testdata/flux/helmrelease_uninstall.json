@@ -1,0 +1,21 @@
+{
+  "involvedObject": {
+    "kind": "HelmRelease",
+    "namespace": "apps",
+    "name": "fast",
+    "uid": "90df45dc-4857-491a-b505-fca6bc2b9c4e",
+    "apiVersion": "helm.toolkit.fluxcd.io/v2",
+    "resourceVersion": "4362"
+  },
+  "severity": "info",
+  "timestamp": "2026-12-26T13:10:36Z",
+  "message": "Helm uninstall succeeded for release apps/fast.v2 with chart fast@1.0.0",
+  "reason": "UninstallSucceeded",
+  "action": "HelmUninstall",
+  "metadata": {
+    "cluster": "staging",
+    "revision": "1.0.0"
+  },
+  "reportingController": "helm-controller",
+  "reportingInstance": "helm-controller-774c675b6-r7nsr"
+}

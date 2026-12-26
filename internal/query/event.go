@@ -28,7 +28,7 @@ func (r *EventReport) LaterVersion() string {
 	if r.Later == nil {
 		return ""
 	}
-	return versionOf(*r.Later)
+	return labelOf(*r.Later)
 }
 
 // Reason is what the source said about a failed event, or "" when it said nothing.
@@ -116,18 +116,16 @@ func broughtBy(ctx context.Context, st *store.Store, tags *normalize.TagResolver
 	if err := p.loadCommits(of); err != nil {
 		return nil, err
 	}
-	to, err := p.commitOf(e)
+	var current model.Event
+	if previous != nil {
+		current = *previous
+	}
+	to, from, err := p.commitsOf(e, current, previous != nil)
 	if err != nil {
 		return nil, err
 	}
-	var current model.Event
-	var from commit
 	if previous != nil {
-		current = *previous
-		if from, err = p.commitOf(current); err != nil {
-			return nil, err
-		}
-		if same, _ := p.img.same(e, current); same || refsMatch(from.sha, to.sha) {
+		if p.img.again(e, current) || refsMatch(from.sha, to.sha) && !otherChart(e, current) {
 			return &PendingService{
 				Service: e.Service, Repo: to.repo, Current: p.versionFrom(current, from), Next: p.versionFrom(e, to),
 				Changes: []PendingChange{}, Complete: true, Alerts: []model.Event{}, FailedBuilds: failedBuilds(to.events),

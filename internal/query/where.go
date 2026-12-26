@@ -243,7 +243,7 @@ func addSkipped(ctx context.Context, st *store.Store, tags *normalize.TagResolve
 		}
 		applied := false
 		for _, d := range deploys {
-			applied = applied || d.Env == in.Env && (d.Artifact != "" || refsMatch(d.Ref, in.Ref))
+			applied = applied || d.Env == in.Env && (!manifestsOnly(d) || refsMatch(d.Ref, in.Ref))
 		}
 		if applied {
 			continue
@@ -268,6 +268,8 @@ func addSkipped(ctx context.Context, st *store.Store, tags *normalize.TagResolve
 		}
 		if first != nil {
 			deploys[first.ID] = *first
+		} else if slices.ContainsFunc(later, commitUnknown) {
+			r.Notes = append(r.Notes, fmt.Sprintf("Helm upgraded %s in %s after the change was merged, but that deploy's commit isn't known", in.Service, in.Env))
 		}
 	}
 	return nil

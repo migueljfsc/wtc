@@ -144,7 +144,11 @@ func lastQuiet(ctx context.Context, st *store.Store, suspect model.Event, from t
 	}
 	for _, r := range runs[1:] {
 		if !sameVersion(r.deploy, suspect) && !noisy(r) {
-			return &QuietVersion{Version: versionOf(r.deploy), Event: *withoutBody(r.deploy), RanMS: r.end.Sub(r.start).Milliseconds()}, nil
+			img, err := imagesFor(ctx, st, []model.Event{r.deploy}, time.Time{})
+			if err != nil {
+				return nil, fmt.Errorf("its image: %w", err)
+			}
+			return &QuietVersion{Version: img.label(r.deploy), Event: *withoutBody(r.deploy), RanMS: r.end.Sub(r.start).Milliseconds()}, nil
 		}
 	}
 	return nil, nil
@@ -162,7 +166,8 @@ func changesVersion(e model.Event) bool {
 
 func sameVersion(a, b model.Event) bool {
 	if a.Artifact != "" && b.Artifact != "" {
-		return a.Artifact == b.Artifact
+		// Other values of one chart are another version, too.
+		return a.Artifact == b.Artifact && (chart(a) == "" || a.Ref == b.Ref)
 	}
 	return a.Ref != "" && a.Ref == b.Ref
 }

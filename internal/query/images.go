@@ -12,6 +12,7 @@ import (
 
 	"github.com/migueljfsc/wtc/internal/ingest/enrich"
 	"github.com/migueljfsc/wtc/internal/model"
+	"github.com/migueljfsc/wtc/internal/normalize"
 	"github.com/migueljfsc/wtc/internal/store"
 )
 
@@ -47,12 +48,14 @@ type image struct {
 // imagesFor looks up what it takes to tell the images of deploys.
 func imagesFor(ctx context.Context, st *store.Store, deploys []model.Event, until time.Time) (*images, error) {
 	refs := set{}
+	charts := false
 	for _, d := range deploys {
 		if manifestsOnly(d) {
 			refs.add(short(d.Ref))
 		}
+		charts = charts || chart(d) != ""
 	}
-	if len(refs) == 0 {
+	if len(refs) == 0 && !charts {
 		return nil, nil
 	}
 	about, err := st.EventsByShortRefs(ctx, refs.sorted(), append([]model.Kind{model.KindDeploy}, commitKinds...))
@@ -93,7 +96,7 @@ func newImages(ctx context.Context, st *store.Store, events []model.Event, until
 	for _, e := range events {
 		if e.Kind == model.KindDeploy {
 			i.services.add(e.Service)
-			gitops = gitops || manifestsOnly(e)
+			gitops = gitops || manifestsOnly(e) || chart(e) != ""
 		}
 		if e.Ref != "" {
 			i.about[short(e.Ref)] = append(i.about[short(e.Ref)], e)
@@ -109,14 +112,37 @@ func newImages(ctx context.Context, st *store.Store, events []model.Event, until
 	return i, err
 }
 
-// manifestsOnly reports whether a deploy names nothing but the commit of its
-// manifests.
+// manifestsOnly reports whether a deploy names the commit of its manifests, but no
+// image. It may name a Helm chart, whose values are in the manifests.
 func manifestsOnly(d model.Event) bool {
-	return (d.Source == model.SourceFlux || d.Source == model.SourceArgoCD) && d.Artifact == "" && hexRef.MatchString(d.Ref)
+	return (d.Source == model.SourceFlux || d.Source == model.SourceArgoCD) && (d.Artifact == "" || chart(d) != "") && hexRef.MatchString(d.Ref)
 }
+
+// chart is the version of the chart that a Flux HelmRelease was deployed with, ""
+// for other deploys.
+func chart(d model.Event) string {
+	if d.Source != model.SourceFlux || digest.MatchString(d.Artifact) {
+		return ""
+	}
+	_, version, _ := strings.Cut(d.Artifact, "@")
+	return version
+}
+
+// otherChart reports whether two deploys brought other versions of a chart.
+func otherChart(a, b model.Event) bool {
+	return chart(a) != "" && chart(b) != "" && chart(a) != chart(b)
+}
+
+// commitUnknown reports whether a deploy names a chart, but not what its values are.
+func commitUnknown(d model.Event) bool { return chart(d) != "" && !manifestsOnly(d) }
 
 // tag is the image tag a deploy runs, "" when it can't be told.
 func (i *images) tag(d model.Event) string { return i.of(d).tag }
+
+// appSha is the app commit that is in the name of a deploy's image, or of its chart.
+func (i *images) appSha(tags *normalize.TagResolver, d model.Event) string {
+	return cmp.Or(tags.Resolve(i.tag(d)), tags.Resolve(d.Artifact))
+}
 
 func (i *images) of(d model.Event) image {
 	if i == nil || !manifestsOnly(d) || d.Service == "" || d.Env == "" {
@@ -234,13 +260,13 @@ func (i *images) version(d model.Event) (name, basis string) {
 		return tag, BasisImage
 	}
 	switch {
+	case chart(d) != "":
+		return d.Artifact, BasisChart
 	case manifestsOnly(d), d.Source == model.SourceFlux && digest.MatchString(d.Artifact):
 		if d.Artifact != "" {
 			return d.Artifact, BasisManifests
 		}
 		return short(d.Ref), BasisManifests
-	case d.Source == model.SourceFlux && strings.Contains(d.Artifact, "@"):
-		return d.Artifact, BasisChart
 	case d.Artifact != "":
 		return d.Artifact, BasisImage
 	case d.Ref != "":
@@ -258,10 +284,13 @@ func (i *images) same(a, b model.Event) (same bool, basis string) {
 	nameB, basisB := i.version(b)
 	if basisA == BasisImage && basisB == BasisImage {
 		if nameA == nameB {
-			return true, BasisImage
+			return !otherChart(a, b), BasisImage
 		}
 		// A tag and the full name of an image.
 		return manifestsOnly(a) != manifestsOnly(b) && sameTag(nameA, nameB), BasisImage
+	}
+	if chart(a) != "" && chart(b) != "" {
+		return !otherChart(a, b), BasisChart
 	}
 	if manifestsOnly(a) && manifestsOnly(b) {
 		return refsMatch(a.Ref, b.Ref), BasisManifests
@@ -270,6 +299,44 @@ func (i *images) same(a, b model.Event) (same bool, basis string) {
 		basisA = basisB
 	}
 	return nameA == nameB || a.Ref != "" && a.Ref == b.Ref, basisA
+}
+
+// unsure reports whether two deploys brought one version of a chart, and may still run
+// different images: pull requests set them for this service.
+func (i *images) unsure(a, b model.Event) bool {
+	same, basis := i.same(a, b)
+	return same && basis == BasisChart && i.sets(a.Service)
+}
+
+// sets reports whether any merge or push set a tag for the service.
+func (i *images) sets(service string) bool {
+	return i != nil && slices.ContainsFunc(i.relevant(service), func(parts []*bumped) bool {
+		return slices.ContainsFunc(parts, func(b *bumped) bool { return b.place.service == service && len(b.changes()) > 0 })
+	})
+}
+
+// again reports whether a deploy brought what the one before it in the same place had
+// brought already. Another commit counts as new unless both images are known.
+func (i *images) again(d, before model.Event) bool {
+	same, basis := i.same(d, before)
+	return same && (basis != BasisChart || refsMatch(d.Ref, before.Ref))
+}
+
+// label is what to call a deploy's version where another one with the same chart may be
+// named as well.
+func (i *images) label(d model.Event) string {
+	if tag := i.tag(d); chart(d) != "" && tag != "" {
+		return tag
+	}
+	return labelOf(d)
+}
+
+// labelOf is label without knowing the image.
+func labelOf(d model.Event) string {
+	if chart(d) != "" && d.Ref != "" {
+		return versionOf(d) + ", commit " + short(d.Ref)
+	}
+	return versionOf(d)
 }
 
 // sameTag reports whether two tags, or the full names of images, mean one version. A
@@ -329,6 +396,11 @@ func (i *images) clusters(deploys []model.Event) []ClusterVersion {
 	for n, d := range named {
 		name, _ := i.version(d)
 		out[n] = ClusterVersion{d.Cluster, d.ID, name, d.TS}
+	}
+	if !slices.ContainsFunc(out, func(c ClusterVersion) bool { return c.Version != out[0].Version }) {
+		for n, d := range named {
+			out[n].Version = versionOf(d) // one image, but not one chart
+		}
 	}
 	return out
 }
