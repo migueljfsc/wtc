@@ -172,6 +172,7 @@ export function useConfig() {
       return data;
     },
     staleTime: 60_000,
+    refetchInterval: (query) => (query.state.data?.relabelling ? 1_000 : false),
   });
 }
 
@@ -210,6 +211,15 @@ export async function putRules(rules: unknown[]): Promise<void> {
     body: { rules: rules as components["schemas"]["Rule"][] },
   });
   if (error) throw new Error(error.error ?? "rules rejected");
+}
+
+/** What a rule set would change about the stored events. */
+export async function previewRules(rules: unknown[]) {
+  const { data, error } = await api.POST("/api/v1/config/rules/preview", {
+    body: { rules: rules as components["schemas"]["Rule"][] },
+  });
+  if (error) throw new Error(error.error ?? "rules rejected");
+  return data;
 }
 
 export async function putTagPatterns(tagPatterns: string[]): Promise<void> {

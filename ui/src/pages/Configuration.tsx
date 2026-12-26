@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import type { components } from "@/api/schema";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -10,6 +10,7 @@ import {
   putRules,
   putImagePatterns,
   putTagPatterns,
+  previewRules,
   resetRules,
   resetImagePatterns,
   resetTagPatterns,
@@ -20,11 +21,13 @@ import {
 import { bytes, dateTime, relativeTime } from "@/lib/format";
 import { listed } from "@/lib/places";
 import { aliasRuleText, withAliasRules } from "@/lib/aliases";
+import { labelChange } from "@/lib/relabel";
 
 type Rule = components["schemas"]["Rule"];
 type Alias = components["schemas"]["Alias"];
 type ImagePattern = components["schemas"]["ImagePattern"];
 type ConfigResponse = components["schemas"]["ConfigResponse"];
+type Relabelling = components["schemas"]["Relabelling"];
 type SourceHealthRow = components["schemas"]["SourceHealth"];
 
 // ---------- shared bits ----------
@@ -447,6 +450,52 @@ function OverrideBadge({ on }: { on: boolean }) {
 
 const pretty = (v: unknown) => JSON.stringify(v, null, 2);
 
+/** A JSON list out of one of the editors. */
+function parseList(text: string, what: string): unknown[] {
+  let list: unknown;
+  try {
+    list = JSON.parse(text);
+  } catch {
+    throw new Error(`The ${what} aren’t valid JSON. Check for a missing comma or quote.`);
+  }
+  if (!Array.isArray(list)) throw new Error(`The ${what} must be a JSON list, starting with [ and ending with ].`);
+  return list;
+}
+
+const shownChanges = 12;
+
+/** What the rules in the editor would change. */
+function Preview({ run }: { run: Relabelling }) {
+  if (run.changed === 0)
+    return <p role="status">These rules change none of the {run.checked.toLocaleString()} stored events that rules can say something about.</p>;
+  const more = run.changes.length - shownChanges;
+  return (
+    <div role="status" className="space-y-3 rounded-xl bg-background p-4">
+      <p className="font-medium">
+        These rules change {run.changed.toLocaleString()} of {run.checked.toLocaleString()} stored events
+      </p>
+      <ul className="space-y-2 text-[13px]">
+        {run.changes.slice(0, shownChanges).map((c) => {
+          const { field, from, to } = labelChange(c);
+          return (
+            <li key={`${c.field} ${c.from} ${c.to}`} className="grid gap-x-4 sm:grid-cols-[9rem_1fr_auto]">
+              <span className="text-muted-foreground">{field}</span>
+              <span className="min-w-0 break-words">
+                {from && <>{from} → </>}
+                <span className="font-medium">{to}</span>
+              </span>
+              <span className="text-muted-foreground">
+                {c.events.toLocaleString()} {c.events === 1 ? "event" : "events"}
+              </span>
+            </li>
+          );
+        })}
+      </ul>
+      {more > 0 && <p className="text-[13px] text-muted-foreground">And {more} more kinds of changes.</p>}
+    </div>
+  );
+}
+
 /** Starts as the editor if there are aliases to add rules for. */
 function Normalization({ aliases }: { aliases: Alias[] }) {
   const qc = useQueryClient();
@@ -464,37 +513,34 @@ function Normalization({ aliases }: { aliases: Alias[] }) {
     setRulesText(pretty(cfg.data.rules));
     setTagsText(pretty(cfg.data.tag_patterns));
     setImagesText(pretty(imagePatterns ?? []));
+    preview.reset();
     save.reset();
     reset.reset();
     setEditing(true);
   }
 
-  // What doctor says goes by the rules, too.
-  const relabelled = () => Promise.all([qc.invalidateQueries({ queryKey: ["config"] }), qc.invalidateQueries({ queryKey: ["doctor"] })]);
+  // Rules go for all events, so every page can look different now, and again once the
+  // server is through with a long list.
+  const relabelled = () => qc.invalidateQueries();
+  const relabelling = cfg.data?.relabelling ?? false;
+  const wasRelabelling = useRef(false);
+  useEffect(() => {
+    if (wasRelabelling.current && !relabelling) void qc.invalidateQueries();
+    wasRelabelling.current = relabelling;
+  }, [relabelling, qc]);
+
+  const preview = useMutation({ mutationFn: async () => previewRules(parseList(rulesText, "rules")) });
 
   const save = useMutation({
     mutationFn: async () => {
-      let rules: unknown, tags: unknown, images: unknown;
-      try {
-        rules = JSON.parse(rulesText);
-      } catch {
-        throw new Error("The rules aren’t valid JSON. Check for a missing comma or quote.");
-      }
-      try {
-        tags = JSON.parse(tagsText);
-      } catch {
-        throw new Error("The tag patterns aren’t valid JSON. Check for a missing comma or quote.");
-      }
-      try {
-        images = JSON.parse(imagesText);
-      } catch {
-        throw new Error("The image patterns aren’t valid JSON. Check for a missing comma or quote.");
-      }
-      if (!Array.isArray(rules) || !Array.isArray(tags) || !Array.isArray(images))
-        throw new Error("Rules, tag patterns and image patterns must each be a JSON list, starting with [ and ending with ].");
-      await putRules(rules);
-      await putTagPatterns(tags as string[]);
-      if (imagePatterns && JSON.stringify(images) !== JSON.stringify(imagePatterns)) await putImagePatterns(images);
+      const rules = parseList(rulesText, "rules");
+      const tags = parseList(tagsText, "tag patterns");
+      const images = parseList(imagesText, "image patterns");
+      // What is saved here no longer follows the config file, so only what was edited is.
+      const edited = (now: unknown, before: unknown) => JSON.stringify(now) !== JSON.stringify(before);
+      if (edited(rules, cfg.data?.rules)) await putRules(rules);
+      if (edited(tags, cfg.data?.tag_patterns)) await putTagPatterns(tags as string[]);
+      if (imagePatterns && edited(images, imagePatterns)) await putImagePatterns(images);
     },
     // Rules are saved first, so they may be in place even when this fails.
     onSettled: relabelled,
@@ -520,7 +566,7 @@ function Normalization({ aliases }: { aliases: Alias[] }) {
       <div className="space-y-4">
         <div>
           <h3 className="mb-2 font-semibold">Inference rules</h3>
-          <Textarea autoFocus={aliases.length > 0} aria-label="Inference rules" className="bg-background" rows={12} value={rulesText} onChange={(e) => setRulesText(e.target.value)} />
+          <Textarea autoFocus={aliases.length > 0} aria-label="Inference rules" className="bg-background" rows={12} value={rulesText} onChange={(e) => { setRulesText(e.target.value); preview.reset(); }} />
         </div>
         <div>
           <h3 className="mb-2 font-semibold">Tag patterns</h3>
@@ -540,11 +586,16 @@ function Normalization({ aliases }: { aliases: Alias[] }) {
             <Textarea aria-label="Image patterns" className="bg-background" rows={4} value={imagesText} onChange={(e) => setImagesText(e.target.value)} />
           </div>
         )}
+        {preview.data && <Preview run={preview.data} />}
+        {preview.error && <p role="alert" className="text-failed">{(preview.error as Error).message}</p>}
         {save.error && <p role="alert" className="text-failed">{(save.error as Error).message}</p>}
         {reset.error && <p role="alert" className="text-failed">The rules weren’t reset: {(reset.error as Error).message}</p>}
-        <div className="flex gap-2">
+        <div className="flex flex-wrap gap-2">
           <Button size="sm" onClick={() => save.mutate()} disabled={save.isPending}>
             {save.isPending ? "Saving…" : "Save rules"}
+          </Button>
+          <Button size="sm" variant="secondary" onClick={() => preview.mutate()} disabled={preview.isPending}>
+            {preview.isPending ? "Checking…" : "See what changes"}
           </Button>
           <Button size="sm" variant="ghost" onClick={() => setEditing(false)}>
             Cancel
@@ -560,8 +611,8 @@ function Normalization({ aliases }: { aliases: Alias[] }) {
           </Button>
         </div>
         <p className="text-[13px] text-muted-foreground">
-          Saved rules replace those of the config file. They apply to the next event that arrives, without a
-          restart.
+          Saved rules replace those of the config file. They apply to stored events as well as to new ones,
+          without a restart. Image patterns apply to pull requests that are read from now on.
         </p>
       </div>
     );
@@ -569,6 +620,11 @@ function Normalization({ aliases }: { aliases: Alias[] }) {
 
   return (
     <div className="space-y-4">
+      {relabelling && (
+        <p role="status" className="text-muted-foreground">
+          The rules are being applied to the stored events. Until that’s done, some still have their old labels.
+        </p>
+      )}
       <div className="flex items-center justify-between">
         <div className="flex items-center gap-2">
           <h3 className="font-semibold">Inference rules ({cfg.data.rules.length})</h3>

@@ -418,11 +418,28 @@ export interface paths {
             cookie?: never;
         };
         get?: never;
-        /** Replace the inference rules (validated, persisted, hot-reloaded). */
+        /** Replace the inference rules (validated, persisted, hot-reloaded). They go for stored events as well. */
         put: operations["putRules"];
         post?: never;
         /** Drop the rules override; revert to the YAML baseline. */
         delete: operations["resetRules"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/config/rules/preview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** What a rule set would change about the stored events. Nothing is saved. */
+        post: operations["previewRules"];
+        delete?: never;
         options?: never;
         head?: never;
         patch?: never;
@@ -616,7 +633,7 @@ export interface components {
             facts_recorded: boolean;
             facts?: components["schemas"]["RuleFacts"];
             traces?: components["schemas"]["FieldTrace"][];
-            /** @description Caveats — unrecorded facts, rules drift since ingest. */
+            /** @description Caveats — unrecorded facts, values from an earlier delivery. */
             notes?: string[];
         };
         /** @description The ingest-time facts the rules engine matched against (recorded, redacted). */
@@ -638,10 +655,20 @@ export interface components {
             env_label?: string;
             paths?: string[];
             paths_truncated?: boolean;
-            /** @description Environments and services that changed files name themselves, by file (see image_patterns). */
-            named?: {
-                [key: string]: components["schemas"]["Place"][];
-            };
+            /** @description Image versions that the changed files set, as the files say it. */
+            image_bumps?: components["schemas"]["ImageBump"][];
+        };
+        ImageBump: {
+            file?: string;
+            old?: string;
+            /** @description Empty: the file changed, and what it sets can't be told. */
+            new: string;
+            /** @description Only if the file names it. */
+            env?: string;
+            /** @description Only if the file names it. */
+            service?: string;
+            /** @description The image's name, where it decides whether the version counts. */
+            image?: string;
         };
         WhereEnv: {
             env: string;
@@ -917,7 +944,7 @@ export interface components {
         Alias: {
             /** @description The name that it's deployed under. */
             service: string;
-            /** @description What the current rules call it in the repo. */
+            /** @description Its name in the repo. */
             called: string;
             repo: string;
             /** @description Where the builds and merges come from, such as github. */
@@ -1312,6 +1339,26 @@ export interface components {
             /** @description Separate unauthenticated /metrics listener address; "" = not open. */
             listen: string;
         };
+        Relabelling: {
+            /** @description Stored events that rules can say something about. */
+            checked: number;
+            changed: number;
+            /** @description Those that stay as they are, because a rule fails for them. */
+            failed: number;
+            changes: components["schemas"]["LabelChange"][];
+        };
+        LabelChange: {
+            /** @description env, cluster, namespace, service, kind, actor, owner, or images: which image versions of pull requests count, and where. */
+            field: string;
+            /** @description Empty: nothing. Names of several places are joined by a comma. */
+            from: string;
+            to: string;
+            events: number;
+            example: {
+                id: string;
+                title: string;
+            };
+        };
         /** @description Effective config: live-editable normalization (rules, tag_patterns, image_patterns) plus the redacted static snapshot of server/storage/auth/sources/jobs. Secrets are constant "********" masks — values never leave the server. */
         ConfigResponse: {
             server: components["schemas"]["ConfigServer"];
@@ -1338,6 +1385,8 @@ export interface components {
             tag_patterns_overridden: boolean;
             image_patterns: components["schemas"]["ImagePattern"][];
             image_patterns_overridden: boolean;
+            /** @description true while stored events still have the labels of other rules. */
+            relabelling: boolean;
         };
         /** @description A way to write an image version in the files of a pull request, on top of the built-in ones. Has one of key, regex and path. */
         ImagePattern: {
@@ -2144,6 +2193,35 @@ export interface operations {
                     "application/json": components["schemas"]["ConfigResponse"];
                 };
             };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+        };
+    };
+    previewRules: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    rules: components["schemas"]["Rule"][];
+                };
+            };
+        };
+        responses: {
+            /** @description The changes, most common first. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Relabelling"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
             401: components["responses"]["Unauthorized"];
             403: components["responses"]["Forbidden"];
         };
