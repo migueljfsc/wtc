@@ -115,7 +115,7 @@ export function ServiceLines({ rows, subRows, expandable, expanded, onToggle, ..
               <>
                 <span className="font-semibold">{row.service || "No service"}</span>
                 <span className="min-w-0 truncate text-[13px] text-muted-foreground sm:block">
-                  {row.differs ? "Differs between clusters" : row.running ? titleOf(row.running) : row.service ? "Not deployed yet" : ""}
+                  {row.differs ? "Differs between clusters" : row.running ? titleOf(row.running) : row.removed ? "Removed" : row.service ? "Not deployed yet" : ""}
                 </span>
               </>
             );
@@ -155,7 +155,7 @@ export function ServiceLines({ rows, subRows, expandable, expanded, onToggle, ..
                       <div className="flex min-w-0 cursor-default items-baseline gap-x-2 pr-5 pl-5 text-[13px] text-muted-foreground sm:block sm:pt-3">
                         <span className="font-medium text-foreground">{sub.label}</span>{" "}
                         <span className="min-w-0 truncate sm:block">
-                          {sub.row.running ? titleOf(sub.row.running) : "No deploy in this time range"}
+                          {sub.row.running ? titleOf(sub.row.running) : sub.row.removed ? "Removed" : "No deploy in this time range"}
                         </span>
                       </div>
                       <Line row={sub.row} width={width} plain {...shared} />
@@ -239,9 +239,13 @@ function Line({ row, width, plain = false, from, to, titleOf, ranks, matches, ho
   const others = spread(row.others.map((e) => ({ x: px(Date.parse(e.ts)), keep: ranks.has(e.id), e })), 12);
   const firing = row.alerts.filter((a) => a.open);
 
-  // A title runs until the next version. A failed deploy didn't bring one.
+  // A title runs until the next version, or a removal. A failed deploy didn't bring one.
   const landed = groups.map((g) => g.some((m) => !m.d.failed));
-  const roomAfter = (i: number) => (groups.find((_, j) => j > i && landed[j])?.[0].x ?? width) - (i < 0 ? 0 : groups[i][0].x);
+  const gone = row.others.filter((e) => e.kind === "removal" && e.status === "succeeded").map((e) => px(Date.parse(e.ts)));
+  const roomAfter = (i: number) => {
+    const start = i < 0 ? 0 : groups[i][0].x;
+    return Math.min(groups.find((_, j) => j > i && landed[j])?.[0].x ?? width, gone.find((x) => x > start) ?? width) - start;
+  };
   const title = (key: string, x: number, room: number, cell: Cell | Event, text = titleOf(cell)) =>
     room < TITLE_ROOM ? null : (
       <span

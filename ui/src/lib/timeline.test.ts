@@ -47,6 +47,42 @@ test("a rollout to several clusters is one dot, a second deploy of it is another
   assert.deepEqual(row.deploys.map((d) => d.events.length), [2, 1]);
 });
 
+test("what was removed no longer runs", () => {
+  const removal = (h: number, o: Partial<TimelineEvent> = {}) => ev({ h, kind: "removal", source: "flux", artifact: "api@2.0.0", ...o });
+  const chart = { source: "flux", artifact: "api@2.0.0" };
+  const running = (events: TimelineEvent[], more = {}) => rowsOf(events, more)[0].running?.artifact;
+
+  assert.equal(running([ev({ h: 1, ...chart }), removal(2)]), undefined);
+  assert.equal(running([ev({ h: 1, ...chart }), removal(2), ev({ h: 3, ...chart, artifact: "api@2.1.0" })]), "api@2.1.0");
+  assert.equal(running([ev({ h: 1, ...chart }), removal(2, { status: "failed" })]), "api@2.0.0");
+  // Another release of the same service.
+  assert.equal(running([ev({ h: 1, ...chart }), removal(2, { artifact: "api-cache@7.0.0" })]), "api@2.0.0");
+  // In one of two clusters.
+  assert.equal(running([ev({ h: 1, ...chart, cluster: "eu" }), ev({ h: 1, ...chart, artifact: "api@2.1.0", cluster: "us" }), removal(2, { cluster: "us" })]), "api@2.0.0");
+  // By hand, whatever it was.
+  assert.equal(running([ev({ h: 1, artifact: img("a") }), removal(2, { source: "helm", artifact: "" })]), undefined);
+
+  assert.equal(running([ev({ h: 1, artifact: img("a") }), removal(2)]), undefined);
+  // The Kustomization of the service is still there.
+  assert.equal(rowsOf([ev({ h: 1, source: "flux", ref: "a".repeat(40) }), removal(2)])[0].running?.ref, "a".repeat(40));
+
+  const before = [{ service: "api", cells: { prod: { artifact: "api@2.0.0", ts: at(-9) } } }];
+  assert.equal(running([removal(2)], { before }), undefined);
+  assert.equal(running([removal(2, { artifact: "api-cache@7.0.0" })], { before }), "api@2.0.0");
+
+  const [row] = rowsOf([ev({ h: 1, ...chart }), removal(2)]);
+  assert.deepEqual([row.deploys.length, row.others.length, row.removed], [1, 1, true]);
+  assert.equal(rowsOf([ev({ h: 1, ...chart })])[0].removed, false);
+});
+
+test("a day can be about removals", () => {
+  const gone = ev({ h: 2, kind: "removal", service: "web" });
+  assert.equal(daySummary([gone], "prod"), "web removed from prod");
+  assert.equal(daySummary([ev({ h: 1 }), gone], "prod"), "api deployed to prod; web removed");
+  assert.equal(whatHappened(gone), "Removed from prod");
+  assert.equal(whatHappened({ ...gone, status: "failed" }), "Removal from prod failed");
+});
+
 test("a failed deploy never counts as running", () => {
   const [row] = rowsOf([
     ev({ h: 1, artifact: img("a") }),

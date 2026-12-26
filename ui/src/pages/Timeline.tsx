@@ -145,7 +145,7 @@ export function Timeline() {
         alerts: [],
         before: label === where ? (start.data?.services ?? []).filter((s) => s.service === row.service) : [],
         env: where, from, to, now,
-      })[0] ?? { ...row, deploys: [], others: [], alerts: [], before: undefined, running: undefined },
+      })[0] ?? { ...row, deploys: [], others: [], alerts: [], before: undefined, running: undefined, removed: false },
     });
     const here = deploys.data?.events ?? [];
     return [

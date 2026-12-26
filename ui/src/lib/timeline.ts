@@ -29,7 +29,7 @@ export interface TimelineEvent {
 
 const DEPLOYS = ["deploy", "rollback"];
 /** What the lines are drawn from; builds and merges have no environment. */
-export const LINE_KINDS = [...DEPLOYS, "config_change", "infra_change", "manual"];
+export const LINE_KINDS = [...DEPLOYS, "removal", "config_change", "infra_change", "manual"];
 
 const time = (e: { ts: string }) => Date.parse(e.ts);
 
@@ -84,13 +84,15 @@ export interface ServiceRow<E extends TimelineEvent = TimelineEvent> {
   /** Empty for alerts and changes that name no service. */
   service: string;
   deploys: Deploy<E>[];
-  /** Config, infrastructure and manual changes. */
+  /** Config, infrastructure and manual changes, and removals. */
   others: E[];
   alerts: AlertSpan<E>[];
   /** What already ran when the period began. */
   before?: Cell;
   /** What runs at the end of it. */
   running?: Cell;
+  /** Nothing does, because it was removed. */
+  removed: boolean;
   clusters: string[];
   /** Did its clusters end up on different versions? */
   differs: boolean;
@@ -123,6 +125,20 @@ function deploysOf<E extends TimelineEvent>(events: E[]): Deploy<E>[] {
   return out;
 }
 
+const chartName = (artifact = "") => (artifact.includes("@") ? artifact.split("@")[0] : "");
+
+/**
+ * Whether a removal ended what a deploy brought. A service can consist of several Flux
+ * objects, which the chart's name tells apart; others remove all of it.
+ */
+function removes(removal: TimelineEvent, deploy: Cell & { cluster?: string }): boolean {
+  if (removal.status !== "succeeded" || time(removal) < time(deploy)) return false;
+  if (removal.cluster && deploy.cluster && removal.cluster !== deploy.cluster) return false;
+  const chart = chartName(deploy.artifact);
+  const notFlux = !!deploy.artifact && !chart;
+  return removal.source !== "flux" || notFlux || chartName(removal.artifact) === chart;
+}
+
 export function serviceRows<E extends TimelineEvent>({ events, alerts, before, env, from, to, now }: {
   events: E[];
   alerts: E[];
@@ -152,7 +168,10 @@ export function serviceRows<E extends TimelineEvent>({ events, alerts, before, e
   const rows = [...groups].map(([service, g]): ServiceRow<E> => {
     const inOrder = [...g.events].sort((a, b) => time(a) - time(b));
     const deploys = inOrder.filter((e) => DEPLOYS.includes(e.kind));
-    const landed = deploys.filter((e) => e.status === "succeeded");
+    const removals = inOrder.filter((e) => e.kind === "removal");
+    const stays = (d: Cell & { cluster?: string }) => !removals.some((r) => removes(r, d));
+    const landed = deploys.filter((e) => e.status === "succeeded" && stays(e));
+    const running = landed[landed.length - 1] ?? (g.before && stays(g.before) ? g.before : undefined);
     const perCluster = new Map(landed.map((e) => [e.cluster ?? "", e]));
     return {
       service,
@@ -160,7 +179,8 @@ export function serviceRows<E extends TimelineEvent>({ events, alerts, before, e
       others: inOrder.filter((e) => !DEPLOYS.includes(e.kind)),
       alerts: g.alerts.sort((a, b) => a.start - b.start),
       before: g.before,
-      running: landed[landed.length - 1] ?? g.before,
+      running,
+      removed: !running && removals.some((r) => r.status === "succeeded"),
       clusters: [...new Set(deploys.map((e) => e.cluster).filter((c): c is string => !!c))].sort(),
       differs: [...perCluster.values()].some((a, i, all) => all.slice(i + 1).some((b) => !sameDeploy(a, b))),
     };
@@ -253,17 +273,20 @@ export function timelineTitle(rows: ServiceRow[], env: string, more = false): st
 export function daySummary(events: TimelineEvent[], env: string): string {
   const landed = events.filter((e) => DEPLOYS.includes(e.kind) && e.env === env && e.status === "succeeded" && e.service);
   const services = [...new Set(landed.map((e) => e.service!))];
-  if (services.length === 0) return `Nothing new in ${env}`;
-  return `${listed(services)} deployed to ${env}`;
+  const gone = events.filter((e) => e.kind === "removal" && e.env === env && e.status === "succeeded" && e.service);
+  const removed = listed([...new Set(gone.map((e) => e.service!))]);
+  if (services.length === 0) return removed ? `${removed} removed from ${env}` : `Nothing new in ${env}`;
+  return `${listed(services)} deployed to ${env}${removed && `; ${removed} removed`}`;
 }
 
-/** [done, failed, under way], with the place added where "@" is. */
+/** [done, failed, under way], with the place added where "@", ">" or "<" is. */
 const PHRASES: Record<string, [string, string, string]> = {
   build: ["Built@", "Build@ failed", "Building@"],
   merge: ["Merged@", "Merge@ failed", "Merging@"],
   push: ["Pushed@", "Push@ failed", "Pushing@"],
   deploy: ["Deployed>", "Deploy> failed", "Deploying>"],
   rollback: ["Rolled back@", "Rollback@ failed", "Rolling back@"],
+  removal: ["Removed<", "Removal< failed", "Removing<"],
   config_change: ["Config changed@", "Config change@ failed", "Changing config@"],
   infra_change: ["Infra changed@", "Infra change@ failed", "Changing infra@"],
   manual: ["Changed by hand@", "Manual change@ failed", "Manual change@ under way"],
@@ -279,7 +302,7 @@ export function whatHappened(e: TimelineEvent): string {
     : e.status === "started" ? underway
     : done;
   const envs = listed(envsOf(e));
-  return text.replace("@", envs && ` in ${envs}`).replace(">", envs && ` to ${envs}`);
+  return text.replace("@", envs && ` in ${envs}`).replace(">", envs && ` to ${envs}`).replace("<", envs && ` from ${envs}`);
 }
 
 interface EventFilter {

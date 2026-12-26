@@ -506,8 +506,11 @@ export interface components {
             ingested_at: string;
             /** @enum {string} */
             source: "github" | "flux" | "argocd" | "helm" | "terraform" | "manual" | "generic" | "alertmanager";
-            /** @enum {string} */
-            kind: "build" | "merge" | "push" | "deploy" | "config_change" | "infra_change" | "rollback" | "alert" | "manual";
+            /**
+             * @description removal: what a deploy brought was taken away again; ref and artifact say what ran until then.
+             * @enum {string}
+             */
+            kind: "build" | "merge" | "push" | "deploy" | "config_change" | "infra_change" | "rollback" | "removal" | "alert" | "manual";
             /** @enum {string} */
             status: "started" | "succeeded" | "failed" | "degraded" | "unknown";
             /** @description Empty string means unmapped (surfaced by doctor). */
@@ -832,6 +835,7 @@ export interface components {
             failures?: components["schemas"]["Event"][];
             infra_changes: number;
             rollbacks: number;
+            removals: number;
             /** @description Events that should have an env and don't. Builds, merges and pushes don't count. */
             unmapped: number;
             top_actors?: components["schemas"]["ActorCount"][];
