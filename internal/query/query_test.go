@@ -322,6 +322,60 @@ func TestHandoffDigest(t *testing.T) {
 	}
 }
 
+// A deploy that Flux tries again and again counts once, when it began. Whoever takes over
+// hears of it for as long as it goes on.
+func TestHandoffNamesWhatStillFails(t *testing.T) {
+	h := newHistory(t)
+	retried := func(title, last string, muts ...func(*model.Event)) func(*model.Event) {
+		return func(e *model.Event) {
+			e.Status, e.Title, e.Payload = model.StatusFailed, title, `{"message":"timeout","attempts":9,"last_attempt":"`+last+`"}`
+			for _, m := range muts {
+				m(e)
+			}
+		}
+	}
+	h.deploy("api", "prod", "aaaaaaa", 30, retried("api, 9 times", "2026-07-20T11:58:00Z"))
+	h.deploy("web", "prod", "bbbbbbb", 40, retried("web, 9 times", "2026-07-18T21:00:00Z")) // it stopped long ago
+	h.deploy("shop", "prod", "eeeeeee", 30, retried("shop, 9 times", "2026-07-20T10:00:00Z"))
+	h.deploy("shop", "staging", "fffffff", 1)
+	h.deploy("mail", "prod", "1111111", 30, retried("mail, 9 times", "2026-07-20T10:00:00Z")) // repaired
+	h.deploy("mail", "prod", "2222222", 1)
+	h.deploy("jobs", "prod", "3333333", 30, retried("jobs, 9 times", "2026-07-20T10:00:00Z")) // another version broke as well
+	h.deploy("jobs", "prod", "4444444", 1, retried("jobs, 5 times", "2026-07-20T11:58:00Z"))
+	h.deploy("old", "prod", "5555555", 30, retried("old, 9 times", "2026-07-20T10:00:00Z")) // deleted
+	h.remove("old", "prod", 1)
+	h.deploy("orders", "prod", "6666666", 30, retried("orders, 9 times", "2026-07-20T10:00:00Z")) // rolled back every time
+	h.deploy("orders", "prod", "7777777", 29.9)
+	nowhere := func(e *model.Event) { e.Service = "" }
+	h.deploy("", "prod", "8888888", 30, retried("unknown, 9 times", "2026-07-20T10:00:00Z", nowhere))
+	h.deploy("", "prod", "9999999", 1, nowhere)
+	in := func(cluster string) func(*model.Event) { return func(e *model.Event) { e.Cluster = cluster } }
+	h.deploy("eu", "prod", "aaaaaa1", 30, retried("eu, 9 times", "2026-07-20T10:00:00Z", in("prod-eu")))
+	h.deploy("eu", "prod", "aaaaaa2", 1, in("prod-us"))
+	h.deploy("cart", "prod", "ccccccc", 2, retried("cart, 9 times", "2026-07-20T11:58:00Z"))
+	h.deploy("api", "pr-7", "ddddddd", 30, retried("preview, 9 times", "2026-07-20T11:58:00Z"))
+	r, err := Handoff(t.Context(), h.st, pnow.Add(-8*time.Hour), model.Previews{"pr-*"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	titles := func(events []model.Event) (out []string) {
+		for _, e := range events {
+			out = append(out, e.Title)
+		}
+		slices.Sort(out)
+		return out
+	}
+	if got := titles(r.Failures); !slices.Equal(got, []string{"cart, 9 times", "jobs, 5 times"}) || r.DeploysByEnv["prod"].Total != 5 {
+		t.Errorf("in the window: %q, %+v", got, r.DeploysByEnv)
+	}
+	if got := titles(r.StillFailing); !slices.Equal(got, []string{"api, 9 times", "eu, 9 times", "orders, 9 times", "shop, 9 times", "unknown, 9 times"}) || r.StillFailing[0].Payload != "" {
+		t.Errorf("from before: %q, %+v", got, r.StillFailing)
+	}
+	if md, slack := r.Markdown(), r.SlackText(); !strings.Contains(md, "### Still failing\n\n- [prod] ") || !strings.Contains(md, " times (since ") || !strings.Contains(slack, "*Still failing*\n• [prod] ") {
+		t.Errorf("%s\n%s", md, slack)
+	}
+}
+
 // A busy window holds more events than one page of a listing.
 func TestHandoffCountsWholeWindow(t *testing.T) {
 	st, err := store.Open(filepath.Join(t.TempDir(), "wtc.db"))

@@ -16,7 +16,7 @@ func testReleases(t *testing.T, s *Store) {
 	at := time.Date(2026, 12, 26, 13, 0, 0, 0, time.UTC)
 	api := model.Release{
 		Cluster: "prod", Namespace: "apps", Name: "api", Kustomization: "flux-system/apps",
-		Applied: "a", Values: "b", AppliedAt: at, Waiting: 2, Chart: "e", Last: "c", Running: "d",
+		Applied: "a", Values: "b", AppliedAt: at, Prior: "f", PriorAt: at.Add(-time.Minute), Waiting: 2, Chart: "e", Last: "c", Running: "d",
 		Early: "id-1", EarlyAt: at.Add(time.Second), EarlyFailed: true,
 	}
 
@@ -41,6 +41,53 @@ func testReleases(t *testing.T, s *Store) {
 	}
 	if rs, err := s.ReleasesOf(ctx, "prod", "flux-system/apps"); err != nil || len(rs) != 0 {
 		t.Errorf("after deleting: %+v, %v", rs, err)
+	}
+}
+
+func TestRecentByKey(t *testing.T)   { testRecentByKey(t, openTestStore(t)) }
+func TestPGRecentByKey(t *testing.T) { testRecentByKey(t, openTestPG(t)) }
+
+func testRecentByKey(t *testing.T, s *Store) {
+	at := time.Date(2026, 12, 26, 13, 0, 0, 0, time.UTC)
+	for i, key := range []string{"flux:shop/api:a", "flux:shop/api:b", "flux:shop/api:c", "flux:shop/api-cache:a", "flux:shop/api:late"} {
+		if _, _, err := s.Ingest(t.Context(), testEvent(key, at.Add(time.Duration(i)*time.Minute))); err != nil {
+			t.Fatal(err)
+		}
+	}
+	found, err := s.RecentByKey(t.Context(), "flux:shop/api:", at.Add(3*time.Minute), 2)
+	if err != nil || len(found) != 2 || found[0].DedupKey != "flux:shop/api:c" || found[1].DedupKey != "flux:shop/api:b" {
+		t.Errorf("%+v, %v", found, err)
+	}
+}
+
+func TestRetriedSince(t *testing.T)   { testRetriedSince(t, openTestStore(t)) }
+func TestPGRetriedSince(t *testing.T) { testRetriedSince(t, openTestPG(t)) }
+
+func testRetriedSince(t *testing.T, s *Store) {
+	since := time.Date(2026, 12, 26, 13, 0, 0, 0, time.UTC)
+	for key, e := range map[string]struct {
+		began, last time.Duration
+		status      model.Status
+	}{
+		"goes on":          {-time.Hour, time.Minute, model.StatusFailed},
+		"longer":           {-2 * time.Hour, time.Second, model.StatusFailed},
+		"stopped":          {-time.Hour, -time.Minute, model.StatusFailed},
+		"began afterwards": {time.Minute, time.Hour, model.StatusFailed},
+		"a rollback":       {-time.Hour, time.Minute, model.StatusSucceeded},
+		"tried once":       {-time.Hour, 0, model.StatusFailed},
+	} {
+		if _, _, err := s.Ingest(t.Context(), testEvent(key, since.Add(e.began), func(ev *model.Event) {
+			ev.Kind, ev.Status, ev.Payload = model.KindDeploy, e.status, `{"message":"x"}`
+			if e.last != 0 {
+				ev.Payload = `{"attempts":2,"last_attempt":"` + since.Add(e.last).Format(time.RFC3339) + `"}`
+			}
+		})); err != nil {
+			t.Fatal(err)
+		}
+	}
+	found, err := s.RetriedSince(t.Context(), since)
+	if err != nil || len(found) != 2 || found[0].DedupKey != "goes on" || found[1].DedupKey != "longer" {
+		t.Errorf("%+v, %v", found, err)
 	}
 }
 

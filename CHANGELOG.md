@@ -23,6 +23,10 @@ Notable changes to wtc. Format loosely follows [Keep a Changelog](https://keepac
   finds it. It used to be a failed deploy, and undoing it another deploy.
 - **A Kustomization that stays broken is one failed deploy**, not one for every commit that
   somebody merges meanwhile. `wtc where` and the portal say whether a commit repaired it.
+- **A HelmRelease that Flux keeps retrying is one failed deploy** and one notification, not
+  one every few minutes. The entry says how often it was tried, `wtc show` and the portal
+  when it was last and whether the reason changed, and `wtc handoff` names what broke
+  before its period and still fails. See `docs/setup/flux.md`.
 - The board calls a change that has no pull request by its commit message, not by its build
   or deploy.
 - New commits in a GitRepository or another Flux source are no deploys.
@@ -53,6 +57,9 @@ Notable changes to wtc. Format loosely follows [Keep a Changelog](https://keepac
   finds both, `wtc show` and `pending` list what changed in the chart, and `diff` no longer
   calls two environments different that only have the same chart version from another commit
   and run the same image. See `docs/setup/flux.md`.
+- **A fix is no longer listed as failed because it landed during a retry.** The attempt that
+  was still under way failed for the version before, but was recorded with the commit of the
+  fix.
 - Flux objects whose source is pinned to a commit have that commit, and `wtc where` finds
   them.
 - With more than 500 previews, `prod` and `staging` no longer vanish from the portal's

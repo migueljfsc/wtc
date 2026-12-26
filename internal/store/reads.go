@@ -118,32 +118,50 @@ WHERE source = ? AND ts >= ? AND payload LIKE '%"changes":[%'
 ORDER BY ts, id`, string(model.SourceFlux), model.FormatTS(since))
 }
 
+// RetriedSince returns the deploys that failed before a moment and were tried again after
+// it, newest first.
+func (s *Store) RetriedSince(ctx context.Context, since time.Time) ([]model.Event, error) {
+	found, err := s.queryEvents(ctx, `
+SELECT `+eventColumns+` FROM events
+WHERE kind = ? AND ts < ? AND status = ? AND payload LIKE '%"last_attempt":"%'
+ORDER BY ts DESC, id DESC`, string(model.KindDeploy), model.FormatTS(since), string(model.StatusFailed))
+	return slices.DeleteFunc(found, func(e model.Event) bool { return e.Attempts().Last.Before(since) }), err
+}
+
 // LatestByKey returns the latest event up to a moment whose dedup key begins with
 // prefix, nil when there is none.
 func (s *Store) LatestByKey(ctx context.Context, prefix string, until time.Time) (*model.Event, error) {
-	return s.oneByKey(ctx, prefix, `ts <= ? ORDER BY ts DESC, id DESC`, until)
+	return first(s.RecentByKey(ctx, prefix, until, 1))
+}
+
+// RecentByKey is LatestByKey for more than one, newest first.
+func (s *Store) RecentByKey(ctx context.Context, prefix string, until time.Time, limit int) ([]model.Event, error) {
+	return s.byKey(ctx, prefix, `ts <= ? ORDER BY ts DESC, id DESC`, until, limit)
 }
 
 // FirstByKey returns the first event since a moment whose dedup key begins with
 // prefix, nil when there is none.
 func (s *Store) FirstByKey(ctx context.Context, prefix string, since time.Time) (*model.Event, error) {
-	return s.oneByKey(ctx, prefix, `ts >= ? ORDER BY ts, id`, since)
+	return first(s.byKey(ctx, prefix, `ts >= ? ORDER BY ts, id`, since, 1))
 }
 
-func (s *Store) oneByKey(ctx context.Context, prefix, when string, at time.Time) (*model.Event, error) {
+func first(found []model.Event, err error) (*model.Event, error) {
+	if err != nil || len(found) == 0 {
+		return nil, err
+	}
+	return &found[0], nil
+}
+
+func (s *Store) byKey(ctx context.Context, prefix, when string, at time.Time, limit int) ([]model.Event, error) {
 	collate := ""
 	if s.dialect == dialectPostgres {
 		collate = ` COLLATE "C"` // byte order; the database's own may skip punctuation
 	}
 	last := len(prefix) - 1
-	found, err := s.queryEvents(ctx, `
+	return s.queryEvents(ctx, `
 SELECT `+eventColumns+` FROM events
-WHERE dedup_key`+collate+` >= ? AND dedup_key`+collate+` < ? AND `+when+` LIMIT 1`,
-		prefix, prefix[:last]+string(prefix[last]+1), model.FormatTS(at))
-	if err != nil || len(found) == 0 {
-		return nil, err
-	}
-	return &found[0], nil
+WHERE dedup_key`+collate+` >= ? AND dedup_key`+collate+` < ? AND `+when+` LIMIT ?`,
+		prefix, prefix[:last]+string(prefix[last]+1), model.FormatTS(at), limit)
 }
 
 // ImageBumps returns the merges and pushes that set image tags, oldest first. A

@@ -72,6 +72,16 @@ func printEvent(out io.Writer, r *query.EventReport) error {
 		line("\nWhy it %s", map[model.Status]string{model.StatusFailed: "failed", model.StatusDegraded: "is degraded"}[e.Status])
 		line("  %s", strings.ReplaceAll(cmp.Or(r.Reason, "The source gave no reason."), "\n", "\n  "))
 	}
+	if r.LastAttempt != nil {
+		did, because := "Done", ""
+		if e.Status.Broken() {
+			did = "Tried"
+		}
+		if r.LastReason != "" {
+			because = ", when it failed because\n  " + strings.ReplaceAll(r.LastReason, "\n", "\n  ")
+		}
+		line("\n%s %d times, the last at %s%s", did, r.Attempts, localTime(*r.LastAttempt), because)
+	}
 	if len(r.Changed) > 0 {
 		line("\nChanged there")
 		for _, c := range r.Changed {

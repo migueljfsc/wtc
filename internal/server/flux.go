@@ -1,9 +1,7 @@
 package server
 
 import (
-	"cmp"
 	"context"
-	"fmt"
 	"net/http"
 	"slices"
 	"strings"
@@ -47,6 +45,9 @@ func (s *Server) handleIngestFlux(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	fe.Tags = s.tags.Load()
+	// Two deliveries about one object must not both find the ledger unaware.
+	s.reconciling.Lock()
+	defer s.reconciling.Unlock()
 	if err := s.noteApplied(r.Context(), flux.AppliedBy(fe)); err != nil {
 		s.fluxFailed(w, err)
 		return
@@ -61,23 +62,21 @@ func (s *Server) handleIngestFlux(w http.ResponseWriter, r *http.Request) {
 	if !s.permitted(w, "flux", s.fluxScope, ef) {
 		return
 	}
-	key := cmp.Or(report.Object, ev.DedupKey)
+	key := report.Object
+	if report.Action != "" {
+		key = ev.DedupKey // two of them are no repeat, however alike
+	}
 	if len(report.Changes) > 0 {
 		s.fluxSuppressor.Forget(key) // whatever comes of it is news
 	} else if s.shed(w, "flux", s.fluxSuppressor, key, report.Same+report.Gone+ev.Title) {
 		return
 	}
 
-	// Two deliveries about one object must not both find the ledger unaware.
-	s.reconciling.Lock()
-	defer s.reconciling.Unlock()
-	if facts.ObjectKind == "HelmRelease" && ev.Kind != model.KindManual && ev.Ref == "" {
-		err = s.nameCommit(r.Context(), ev, facts)
+	settle := s.settle
+	if report.Action != "" {
+		settle = s.settleAction
 	}
-	var known string
-	if err == nil {
-		known, err = s.settle(r.Context(), ev, report)
-	}
+	known, err := settle(r.Context(), ev, facts, report)
 	if !strings.HasPrefix(ev.DedupKey, report.Same) {
 		s.fluxSuppressor.Forget(key) // it closed the entry of another commit, and will be back about its own
 	}
@@ -95,9 +94,11 @@ func (s *Server) handleIngestFlux(w http.ResponseWriter, r *http.Request) {
 
 // settle finds out what an event adds to the ledger. It returns the id of the entry
 // that says it all already, or "" when the event is to be stored.
-func (s *Server) settle(ctx context.Context, ev *model.Event, report flux.Report) (known string, err error) {
-	if report.Object == "" {
-		return "", nil
+func (s *Server) settle(ctx context.Context, ev *model.Event, facts normalize.Facts, report flux.Report) (known string, err error) {
+	if facts.ObjectKind == "HelmRelease" && ev.Kind != model.KindManual && ev.Ref == "" {
+		if err := s.nameCommit(ctx, ev, facts, nil); err != nil {
+			return "", err
+		}
 	}
 	last, err := s.store.LatestByKey(ctx, report.Object, ev.TS)
 	if err != nil {
@@ -138,6 +139,32 @@ func (s *Server) settle(ctx context.Context, ev *model.Event, report flux.Report
 	return "", nil
 }
 
+// recentEntries are more than there can be about a release between two attempts.
+const recentEntries = 20
+
+// settleAction is settle for an install, an upgrade or another action of Helm. Flux
+// repeats these until they work.
+func (s *Server) settleAction(ctx context.Context, ev *model.Event, facts normalize.Facts, report flux.Report) (known string, err error) {
+	entries, err := s.store.RecentByKey(ctx, report.Object, ev.TS, recentEntries)
+	if err != nil {
+		return "", err
+	}
+	if e := report.Known(ev, entries); e != nil {
+		return e.ID, nil
+	}
+	if ev.Ref == "" {
+		if err := s.nameCommit(ctx, ev, facts, flux.Failing(entries)); err != nil {
+			return "", err
+		}
+	}
+	e := report.Repeats(ev, entries)
+	if e == nil {
+		return "", nil
+	}
+	flux.AddAttempt(e, ev)
+	return e.ID, s.store.Amend(ctx, e)
+}
+
 // reconcileKind tells a Kustomization that changed something itself from one that only
 // passed a commit on to HelmReleases or other Kustomizations. These report what comes
 // of it, so that isn't another deploy.
@@ -152,17 +179,17 @@ func (s *Server) reconcileKind(ctx context.Context, e model.Event) (model.Kind, 
 	carried := flux.Carried(changes)
 	blamed := false
 	for _, c := range carried {
-		of := fmt.Sprintf("flux:%s:%s/%s/", e.Cluster, c.Kind, c.Namespace)
-		if any, err := s.store.LatestByKey(ctx, of, time.Now()); err != nil {
+		inNamespace := strings.TrimSuffix(flux.Key(e.Cluster, c.Kind, c.Namespace, ""), ":")
+		if any, err := s.store.LatestByKey(ctx, inNamespace, time.Now()); err != nil {
 			return "", err
 		} else if any == nil {
 			return model.KindDeploy, nil // the Alert leaves them out
 		}
-		last, err := s.store.LatestByKey(ctx, of+c.Name+":", e.TS)
+		entries, err := s.store.RecentByKey(ctx, flux.Key(e.Cluster, c.Kind, c.Namespace, c.Name), e.TS, recentEntries)
 		if err != nil {
 			return "", err
 		}
-		blamed = blamed || last != nil && last.Status == model.StatusFailed
+		blamed = blamed || len(entries) > 0 && entries[0].Status == model.StatusFailed || flux.Failing(entries) != nil
 	}
 	if len(carried) == 0 || e.Status == model.StatusFailed && !blamed {
 		return model.KindDeploy, nil
@@ -181,8 +208,6 @@ func (s *Server) noteApplied(ctx context.Context, a *flux.Applied) error {
 	if a == nil {
 		return nil
 	}
-	s.releases.Lock()
-	defer s.releases.Unlock()
 	for _, o := range a.Deleted {
 		if err := s.store.DeleteRelease(ctx, a.Cluster, o.Namespace, o.Name); err != nil {
 			return err
@@ -206,9 +231,12 @@ func (s *Server) noteApplied(ctx context.Context, a *flux.Applied) error {
 		before := r
 		r.Kustomization = a.Kustomization
 		if early := a.Note(&r); early != "" {
-			if err := s.store.SetRef(ctx, early, a.Ref); err != nil {
-				return err
-			}
+			err = s.store.SetRef(ctx, early, a.Ref)
+		} else if !r.AppliedAt.Equal(before.AppliedAt) {
+			err = s.noteOvertaken(ctx, a, &r)
+		}
+		if err != nil {
+			return err
 		}
 		if r != before {
 			if err := s.store.SaveRelease(ctx, r); err != nil {
@@ -219,10 +247,26 @@ func (s *Server) noteApplied(ctx context.Context, a *flux.Applied) error {
 	return nil
 }
 
+// noteOvertaken gives a failure its own entry that was taken for a retry, because the
+// commit it is about hadn't been reported yet.
+func (s *Server) noteOvertaken(ctx context.Context, a *flux.Applied, r *model.Release) error {
+	entries, err := s.store.RecentByKey(ctx, flux.Key(r.Cluster, "HelmRelease", r.Namespace, r.Name), a.At, recentEntries)
+	if err != nil {
+		return err
+	}
+	entry, next := a.Overtook(r, entries, time.Now())
+	if entry == nil {
+		return nil
+	}
+	if err := s.store.Amend(ctx, entry); err != nil {
+		return err
+	}
+	_, _, err = s.store.Ingest(ctx, next)
+	return err
+}
+
 // nameCommit adds the commit to a HelmRelease's event, unless it is a second delivery.
-func (s *Server) nameCommit(ctx context.Context, ev *model.Event, facts normalize.Facts) error {
-	s.releases.Lock()
-	defer s.releases.Unlock()
+func (s *Server) nameCommit(ctx context.Context, ev *model.Event, facts normalize.Facts, failing *model.Event) error {
 	if known, err := s.store.HasKey(ctx, ev.DedupKey); err != nil || known {
 		return err
 	}
@@ -231,7 +275,7 @@ func (s *Server) nameCommit(ctx context.Context, ev *model.Event, facts normaliz
 		return err
 	}
 	before := r
-	if err := flux.NameCommit(&r, ev, facts.Reason); err != nil || r == before {
+	if err := flux.NameCommit(&r, ev, facts.Reason, failing); err != nil || r == before {
 		return err
 	}
 	return s.store.SaveRelease(ctx, r)

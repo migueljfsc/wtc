@@ -12,13 +12,18 @@ import (
 
 const fixtureDir = "../../../testdata/flux"
 
-func loadEvent(t *testing.T, name string) *Event {
+func loadFixture(t *testing.T, name string) []byte {
 	t.Helper()
 	raw, err := os.ReadFile(filepath.Join(fixtureDir, name))
 	if err != nil {
 		t.Fatalf("read fixture: %v", err)
 	}
-	fe, err := Parse(raw)
+	return raw
+}
+
+func loadEvent(t *testing.T, name string) *Event {
+	t.Helper()
+	fe, err := Parse(loadFixture(t, name))
 	if err != nil {
 		t.Fatalf("parse fixture %s: %v", name, err)
 	}
@@ -116,8 +121,8 @@ func TestHelmActionsAreNews(t *testing.T) {
 	if v8.Artifact != v9.Artifact {
 		t.Fatalf("not the case this is about: %s, %s", v8.Artifact, v9.Artifact)
 	}
-	if v8.DedupKey == v9.DedupKey || r8.Object != "" || r9.Object != "" {
-		t.Errorf("one key for two upgrades: %s; %+v", v8.DedupKey, r8)
+	if v8.DedupKey == v9.DedupKey || r9.Repeats(v9, []model.Event{*v8}) != nil || r8.Action != "UpgradeSucceeded" {
+		t.Errorf("one entry for two upgrades: %s; %+v", v8.DedupKey, r8)
 	}
 	again, _, _ := Normalize(loadEvent(t, "helmrelease_upgrade_v8.json"), testNow.Add(time.Hour))
 	if again.DedupKey != v8.DedupKey {

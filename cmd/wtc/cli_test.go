@@ -316,3 +316,29 @@ func TestConfigCheck(t *testing.T) {
 		t.Error(got)
 	}
 }
+
+func TestShowSaysHowOftenItWasTried(t *testing.T) {
+	last := time.Date(2026, 7, 15, 11, 30, 0, 0, time.UTC)
+	report := query.EventReport{
+		Event:  model.Event{Title: "HelmRelease shop/api: UpgradeFailed, 7 times", Kind: model.KindDeploy, Status: model.StatusFailed, TS: last.Add(-time.Hour)},
+		Reason: "timeout", Attempts: 7, LastAttempt: &last,
+	}
+	show := func() string {
+		var out strings.Builder
+		if err := printEvent(&out, &report); err != nil {
+			t.Fatal(err)
+		}
+		return out.String()
+	}
+	if want := "\nWhy it failed\n  timeout\n\nTried 7 times, the last at " + localTime(last) + "\n"; !strings.HasSuffix(show(), want) {
+		t.Errorf("%s\nwant %s", show(), want)
+	}
+	report.LastReason = "no such secret:\ndb"
+	if want := "the last at " + localTime(last) + ", when it failed because\n  no such secret:\n  db\n"; !strings.HasSuffix(show(), want) {
+		t.Errorf("%s\nwant %s", show(), want)
+	}
+	report.Event.Status, report.LastReason = model.StatusSucceeded, ""
+	if want := "\nDone 7 times, the last at " + localTime(last) + "\n"; !strings.HasSuffix(show(), want) {
+		t.Errorf("%s\nwant %s", show(), want)
+	}
+}

@@ -1,0 +1,1318 @@
+[
+  {
+    "involvedObject": {
+      "kind": "Kustomization",
+      "namespace": "flux-system",
+      "name": "apps",
+      "uid": "a2d01641-4edf-4979-9a07-21076dbc343b",
+      "apiVersion": "kustomize.toolkit.fluxcd.io/v1",
+      "resourceVersion": "779"
+    },
+    "relatedObject": {
+      "kind": "GitRepository",
+      "namespace": "flux-system",
+      "name": "platform",
+      "uid": "b5081d24-68d7-49f2-a2e6-b75172211106",
+      "apiVersion": "source.toolkit.fluxcd.io/v1",
+      "resourceVersion": "784"
+    },
+    "severity": "info",
+    "timestamp": "2026-12-26T22:26:14Z",
+    "message": "HelmRelease/shop/api created\nHelmRelease/shop/boot created\nHelmRelease/shop/cart created\nHelmRelease/shop/jobs created\nHelmRelease/shop/mail created\nHelmRelease/shop/orders created\nHelmRelease/shop/search created\nHelmRelease/shop/tests created\nHelmRelease/shop/web created",
+    "reason": "Progressing",
+    "action": "Apply",
+    "metadata": {
+      "cluster": "prod",
+      "revision": "main@sha1:4898d9801d10bdd2a2cc11856303e30ff2750e12"
+    },
+    "reportingController": "kustomize-controller",
+    "reportingInstance": "kustomize-controller-65cb885b7c-55cwz"
+  },
+  {
+    "involvedObject": {
+      "kind": "HelmRelease",
+      "namespace": "shop",
+      "name": "cart",
+      "uid": "4177665f-2ea7-46c1-b5ea-1133b496841f",
+      "apiVersion": "helm.toolkit.fluxcd.io/v2",
+      "resourceVersion": "864"
+    },
+    "relatedObject": {
+      "kind": "HelmChart",
+      "namespace": "flux-system",
+      "name": "shop-cart",
+      "uid": "3fc0c4e7-8f7a-4cac-91f6-3b7bde5d9f07",
+      "apiVersion": "source.toolkit.fluxcd.io/v1",
+      "resourceVersion": "901"
+    },
+    "severity": "info",
+    "timestamp": "2026-12-26T22:26:21Z",
+    "message": "Helm install succeeded for release shop/cart.v1 with chart app@1.0.0",
+    "reason": "InstallSucceeded",
+    "action": "HelmInstall",
+    "metadata": {
+      "app-version": "1.0",
+      "cluster": "prod",
+      "revision": "1.0.0"
+    },
+    "reportingController": "helm-controller",
+    "reportingInstance": "helm-controller-774c675b6-ddmrh"
+  },
+  {
+    "involvedObject": {
+      "kind": "HelmRelease",
+      "namespace": "shop",
+      "name": "boot",
+      "uid": "30e5f25b-5912-4682-b83b-31abae5db543",
+      "apiVersion": "helm.toolkit.fluxcd.io/v2",
+      "resourceVersion": "831"
+    },
+    "relatedObject": {
+      "kind": "HelmChart",
+      "namespace": "flux-system",
+      "name": "shop-boot",
+      "uid": "c5284501-2b32-45e4-a6d6-ca1019281fad",
+      "apiVersion": "source.toolkit.fluxcd.io/v1",
+      "resourceVersion": "883"
+    },
+    "severity": "error",
+    "timestamp": "2026-12-26T22:26:26Z",
+    "message": "Helm install failed for release shop/boot with chart app@1.0.0: timeout waiting for: [Deployment/shop/boot status: 'InProgress']\n\nLast Helm logs:\n\n2026-12-26T22:26:16.491086714Z: creating resource(s): {\"resources\":1}\n2026-12-26T22:26:16.491092756Z: using server-side apply for resource creation: {\"dryRun\":false,\"fieldValidationDirective\":\"Strict\",\"forceConflicts\":false}\n2026-12-26T22:26:16.498777381Z: Created resource via patch: {\"gvk\":\"apps/v1, Kind=Deployment\",\"name\":\"boot\",\"namespace\":\"shop\"}",
+    "reason": "InstallFailed",
+    "action": "HelmInstall",
+    "metadata": {
+      "app-version": "1.0",
+      "cluster": "prod",
+      "revision": "1.0.0"
+    },
+    "reportingController": "helm-controller",
+    "reportingInstance": "helm-controller-774c675b6-ddmrh"
+  },
+  {
+    "involvedObject": {
+      "kind": "HelmRelease",
+      "namespace": "shop",
+      "name": "web",
+      "uid": "4558d6a0-c21a-41a0-b7cf-35e88fbbdd66",
+      "apiVersion": "helm.toolkit.fluxcd.io/v2",
+      "resourceVersion": "862"
+    },
+    "relatedObject": {
+      "kind": "HelmChart",
+      "namespace": "flux-system",
+      "name": "shop-web",
+      "uid": "76c5655b-57ab-4220-a3cf-f0a16c116b0d",
+      "apiVersion": "source.toolkit.fluxcd.io/v1",
+      "resourceVersion": "940"
+    },
+    "severity": "info",
+    "timestamp": "2026-12-26T22:26:26Z",
+    "message": "Helm install succeeded for release shop/web.v1 with chart app@1.0.0",
+    "reason": "InstallSucceeded",
+    "action": "HelmInstall",
+    "metadata": {
+      "app-version": "1.0",
+      "cluster": "prod",
+      "revision": "1.0.0"
+    },
+    "reportingController": "helm-controller",
+    "reportingInstance": "helm-controller-774c675b6-ddmrh"
+  },
+  {
+    "involvedObject": {
+      "kind": "HelmRelease",
+      "namespace": "shop",
+      "name": "tests",
+      "uid": "6b69cf13-5932-4447-87f3-90fece0652af",
+      "apiVersion": "helm.toolkit.fluxcd.io/v2",
+      "resourceVersion": "863"
+    },
+    "relatedObject": {
+      "kind": "HelmChart",
+      "namespace": "flux-system",
+      "name": "shop-tests",
+      "uid": "f2d235d2-6251-4080-b711-959d0d349882",
+      "apiVersion": "source.toolkit.fluxcd.io/v1",
+      "resourceVersion": "928"
+    },
+    "severity": "info",
+    "timestamp": "2026-12-26T22:26:26Z",
+    "message": "Helm install succeeded for release shop/tests.v1 with chart app@1.0.0",
+    "reason": "InstallSucceeded",
+    "action": "HelmInstall",
+    "metadata": {
+      "app-version": "1.0",
+      "cluster": "prod",
+      "revision": "1.0.0"
+    },
+    "reportingController": "helm-controller",
+    "reportingInstance": "helm-controller-774c675b6-ddmrh"
+  },
+  {
+    "involvedObject": {
+      "kind": "HelmRelease",
+      "namespace": "shop",
+      "name": "mail",
+      "uid": "eb258c7f-98eb-4cdd-9539-42f31143500a",
+      "apiVersion": "helm.toolkit.fluxcd.io/v2",
+      "resourceVersion": "843"
+    },
+    "relatedObject": {
+      "kind": "HelmChart",
+      "namespace": "flux-system",
+      "name": "shop-mail",
+      "uid": "1ed1e52e-c7d4-4eb5-9341-5f1952d41a3f",
+      "apiVersion": "source.toolkit.fluxcd.io/v1",
+      "resourceVersion": "914"
+    },
+    "severity": "error",
+    "timestamp": "2026-12-26T22:26:31Z",
+    "message": "Helm install failed for release shop/mail with chart app@1.0.0: timeout waiting for: [Deployment/shop/mail status: 'InProgress']\n\nLast Helm logs:\n\n2026-12-26T22:26:21.663307425Z: creating resource(s): {\"resources\":1}\n2026-12-26T22:26:21.663314175Z: using server-side apply for resource creation: {\"dryRun\":false,\"fieldValidationDirective\":\"Strict\",\"forceConflicts\":false}\n2026-12-26T22:26:21.665907467Z: Created resource via patch: {\"gvk\":\"apps/v1, Kind=Deployment\",\"name\":\"mail\",\"namespace\":\"shop\"}",
+    "reason": "InstallFailed",
+    "action": "HelmInstall",
+    "metadata": {
+      "app-version": "1.0",
+      "cluster": "prod",
+      "revision": "1.0.0"
+    },
+    "reportingController": "helm-controller",
+    "reportingInstance": "helm-controller-774c675b6-ddmrh"
+  },
+  {
+    "involvedObject": {
+      "kind": "HelmRelease",
+      "namespace": "shop",
+      "name": "mail",
+      "uid": "eb258c7f-98eb-4cdd-9539-42f31143500a",
+      "apiVersion": "helm.toolkit.fluxcd.io/v2",
+      "resourceVersion": "843"
+    },
+    "relatedObject": {
+      "kind": "HelmChart",
+      "namespace": "flux-system",
+      "name": "shop-mail",
+      "uid": "1ed1e52e-c7d4-4eb5-9341-5f1952d41a3f",
+      "apiVersion": "source.toolkit.fluxcd.io/v1",
+      "resourceVersion": "914"
+    },
+    "severity": "info",
+    "timestamp": "2026-12-26T22:26:31Z",
+    "message": "Helm uninstall remediation for release shop/mail.v1 with chart app@1.0.0 succeeded",
+    "reason": "UninstallSucceeded",
+    "action": "HelmUninstall",
+    "metadata": {
+      "app-version": "1.0",
+      "cluster": "prod",
+      "revision": "1.0.0"
+    },
+    "reportingController": "helm-controller",
+    "reportingInstance": "helm-controller-774c675b6-ddmrh"
+  },
+  {
+    "involvedObject": {
+      "kind": "HelmRelease",
+      "namespace": "shop",
+      "name": "tests",
+      "uid": "6b69cf13-5932-4447-87f3-90fece0652af",
+      "apiVersion": "helm.toolkit.fluxcd.io/v2",
+      "resourceVersion": "863"
+    },
+    "relatedObject": {
+      "kind": "HelmChart",
+      "namespace": "flux-system",
+      "name": "shop-tests",
+      "uid": "f2d235d2-6251-4080-b711-959d0d349882",
+      "apiVersion": "source.toolkit.fluxcd.io/v1",
+      "resourceVersion": "928"
+    },
+    "severity": "info",
+    "timestamp": "2026-12-26T22:26:32Z",
+    "message": "Helm test succeeded for release shop/tests.v1 with chart app@1.0.0: 1 test hook completed successfully",
+    "reason": "TestSucceeded",
+    "action": "HelmTest",
+    "metadata": {
+      "app-version": "1.0",
+      "cluster": "prod",
+      "revision": "1.0.0"
+    },
+    "reportingController": "helm-controller",
+    "reportingInstance": "helm-controller-774c675b6-ddmrh"
+  },
+  {
+    "involvedObject": {
+      "kind": "HelmRelease",
+      "namespace": "shop",
+      "name": "mail",
+      "uid": "eb258c7f-98eb-4cdd-9539-42f31143500a",
+      "apiVersion": "helm.toolkit.fluxcd.io/v2",
+      "resourceVersion": "1218"
+    },
+    "relatedObject": {
+      "kind": "HelmChart",
+      "namespace": "flux-system",
+      "name": "shop-mail",
+      "uid": "1ed1e52e-c7d4-4eb5-9341-5f1952d41a3f",
+      "apiVersion": "source.toolkit.fluxcd.io/v1",
+      "resourceVersion": "914"
+    },
+    "severity": "error",
+    "timestamp": "2026-12-26T22:26:52Z",
+    "message": "Helm install failed for release shop/mail with chart app@1.0.0: timeout waiting for: [Deployment/shop/mail status: 'InProgress']\n\nLast Helm logs:\n\n2026-12-26T22:26:42.729287254Z: creating resource(s): {\"resources\":1}\n2026-12-26T22:26:42.729294254Z: using server-side apply for resource creation: {\"dryRun\":false,\"fieldValidationDirective\":\"Strict\",\"forceConflicts\":false}\n2026-12-26T22:26:42.732435379Z: Created resource via patch: {\"gvk\":\"apps/v1, Kind=Deployment\",\"name\":\"mail\",\"namespace\":\"shop\"}",
+    "reason": "InstallFailed",
+    "action": "HelmInstall",
+    "metadata": {
+      "app-version": "1.0",
+      "cluster": "prod",
+      "revision": "1.0.0"
+    },
+    "reportingController": "helm-controller",
+    "reportingInstance": "helm-controller-774c675b6-ddmrh"
+  },
+  {
+    "involvedObject": {
+      "kind": "HelmRelease",
+      "namespace": "shop",
+      "name": "boot",
+      "uid": "30e5f25b-5912-4682-b83b-31abae5db543",
+      "apiVersion": "helm.toolkit.fluxcd.io/v2",
+      "resourceVersion": "1139"
+    },
+    "relatedObject": {
+      "kind": "HelmChart",
+      "namespace": "flux-system",
+      "name": "shop-boot",
+      "uid": "c5284501-2b32-45e4-a6d6-ca1019281fad",
+      "apiVersion": "source.toolkit.fluxcd.io/v1",
+      "resourceVersion": "883"
+    },
+    "severity": "error",
+    "timestamp": "2026-12-26T22:26:57Z",
+    "message": "Helm upgrade failed for release shop/boot with chart app@1.0.0: timeout waiting for: [Deployment/shop/boot status: 'InProgress']\n\nLast Helm logs:\n\n2026-12-26T22:26:47.478921923Z: preparing upgrade: {\"name\":\"boot\"}\n2026-12-26T22:26:47.480760548Z: resetting values to the chart's original version: {}\n2026-12-26T22:26:47.483039881Z: determined release apply method: {\"previous_release_apply_method\":\"ssa\",\"server_side_apply\":true}\n2026-12-26T22:26:47.495029381Z: performing update: {\"name\":\"boot\"}\n2026-12-26T22:26:47.501612798Z: creating upgraded release: {\"name\":\"boot\"}\n2026-12-26T22:26:47.506890173Z: using server-side apply for resource creation: {\"dryRun\":false,\"fieldValidationDirective\":\"Strict\",\"forceConflicts\":true}\n2026-12-26T22:26:47.506895631Z: using server-side apply for resource update: {\"dryRun\":false,\"fieldValidationDirective\":\"Strict\",\"forceConflicts\":true,\"upgradeClientSideFieldManager\":false}\n2026-12-26T22:26:47.50689934Z: checking resources for changes: {\"resources\":1}\n2026-12-26T22:26:47.509810506Z: Patched resource: {\"gvk\":\"apps/v1, Kind=Deployment\",\"name\":\"boot\",\"namespace\":\"shop\"}\n2026-12-26T22:26:57.530501886Z: warning: upgrade failed: {\"error\":{},\"name\":\"boot\"}",
+    "reason": "UpgradeFailed",
+    "action": "HelmUpgrade",
+    "metadata": {
+      "app-version": "1.0",
+      "cluster": "prod",
+      "revision": "1.0.0"
+    },
+    "reportingController": "helm-controller",
+    "reportingInstance": "helm-controller-774c675b6-ddmrh"
+  },
+  {
+    "involvedObject": {
+      "kind": "HelmRelease",
+      "namespace": "shop",
+      "name": "mail",
+      "uid": "eb258c7f-98eb-4cdd-9539-42f31143500a",
+      "apiVersion": "helm.toolkit.fluxcd.io/v2",
+      "resourceVersion": "1320"
+    },
+    "relatedObject": {
+      "kind": "HelmChart",
+      "namespace": "flux-system",
+      "name": "shop-mail",
+      "uid": "1ed1e52e-c7d4-4eb5-9341-5f1952d41a3f",
+      "apiVersion": "source.toolkit.fluxcd.io/v1",
+      "resourceVersion": "914"
+    },
+    "severity": "error",
+    "timestamp": "2026-12-26T22:27:14Z",
+    "message": "Helm install failed for release shop/mail with chart app@1.0.0: timeout waiting for: [Deployment/shop/mail status: 'InProgress']\n\nLast Helm logs:\n\n2026-12-26T22:27:04.57431625Z: creating resource(s): {\"resources\":1}\n2026-12-26T22:27:04.574321542Z: using server-side apply for resource creation: {\"dryRun\":false,\"fieldValidationDirective\":\"Strict\",\"forceConflicts\":false}\n2026-12-26T22:27:04.577544333Z: Created resource via patch: {\"gvk\":\"apps/v1, Kind=Deployment\",\"name\":\"mail\",\"namespace\":\"shop\"}",
+    "reason": "InstallFailed",
+    "action": "HelmInstall",
+    "metadata": {
+      "app-version": "1.0",
+      "cluster": "prod",
+      "revision": "1.0.0"
+    },
+    "reportingController": "helm-controller",
+    "reportingInstance": "helm-controller-774c675b6-ddmrh"
+  },
+  {
+    "involvedObject": {
+      "kind": "HelmRelease",
+      "namespace": "shop",
+      "name": "boot",
+      "uid": "30e5f25b-5912-4682-b83b-31abae5db543",
+      "apiVersion": "helm.toolkit.fluxcd.io/v2",
+      "resourceVersion": "1340"
+    },
+    "relatedObject": {
+      "kind": "HelmChart",
+      "namespace": "flux-system",
+      "name": "shop-boot",
+      "uid": "c5284501-2b32-45e4-a6d6-ca1019281fad",
+      "apiVersion": "source.toolkit.fluxcd.io/v1",
+      "resourceVersion": "883"
+    },
+    "severity": "error",
+    "timestamp": "2026-12-26T22:27:27Z",
+    "message": "Helm upgrade failed for release shop/boot with chart app@1.0.0: timeout waiting for: [Deployment/shop/boot status: 'InProgress']\n\nLast Helm logs:\n\n2026-12-26T22:27:17.450717965Z: preparing upgrade: {\"name\":\"boot\"}\n2026-12-26T22:27:17.453672381Z: resetting values to the chart's original version: {}\n2026-12-26T22:27:17.458767048Z: determined release apply method: {\"previous_release_apply_method\":\"ssa\",\"server_side_apply\":true}\n2026-12-26T22:27:17.473632798Z: performing update: {\"name\":\"boot\"}\n2026-12-26T22:27:17.482701923Z: creating upgraded release: {\"name\":\"boot\"}\n2026-12-26T22:27:17.487369965Z: using server-side apply for resource creation: {\"dryRun\":false,\"fieldValidationDirective\":\"Strict\",\"forceConflicts\":true}\n2026-12-26T22:27:17.48737434Z: using server-side apply for resource update: {\"dryRun\":false,\"fieldValidationDirective\":\"Strict\",\"forceConflicts\":true,\"upgradeClientSideFieldManager\":false}\n2026-12-26T22:27:17.487377756Z: checking resources for changes: {\"resources\":1}\n2026-12-26T22:27:17.490300715Z: Patched resource: {\"gvk\":\"apps/v1, Kind=Deployment\",\"name\":\"boot\",\"namespace\":\"shop\"}\n2026-12-26T22:27:27.504163136Z: warning: upgrade failed: {\"error\":{},\"name\":\"boot\"}",
+    "reason": "UpgradeFailed",
+    "action": "HelmUpgrade",
+    "metadata": {
+      "app-version": "1.0",
+      "cluster": "prod",
+      "revision": "1.0.0"
+    },
+    "reportingController": "helm-controller",
+    "reportingInstance": "helm-controller-774c675b6-ddmrh"
+  },
+  {
+    "involvedObject": {
+      "kind": "HelmRelease",
+      "namespace": "shop",
+      "name": "mail",
+      "uid": "eb258c7f-98eb-4cdd-9539-42f31143500a",
+      "apiVersion": "helm.toolkit.fluxcd.io/v2",
+      "resourceVersion": "1430"
+    },
+    "relatedObject": {
+      "kind": "HelmChart",
+      "namespace": "flux-system",
+      "name": "shop-mail",
+      "uid": "1ed1e52e-c7d4-4eb5-9341-5f1952d41a3f",
+      "apiVersion": "source.toolkit.fluxcd.io/v1",
+      "resourceVersion": "914"
+    },
+    "severity": "error",
+    "timestamp": "2026-12-26T22:27:37Z",
+    "message": "Helm install failed for release shop/mail with chart app@1.0.0: timeout waiting for: [Deployment/shop/mail status: 'InProgress']\n\nLast Helm logs:\n\n2026-12-26T22:27:27.872834303Z: creating resource(s): {\"resources\":1}\n2026-12-26T22:27:27.872843053Z: using server-side apply for resource creation: {\"dryRun\":false,\"fieldValidationDirective\":\"Strict\",\"forceConflicts\":false}\n2026-12-26T22:27:27.876291553Z: Created resource via patch: {\"gvk\":\"apps/v1, Kind=Deployment\",\"name\":\"mail\",\"namespace\":\"shop\"}",
+    "reason": "InstallFailed",
+    "action": "HelmInstall",
+    "metadata": {
+      "app-version": "1.0",
+      "cluster": "prod",
+      "revision": "1.0.0"
+    },
+    "reportingController": "helm-controller",
+    "reportingInstance": "helm-controller-774c675b6-ddmrh"
+  },
+  {
+    "involvedObject": {
+      "kind": "Kustomization",
+      "namespace": "flux-system",
+      "name": "apps",
+      "uid": "a2d01641-4edf-4979-9a07-21076dbc343b",
+      "apiVersion": "kustomize.toolkit.fluxcd.io/v1",
+      "resourceVersion": "1420"
+    },
+    "relatedObject": {
+      "kind": "GitRepository",
+      "namespace": "flux-system",
+      "name": "platform",
+      "uid": "b5081d24-68d7-49f2-a2e6-b75172211106",
+      "apiVersion": "source.toolkit.fluxcd.io/v1",
+      "resourceVersion": "1640"
+    },
+    "severity": "info",
+    "timestamp": "2026-12-26T22:28:02Z",
+    "message": "HelmRelease/shop/api configured\nHelmRelease/shop/cart configured\nHelmRelease/shop/orders configured\nHelmRelease/shop/search configured\nHelmRelease/shop/tests configured\nHelmRelease/shop/web configured",
+    "reason": "Progressing",
+    "action": "Apply",
+    "metadata": {
+      "cluster": "prod",
+      "revision": "main@sha1:97586ff935f702d5bc8bccdee9e813862101681e"
+    },
+    "reportingController": "kustomize-controller",
+    "reportingInstance": "kustomize-controller-65cb885b7c-55cwz"
+  },
+  {
+    "involvedObject": {
+      "kind": "HelmRelease",
+      "namespace": "shop",
+      "name": "cart",
+      "uid": "4177665f-2ea7-46c1-b5ea-1133b496841f",
+      "apiVersion": "helm.toolkit.fluxcd.io/v2",
+      "resourceVersion": "1664"
+    },
+    "relatedObject": {
+      "kind": "HelmChart",
+      "namespace": "flux-system",
+      "name": "shop-cart",
+      "uid": "3fc0c4e7-8f7a-4cac-91f6-3b7bde5d9f07",
+      "apiVersion": "source.toolkit.fluxcd.io/v1",
+      "resourceVersion": "1656"
+    },
+    "severity": "error",
+    "timestamp": "2026-12-26T22:28:12Z",
+    "message": "Helm upgrade failed for release shop/cart with chart app@1.0.0: timeout waiting for: [Deployment/shop/cart status: 'InProgress']\n\nLast Helm logs:\n\n2026-12-26T22:28:02.744895222Z: preparing upgrade: {\"name\":\"cart\"}\n2026-12-26T22:28:02.747304639Z: resetting values to the chart's original version: {}\n2026-12-26T22:28:02.760944597Z: determined release apply method: {\"previous_release_apply_method\":\"ssa\",\"server_side_apply\":true}\n2026-12-26T22:28:02.785958222Z: performing update: {\"name\":\"cart\"}\n2026-12-26T22:28:02.801768055Z: creating upgraded release: {\"name\":\"cart\"}\n2026-12-26T22:28:02.854743055Z: using server-side apply for resource creation: {\"dryRun\":false,\"fieldValidationDirective\":\"Strict\",\"forceConflicts\":true}\n2026-12-26T22:28:02.854746139Z: using server-side apply for resource update: {\"dryRun\":false,\"fieldValidationDirective\":\"Strict\",\"forceConflicts\":true,\"upgradeClientSideFieldManager\":false}\n2026-12-26T22:28:02.854748264Z: checking resources for changes: {\"resources\":1}\n2026-12-26T22:28:02.858258639Z: Patched resource: {\"gvk\":\"apps/v1, Kind=Deployment\",\"name\":\"cart\",\"namespace\":\"shop\"}\n2026-12-26T22:28:12.865849587Z: warning: upgrade failed: {\"error\":{},\"name\":\"cart\"}",
+    "reason": "UpgradeFailed",
+    "action": "HelmUpgrade",
+    "metadata": {
+      "app-version": "1.0",
+      "cluster": "prod",
+      "revision": "1.0.0"
+    },
+    "reportingController": "helm-controller",
+    "reportingInstance": "helm-controller-774c675b6-ddmrh"
+  },
+  {
+    "involvedObject": {
+      "kind": "HelmRelease",
+      "namespace": "shop",
+      "name": "tests",
+      "uid": "6b69cf13-5932-4447-87f3-90fece0652af",
+      "apiVersion": "helm.toolkit.fluxcd.io/v2",
+      "resourceVersion": "1669"
+    },
+    "relatedObject": {
+      "kind": "HelmChart",
+      "namespace": "flux-system",
+      "name": "shop-tests",
+      "uid": "f2d235d2-6251-4080-b711-959d0d349882",
+      "apiVersion": "source.toolkit.fluxcd.io/v1",
+      "resourceVersion": "1657"
+    },
+    "severity": "info",
+    "timestamp": "2026-12-26T22:28:13Z",
+    "message": "Helm upgrade succeeded for release shop/tests.v2 with chart app@1.0.0",
+    "reason": "UpgradeSucceeded",
+    "action": "HelmUpgrade",
+    "metadata": {
+      "app-version": "1.0",
+      "cluster": "prod",
+      "revision": "1.0.0"
+    },
+    "reportingController": "helm-controller",
+    "reportingInstance": "helm-controller-774c675b6-ddmrh"
+  },
+  {
+    "involvedObject": {
+      "kind": "HelmRelease",
+      "namespace": "shop",
+      "name": "web",
+      "uid": "4558d6a0-c21a-41a0-b7cf-35e88fbbdd66",
+      "apiVersion": "helm.toolkit.fluxcd.io/v2",
+      "resourceVersion": "1672"
+    },
+    "relatedObject": {
+      "kind": "HelmChart",
+      "namespace": "flux-system",
+      "name": "shop-web",
+      "uid": "76c5655b-57ab-4220-a3cf-f0a16c116b0d",
+      "apiVersion": "source.toolkit.fluxcd.io/v1",
+      "resourceVersion": "1647"
+    },
+    "severity": "error",
+    "timestamp": "2026-12-26T22:28:17Z",
+    "message": "Helm upgrade failed for release shop/web with chart app@1.0.0: timeout waiting for: [Deployment/shop/web status: 'InProgress']\n\nLast Helm logs:\n\n2026-12-26T22:28:02.847111972Z: preparing upgrade: {\"name\":\"web\"}\n2026-12-26T22:28:02.849129097Z: resetting values to the chart's original version: {}\n2026-12-26T22:28:02.852795472Z: determined release apply method: {\"previous_release_apply_method\":\"ssa\",\"server_side_apply\":true}\n2026-12-26T22:28:02.86984118Z: performing update: {\"name\":\"web\"}\n2026-12-26T22:28:02.877790139Z: creating upgraded release: {\"name\":\"web\"}\n2026-12-26T22:28:02.949350597Z: using server-side apply for resource creation: {\"dryRun\":false,\"fieldValidationDirective\":\"Strict\",\"forceConflicts\":true}\n2026-12-26T22:28:02.94935543Z: using server-side apply for resource update: {\"dryRun\":false,\"fieldValidationDirective\":\"Strict\",\"forceConflicts\":true,\"upgradeClientSideFieldManager\":false}\n2026-12-26T22:28:02.949359764Z: checking resources for changes: {\"resources\":1}\n2026-12-26T22:28:02.953100597Z: Patched resource: {\"gvk\":\"apps/v1, Kind=Deployment\",\"name\":\"web\",\"namespace\":\"shop\"}\n2026-12-26T22:28:17.970242965Z: warning: upgrade failed: {\"error\":{},\"name\":\"web\"}",
+    "reason": "UpgradeFailed",
+    "action": "HelmUpgrade",
+    "metadata": {
+      "app-version": "1.0",
+      "cluster": "prod",
+      "revision": "1.0.0"
+    },
+    "reportingController": "helm-controller",
+    "reportingInstance": "helm-controller-774c675b6-ddmrh"
+  },
+  {
+    "involvedObject": {
+      "kind": "HelmRelease",
+      "namespace": "shop",
+      "name": "cart",
+      "uid": "4177665f-2ea7-46c1-b5ea-1133b496841f",
+      "apiVersion": "helm.toolkit.fluxcd.io/v2",
+      "resourceVersion": "1664"
+    },
+    "relatedObject": {
+      "kind": "HelmChart",
+      "namespace": "flux-system",
+      "name": "shop-cart",
+      "uid": "3fc0c4e7-8f7a-4cac-91f6-3b7bde5d9f07",
+      "apiVersion": "source.toolkit.fluxcd.io/v1",
+      "resourceVersion": "1656"
+    },
+    "severity": "info",
+    "timestamp": "2026-12-26T22:28:18Z",
+    "message": "Helm rollback to previous release shop/cart.v1 with chart app@1.0.0 succeeded",
+    "reason": "RollbackSucceeded",
+    "action": "HelmRollback",
+    "metadata": {
+      "app-version": "1.0",
+      "cluster": "prod",
+      "revision": "1.0.0"
+    },
+    "reportingController": "helm-controller",
+    "reportingInstance": "helm-controller-774c675b6-ddmrh"
+  },
+  {
+    "involvedObject": {
+      "kind": "HelmRelease",
+      "namespace": "shop",
+      "name": "tests",
+      "uid": "6b69cf13-5932-4447-87f3-90fece0652af",
+      "apiVersion": "helm.toolkit.fluxcd.io/v2",
+      "resourceVersion": "1669"
+    },
+    "relatedObject": {
+      "kind": "HelmChart",
+      "namespace": "flux-system",
+      "name": "shop-tests",
+      "uid": "f2d235d2-6251-4080-b711-959d0d349882",
+      "apiVersion": "source.toolkit.fluxcd.io/v1",
+      "resourceVersion": "1657"
+    },
+    "severity": "error",
+    "timestamp": "2026-12-26T22:28:18Z",
+    "message": "Helm test failed for release shop/tests.v2 with chart app@1.0.0: failed early due to stalled resources: [Pod/shop/tests-test status: 'Failed']",
+    "reason": "TestFailed",
+    "action": "HelmTest",
+    "metadata": {
+      "app-version": "1.0",
+      "cluster": "prod",
+      "revision": "1.0.0"
+    },
+    "reportingController": "helm-controller",
+    "reportingInstance": "helm-controller-774c675b6-ddmrh"
+  },
+  {
+    "involvedObject": {
+      "kind": "HelmRelease",
+      "namespace": "shop",
+      "name": "tests",
+      "uid": "6b69cf13-5932-4447-87f3-90fece0652af",
+      "apiVersion": "helm.toolkit.fluxcd.io/v2",
+      "resourceVersion": "1669"
+    },
+    "relatedObject": {
+      "kind": "HelmChart",
+      "namespace": "flux-system",
+      "name": "shop-tests",
+      "uid": "f2d235d2-6251-4080-b711-959d0d349882",
+      "apiVersion": "source.toolkit.fluxcd.io/v1",
+      "resourceVersion": "1657"
+    },
+    "severity": "info",
+    "timestamp": "2026-12-26T22:28:18Z",
+    "message": "Helm rollback to previous release shop/tests.v1 with chart app@1.0.0 succeeded",
+    "reason": "RollbackSucceeded",
+    "action": "HelmRollback",
+    "metadata": {
+      "app-version": "1.0",
+      "cluster": "prod",
+      "revision": "1.0.0"
+    },
+    "reportingController": "helm-controller",
+    "reportingInstance": "helm-controller-774c675b6-ddmrh"
+  },
+  {
+    "involvedObject": {
+      "kind": "HelmRelease",
+      "namespace": "shop",
+      "name": "tests",
+      "uid": "6b69cf13-5932-4447-87f3-90fece0652af",
+      "apiVersion": "helm.toolkit.fluxcd.io/v2",
+      "resourceVersion": "1920"
+    },
+    "relatedObject": {
+      "kind": "HelmChart",
+      "namespace": "flux-system",
+      "name": "shop-tests",
+      "uid": "f2d235d2-6251-4080-b711-959d0d349882",
+      "apiVersion": "source.toolkit.fluxcd.io/v1",
+      "resourceVersion": "1657"
+    },
+    "severity": "info",
+    "timestamp": "2026-12-26T22:28:29Z",
+    "message": "Helm upgrade succeeded for release shop/tests.v4 with chart app@1.0.0",
+    "reason": "UpgradeSucceeded",
+    "action": "HelmUpgrade",
+    "metadata": {
+      "app-version": "1.0",
+      "cluster": "prod",
+      "revision": "1.0.0"
+    },
+    "reportingController": "helm-controller",
+    "reportingInstance": "helm-controller-774c675b6-ddmrh"
+  },
+  {
+    "involvedObject": {
+      "kind": "HelmRelease",
+      "namespace": "shop",
+      "name": "tests",
+      "uid": "6b69cf13-5932-4447-87f3-90fece0652af",
+      "apiVersion": "helm.toolkit.fluxcd.io/v2",
+      "resourceVersion": "1920"
+    },
+    "relatedObject": {
+      "kind": "HelmChart",
+      "namespace": "flux-system",
+      "name": "shop-tests",
+      "uid": "f2d235d2-6251-4080-b711-959d0d349882",
+      "apiVersion": "source.toolkit.fluxcd.io/v1",
+      "resourceVersion": "1657"
+    },
+    "severity": "error",
+    "timestamp": "2026-12-26T22:28:34Z",
+    "message": "Helm test failed for release shop/tests.v4 with chart app@1.0.0: failed early due to stalled resources: [Pod/shop/tests-test status: 'Failed']",
+    "reason": "TestFailed",
+    "action": "HelmTest",
+    "metadata": {
+      "app-version": "1.0",
+      "cluster": "prod",
+      "revision": "1.0.0"
+    },
+    "reportingController": "helm-controller",
+    "reportingInstance": "helm-controller-774c675b6-ddmrh"
+  },
+  {
+    "involvedObject": {
+      "kind": "HelmRelease",
+      "namespace": "shop",
+      "name": "tests",
+      "uid": "6b69cf13-5932-4447-87f3-90fece0652af",
+      "apiVersion": "helm.toolkit.fluxcd.io/v2",
+      "resourceVersion": "1920"
+    },
+    "relatedObject": {
+      "kind": "HelmChart",
+      "namespace": "flux-system",
+      "name": "shop-tests",
+      "uid": "f2d235d2-6251-4080-b711-959d0d349882",
+      "apiVersion": "source.toolkit.fluxcd.io/v1",
+      "resourceVersion": "1657"
+    },
+    "severity": "info",
+    "timestamp": "2026-12-26T22:28:34Z",
+    "message": "Helm rollback to previous release shop/tests.v3 with chart app@1.0.0 succeeded",
+    "reason": "RollbackSucceeded",
+    "action": "HelmRollback",
+    "metadata": {
+      "app-version": "1.0",
+      "cluster": "prod",
+      "revision": "1.0.0"
+    },
+    "reportingController": "helm-controller",
+    "reportingInstance": "helm-controller-774c675b6-ddmrh"
+  },
+  {
+    "involvedObject": {
+      "kind": "HelmRelease",
+      "namespace": "shop",
+      "name": "cart",
+      "uid": "4177665f-2ea7-46c1-b5ea-1133b496841f",
+      "apiVersion": "helm.toolkit.fluxcd.io/v2",
+      "resourceVersion": "1901"
+    },
+    "relatedObject": {
+      "kind": "HelmChart",
+      "namespace": "flux-system",
+      "name": "shop-cart",
+      "uid": "3fc0c4e7-8f7a-4cac-91f6-3b7bde5d9f07",
+      "apiVersion": "source.toolkit.fluxcd.io/v1",
+      "resourceVersion": "1656"
+    },
+    "severity": "error",
+    "timestamp": "2026-12-26T22:28:39Z",
+    "message": "Helm upgrade failed for release shop/cart with chart app@1.0.0: timeout waiting for: [Deployment/shop/cart status: 'InProgress']\n\nLast Helm logs:\n\n2026-12-26T22:28:29.126111679Z: preparing upgrade: {\"name\":\"cart\"}\n2026-12-26T22:28:29.12717472Z: resetting values to the chart's original version: {}\n2026-12-26T22:28:29.129460095Z: determined release apply method: {\"previous_release_apply_method\":\"ssa\",\"server_side_apply\":true}\n2026-12-26T22:28:29.141788345Z: performing update: {\"name\":\"cart\"}\n2026-12-26T22:28:29.14870922Z: creating upgraded release: {\"name\":\"cart\"}\n2026-12-26T22:28:29.23178997Z: using server-side apply for resource creation: {\"dryRun\":false,\"fieldValidationDirective\":\"Strict\",\"forceConflicts\":true}\n2026-12-26T22:28:29.231795304Z: using server-side apply for resource update: {\"dryRun\":false,\"fieldValidationDirective\":\"Strict\",\"forceConflicts\":true,\"upgradeClientSideFieldManager\":false}\n2026-12-26T22:28:29.23179897Z: checking resources for changes: {\"resources\":1}\n2026-12-26T22:28:29.236245345Z: Patched resource: {\"gvk\":\"apps/v1, Kind=Deployment\",\"name\":\"cart\",\"namespace\":\"shop\"}\n2026-12-26T22:28:39.248272711Z: warning: upgrade failed: {\"error\":{},\"name\":\"cart\"}",
+    "reason": "UpgradeFailed",
+    "action": "HelmUpgrade",
+    "metadata": {
+      "app-version": "1.0",
+      "cluster": "prod",
+      "revision": "1.0.0"
+    },
+    "reportingController": "helm-controller",
+    "reportingInstance": "helm-controller-774c675b6-ddmrh"
+  },
+  {
+    "involvedObject": {
+      "kind": "HelmRelease",
+      "namespace": "shop",
+      "name": "cart",
+      "uid": "4177665f-2ea7-46c1-b5ea-1133b496841f",
+      "apiVersion": "helm.toolkit.fluxcd.io/v2",
+      "resourceVersion": "1901"
+    },
+    "relatedObject": {
+      "kind": "HelmChart",
+      "namespace": "flux-system",
+      "name": "shop-cart",
+      "uid": "3fc0c4e7-8f7a-4cac-91f6-3b7bde5d9f07",
+      "apiVersion": "source.toolkit.fluxcd.io/v1",
+      "resourceVersion": "1656"
+    },
+    "severity": "info",
+    "timestamp": "2026-12-26T22:28:44Z",
+    "message": "Helm rollback to previous release shop/cart.v3 with chart app@1.0.0 succeeded",
+    "reason": "RollbackSucceeded",
+    "action": "HelmRollback",
+    "metadata": {
+      "app-version": "1.0",
+      "cluster": "prod",
+      "revision": "1.0.0"
+    },
+    "reportingController": "helm-controller",
+    "reportingInstance": "helm-controller-774c675b6-ddmrh"
+  },
+  {
+    "involvedObject": {
+      "kind": "HelmRelease",
+      "namespace": "shop",
+      "name": "web",
+      "uid": "4558d6a0-c21a-41a0-b7cf-35e88fbbdd66",
+      "apiVersion": "helm.toolkit.fluxcd.io/v2",
+      "resourceVersion": "1889"
+    },
+    "relatedObject": {
+      "kind": "HelmChart",
+      "namespace": "flux-system",
+      "name": "shop-web",
+      "uid": "76c5655b-57ab-4220-a3cf-f0a16c116b0d",
+      "apiVersion": "source.toolkit.fluxcd.io/v1",
+      "resourceVersion": "1647"
+    },
+    "severity": "error",
+    "timestamp": "2026-12-26T22:28:52Z",
+    "message": "Helm upgrade failed for release shop/web with chart app@1.0.0: timeout waiting for: [Deployment/shop/web status: 'InProgress']\n\nLast Helm logs:\n\n2026-12-26T22:28:37.862642335Z: preparing upgrade: {\"name\":\"web\"}\n2026-12-26T22:28:37.865081543Z: resetting values to the chart's original version: {}\n2026-12-26T22:28:37.86849721Z: determined release apply method: {\"previous_release_apply_method\":\"ssa\",\"server_side_apply\":true}\n2026-12-26T22:28:37.879217002Z: performing update: {\"name\":\"web\"}\n2026-12-26T22:28:37.888730293Z: creating upgraded release: {\"name\":\"web\"}\n2026-12-26T22:28:37.89431846Z: using server-side apply for resource creation: {\"dryRun\":false,\"fieldValidationDirective\":\"Strict\",\"forceConflicts\":true}\n2026-12-26T22:28:37.89432246Z: using server-side apply for resource update: {\"dryRun\":false,\"fieldValidationDirective\":\"Strict\",\"forceConflicts\":true,\"upgradeClientSideFieldManager\":false}\n2026-12-26T22:28:37.894325543Z: checking resources for changes: {\"resources\":1}\n2026-12-26T22:28:37.898315543Z: Patched resource: {\"gvk\":\"apps/v1, Kind=Deployment\",\"name\":\"web\",\"namespace\":\"shop\"}\n2026-12-26T22:28:52.912687134Z: warning: upgrade failed: {\"error\":{},\"name\":\"web\"}",
+    "reason": "UpgradeFailed",
+    "action": "HelmUpgrade",
+    "metadata": {
+      "app-version": "1.0",
+      "cluster": "prod",
+      "revision": "1.0.0"
+    },
+    "reportingController": "helm-controller",
+    "reportingInstance": "helm-controller-774c675b6-ddmrh"
+  },
+  {
+    "involvedObject": {
+      "kind": "HelmRelease",
+      "namespace": "shop",
+      "name": "cart",
+      "uid": "4177665f-2ea7-46c1-b5ea-1133b496841f",
+      "apiVersion": "helm.toolkit.fluxcd.io/v2",
+      "resourceVersion": "2133"
+    },
+    "relatedObject": {
+      "kind": "HelmChart",
+      "namespace": "flux-system",
+      "name": "shop-cart",
+      "uid": "3fc0c4e7-8f7a-4cac-91f6-3b7bde5d9f07",
+      "apiVersion": "source.toolkit.fluxcd.io/v1",
+      "resourceVersion": "1656"
+    },
+    "severity": "error",
+    "timestamp": "2026-12-26T22:29:06Z",
+    "message": "Helm upgrade failed for release shop/cart with chart app@1.0.0: timeout waiting for: [Deployment/shop/cart status: 'InProgress']\n\nLast Helm logs:\n\n2026-12-26T22:28:56.083541302Z: preparing upgrade: {\"name\":\"cart\"}\n2026-12-26T22:28:56.084698094Z: resetting values to the chart's original version: {}\n2026-12-26T22:28:56.087219719Z: determined release apply method: {\"previous_release_apply_method\":\"ssa\",\"server_side_apply\":true}\n2026-12-26T22:28:56.099877219Z: performing update: {\"name\":\"cart\"}\n2026-12-26T22:28:56.106473552Z: creating upgraded release: {\"name\":\"cart\"}\n2026-12-26T22:28:56.199839594Z: using server-side apply for resource creation: {\"dryRun\":false,\"fieldValidationDirective\":\"Strict\",\"forceConflicts\":true}\n2026-12-26T22:28:56.199845052Z: using server-side apply for resource update: {\"dryRun\":false,\"fieldValidationDirective\":\"Strict\",\"forceConflicts\":true,\"upgradeClientSideFieldManager\":false}\n2026-12-26T22:28:56.199848344Z: checking resources for changes: {\"resources\":1}\n2026-12-26T22:28:56.203625344Z: Patched resource: {\"gvk\":\"apps/v1, Kind=Deployment\",\"name\":\"cart\",\"namespace\":\"shop\"}\n2026-12-26T22:29:06.216696751Z: warning: upgrade failed: {\"error\":{},\"name\":\"cart\"}",
+    "reason": "UpgradeFailed",
+    "action": "HelmUpgrade",
+    "metadata": {
+      "app-version": "1.0",
+      "cluster": "prod",
+      "revision": "1.0.0"
+    },
+    "reportingController": "helm-controller",
+    "reportingInstance": "helm-controller-774c675b6-ddmrh"
+  },
+  {
+    "involvedObject": {
+      "kind": "HelmRelease",
+      "namespace": "shop",
+      "name": "cart",
+      "uid": "4177665f-2ea7-46c1-b5ea-1133b496841f",
+      "apiVersion": "helm.toolkit.fluxcd.io/v2",
+      "resourceVersion": "2133"
+    },
+    "relatedObject": {
+      "kind": "HelmChart",
+      "namespace": "flux-system",
+      "name": "shop-cart",
+      "uid": "3fc0c4e7-8f7a-4cac-91f6-3b7bde5d9f07",
+      "apiVersion": "source.toolkit.fluxcd.io/v1",
+      "resourceVersion": "1656"
+    },
+    "severity": "info",
+    "timestamp": "2026-12-26T22:29:11Z",
+    "message": "Helm rollback to previous release shop/cart.v5 with chart app@1.0.0 succeeded",
+    "reason": "RollbackSucceeded",
+    "action": "HelmRollback",
+    "metadata": {
+      "app-version": "1.0",
+      "cluster": "prod",
+      "revision": "1.0.0"
+    },
+    "reportingController": "helm-controller",
+    "reportingInstance": "helm-controller-774c675b6-ddmrh"
+  },
+  {
+    "involvedObject": {
+      "kind": "HelmRelease",
+      "namespace": "shop",
+      "name": "web",
+      "uid": "4558d6a0-c21a-41a0-b7cf-35e88fbbdd66",
+      "apiVersion": "helm.toolkit.fluxcd.io/v2",
+      "resourceVersion": "2214"
+    },
+    "relatedObject": {
+      "kind": "HelmChart",
+      "namespace": "flux-system",
+      "name": "shop-web",
+      "uid": "76c5655b-57ab-4220-a3cf-f0a16c116b0d",
+      "apiVersion": "source.toolkit.fluxcd.io/v1",
+      "resourceVersion": "1647"
+    },
+    "severity": "error",
+    "timestamp": "2026-12-26T22:29:27Z",
+    "message": "Helm upgrade failed for release shop/web with chart app@1.0.0: timeout waiting for: [Deployment/shop/web status: 'InProgress']\n\nLast Helm logs:\n\n2026-12-26T22:29:12.544409796Z: preparing upgrade: {\"name\":\"web\"}\n2026-12-26T22:29:12.547869337Z: resetting values to the chart's original version: {}\n2026-12-26T22:29:12.549969754Z: determined release apply method: {\"previous_release_apply_method\":\"ssa\",\"server_side_apply\":true}\n2026-12-26T22:29:12.559751254Z: performing update: {\"name\":\"web\"}\n2026-12-26T22:29:12.566961754Z: creating upgraded release: {\"name\":\"web\"}\n2026-12-26T22:29:12.573392087Z: using server-side apply for resource creation: {\"dryRun\":false,\"fieldValidationDirective\":\"Strict\",\"forceConflicts\":true}\n2026-12-26T22:29:12.573396462Z: using server-side apply for resource update: {\"dryRun\":false,\"fieldValidationDirective\":\"Strict\",\"forceConflicts\":true,\"upgradeClientSideFieldManager\":false}\n2026-12-26T22:29:12.573400629Z: checking resources for changes: {\"resources\":1}\n2026-12-26T22:29:12.576795379Z: Patched resource: {\"gvk\":\"apps/v1, Kind=Deployment\",\"name\":\"web\",\"namespace\":\"shop\"}\n2026-12-26T22:29:27.591090136Z: warning: upgrade failed: {\"error\":{},\"name\":\"web\"}",
+    "reason": "UpgradeFailed",
+    "action": "HelmUpgrade",
+    "metadata": {
+      "app-version": "1.0",
+      "cluster": "prod",
+      "revision": "1.0.0"
+    },
+    "reportingController": "helm-controller",
+    "reportingInstance": "helm-controller-774c675b6-ddmrh"
+  },
+  {
+    "involvedObject": {
+      "kind": "HelmRelease",
+      "namespace": "shop",
+      "name": "cart",
+      "uid": "4177665f-2ea7-46c1-b5ea-1133b496841f",
+      "apiVersion": "helm.toolkit.fluxcd.io/v2",
+      "resourceVersion": "2388"
+    },
+    "relatedObject": {
+      "kind": "HelmChart",
+      "namespace": "flux-system",
+      "name": "shop-cart",
+      "uid": "3fc0c4e7-8f7a-4cac-91f6-3b7bde5d9f07",
+      "apiVersion": "source.toolkit.fluxcd.io/v1",
+      "resourceVersion": "1656"
+    },
+    "severity": "error",
+    "timestamp": "2026-12-26T22:29:34Z",
+    "message": "Helm upgrade failed for release shop/cart with chart app@1.0.0: timeout waiting for: [Deployment/shop/cart status: 'InProgress']\n\nLast Helm logs:\n\n2026-12-26T22:29:24.592221843Z: preparing upgrade: {\"name\":\"cart\"}\n2026-12-26T22:29:24.593536885Z: resetting values to the chart's original version: {}\n2026-12-26T22:29:24.595984093Z: determined release apply method: {\"previous_release_apply_method\":\"ssa\",\"server_side_apply\":true}\n2026-12-26T22:29:24.607488843Z: performing update: {\"name\":\"cart\"}\n2026-12-26T22:29:24.614862593Z: creating upgraded release: {\"name\":\"cart\"}\n2026-12-26T22:29:24.706924468Z: using server-side apply for resource creation: {\"dryRun\":false,\"fieldValidationDirective\":\"Strict\",\"forceConflicts\":true}\n2026-12-26T22:29:24.70692901Z: using server-side apply for resource update: {\"dryRun\":false,\"fieldValidationDirective\":\"Strict\",\"forceConflicts\":true,\"upgradeClientSideFieldManager\":false}\n2026-12-26T22:29:24.706933218Z: checking resources for changes: {\"resources\":1}\n2026-12-26T22:29:24.71544651Z: Patched resource: {\"gvk\":\"apps/v1, Kind=Deployment\",\"name\":\"cart\",\"namespace\":\"shop\"}\n2026-12-26T22:29:34.729335875Z: warning: upgrade failed: {\"error\":{},\"name\":\"cart\"}",
+    "reason": "UpgradeFailed",
+    "action": "HelmUpgrade",
+    "metadata": {
+      "app-version": "1.0",
+      "cluster": "prod",
+      "revision": "1.0.0"
+    },
+    "reportingController": "helm-controller",
+    "reportingInstance": "helm-controller-774c675b6-ddmrh"
+  },
+  {
+    "involvedObject": {
+      "kind": "HelmRelease",
+      "namespace": "shop",
+      "name": "cart",
+      "uid": "4177665f-2ea7-46c1-b5ea-1133b496841f",
+      "apiVersion": "helm.toolkit.fluxcd.io/v2",
+      "resourceVersion": "2388"
+    },
+    "relatedObject": {
+      "kind": "HelmChart",
+      "namespace": "flux-system",
+      "name": "shop-cart",
+      "uid": "3fc0c4e7-8f7a-4cac-91f6-3b7bde5d9f07",
+      "apiVersion": "source.toolkit.fluxcd.io/v1",
+      "resourceVersion": "1656"
+    },
+    "severity": "info",
+    "timestamp": "2026-12-26T22:29:39Z",
+    "message": "Helm rollback to previous release shop/cart.v7 with chart app@1.0.0 succeeded",
+    "reason": "RollbackSucceeded",
+    "action": "HelmRollback",
+    "metadata": {
+      "app-version": "1.0",
+      "cluster": "prod",
+      "revision": "1.0.0"
+    },
+    "reportingController": "helm-controller",
+    "reportingInstance": "helm-controller-774c675b6-ddmrh"
+  },
+  {
+    "involvedObject": {
+      "kind": "Kustomization",
+      "namespace": "flux-system",
+      "name": "apps",
+      "uid": "a2d01641-4edf-4979-9a07-21076dbc343b",
+      "apiVersion": "kustomize.toolkit.fluxcd.io/v1",
+      "resourceVersion": "4496"
+    },
+    "relatedObject": {
+      "kind": "GitRepository",
+      "namespace": "flux-system",
+      "name": "platform",
+      "uid": "b5081d24-68d7-49f2-a2e6-b75172211106",
+      "apiVersion": "source.toolkit.fluxcd.io/v1",
+      "resourceVersion": "4586"
+    },
+    "severity": "info",
+    "timestamp": "2026-12-26T22:36:04Z",
+    "message": "HelmRelease/shop/api configured\nHelmRelease/shop/web configured",
+    "reason": "Progressing",
+    "action": "Apply",
+    "metadata": {
+      "cluster": "prod",
+      "revision": "main@sha1:895ab049b3937d51b203a66a351ce501d6455c89"
+    },
+    "reportingController": "kustomize-controller",
+    "reportingInstance": "kustomize-controller-65cb885b7c-55cwz"
+  },
+  {
+    "involvedObject": {
+      "kind": "HelmRelease",
+      "namespace": "loose",
+      "name": "loose",
+      "uid": "4be80b4b-56d8-4aca-9ae7-c3f7c586749f",
+      "apiVersion": "helm.toolkit.fluxcd.io/v2",
+      "resourceVersion": "4581"
+    },
+    "relatedObject": {
+      "kind": "HelmChart",
+      "namespace": "flux-system",
+      "name": "loose-loose",
+      "uid": "60e48174-b5f5-429e-b69c-06ef658379e5",
+      "apiVersion": "source.toolkit.fluxcd.io/v1",
+      "resourceVersion": "4614"
+    },
+    "severity": "error",
+    "timestamp": "2026-12-26T22:36:14Z",
+    "message": "Helm install failed for release loose/loose with chart app@1.0.0: timeout waiting for: [Deployment/loose/loose status: 'InProgress']\n\nLast Helm logs:\n\n2026-12-26T22:36:04.274099917Z: creating resource(s): {\"resources\":1}\n2026-12-26T22:36:04.274104333Z: using server-side apply for resource creation: {\"dryRun\":false,\"fieldValidationDirective\":\"Strict\",\"forceConflicts\":false}\n2026-12-26T22:36:04.276858667Z: Created resource via patch: {\"gvk\":\"apps/v1, Kind=Deployment\",\"name\":\"loose\",\"namespace\":\"loose\"}",
+    "reason": "InstallFailed",
+    "action": "HelmInstall",
+    "metadata": {
+      "app-version": "1.0",
+      "cluster": "prod",
+      "revision": "1.0.0"
+    },
+    "reportingController": "helm-controller",
+    "reportingInstance": "helm-controller-774c675b6-ddmrh"
+  },
+  {
+    "involvedObject": {
+      "kind": "HelmRelease",
+      "namespace": "shop",
+      "name": "web",
+      "uid": "4558d6a0-c21a-41a0-b7cf-35e88fbbdd66",
+      "apiVersion": "helm.toolkit.fluxcd.io/v2",
+      "resourceVersion": "4619"
+    },
+    "relatedObject": {
+      "kind": "HelmChart",
+      "namespace": "flux-system",
+      "name": "shop-web",
+      "uid": "76c5655b-57ab-4220-a3cf-f0a16c116b0d",
+      "apiVersion": "source.toolkit.fluxcd.io/v1",
+      "resourceVersion": "4589"
+    },
+    "severity": "error",
+    "timestamp": "2026-12-26T22:36:19Z",
+    "message": "Helm upgrade failed for release shop/web with chart app@1.0.0: timeout waiting for: [Deployment/shop/web status: 'InProgress']\n\nLast Helm logs:\n\n2026-12-26T22:36:04.272946583Z: preparing upgrade: {\"name\":\"web\"}\n2026-12-26T22:36:04.275599292Z: resetting values to the chart's original version: {}\n2026-12-26T22:36:04.278570458Z: determined release apply method: {\"previous_release_apply_method\":\"ssa\",\"server_side_apply\":true}\n2026-12-26T22:36:04.294149833Z: performing update: {\"name\":\"web\"}\n2026-12-26T22:36:04.300382583Z: creating upgraded release: {\"name\":\"web\"}\n2026-12-26T22:36:04.365365875Z: using server-side apply for resource creation: {\"dryRun\":false,\"fieldValidationDirective\":\"Strict\",\"forceConflicts\":true}\n2026-12-26T22:36:04.365370625Z: using server-side apply for resource update: {\"dryRun\":false,\"fieldValidationDirective\":\"Strict\",\"forceConflicts\":true,\"upgradeClientSideFieldManager\":false}\n2026-12-26T22:36:04.365374417Z: checking resources for changes: {\"resources\":1}\n2026-12-26T22:36:04.369286833Z: Patched resource: {\"gvk\":\"apps/v1, Kind=Deployment\",\"name\":\"web\",\"namespace\":\"shop\"}\n2026-12-26T22:36:19.385524049Z: warning: upgrade failed: {\"error\":{},\"name\":\"web\"}",
+    "reason": "UpgradeFailed",
+    "action": "HelmUpgrade",
+    "metadata": {
+      "app-version": "1.0",
+      "cluster": "prod",
+      "revision": "1.0.0"
+    },
+    "reportingController": "helm-controller",
+    "reportingInstance": "helm-controller-774c675b6-ddmrh"
+  },
+  {
+    "involvedObject": {
+      "kind": "HelmRelease",
+      "namespace": "shop",
+      "name": "boot",
+      "uid": "30e5f25b-5912-4682-b83b-31abae5db543",
+      "apiVersion": "helm.toolkit.fluxcd.io/v2",
+      "resourceVersion": "4696"
+    },
+    "relatedObject": {
+      "kind": "HelmChart",
+      "namespace": "flux-system",
+      "name": "shop-boot",
+      "uid": "c5284501-2b32-45e4-a6d6-ca1019281fad",
+      "apiVersion": "source.toolkit.fluxcd.io/v1",
+      "resourceVersion": "4593"
+    },
+    "severity": "error",
+    "timestamp": "2026-12-26T22:36:28Z",
+    "message": "Helm upgrade failed for release shop/boot with chart app@1.0.0: failed early due to stalled resources: [Deployment/shop/boot status: 'Failed']\n\nLast Helm logs:\n\n2026-12-26T22:36:28.529966512Z: preparing upgrade: {\"name\":\"boot\"}\n2026-12-26T22:36:28.53320772Z: resetting values to the chart's original version: {}\n2026-12-26T22:36:28.536867803Z: determined release apply method: {\"previous_release_apply_method\":\"ssa\",\"server_side_apply\":true}\n2026-12-26T22:36:28.55138372Z: performing update: {\"name\":\"boot\"}\n2026-12-26T22:36:28.562984053Z: creating upgraded release: {\"name\":\"boot\"}\n2026-12-26T22:36:28.574601428Z: using server-side apply for resource creation: {\"dryRun\":false,\"fieldValidationDirective\":\"Strict\",\"forceConflicts\":true}\n2026-12-26T22:36:28.574606845Z: using server-side apply for resource update: {\"dryRun\":false,\"fieldValidationDirective\":\"Strict\",\"forceConflicts\":true,\"upgradeClientSideFieldManager\":false}\n2026-12-26T22:36:28.574610595Z: checking resources for changes: {\"resources\":1}\n2026-12-26T22:36:28.57808597Z: Patched resource: {\"gvk\":\"apps/v1, Kind=Deployment\",\"name\":\"boot\",\"namespace\":\"shop\"}\n2026-12-26T22:36:28.585635512Z: warning: upgrade failed: {\"error\":{},\"name\":\"boot\"}",
+    "reason": "UpgradeFailed",
+    "action": "HelmUpgrade",
+    "metadata": {
+      "app-version": "1.0",
+      "cluster": "prod",
+      "revision": "1.0.0"
+    },
+    "reportingController": "helm-controller",
+    "reportingInstance": "helm-controller-774c675b6-ddmrh"
+  },
+  {
+    "involvedObject": {
+      "kind": "HelmRelease",
+      "namespace": "loose",
+      "name": "loose",
+      "uid": "4be80b4b-56d8-4aca-9ae7-c3f7c586749f",
+      "apiVersion": "helm.toolkit.fluxcd.io/v2",
+      "resourceVersion": "4718"
+    },
+    "relatedObject": {
+      "kind": "HelmChart",
+      "namespace": "flux-system",
+      "name": "loose-loose",
+      "uid": "60e48174-b5f5-429e-b69c-06ef658379e5",
+      "apiVersion": "source.toolkit.fluxcd.io/v1",
+      "resourceVersion": "4614"
+    },
+    "severity": "error",
+    "timestamp": "2026-12-26T22:36:44Z",
+    "message": "Helm upgrade failed for release loose/loose with chart app@1.0.0: timeout waiting for: [Deployment/loose/loose status: 'InProgress']\n\nLast Helm logs:\n\n2026-12-26T22:36:34.734463417Z: preparing upgrade: {\"name\":\"loose\"}\n2026-12-26T22:36:34.737419792Z: resetting values to the chart's original version: {}\n2026-12-26T22:36:34.742491834Z: determined release apply method: {\"previous_release_apply_method\":\"ssa\",\"server_side_apply\":true}\n2026-12-26T22:36:34.754962542Z: performing update: {\"name\":\"loose\"}\n2026-12-26T22:36:34.761857042Z: creating upgraded release: {\"name\":\"loose\"}\n2026-12-26T22:36:34.843596667Z: using server-side apply for resource creation: {\"dryRun\":false,\"fieldValidationDirective\":\"Strict\",\"forceConflicts\":true}\n2026-12-26T22:36:34.843603209Z: using server-side apply for resource update: {\"dryRun\":false,\"fieldValidationDirective\":\"Strict\",\"forceConflicts\":true,\"upgradeClientSideFieldManager\":false}\n2026-12-26T22:36:34.843610459Z: checking resources for changes: {\"resources\":1}\n2026-12-26T22:36:34.85046525Z: Patched resource: {\"gvk\":\"apps/v1, Kind=Deployment\",\"name\":\"loose\",\"namespace\":\"loose\"}\n2026-12-26T22:36:44.86413588Z: warning: upgrade failed: {\"error\":{},\"name\":\"loose\"}",
+    "reason": "UpgradeFailed",
+    "action": "HelmUpgrade",
+    "metadata": {
+      "app-version": "1.0",
+      "cluster": "prod",
+      "revision": "1.0.0"
+    },
+    "reportingController": "helm-controller",
+    "reportingInstance": "helm-controller-774c675b6-ddmrh"
+  },
+  {
+    "involvedObject": {
+      "kind": "HelmRelease",
+      "namespace": "shop",
+      "name": "web",
+      "uid": "4558d6a0-c21a-41a0-b7cf-35e88fbbdd66",
+      "apiVersion": "helm.toolkit.fluxcd.io/v2",
+      "resourceVersion": "4739"
+    },
+    "relatedObject": {
+      "kind": "HelmChart",
+      "namespace": "flux-system",
+      "name": "shop-web",
+      "uid": "76c5655b-57ab-4220-a3cf-f0a16c116b0d",
+      "apiVersion": "source.toolkit.fluxcd.io/v1",
+      "resourceVersion": "4589"
+    },
+    "severity": "error",
+    "timestamp": "2026-12-26T22:36:54Z",
+    "message": "Helm upgrade failed for release shop/web with chart app@1.0.0: timeout waiting for: [Deployment/shop/web status: 'InProgress']\n\nLast Helm logs:\n\n2026-12-26T22:36:39.648333628Z: preparing upgrade: {\"name\":\"web\"}\n2026-12-26T22:36:39.651529753Z: resetting values to the chart's original version: {}\n2026-12-26T22:36:39.654571503Z: determined release apply method: {\"previous_release_apply_method\":\"ssa\",\"server_side_apply\":true}\n2026-12-26T22:36:39.668216003Z: performing update: {\"name\":\"web\"}\n2026-12-26T22:36:39.675590294Z: creating upgraded release: {\"name\":\"web\"}\n2026-12-26T22:36:39.690103336Z: using server-side apply for resource creation: {\"dryRun\":false,\"fieldValidationDirective\":\"Strict\",\"forceConflicts\":true}\n2026-12-26T22:36:39.690108586Z: using server-side apply for resource update: {\"dryRun\":false,\"fieldValidationDirective\":\"Strict\",\"forceConflicts\":true,\"upgradeClientSideFieldManager\":false}\n2026-12-26T22:36:39.690114211Z: checking resources for changes: {\"resources\":1}\n2026-12-26T22:36:39.693681294Z: Patched resource: {\"gvk\":\"apps/v1, Kind=Deployment\",\"name\":\"web\",\"namespace\":\"shop\"}\n2026-12-26T22:36:54.700923926Z: warning: upgrade failed: {\"error\":{},\"name\":\"web\"}",
+    "reason": "UpgradeFailed",
+    "action": "HelmUpgrade",
+    "metadata": {
+      "app-version": "1.0",
+      "cluster": "prod",
+      "revision": "1.0.0"
+    },
+    "reportingController": "helm-controller",
+    "reportingInstance": "helm-controller-774c675b6-ddmrh"
+  },
+  {
+    "involvedObject": {
+      "kind": "HelmRelease",
+      "namespace": "loose",
+      "name": "loose",
+      "uid": "4be80b4b-56d8-4aca-9ae7-c3f7c586749f",
+      "apiVersion": "helm.toolkit.fluxcd.io/v2",
+      "resourceVersion": "4845"
+    },
+    "relatedObject": {
+      "kind": "HelmChart",
+      "namespace": "flux-system",
+      "name": "loose-loose",
+      "uid": "60e48174-b5f5-429e-b69c-06ef658379e5",
+      "apiVersion": "source.toolkit.fluxcd.io/v1",
+      "resourceVersion": "4614"
+    },
+    "severity": "error",
+    "timestamp": "2026-12-26T22:37:14Z",
+    "message": "Helm upgrade failed for release loose/loose with chart app@1.0.0: timeout waiting for: [Deployment/loose/loose status: 'InProgress']\n\nLast Helm logs:\n\n2026-12-26T22:37:04.770176417Z: preparing upgrade: {\"name\":\"loose\"}\n2026-12-26T22:37:04.772254Z: resetting values to the chart's original version: {}\n2026-12-26T22:37:04.775625292Z: determined release apply method: {\"previous_release_apply_method\":\"ssa\",\"server_side_apply\":true}\n2026-12-26T22:37:04.789709292Z: performing update: {\"name\":\"loose\"}\n2026-12-26T22:37:04.799516167Z: creating upgraded release: {\"name\":\"loose\"}\n2026-12-26T22:37:04.807773875Z: using server-side apply for resource creation: {\"dryRun\":false,\"fieldValidationDirective\":\"Strict\",\"forceConflicts\":true}\n2026-12-26T22:37:04.807779542Z: using server-side apply for resource update: {\"dryRun\":false,\"fieldValidationDirective\":\"Strict\",\"forceConflicts\":true,\"upgradeClientSideFieldManager\":false}\n2026-12-26T22:37:04.807784334Z: checking resources for changes: {\"resources\":1}\n2026-12-26T22:37:04.811943375Z: Patched resource: {\"gvk\":\"apps/v1, Kind=Deployment\",\"name\":\"loose\",\"namespace\":\"loose\"}\n2026-12-26T22:37:14.829420505Z: warning: upgrade failed: {\"error\":{},\"name\":\"loose\"}",
+    "reason": "UpgradeFailed",
+    "action": "HelmUpgrade",
+    "metadata": {
+      "app-version": "1.0",
+      "cluster": "prod",
+      "revision": "1.0.0"
+    },
+    "reportingController": "helm-controller",
+    "reportingInstance": "helm-controller-774c675b6-ddmrh"
+  },
+  {
+    "involvedObject": {
+      "kind": "Kustomization",
+      "namespace": "flux-system",
+      "name": "apps",
+      "uid": "a2d01641-4edf-4979-9a07-21076dbc343b",
+      "apiVersion": "kustomize.toolkit.fluxcd.io/v1",
+      "resourceVersion": "4913"
+    },
+    "relatedObject": {
+      "kind": "GitRepository",
+      "namespace": "flux-system",
+      "name": "platform",
+      "uid": "b5081d24-68d7-49f2-a2e6-b75172211106",
+      "apiVersion": "source.toolkit.fluxcd.io/v1",
+      "resourceVersion": "5002"
+    },
+    "severity": "info",
+    "timestamp": "2026-12-26T22:37:20Z",
+    "message": "HelmRelease/shop/api configured\nHelmRelease/shop/boot configured\nHelmRelease/shop/cart configured\nHelmRelease/shop/jobs configured\nHelmRelease/shop/mail configured\nHelmRelease/shop/search configured\nHelmRelease/shop/web configured",
+    "reason": "Progressing",
+    "action": "Apply",
+    "metadata": {
+      "cluster": "prod",
+      "revision": "main@sha1:59d557f4f9dc18e66a187cbedfe9fa26a932f3c5"
+    },
+    "reportingController": "kustomize-controller",
+    "reportingInstance": "kustomize-controller-65cb885b7c-55cwz"
+  },
+  {
+    "involvedObject": {
+      "kind": "HelmRelease",
+      "namespace": "shop",
+      "name": "cart",
+      "uid": "4177665f-2ea7-46c1-b5ea-1133b496841f",
+      "apiVersion": "helm.toolkit.fluxcd.io/v2",
+      "resourceVersion": "5029"
+    },
+    "relatedObject": {
+      "kind": "HelmChart",
+      "namespace": "flux-system",
+      "name": "shop-cart",
+      "uid": "3fc0c4e7-8f7a-4cac-91f6-3b7bde5d9f07",
+      "apiVersion": "source.toolkit.fluxcd.io/v1",
+      "resourceVersion": "5017"
+    },
+    "severity": "info",
+    "timestamp": "2026-12-26T22:37:20Z",
+    "message": "Helm upgrade succeeded for release shop/cart.v10 with chart app@1.0.0",
+    "reason": "UpgradeSucceeded",
+    "action": "HelmUpgrade",
+    "metadata": {
+      "app-version": "1.0",
+      "cluster": "prod",
+      "revision": "1.0.0"
+    },
+    "reportingController": "helm-controller",
+    "reportingInstance": "helm-controller-774c675b6-ddmrh"
+  },
+  {
+    "involvedObject": {
+      "kind": "HelmRelease",
+      "namespace": "shop",
+      "name": "boot",
+      "uid": "30e5f25b-5912-4682-b83b-31abae5db543",
+      "apiVersion": "helm.toolkit.fluxcd.io/v2",
+      "resourceVersion": "5028"
+    },
+    "relatedObject": {
+      "kind": "HelmChart",
+      "namespace": "flux-system",
+      "name": "shop-boot",
+      "uid": "c5284501-2b32-45e4-a6d6-ca1019281fad",
+      "apiVersion": "source.toolkit.fluxcd.io/v1",
+      "resourceVersion": "5018"
+    },
+    "severity": "info",
+    "timestamp": "2026-12-26T22:37:25Z",
+    "message": "Helm upgrade succeeded for release shop/boot.v24 with chart app@1.0.0",
+    "reason": "UpgradeSucceeded",
+    "action": "HelmUpgrade",
+    "metadata": {
+      "app-version": "1.0",
+      "cluster": "prod",
+      "revision": "1.0.0"
+    },
+    "reportingController": "helm-controller",
+    "reportingInstance": "helm-controller-774c675b6-ddmrh"
+  },
+  {
+    "involvedObject": {
+      "kind": "HelmRelease",
+      "namespace": "shop",
+      "name": "mail",
+      "uid": "eb258c7f-98eb-4cdd-9539-42f31143500a",
+      "apiVersion": "helm.toolkit.fluxcd.io/v2",
+      "resourceVersion": "5035"
+    },
+    "relatedObject": {
+      "kind": "HelmChart",
+      "namespace": "flux-system",
+      "name": "shop-mail",
+      "uid": "1ed1e52e-c7d4-4eb5-9341-5f1952d41a3f",
+      "apiVersion": "source.toolkit.fluxcd.io/v1",
+      "resourceVersion": "5008"
+    },
+    "severity": "info",
+    "timestamp": "2026-12-26T22:37:30Z",
+    "message": "Helm upgrade succeeded for release shop/mail.v2 with chart app@1.0.0",
+    "reason": "UpgradeSucceeded",
+    "action": "HelmUpgrade",
+    "metadata": {
+      "app-version": "1.0",
+      "cluster": "prod",
+      "revision": "1.0.0"
+    },
+    "reportingController": "helm-controller",
+    "reportingInstance": "helm-controller-774c675b6-ddmrh"
+  },
+  {
+    "involvedObject": {
+      "kind": "HelmRelease",
+      "namespace": "shop",
+      "name": "web",
+      "uid": "4558d6a0-c21a-41a0-b7cf-35e88fbbdd66",
+      "apiVersion": "helm.toolkit.fluxcd.io/v2",
+      "resourceVersion": "4890"
+    },
+    "relatedObject": {
+      "kind": "HelmChart",
+      "namespace": "flux-system",
+      "name": "shop-web",
+      "uid": "76c5655b-57ab-4220-a3cf-f0a16c116b0d",
+      "apiVersion": "source.toolkit.fluxcd.io/v1",
+      "resourceVersion": "4589"
+    },
+    "severity": "error",
+    "timestamp": "2026-12-26T22:37:30Z",
+    "message": "Helm upgrade failed for release shop/web with chart app@1.0.0: timeout waiting for: [Deployment/shop/web status: 'InProgress']\n\nLast Helm logs:\n\n2026-12-26T22:37:15.837121464Z: preparing upgrade: {\"name\":\"web\"}\n2026-12-26T22:37:15.840988339Z: resetting values to the chart's original version: {}\n2026-12-26T22:37:15.84656988Z: determined release apply method: {\"previous_release_apply_method\":\"ssa\",\"server_side_apply\":true}\n2026-12-26T22:37:15.861967339Z: performing update: {\"name\":\"web\"}\n2026-12-26T22:37:15.871068797Z: creating upgraded release: {\"name\":\"web\"}\n2026-12-26T22:37:15.881801131Z: using server-side apply for resource creation: {\"dryRun\":false,\"fieldValidationDirective\":\"Strict\",\"forceConflicts\":true}\n2026-12-26T22:37:15.881809214Z: using server-side apply for resource update: {\"dryRun\":false,\"fieldValidationDirective\":\"Strict\",\"forceConflicts\":true,\"upgradeClientSideFieldManager\":false}\n2026-12-26T22:37:15.881813006Z: checking resources for changes: {\"resources\":1}\n2026-12-26T22:37:15.884716297Z: Patched resource: {\"gvk\":\"apps/v1, Kind=Deployment\",\"name\":\"web\",\"namespace\":\"shop\"}\n2026-12-26T22:37:30.893413138Z: warning: upgrade failed: {\"error\":{},\"name\":\"web\"}",
+    "reason": "UpgradeFailed",
+    "action": "HelmUpgrade",
+    "metadata": {
+      "app-version": "1.0",
+      "cluster": "prod",
+      "revision": "1.0.0"
+    },
+    "reportingController": "helm-controller",
+    "reportingInstance": "helm-controller-774c675b6-ddmrh"
+  },
+  {
+    "involvedObject": {
+      "kind": "HelmRelease",
+      "namespace": "shop",
+      "name": "web",
+      "uid": "4558d6a0-c21a-41a0-b7cf-35e88fbbdd66",
+      "apiVersion": "helm.toolkit.fluxcd.io/v2",
+      "resourceVersion": "5223"
+    },
+    "relatedObject": {
+      "kind": "HelmChart",
+      "namespace": "flux-system",
+      "name": "shop-web",
+      "uid": "76c5655b-57ab-4220-a3cf-f0a16c116b0d",
+      "apiVersion": "source.toolkit.fluxcd.io/v1",
+      "resourceVersion": "5012"
+    },
+    "severity": "info",
+    "timestamp": "2026-12-26T22:37:36Z",
+    "message": "Helm upgrade succeeded for release shop/web.v19 with chart app@1.0.0",
+    "reason": "UpgradeSucceeded",
+    "action": "HelmUpgrade",
+    "metadata": {
+      "app-version": "1.0",
+      "cluster": "prod",
+      "revision": "1.0.0"
+    },
+    "reportingController": "helm-controller",
+    "reportingInstance": "helm-controller-774c675b6-ddmrh"
+  }
+]

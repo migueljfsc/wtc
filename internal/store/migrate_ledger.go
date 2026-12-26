@@ -61,7 +61,7 @@ func MigrateLedger(ctx context.Context, sqlitePath, pgDSN string) (*MigrateResul
 		return nil, err
 	}
 	// A ledger that this version hasn't served yet doesn't have all of the table.
-	if err := src.QueryRowContext(ctx, `SELECT COUNT(*) FROM pragma_table_info('flux_releases') WHERE name = 'chart'`).Scan(&n); err != nil {
+	if err := src.QueryRowContext(ctx, `SELECT COUNT(*) FROM pragma_table_info('flux_releases') WHERE name = 'prior_at'`).Scan(&n); err != nil {
 		return nil, fmt.Errorf("read sqlite tables: %w", err)
 	}
 	if n > 0 {

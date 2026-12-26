@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"strings"
+	"time"
 
 	"github.com/migueljfsc/wtc/internal/model"
 	"github.com/migueljfsc/wtc/internal/normalize"
@@ -16,6 +17,11 @@ import (
 type EventReport struct {
 	Event  model.Event `json:"event"`
 	Reason string      `json:"reason,omitempty"` // why it failed, in the source's words
+
+	// If Flux tried it more than once. The event's own time is that of the first attempt.
+	Attempts    int        `json:"attempts,omitempty"`
+	LastAttempt *time.Time `json:"last_attempt,omitempty"`
+	LastReason  string     `json:"last_reason,omitempty"` // if it isn't the same as at first
 
 	// The objects that a GitOps engine changed, such as "Deployment/shop/api configured".
 	Changed []string `json:"changed,omitempty"`
@@ -67,6 +73,9 @@ func changedObjects(e model.Event) []string {
 // AboutEvent reports on one event.
 func AboutEvent(ctx context.Context, st *store.Store, tags *normalize.TagResolver, e model.Event) (*EventReport, error) {
 	r := &EventReport{Event: e, Reason: Reason(e), Changed: changedObjects(e)}
+	if a := e.Attempts(); a.Times > 1 {
+		r.Attempts, r.LastAttempt, r.LastReason = a.Times, &a.Last, strings.TrimSpace(a.LastMessage)
+	}
 	if !changesVersion(e) || e.Env == "" || e.Service == "" {
 		return r, nil
 	}

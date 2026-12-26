@@ -291,6 +291,26 @@ in the template. It works with a `scope` that leaves the Kustomizations out, too
   Kustomization applies, and for manifests from an OCI registry whose commit isn't known
   (see below).
 
+### Releases that keep failing
+
+Flux tries a failed install or upgrade again and again: every few minutes with
+`strategy: { name: RetryOnFailure }`, a few times with `remediation.retries`, and with
+growing breaks when a chart doesn't render. That is one failed deploy for wtc, and one
+notification. Its time is that of the first attempt, and its title says how often Flux
+tried, as in `HelmRelease shop/api: UpgradeFailed, 7 times`. `wtc show` and the portal add
+when that was last, and why if the reason changed. Rollbacks in between are counted in
+the same way.
+
+- It is a new deploy when the commit or the chart changed, or when the release had worked
+  in between.
+- A fix often lands while Flux still waits for the broken version. That attempt then fails
+  as well, but not because of the fix: wtc reads from Helm's log when it began, and counts
+  it for the commit before.
+- If no commit is known, attempts with the same chart version and the same reason count as
+  one deploy. Another image that fails in the same way is taken for a retry then.
+- When Helm tests fail, every round is listed, since the new version did run each time.
+- `wtc handoff` names what broke before its period and still fails.
+
 ### Manifests from an OCI registry
 
 With an `OCIRepository`, Flux deploys a digest. wtc still finds the commit if CI wrote it
@@ -363,7 +383,8 @@ a bad pattern or an all-empty entry fails `wtc serve` at startup.
   meanwhile looks like a commit that changed nothing.
 - If the end of a deploy gets lost, the next success of the Kustomization ends it.
 - A HelmRelease reports each install, upgrade, rollback and test once, and each is an
-  entry, also when only values changed and the chart version is the same.
+  entry, also when only values changed and the chart version is the same. What Flux tries
+  again after a failure is no new one, see below.
 - An uninstalled HelmRelease and a deleted Kustomization are recorded as `removal`, and
   the service no longer counts as running there, unless another object of the same
   service still is. Flux also uninstalls a release by itself when an install fails and

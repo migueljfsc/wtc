@@ -128,10 +128,11 @@ func OnlySources(changes []Change) bool {
 // Report ties an event to the entries of the ledger about the same object. The strings
 // are beginnings of dedup keys.
 type Report struct {
-	Object  string   // all entries about it; empty for an event that is always news
+	Object  string   // all entries about it
 	Same    string   // those at the same revision
 	Gone    string   // the one that says that this very object was deleted
 	Changes []Change // what a Kustomization is applying
+	Action  string   // what helm-controller did, such as UpgradeFailed. It says so once
 
 	kustomization, source bool
 	drift                 []Change // what somebody changed
@@ -267,12 +268,16 @@ func (r Report) Amend(e *model.Event) bool {
 // brokeAs is the kind of the entry that a failure was first recorded with.
 func brokeAs(e *model.Event) model.Kind { return cmp.Or(said(*e).Repeats, e.Kind) }
 
-var digits = regexp.MustCompile(`[0-9]+`)
+// beside the reason of a failure, there are the action and the log of Helm, the time it
+// took, and the name of a temporary folder.
+var beside = regexp.MustCompile(`(?s)^Helm \w+ failed for release \S+ with chart \S+: |\n\nLast Helm logs:.*|[0-9]+`)
 
-// sameFailure reports whether two failures have the same reason, whatever time they
-// took and however the temporary folder is called.
+// sameFailure reports whether two failures have the same reason. One that is stored has
+// lost its secrets already.
 func sameFailure(a, b *model.Event) bool {
-	why := func(e *model.Event) string { return digits.ReplaceAllString(said(*e).Message, "") }
+	why := func(e *model.Event) string {
+		return beside.ReplaceAllString(said(model.Event{Payload: normalize.Redact(e.Payload)}).Message, "")
+	}
 	return a.Status == model.StatusFailed && why(a) != "" && why(a) == why(b)
 }
 

@@ -190,7 +190,7 @@ func TestChartsFromGitGetTheirCommits(t *testing.T) {
 		both      = "8763452ff2fc4b6ce03e9fe34a735f3a4d04eeec"
 	)
 	want := map[string][]string{
-		"api": {installed, "448665d2d977", "c8aa7ba9445d", values, "d0ee1bf45ac6", "d0ee1bf45ac6", "458075bae6ed"},
+		"api": {installed, "448665d2d977", "c8aa7ba9445d", values, "d0ee1bf45ac6", "458075bae6ed"},
 		"web": {installed, "69f492fdb053", "80495a296b36", both, both},
 	}
 	events, _, err := st.ListEvents(t.Context(), store.Filter{})

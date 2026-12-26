@@ -13,7 +13,7 @@ import (
 // next event of a release builds on what the last one left.
 
 const releaseColumns = `cluster, namespace, name, kustomization, applied, value_ref, applied_at,
-	waiting, chart, last_ref, running_ref, early_id, early_at, early_failed`
+	prior_ref, prior_at, waiting, chart, last_ref, running_ref, early_id, early_at, early_failed`
 
 // Release returns what is known of a HelmRelease, which can be nothing but its name.
 func (s *Store) Release(ctx context.Context, cluster, namespace, name string) (model.Release, error) {
@@ -40,15 +40,18 @@ func (s *Store) releases(ctx context.Context, cond string, args ...any) ([]model
 	var out []model.Release
 	for rows.Next() {
 		var (
-			r                  model.Release
-			appliedAt, earlyAt string
-			earlyFailed        int
+			r                           model.Release
+			appliedAt, priorAt, earlyAt string
+			earlyFailed                 int
 		)
 		if err := rows.Scan(&r.Cluster, &r.Namespace, &r.Name, &r.Kustomization, &r.Applied, &r.Values, &appliedAt,
-			&r.Waiting, &r.Chart, &r.Last, &r.Running, &r.Early, &earlyAt, &earlyFailed); err != nil {
+			&r.Prior, &priorAt, &r.Waiting, &r.Chart, &r.Last, &r.Running, &r.Early, &earlyAt, &earlyFailed); err != nil {
 			return nil, fmt.Errorf("scan release: %w", err)
 		}
 		if r.AppliedAt, err = model.ParseTS(appliedAt); err != nil {
+			return nil, err
+		}
+		if r.PriorAt, err = model.ParseTS(priorAt); err != nil {
 			return nil, err
 		}
 		if r.EarlyAt, err = model.ParseTS(earlyAt); err != nil {
@@ -68,12 +71,14 @@ func (s *Store) SaveRelease(ctx context.Context, r model.Release) error {
 	}
 	_, err := s.writeDB.ExecContext(ctx, `
 INSERT INTO flux_releases (`+releaseColumns+`)
-VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 ON CONFLICT(cluster, namespace, name) DO UPDATE SET
   kustomization = excluded.kustomization,
   applied       = excluded.applied,
   value_ref     = excluded.value_ref,
   applied_at    = excluded.applied_at,
+  prior_ref     = excluded.prior_ref,
+  prior_at      = excluded.prior_at,
   waiting       = excluded.waiting,
   chart         = excluded.chart,
   last_ref      = excluded.last_ref,
@@ -82,7 +87,7 @@ ON CONFLICT(cluster, namespace, name) DO UPDATE SET
   early_at      = excluded.early_at,
   early_failed  = excluded.early_failed`,
 		r.Cluster, r.Namespace, r.Name, r.Kustomization, r.Applied, r.Values, model.FormatTS(r.AppliedAt),
-		r.Waiting, r.Chart, r.Last, r.Running, r.Early, model.FormatTS(r.EarlyAt), earlyFailed)
+		r.Prior, model.FormatTS(r.PriorAt), r.Waiting, r.Chart, r.Last, r.Running, r.Early, model.FormatTS(r.EarlyAt), earlyFailed)
 	if err != nil {
 		return fmt.Errorf("save release %s/%s: %w", r.Namespace, r.Name, err)
 	}

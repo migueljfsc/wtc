@@ -1,6 +1,7 @@
 package flux
 
 import (
+	"fmt"
 	"slices"
 	"strings"
 	"testing"
@@ -81,7 +82,7 @@ func TestReleaseCommits(t *testing.T) {
 		hours   = "hours"   // two hours pass
 	)
 	for name, tt := range map[string]struct {
-		steps []string // the word above and a commit, or a Helm action (and @ the chart's commit)
+		steps []string // the word above and a commit, or a Helm action (and @ the chart's commit, or < the seconds it took, and ! for another reason)
 		want  []string // the commit of every action, oldest first
 	}{
 		"each upgrade has its commit": {
@@ -224,6 +225,66 @@ func TestReleaseCommits(t *testing.T) {
 			[]string{change + " a", "InstallSucceeded@c1", "UpgradeSucceeded@c2", elapsed, "UpgradeSucceeded@c2", change + " b", elapsed, "UpgradeSucceeded@c3"},
 			[]string{"a", "c2", "b", "c3"},
 		},
+		"a fix lands during a retry": {
+			[]string{change + " a", "InstallSucceeded", change + " b", "UpgradeFailed", elapsed, elapsed, change + " c", "UpgradeFailed<30", "UpgradeSucceeded"},
+			[]string{"a", "b", "b", "c"},
+		},
+		"right after it began": {
+			[]string{change + " a", "InstallSucceeded", change + " b", "UpgradeFailed", elapsed, change + " c", "UpgradeFailed<5", "UpgradeSucceeded"},
+			[]string{"a", "b", "b", "c"},
+		},
+		"the next version fails at once, and is reported late": {
+			[]string{change + " a", "InstallSucceeded", change + " b", "UpgradeFailed", elapsed, change + " c", "UpgradeFailed<5!"},
+			[]string{"a", "b", "c"},
+		},
+		"a fix lands during the first attempt": {
+			[]string{change + " a", "InstallSucceeded", change + " b", elapsed, change + " c", "UpgradeFailed<30", "UpgradeSucceeded"},
+			[]string{"a", "b", "c"},
+		},
+		"right after that began": {
+			[]string{change + " a", "InstallSucceeded", change + " b", elapsed, change + " c", "UpgradeFailed<5", "UpgradeSucceeded"},
+			[]string{"a", "b", "c"},
+		},
+		"two of them do": {
+			[]string{change + " a", "InstallSucceeded", change + " b", "UpgradeFailed", elapsed, elapsed, change + " c", change + " d", "UpgradeFailed<30", "UpgradeFailed<0"},
+			[]string{"a", "b", "b", "d"},
+		},
+		"three of them do": {
+			[]string{change + " a", "InstallSucceeded", change + " b", elapsed, change + " c", change + " d", "UpgradeFailed<50", "UpgradeFailed<0"},
+			[]string{"a", "", "d"},
+		},
+		"it fails after both were there": {
+			[]string{change + " a", "InstallSucceeded", change + " b", change + " c", elapsed, "UpgradeFailed<30", "UpgradeSucceeded"},
+			[]string{"a", "c", "c"},
+		},
+		"values land during a retry": {
+			[]string{change + " a", "InstallSucceeded", change + " b", "UpgradeFailed", elapsed, elapsed, values + " c", "UpgradeFailed<30", "UpgradeSucceeded"},
+			[]string{"a", "b", "b", "c"},
+		},
+		"values land during the first attempt": {
+			[]string{change + " a", "InstallSucceeded", change + " b", elapsed, values + " c", "UpgradeFailed<30", "UpgradeSucceeded"},
+			[]string{"a", "b", "c"},
+		},
+		"a fix of the release lands during a retry with another chart": {
+			[]string{change + " a", "InstallSucceeded@c1", "UpgradeFailed@c2", elapsed, elapsed, change + " b", "UpgradeFailed<30@c2", "UpgradeSucceeded@c2"},
+			[]string{"a", "c2", "c2", "b"},
+		},
+		"a second one does, and the first came with that chart": {
+			[]string{change + " a", "InstallSucceeded@c1", change + " b", elapsed, change + " c", "UpgradeFailed<30@c2", "UpgradeSucceeded@c2"},
+			[]string{"a", "b", "c"},
+		},
+		"values do, and it is retried": {
+			[]string{change + " a", "InstallSucceeded@c1", elapsed, values + " b", "UpgradeFailed<30@c2", "UpgradeFailed<0@c2"},
+			[]string{"a", "c2", "c2"},
+		},
+		"in one repo, the chart is there before its commit": {
+			[]string{change + " aaaa", "InstallSucceeded@aa", elapsed, change + " bbbb", "UpgradeFailed<30@dd", change + " dddd", "UpgradeSucceeded@dd"},
+			[]string{"aaaa", "dd", "dddd"},
+		},
+		"during the first attempt with it": {
+			[]string{change + " a", "InstallSucceeded@c1", elapsed, change + " b", "UpgradeFailed<30@c2", "UpgradeSucceeded@c2"},
+			[]string{"a", "c2", "b"},
+		},
 		"applied again": {
 			[]string{change + " a", "InstallSucceeded", change + " a", "UpgradeSucceeded", elapsed, change + " b", "UpgradeSucceeded"},
 			[]string{"a", "a", "b"},
@@ -233,6 +294,7 @@ func TestReleaseCommits(t *testing.T) {
 			at := testNow
 			r := &model.Release{Cluster: "staging", Namespace: "apps", Name: "api"}
 			var events []*model.Event
+			var broken *model.Event
 			for _, step := range tt.steps {
 				at = at.Add(time.Second)
 				word, ref, isCommit := strings.Cut(step, " ")
@@ -258,15 +320,33 @@ func TestReleaseCommits(t *testing.T) {
 					}
 				default:
 					e := &model.Event{ID: model.NewID(), TS: at, Status: model.StatusSucceeded}
-					reason, chart, _ := strings.Cut(step, "@")
+					action, chart, _ := strings.Cut(step, "@")
+					reason, took, logged := strings.Cut(action, "<")
+					said := map[string]any{"message": "Helm upgrade failed for release apps/api with chart api@1.0.0: timeout"}
 					if strings.HasSuffix(reason, "Failed") {
 						e.Status = model.StatusFailed
 					}
-					if chart != "" {
-						e.Payload = `{"chart_commit":"` + chart + `"}`
+					if logged {
+						took, other := strings.CutSuffix(took, "!")
+						d, err := time.ParseDuration(took + "s")
+						if err != nil {
+							t.Fatal(err)
+						}
+						if other {
+							said["message"] = "no such image"
+						}
+						said["message"] = fmt.Sprintf("%s\n\nLast Helm logs:\n\n%s: preparing upgrade: {}\n%s: done", said["message"],
+							at.Add(-d).Format(time.RFC3339Nano), at.Format(time.RFC3339Nano))
 					}
-					if err := NameCommit(r, e, reason); err != nil {
+					if chart != "" {
+						said["chart_commit"] = chart
+					}
+					e.Payload = mustPayload(said)
+					if err := NameCommit(r, e, reason, broken); err != nil {
 						t.Fatal(err)
+					}
+					if e.Status == model.StatusFailed {
+						broken = e
 					}
 					events = append(events, e)
 				}
@@ -298,11 +378,11 @@ func TestReleaseStates(t *testing.T) {
 	r := &model.Release{Namespace: "apps", Name: "api", Applied: "b", Waiting: 1, Running: "a", Last: "a"}
 	before := *r
 	drift := &model.Event{Status: model.StatusSucceeded}
-	if err := NameCommit(r, drift, "DriftCorrected"); err != nil {
+	if err := NameCommit(r, drift, "DriftCorrected", nil); err != nil {
 		t.Fatal(err)
 	}
 	broken := &model.Event{Status: model.StatusFailed}
-	if err := NameCommit(r, broken, "ArtifactFailed"); err != nil {
+	if err := NameCommit(r, broken, "ArtifactFailed", nil); err != nil {
 		t.Fatal(err)
 	}
 	if drift.Ref != "a" || broken.Ref != "" || *r != before {
@@ -322,7 +402,7 @@ func TestManifestsOfAChartFromGit(t *testing.T) {
 		t.Helper()
 		at = at.Add(time.Minute)
 		e := &model.Event{ID: model.NewID(), TS: at, Status: model.StatusSucceeded, Payload: `{"chart_commit":"` + chart + `","message":"m"}`}
-		if err := NameCommit(r, e, "UpgradeSucceeded"); err != nil {
+		if err := NameCommit(r, e, "UpgradeSucceeded", nil); err != nil {
 			t.Fatal(err)
 		}
 		if got, manifests := e.ChartFromGit(); e.Ref != wantRef || got != chart || manifests != wantManifests || !strings.Contains(e.Payload, `"message":"m"`) {

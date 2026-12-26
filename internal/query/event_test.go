@@ -139,3 +139,19 @@ func TestAboutOtherEvents(t *testing.T) {
 		t.Errorf("no env or service: %+v", r)
 	}
 }
+
+func TestAttempts(t *testing.T) {
+	h := newHistory(t)
+	h.deploy("api", "prod", "aaaaaaa", 60)
+	h.deploy("api", "prod", "bbbbbbb", 30, failed, func(e *model.Event) {
+		e.Payload = `{"message":"timeout","attempts":7,"last_attempt":"2026-12-24T11:45:00Z","last_message":"no such secret\n"}`
+	})
+	r := h.about("broken")
+	if r.Attempts != 7 || r.LastAttempt == nil || r.LastAttempt.Format("15:04") != "11:45" || r.Reason != "timeout" || r.LastReason != "no such secret" {
+		t.Errorf("%+v", r)
+	}
+	h.deploy("web", "prod", "ccccccc", 30, func(e *model.Event) { e.Title, e.Payload = "once", `{"message":"fine","attempts":"some"}` })
+	if r := h.about("once"); r.Attempts != 0 || r.LastAttempt != nil || r.LastReason != "" {
+		t.Errorf("%+v", r)
+	}
+}

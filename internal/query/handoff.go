@@ -17,8 +17,9 @@ import (
 type HandoffReport struct {
 	Since        time.Time           `json:"since"`
 	DeploysByEnv map[string]EnvStats `json:"deploys_by_env"`
-	Previews     EnvStats            `json:"previews"`           // deploys to all previews, which count nowhere else
-	Failures     []model.Event       `json:"failures,omitempty"` // failed deploys in window
+	Previews     EnvStats            `json:"previews"`                // deploys to all previews, which count nowhere else
+	Failures     []model.Event       `json:"failures,omitempty"`      // failed deploys in window
+	StillFailing []model.Event       `json:"still_failing,omitempty"` // failed before it, were tried again in it, and nothing followed
 	InfraChanges int                 `json:"infra_changes"`
 	Rollbacks    int                 `json:"rollbacks"`
 	Removals     int                 `json:"removals"`
@@ -88,6 +89,23 @@ func Handoff(ctx context.Context, st *store.Store, since time.Time, previews mod
 		}
 	}
 
+	retried, err := st.RetriedSince(ctx, since)
+	if err != nil {
+		return nil, err
+	}
+	for _, ev := range retried {
+		if previews.Match(ev.Env) {
+			continue
+		}
+		replaced, err := deployedSince(ctx, st, ev, ev.Attempts().Last)
+		if err != nil {
+			return nil, err
+		}
+		if !replaced {
+			r.StillFailing = append(r.StillFailing, *withoutBody(ev))
+		}
+	}
+
 	for actor, n := range actorCounts {
 		r.TopActors = append(r.TopActors, ActorCount{Actor: actor, Count: n})
 	}
@@ -102,6 +120,24 @@ func Handoff(ctx context.Context, st *store.Store, since time.Time, previews mod
 	}
 	r.NewServices = newSvcs
 	return r, nil
+}
+
+// deployedSince reports whether anything happened to a deploy's service in its place after
+// a moment.
+func deployedSince(ctx context.Context, st *store.Store, deploy model.Event, last time.Time) (bool, error) {
+	if deploy.Env == "" || deploy.Service == "" {
+		return false, nil
+	}
+	f := store.Filter{
+		Kinds: []string{string(model.KindDeploy), string(model.KindRollback), string(model.KindRemoval)},
+		Envs:  []string{deploy.Env}, Services: []string{deploy.Service},
+		Since: last.Add(time.Millisecond), Limit: 1,
+	}
+	if deploy.Cluster != "" {
+		f.Clusters = []string{deploy.Cluster}
+	}
+	later, _, err := st.ListEvents(ctx, f)
+	return len(later) > 0, err
 }
 
 // SlackText renders the digest as Slack mrkdwn (which is not CommonMark:
@@ -133,6 +169,12 @@ func (r *HandoffReport) SlackText() string {
 	if len(r.Failures) > 0 {
 		b.WriteString("\n*Failures*\n")
 		for _, ev := range r.Failures {
+			fmt.Fprintf(&b, "• [%s] %s\n", ev.Env, ev.Title)
+		}
+	}
+	if len(r.StillFailing) > 0 {
+		b.WriteString("\n*Still failing*\n")
+		for _, ev := range r.StillFailing {
 			fmt.Fprintf(&b, "• [%s] %s\n", ev.Env, ev.Title)
 		}
 	}
@@ -178,6 +220,13 @@ func (r *HandoffReport) Markdown() string {
 		fmt.Fprintf(&b, "\n### Failures\n\n")
 		for _, ev := range r.Failures {
 			fmt.Fprintf(&b, "- [%s] %s (%s)\n", ev.Env, ev.Title, ev.TS.Local().Format("Jan 2 15:04"))
+		}
+	}
+
+	if len(r.StillFailing) > 0 {
+		fmt.Fprintf(&b, "\n### Still failing\n\n")
+		for _, ev := range r.StillFailing {
+			fmt.Fprintf(&b, "- [%s] %s (since %s)\n", ev.Env, ev.Title, ev.TS.Local().Format("Jan 2 15:04"))
 		}
 	}
 

@@ -790,6 +790,9 @@
         "properties": {
           "event": { "$ref": "#/components/schemas/Event" },
           "reason": { "type": "string", "description": "Why it failed, in the source's words. Absent when it worked or the source gave none." },
+          "attempts": { "type": "integer", "description": "How often Flux tried it, if more than once. The event's own time is that of the first attempt." },
+          "last_attempt": { "type": "string", "format": "date-time" },
+          "last_reason": { "type": "string", "description": "Why the last attempt failed, if for another reason than the first." },
           "changed": { "type": "array", "items": { "type": "string" }, "description": "The objects that a GitOps engine changed, such as \"Deployment/shop/api configured\"." },
           "previous": { "description": "The last deploy that worked there before this one.", "allOf": [{ "$ref": "#/components/schemas/Event" }] },
           "later": { "description": "After a failed deploy: the first that worked there again.", "allOf": [{ "$ref": "#/components/schemas/Event" }] },
@@ -854,6 +857,7 @@
           "deploys_by_env": { "type": "object", "additionalProperties": { "$ref": "#/components/schemas/EnvStats" } },
           "previews": { "allOf": [{ "$ref": "#/components/schemas/EnvStats" }], "description": "Deploys to all previews together. They count nowhere else in this report." },
           "failures": { "type": "array", "items": { "$ref": "#/components/schemas/Event" }, "description": "Failed deploys in window." },
+          "still_failing": { "type": "array", "items": { "$ref": "#/components/schemas/Event" }, "description": "Deploys that failed before the window and that Flux tried again in it, unless something else was deployed there since." },
           "infra_changes": { "type": "integer" },
           "rollbacks": { "type": "integer" },
           "removals": { "type": "integer" },

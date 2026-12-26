@@ -33,6 +33,10 @@ headers (`raw/` is gitignored). Fixtures here are curated copies:
   `sequence_chart_from_git.json` (an array, in the order of arrival) has the deliveries for
   two releases whose charts come from a git repo with `reconcileStrategy: Revision`, one of
   them with `valuesFiles`: commits to the chart, to the release, and to both.
+  `sequence_retries.json` (an array as well) has releases that broke: with `strategy:
+  RetryOnFailure` (`web`, `boot`, and `loose`, which no Kustomization applies), with
+  `remediation` (`cart`, `mail`) and with failing Helm tests (`tests`). The fix for `web`
+  landed during its last retry. Some of the retries in the middle are left out.
   From Flux v2.10, what is removed: `helmrelease_uninstall_remediation.json` (after a failed
   install), `kustomization_finalized.json` (a deleted Kustomization),
   `kustomization_finalized_echo.json` (what it still says right after that) and

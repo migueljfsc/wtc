@@ -118,6 +118,11 @@ func (fe *Event) chartCommit() string {
 	return m[1]
 }
 
+// Key is how the dedup keys of all entries about an object begin.
+func Key(cluster, kind, namespace, name string) string {
+	return fmt.Sprintf("flux:%s:%s/%s/%s:", cluster, kind, namespace, name)
+}
+
 // noOutcome are reasons of events that come before an outcome, which follows as an
 // event of its own.
 var noOutcome = map[string]bool{"Progressing": true, "ProgressingWithRetry": true, "DependencyNotReady": true}
@@ -235,7 +240,7 @@ func Normalize(fe *Event, now time.Time) (*model.Event, normalize.Facts, Report)
 	}
 	ev.Payload = mustPayload(payload)
 
-	object := fmt.Sprintf("flux:%s:%s/%s/%s:", cluster, obj.Kind, obj.Namespace, obj.Name)
+	object := Key(cluster, obj.Kind, obj.Namespace, obj.Name)
 	report := Report{Object: object, Same: object + state + ":", Changes: changes, kustomization: obj.Kind == "Kustomization", source: sources[obj.Kind], prefix: prefix}
 	if obj.Kind == "HelmRelease" && drift[fe.Reason] {
 		drifted(fe, ev, &report)
@@ -258,7 +263,7 @@ func Normalize(fe *Event, now time.Time) (*model.Event, normalize.Facts, Report)
 		ev.DedupKey += ":" + fe.Timestamp.UTC().Format(time.RFC3339)
 	}
 	if obj.Kind == "HelmRelease" && helmAction.MatchString(fe.Reason) {
-		report = Report{}
+		report.Action = fe.Reason
 	}
 	facts := normalize.Facts{
 		Source:     "flux",
