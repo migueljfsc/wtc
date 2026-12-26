@@ -125,7 +125,7 @@ variable works too.
 ## 5. Promotion order
 
 The portal sorts environments from first to last and treats the last one as where
-changes are heading. It recognises names like `dev`, `staging` and `prod`. If yours
+changes are heading. It recognises names like `dev`, `test`, `stg`, `staging`, `prd` and `prod`. If yours
 are called something else, set the order in `wtc.yaml`:
 
 ```yaml

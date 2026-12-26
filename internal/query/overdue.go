@@ -720,9 +720,9 @@ func (o *overdue) item(check string, e model.Event, since time.Time, after time.
 // wellKnownStages order environments when the config doesn't. The portal has the
 // same list, in ui/src/lib/envOrder.ts.
 var wellKnownStages = []string{
-	"dev", "development", "test", "qa", "int", "integration",
-	"stage", "staging", "preprod", "pre-prod", "uat", "canary",
-	"prod", "production",
+	"dev", "development", "test", "tst", "testing", "qa", "int", "integration",
+	"stage", "staging", "stg", "preprod", "pre-prod", "uat", "acc", "acceptance", "canary",
+	"prod", "production", "prd", "live",
 }
 
 // stages sorts the environments that have a place in the promotion order.

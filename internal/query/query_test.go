@@ -407,3 +407,9 @@ func TestEnvsInPromotionOrder(t *testing.T) {
 		}
 	}
 }
+
+func TestShortEnvNames(t *testing.T) {
+	if got := stages([]string{"prd", "live", "stg", "tools", "dev", "acc", "tst"}, nil); !slices.Equal(got, []string{"dev", "tst", "stg", "acc", "prd", "live"}) {
+		t.Errorf("%q", got)
+	}
+}
