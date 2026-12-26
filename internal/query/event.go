@@ -17,6 +17,9 @@ type EventReport struct {
 	Event  model.Event `json:"event"`
 	Reason string      `json:"reason,omitempty"` // why it failed, in the source's words
 
+	// The objects that a GitOps engine changed, such as "Deployment/shop/api configured".
+	Changed []string `json:"changed,omitempty"`
+
 	// Only for a deploy or rollback of a known service in a known env.
 	Previous *model.Event    `json:"previous,omitempty"` // the last one that worked there before
 	Later    *model.Event    `json:"later,omitempty"`    // after a failed one: the first that worked again
@@ -52,9 +55,18 @@ func Reason(e model.Event) string {
 	return ""
 }
 
+// changedObjects are the ones that a GitOps engine said it changed.
+func changedObjects(e model.Event) []string {
+	var said struct {
+		Changes []string `json:"changes"`
+	}
+	_ = json.Unmarshal([]byte(e.Payload), &said) // others may use the word for something else
+	return said.Changes
+}
+
 // AboutEvent reports on one event.
 func AboutEvent(ctx context.Context, st *store.Store, tags *normalize.TagResolver, e model.Event) (*EventReport, error) {
-	r := &EventReport{Event: e, Reason: Reason(e)}
+	r := &EventReport{Event: e, Reason: Reason(e), Changed: changedObjects(e)}
 	if !changesVersion(e) || e.Env == "" || e.Service == "" {
 		return r, nil
 	}

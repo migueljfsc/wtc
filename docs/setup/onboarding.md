@@ -312,7 +312,8 @@ In the portal: **Configuration → Source health** shows the same counts; the
 Signs it's working:
 - `wtc doctor` shows non-zero `github` counts and advancing poll watermarks.
 - After a reconcile/sync, a `flux`/`argocd` `deploy` event appears with the
-  right `env`.
+  right `env`. Flux objects are listed once as `already running`, and after that only
+  when a commit [changes something there](flux.md#what-counts-as-a-deploy).
 - If events land with `env=""`: for Flux, `eventMetadata.cluster` doesn't match
   a rule — fix the cluster name or the rule; for Argo CD, no inference tier
   matched — label the app, map the namespace, or add a name-suffix rule.

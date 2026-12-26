@@ -5,7 +5,9 @@
 package capture
 
 import (
+	"errors"
 	"fmt"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"strings"
@@ -24,7 +26,8 @@ func Body(dir, source, name string, headers map[string]string, body []byte) erro
 	}
 	base := time.Now().UTC().Format("20060102T150405.000Z") + "-" + SanitizeFilename(name)
 
-	if err := os.WriteFile(filepath.Join(sub, base+".json"), body, 0o600); err != nil {
+	base, err := writeNew(sub, base, body)
+	if err != nil {
 		return fmt.Errorf("capture body: %w", err)
 	}
 	if len(headers) > 0 {
@@ -37,6 +40,24 @@ func Body(dir, source, name string, headers map[string]string, body []byte) erro
 		}
 	}
 	return nil
+}
+
+// writeNew writes a file that isn't there yet, and returns its name without extension:
+// deliveries with the same name can come within one millisecond.
+func writeNew(dir, base string, body []byte) (string, error) {
+	name := base
+	for n := 2; ; n++ {
+		f, err := os.OpenFile(filepath.Join(dir, name+".json"), os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o600) //nolint:gosec // sanitized by the caller
+		if errors.Is(err, fs.ErrExist) {
+			name = fmt.Sprintf("%s-%d", base, n)
+			continue
+		}
+		if err != nil {
+			return "", err
+		}
+		_, err = f.Write(body)
+		return name, errors.Join(err, f.Close())
+	}
 }
 
 // SanitizeFilename maps a name to a filesystem-safe token; empty names get a

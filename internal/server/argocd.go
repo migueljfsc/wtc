@@ -1,12 +1,12 @@
 package server
 
 import (
+	"cmp"
 	"encoding/json"
 	"net/http"
 	"time"
 
 	"github.com/migueljfsc/wtc/internal/ingest/argocd"
-	"github.com/migueljfsc/wtc/internal/ingest/flux"
 	"github.com/migueljfsc/wtc/internal/normalize"
 )
 
@@ -50,7 +50,17 @@ func (s *Server) handleIngestArgoCD(w http.ResponseWriter, r *http.Request) {
 		s.writeStatus(w, "ignored")
 		return
 	}
-	s.ingestReconcile(w, r, "argocd", normalize.EventFacts{Event: ev, Facts: facts}, s.argocdScope, s.argocdSuppressor, flux.Repeats{State: suppressKey})
+	ef := normalize.EventFacts{Event: ev, Facts: facts}
+	if !s.permitted(w, "argocd", s.argocdScope, ef) {
+		return
+	}
+	key := cmp.Or(suppressKey, ev.DedupKey)
+	if s.shed(w, "argocd", s.argocdSuppressor, key, "") {
+		return
+	}
+	if !s.storeReconcile(w, r, "argocd", ef) {
+		s.argocdSuppressor.Forget(key) // not stored: let the sender's retry through
+	}
 }
 
 // argoCDCaptureName best-effort extracts app+trigger identity from the

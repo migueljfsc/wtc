@@ -4,14 +4,32 @@ Notable changes to wtc. Format loosely follows [Keep a Changelog](https://keepac
 
 ## [Unreleased]
 
+### Changed
+
+- **Only what changed something counts as a Flux deploy.** Flux applies every commit to
+  all Kustomizations of a repo and reports success for each, and wtc recorded all of them
+  as deploys. It now goes by the objects that Flux says it changed. One entry covers a
+  deploy from its start to its end, names the objects, and has its duration. A commit
+  that changed nothing is a `reconcile`, which lists, `diff`, DORA and notifications leave
+  out. `wtc where` and the board say where a commit changed nothing. A Kustomization that
+  only applies HelmReleases no longer adds an entry of its own to theirs. See
+  `docs/setup/flux.md`.
+- **What was changed outside of git is a `manual` entry**, when Flux's drift detection
+  finds it. It used to be a failed deploy, and undoing it another deploy.
+- **A Kustomization that stays broken is one failed deploy**, not one for every commit that
+  somebody merges meanwhile. `wtc where` and the portal say whether a commit repaired it.
+- The board calls a change that has no pull request by its commit message, not by its build
+  or deploy.
+- New commits in a GitRepository or another Flux source are no deploys.
+
 ### Added
 
+- **`wtc show`, the portal and the API list the objects that Flux changed.**
 - **Flux deploys from OCI artifacts know their git commit**, and so do the HelmReleases
   in them. `wtc where`, `pending`, `overdue` and the image tags in `diff` now work as with
   a git repository. It needs Flux 2.5 and the commit in the artifact, as
   `flux push artifact --revision` puts it there; `tag_patterns` can read your own format.
-  Entries of what runs now get their commit the next time Flux reports them. See
-  `docs/setup/flux.md`.
+  See `docs/setup/flux.md`.
 - **Flux HelmReleases know their git commit and image tag.** Two environments with the same
   chart version and different image tags used to look the same: `wtc pending` had
   nothing to ship, `wtc where` found the commit nowhere, and `wtc overdue` said it was never

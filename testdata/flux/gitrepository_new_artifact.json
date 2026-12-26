@@ -1,0 +1,21 @@
+{
+  "involvedObject": {
+    "kind": "GitRepository",
+    "namespace": "zeus",
+    "name": "booking",
+    "uid": "38011fb4-a7b2-4fdf-af38-a53e8e01f22a",
+    "apiVersion": "source.toolkit.fluxcd.io/v1",
+    "resourceVersion": "9258"
+  },
+  "severity": "info",
+  "timestamp": "2026-12-26T16:39:22Z",
+  "message": "stored artifact for commit 'chore: undo manual changes in dev'",
+  "reason": "NewArtifact",
+  "action": "Reconcile",
+  "metadata": {
+    "cluster": "zeus",
+    "revision": "main@sha1:b2e3544a91e5a0bc50f981e04bee88b0d8402bf2"
+  },
+  "reportingController": "source-controller",
+  "reportingInstance": "source-controller-5b894df796-kvmnt"
+}

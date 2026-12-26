@@ -1,0 +1,28 @@
+{
+  "involvedObject": {
+    "kind": "HelmRelease",
+    "namespace": "shop-dev",
+    "name": "booking",
+    "uid": "07f70998-5ee1-4381-b429-c72ba768fbea",
+    "apiVersion": "helm.toolkit.fluxcd.io/v2",
+    "resourceVersion": "9893"
+  },
+  "relatedObject": {
+    "kind": "HelmChart",
+    "namespace": "shop-dev",
+    "name": "shop-dev-booking",
+    "uid": "0166c64c-e52f-42cd-ac6e-8872a63ae645",
+    "apiVersion": "source.toolkit.fluxcd.io/v1",
+    "resourceVersion": "9281"
+  },
+  "severity": "error",
+  "timestamp": "2026-12-26T16:42:52Z",
+  "message": "Cluster state of release shop-dev/booking.v2 has drifted from the desired state:\nDeployment/shop-dev/booking removed",
+  "reason": "DriftDetected",
+  "action": "DriftDetection",
+  "metadata": {
+    "cluster": "zeus"
+  },
+  "reportingController": "helm-controller",
+  "reportingInstance": "helm-controller-765fbdfb86-ch6k8"
+}

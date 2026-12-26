@@ -108,15 +108,8 @@ func TestParseRejectsGarbage(t *testing.T) {
 	}
 }
 
-// Kustomizations repeat their state on every interval, so the state decides whether
-// one is news. A HelmRelease reports each Helm action once.
-func TestWhatRepeats(t *testing.T) {
-	_, _, repeats := Normalize(loadEvent(t, "kustomization_reconcile_succeeded.json"), testNow)
-	const object = "flux:dev:Kustomization/flux-system/podinfo:"
-	if repeats.Object != object || repeats.State != object+"master@sha1:46b93c870014ed9ee43488f0463b0f0744ac327c:ReconciliationSucceeded" {
-		t.Errorf("%+v", repeats)
-	}
-
+// A HelmRelease reports each Helm action once.
+func TestHelmActionsAreNews(t *testing.T) {
 	// Two upgrades to other values of the same chart version.
 	v8, _, r8 := Normalize(loadEvent(t, "helmrelease_upgrade_v8.json"), testNow)
 	v9, _, r9 := Normalize(loadEvent(t, "helmrelease_upgrade_v9.json"), testNow)

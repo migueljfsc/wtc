@@ -5,7 +5,6 @@ import (
 	"context"
 	"database/sql"
 	"encoding/json"
-	"errors"
 	"fmt"
 	"slices"
 	"strings"
@@ -109,25 +108,32 @@ func (s *Store) EventsArtifactContaining(ctx context.Context, needle string, kin
 		 ORDER BY ts ASC`, args...)
 }
 
-// LatestKey returns the latest event up to a moment whose dedup key begins with
-// prefix, which must end in a colon. Both results are "" when there is none.
-func (s *Store) LatestKey(ctx context.Context, prefix string, until time.Time) (id, key string, err error) {
+// LatestByKey returns the latest event up to a moment whose dedup key begins with
+// prefix, nil when there is none.
+func (s *Store) LatestByKey(ctx context.Context, prefix string, until time.Time) (*model.Event, error) {
+	return s.oneByKey(ctx, prefix, `ts <= ? ORDER BY ts DESC, id DESC`, until)
+}
+
+// FirstByKey returns the first event since a moment whose dedup key begins with
+// prefix, nil when there is none.
+func (s *Store) FirstByKey(ctx context.Context, prefix string, since time.Time) (*model.Event, error) {
+	return s.oneByKey(ctx, prefix, `ts >= ? ORDER BY ts, id`, since)
+}
+
+func (s *Store) oneByKey(ctx context.Context, prefix, when string, at time.Time) (*model.Event, error) {
 	collate := ""
 	if s.dialect == dialectPostgres {
 		collate = ` COLLATE "C"` // byte order; the database's own may skip punctuation
 	}
-	err = s.readDB.QueryRowContext(ctx, `
-SELECT id, dedup_key FROM events
-WHERE dedup_key`+collate+` >= ? AND dedup_key`+collate+` < ? AND ts <= ?
-ORDER BY ts DESC, id DESC LIMIT 1`,
-		prefix, strings.TrimSuffix(prefix, ":")+";", model.FormatTS(until)).Scan(&id, &key)
-	if errors.Is(err, sql.ErrNoRows) {
-		return "", "", nil
+	last := len(prefix) - 1
+	found, err := s.queryEvents(ctx, `
+SELECT `+eventColumns+` FROM events
+WHERE dedup_key`+collate+` >= ? AND dedup_key`+collate+` < ? AND `+when+` LIMIT 1`,
+		prefix, prefix[:last]+string(prefix[last]+1), model.FormatTS(at))
+	if err != nil || len(found) == 0 {
+		return nil, err
 	}
-	if err != nil {
-		return "", "", fmt.Errorf("latest key: %w", err)
-	}
-	return id, key, nil
+	return &found[0], nil
 }
 
 // ImageBumps returns the merges and pushes that set image tags, oldest first. A
@@ -282,7 +288,7 @@ func removed(r, d model.Event) bool {
 
 // EventsInWindow returns every event in [since, until], oldest-first and
 // uncapped — for aggregations that must see all rows, not a page. No kinds means
-// all of them; a zero until means no end. Events come without facts, and only
+// all but reconciles, which change nothing; a zero until means no end. Events come without facts, and only
 // merges, pushes and rollbacks (a merged revert is one) carry their payload.
 func (s *Store) EventsInWindow(ctx context.Context, since, until time.Time, kinds []model.Kind) ([]model.Event, error) {
 	return s.eventsInWindow(ctx, `ts >= ?`, []any{model.FormatTS(since)}, until, kinds)
@@ -302,6 +308,8 @@ func (s *Store) eventsInWindow(ctx context.Context, where string, args []any, un
 		ph, kargs := kindPlaceholders(kinds)
 		where += ` AND kind IN (` + ph + `)`
 		args = append(args, kargs...)
+	} else {
+		where += ` AND kind <> '` + string(model.KindReconcile) + `'`
 	}
 	return s.queryEvents(ctx, `SELECT `+aggColumns+` FROM events WHERE `+where+` ORDER BY ts ASC, id ASC`, args...)
 }

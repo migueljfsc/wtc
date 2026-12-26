@@ -100,7 +100,7 @@ var dimensions = map[string]struct {
 	"owner":   {"owning teams", "team", func(f *store.Facets) []string { return f.Owners }},
 	"actor":   {"people", "person", func(f *store.Facets) []string { return f.Actors }},
 	"source":  {"sources, such as github or flux", "source", func(f *store.Facets) []string { return f.Sources }},
-	"kind":    {help: "kinds: " + strings.Join(model.Kinds(), ", ")},
+	"kind":    {help: "kinds: " + strings.Join(model.Kinds(), ", ") + " (default: all but reconcile, which changes nothing)"},
 	"status":  {help: "statuses: " + strings.Join(model.Statuses(), ", ")},
 }
 

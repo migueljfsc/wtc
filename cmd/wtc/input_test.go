@@ -109,6 +109,16 @@ func TestWhereSaysWhenItKnowsNothing(t *testing.T) {
 	}
 }
 
+func TestWhereNothingChanged(t *testing.T) {
+	run := seeded(t)
+	if _, err := run("record", "--kind", "reconcile", "--env", "prod", "--service", "api", "--ref", "abc9999", "--status", "succeeded", "--title", "x"); err != nil {
+		t.Fatal(err)
+	}
+	if out, err := run("where", "abc9999"); err != nil || out != "prod applied this commit, which changed nothing there\n" {
+		t.Errorf("%v\n%s", err, out)
+	}
+}
+
 func TestParseWhen(t *testing.T) {
 	zone := time.FixedZone("here", 2*3600)
 	now := time.Date(2026, 7, 14, 15, 30, 0, 0, zone)

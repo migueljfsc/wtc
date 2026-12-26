@@ -1,0 +1,332 @@
+package server
+
+import (
+	"encoding/json"
+	"fmt"
+	"net/http"
+	"slices"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/migueljfsc/wtc/internal/model"
+	"github.com/migueljfsc/wtc/internal/store"
+)
+
+// say is one event of Flux about an object, in the shape of the captured ones.
+type say struct {
+	after   time.Duration
+	object  string // Kustomization/shop/api
+	sha     string
+	reason  string
+	message string
+}
+
+type fluxStory struct {
+	t     *testing.T
+	url   string
+	st    *store.Store
+	start time.Time
+}
+
+func newFluxStory(t *testing.T, window time.Duration) *fluxStory {
+	ts, st := newFluxTestServer(t, window)
+	return &fluxStory{t, ts.URL, st, time.Now().Add(-2 * time.Hour).Truncate(time.Second)}
+}
+
+func (s *fluxStory) post(says ...say) {
+	s.t.Helper()
+	for _, y := range says {
+		p := strings.Split(y.object, "/")
+		severity := "info"
+		if strings.HasSuffix(y.reason, "Failed") || y.reason == "DriftDetected" {
+			severity = "error"
+		}
+		revision := y.sha
+		if p[0] == "Kustomization" {
+			revision = "main@sha1:" + strings.Repeat(y.sha, 40/len(y.sha))
+		}
+		body, err := json.Marshal(map[string]any{
+			"involvedObject": map[string]any{"kind": p[0], "namespace": p[1], "name": p[2], "uid": y.object},
+			"severity":       severity, "timestamp": s.start.Add(y.after).Format(time.RFC3339), "reason": y.reason, "message": y.message,
+			"metadata": map[string]any{"cluster": "dev", "revision": revision},
+		})
+		if err != nil {
+			s.t.Fatal(err)
+		}
+		if resp, rbody := postFlux(s.t, s.url, body, fluxSign(body)); resp.StatusCode >= 300 {
+			s.t.Fatalf("%+v: %d %s", y, resp.StatusCode, rbody)
+		}
+	}
+}
+
+// ledger is what a timeline shows, oldest first.
+func (s *fluxStory) ledger(kinds ...string) []string {
+	s.t.Helper()
+	events, _, err := s.st.ListEvents(s.t.Context(), store.Filter{Kinds: kinds})
+	if err != nil {
+		s.t.Fatal(err)
+	}
+	out := []string{}
+	for _, e := range slices.Backward(events) {
+		out = append(out, fmt.Sprintf("%s %s %s", e.Status, e.Ref[:min(1, len(e.Ref))], e.Title))
+	}
+	return out
+}
+
+func (s *fluxStory) want(what string, want ...string) {
+	s.t.Helper()
+	if got := s.ledger(); !slices.Equal(got, want) {
+		s.t.Errorf("%s:\n got %s\nwant %s", what, strings.Join(got, "\n     "), strings.Join(want, "\n     "))
+	}
+}
+
+const (
+	kust, fine = "Kustomization/shop/api", "ReconciliationSucceeded"
+	finished   = "Reconciliation finished in 90ms, next run in 10m0s"
+	changedApi = "Deployment/shop/api configured"
+)
+
+func TestOnlyChangesAreDeploys(t *testing.T) {
+	for _, window := range []time.Duration{0, 10 * time.Minute} {
+		s := newFluxStory(t, window)
+		s.post(say{0, kust, "a", fine, finished})
+		s.want("the first word of it", "succeeded a Kustomization shop/api: already running")
+
+		// Commits to the application's code, and the interval.
+		s.post(
+			say{time.Minute, kust, "b", fine, finished},
+			say{2 * time.Minute, kust, "c", fine, finished},
+			say{12 * time.Minute, kust, "c", fine, finished},
+		)
+		s.want("nothing changed", "succeeded a Kustomization shop/api: already running")
+		if got := s.ledger("reconcile"); !slices.Equal(got, []string{"succeeded b Kustomization shop/api: nothing changed", "succeeded c Kustomization shop/api: nothing changed"}) {
+			t.Errorf("asked for: %q", got)
+		}
+
+		s.post(say{13 * time.Minute, kust, "d", "Progressing", changedApi})
+		s.want("on its way", "succeeded a Kustomization shop/api: already running", "started d Kustomization shop/api: Deployment api configured")
+		s.post(
+			say{14 * time.Minute, kust, "d", "Progressing", "Health check passed in 1m0s"},
+			say{14 * time.Minute, kust, "d", fine, "Reconciliation finished in 1m0.5s, next run in 10m0s"},
+			say{13 * time.Minute, kust, "d", "Progressing", changedApi}, // sent again
+			say{24 * time.Minute, kust, "d", fine, finished},
+		)
+		s.want("there", "succeeded a Kustomization shop/api: already running", "succeeded d Kustomization shop/api: Deployment api configured")
+		events, _, err := s.st.ListEvents(t.Context(), store.Filter{Limit: 1})
+		if err != nil || events[0].DurationMS == nil || *events[0].DurationMS != 60_500 || events[0].TS != s.start.Add(14*time.Minute).UTC() {
+			t.Errorf("%+v, %v", events[0], err)
+		}
+	}
+}
+
+func TestAFailedRollout(t *testing.T) {
+	for _, window := range []time.Duration{0, 10 * time.Minute} {
+		s := newFluxStory(t, window)
+		s.post(
+			say{0, kust, "a", fine, finished},
+			say{time.Minute, kust, "b", "Progressing", changedApi},
+			say{2 * time.Minute, kust, "b", "HealthCheckFailed", "health check failed after 1m0s: timeout waiting for: [Deployment/shop/api status: 'InProgress']"},
+			say{3 * time.Minute, kust, "b", "HealthCheckFailed", "health check failed after 30s: timeout waiting for: [Deployment/shop/api status: 'InProgress']"},
+		)
+		s.want("broken", "succeeded a Kustomization shop/api: already running", "failed b Kustomization shop/api: HealthCheckFailed")
+		s.post(say{4 * time.Minute, kust, "b", fine, finished})
+		s.want("by itself", "succeeded a Kustomization shop/api: already running", "failed b Kustomization shop/api: HealthCheckFailed", "succeeded b Kustomization shop/api: recovered")
+
+		// What can't be built was never applied.
+		s = newFluxStory(t, window)
+		s.post(
+			say{0, kust, "a", fine, finished},
+			say{time.Minute, kust, "b", "BuildFailed", "kustomize build failed"},
+			say{2 * time.Minute, kust, "c", fine, finished},
+			say{3 * time.Minute, kust, "d", fine, finished},
+		)
+		s.want("a typo", "succeeded a Kustomization shop/api: already running", "failed b Kustomization shop/api: BuildFailed", "succeeded c Kustomization shop/api: recovered")
+	}
+}
+
+// Every commit to a shared repo is tried again where an earlier one broke something.
+func TestStillFailing(t *testing.T) {
+	const broken = "kustomize build failed: accumulating resources: '/tmp/kustomization-%d/app' doesn't exist"
+	s := newFluxStory(t, 10*time.Minute)
+	s.post(
+		say{0, kust, "a", fine, finished},
+		say{time.Minute, kust, "b", "BuildFailed", fmt.Sprintf(broken, 123)},
+		say{2 * time.Minute, kust, "c", "BuildFailed", fmt.Sprintf(broken, 456)},
+		say{3 * time.Minute, kust, "d", "BuildFailed", fmt.Sprintf(broken, 789)},
+	)
+	s.want("the same reason", "succeeded a Kustomization shop/api: already running", "failed b Kustomization shop/api: BuildFailed")
+	if got := s.ledger("reconcile"); !slices.Equal(got, []string{"failed c Kustomization shop/api: BuildFailed", "failed d Kustomization shop/api: BuildFailed"}) {
+		t.Errorf("asked for: %q", got)
+	}
+	s.post(
+		say{4 * time.Minute, kust, "e", "BuildFailed", "kustomize build failed: invalid Kustomization"},
+		say{5 * time.Minute, kust, "f", fine, finished},
+	)
+	s.want("another reason, and the end", "succeeded a Kustomization shop/api: already running", "failed b Kustomization shop/api: BuildFailed",
+		"failed e Kustomization shop/api: BuildFailed", "succeeded f Kustomization shop/api: recovered")
+
+	s = newFluxStory(t, 10*time.Minute)
+	s.post(
+		say{0, kust, "a", fine, finished},
+		say{time.Minute, kust, "b", "BuildFailed", fmt.Sprintf(broken, 123)},
+		say{2 * time.Minute, kust, "c", "BuildFailed", fmt.Sprintf(broken, 456)},
+		say{3 * time.Minute, kust, "d", fine, finished},
+	)
+	s.want("the end after a repeat", "succeeded a Kustomization shop/api: already running", "failed b Kustomization shop/api: BuildFailed",
+		"succeeded d Kustomization shop/api: recovered")
+}
+
+// Notifications get lost.
+func TestOutcomeThatNeverCame(t *testing.T) {
+	s := newFluxStory(t, 10*time.Minute)
+	s.post(
+		say{0, kust, "a", fine, finished},
+		say{time.Minute, kust, "b", "Progressing", changedApi},
+		say{5 * time.Minute, kust, "c", fine, finished},
+	)
+	s.want("c has it, too", "succeeded a Kustomization shop/api: already running", "succeeded b Kustomization shop/api: Deployment api configured")
+	s.post(say{15 * time.Minute, kust, "c", fine, finished})
+	if got := s.ledger("reconcile"); !slices.Equal(got, []string{"succeeded c Kustomization shop/api: nothing changed"}) {
+		t.Errorf("then the other commit: %q", got)
+	}
+
+	s = newFluxStory(t, 10*time.Minute)
+	s.post(
+		say{0, kust, "a", fine, finished},
+		say{time.Minute, kust, "b", "Progressing", changedApi},
+		say{11 * time.Minute, kust, "b", fine, finished}, // the next interval
+	)
+	s.want("later", "succeeded a Kustomization shop/api: already running", "succeeded b Kustomization shop/api: Deployment api configured")
+}
+
+// Deliveries can overtake each other.
+func TestOutcomeBeforeItsChanges(t *testing.T) {
+	s := newFluxStory(t, 10*time.Minute)
+	heard := s.st.Subscribe()
+	defer s.st.Unsubscribe(heard)
+	s.post(say{0, kust, "a", fine, finished}, say{time.Minute, kust, "b", fine, finished})
+	s.want("no changes known", "succeeded a Kustomization shop/api: already running")
+	for range 2 {
+		s.post(say{time.Minute, kust, "b", "Progressing", changedApi})
+		s.want("now they are", "succeeded a Kustomization shop/api: already running", "succeeded b Kustomization shop/api: Deployment api configured")
+	}
+	s.post(say{time.Minute, kust, "b", "Progressing", "Service/shop/old deleted"})
+	s.want("and pruned", "succeeded a Kustomization shop/api: already running", "succeeded b Kustomization shop/api: Deployment api configured, Service old deleted")
+
+	var last model.Event
+	for len(heard) > 0 {
+		last = <-heard
+	}
+	if last.Kind != model.KindDeploy || !strings.Contains(last.Title, "Service old deleted") {
+		t.Errorf("an open page heard last of %+v", last)
+	}
+}
+
+// Whoever changes objects by hand has them changed back, at the same commit.
+func TestChangedBack(t *testing.T) {
+	s := newFluxStory(t, 10*time.Minute)
+	s.post(say{0, kust, "a", "Progressing", changedApi}, say{0, kust, "a", fine, finished})
+	for i := range 5 { // something in the cluster changes it every time
+		at := time.Duration(i+1) * 10 * time.Minute
+		s.post(say{at, kust, "a", "Progressing", changedApi}, say{at, kust, "a", fine, finished})
+	}
+	s.want("once", "succeeded a Kustomization shop/api: Deployment api configured", "succeeded a Kustomization shop/api: Deployment api configured, at the same commit")
+
+	// helm-controller says so itself, in two events of the same second.
+	const release, state = "HelmRelease/shop/api", "Cluster state of release shop/api.v2 has "
+	s = newFluxStory(t, 10*time.Minute)
+	s.post(say{0, release, "1.0.0", "UpgradeSucceeded", "Helm upgrade succeeded"})
+	for i := range 3 {
+		at := time.Duration(i+1) * 10 * time.Minute
+		s.post(
+			say{at, release, "", "DriftDetected", state + "drifted from the desired state:\nDeployment/shop/api changed (0 additions, 1 changes, 0 removals)"},
+			say{at, release, "1.0.0", "DriftCorrected", state + "been corrected:\nDeployment/shop/api configured"},
+		)
+	}
+	s.want("drift", "succeeded  HelmRelease shop/api: UpgradeSucceeded", "succeeded  HelmRelease shop/api: Deployment api changed outside of git, undone")
+	if got := s.ledger("manual"); len(got) != 1 {
+		t.Errorf("that is no deploy: %q", got)
+	}
+}
+
+// One change, one entry: a Kustomization that only applies a HelmRelease leaves the rest
+// to it, if wtc hears of HelmReleases there.
+func TestKustomizationOfAHelmRelease(t *testing.T) {
+	const (
+		release  = "HelmRelease/shop/api"
+		applied  = "HelmRelease/shop/api configured"
+		upgraded = "Helm upgrade succeeded for release shop/api.v2 with chart backend@1.0.0"
+	)
+	s := newFluxStory(t, 10*time.Minute)
+	s.post(
+		say{0, release, "1.0.0", "InstallSucceeded", "Helm install succeeded"},
+		say{time.Minute, kust, "a", fine, finished},
+		say{2 * time.Minute, kust, "b", "Progressing", applied},
+	)
+	s.want("applied", "succeeded  HelmRelease shop/api: InstallSucceeded", "succeeded a Kustomization shop/api: already running")
+	s.post(
+		say{2*time.Minute + 5*time.Second, release, "1.0.0", "UpgradeSucceeded", upgraded},
+		say{2*time.Minute + 10*time.Second, kust, "b", fine, finished},
+	)
+	s.want("upgraded", "succeeded  HelmRelease shop/api: InstallSucceeded", "succeeded a Kustomization shop/api: already running", "succeeded b HelmRelease shop/api: UpgradeSucceeded")
+
+	// It fails, and so does whoever waits for it.
+	s.post(
+		say{3 * time.Minute, kust, "c", "Progressing", applied},
+		say{4 * time.Minute, release, "1.0.0", "UpgradeFailed", "Helm upgrade failed: context deadline exceeded"},
+		say{4 * time.Minute, kust, "c", "HealthCheckFailed", "health check failed after 1m0s: failed early due to stalled resources"},
+	)
+	if got := s.ledger(); len(got) != 4 || got[3] != "failed c HelmRelease shop/api: UpgradeFailed" {
+		t.Errorf("one failure: %q", got)
+	}
+
+	// Nobody but the Kustomization knows that it hangs.
+	s.post(
+		say{10 * time.Minute, release, "1.0.0", "UpgradeSucceeded", upgraded},
+		say{10 * time.Minute, kust, "c", fine, finished},
+		say{11 * time.Minute, kust, "d", "Progressing", applied},
+		say{12 * time.Minute, kust, "d", "HealthCheckFailed", "health check failed after 1m0s: timeout waiting for: [HelmRelease/shop/api status: 'InProgress']"},
+	)
+	if got := s.ledger(); got[len(got)-1] != "failed d Kustomization shop/api: HealthCheckFailed" {
+		t.Errorf("a hanging release: %q", got)
+	}
+
+	// An Alert that leaves out HelmReleases.
+	s = newFluxStory(t, 10*time.Minute)
+	s.post(say{0, kust, "a", "Progressing", applied}, say{time.Minute, kust, "a", fine, finished})
+	s.want("nobody else to tell", "succeeded a Kustomization shop/api: HelmRelease api configured")
+
+	// The first of a namespace, which reports before its Kustomization is done.
+	s = newFluxStory(t, 10*time.Minute)
+	s.post(
+		say{0, kust, "a", "Progressing", "HelmRelease/shop/api created"},
+		say{time.Second, release, "1.0.0", "InstallSucceeded", "Helm install succeeded"},
+		say{2 * time.Second, kust, "a", fine, finished},
+	)
+	s.want("installed", "succeeded a HelmRelease shop/api: InstallSucceeded")
+}
+
+// Where Flux gets its commits from is no version of anything.
+func TestChangedSource(t *testing.T) {
+	s := newFluxStory(t, 10*time.Minute)
+	s.post(
+		say{0, kust, "a", fine, finished},
+		say{time.Minute, kust, "b", "Progressing", "GitRepository/shop/api configured\nHelmRepository/shop/charts created"},
+		say{2 * time.Minute, kust, "b", fine, finished},
+	)
+	if got := s.ledger("config_change"); !slices.Equal(got, []string{"succeeded b Kustomization shop/api: GitRepository api configured, HelmRepository charts created"}) {
+		t.Errorf("%q", got)
+	}
+}
+
+func TestChangesOutOfScope(t *testing.T) {
+	ts, st := newScopedFluxServer(t, "HelmRelease")
+	body := fluxFixture(t, "kustomization_changed_deployment.json")
+	if resp, rbody := postFlux(t, ts.URL, body, fluxSign(body)); resp.StatusCode != http.StatusAccepted || !strings.Contains(string(rbody), "filtered") {
+		t.Errorf("%d %s", resp.StatusCode, rbody)
+	}
+	if events, _, err := st.ListEvents(t.Context(), store.Filter{}); err != nil || len(events) != 0 {
+		t.Errorf("%+v, %v", events, err)
+	}
+}

@@ -13,7 +13,7 @@ const ociCommit = "fba91e8bf8d0180b6e1c4f6f173e25663b8a23a9"
 // Manifests from an OCI registry have a digest as their revision. The commit is in
 // what CI wrote into the artifact.
 func TestGoldenKustomizationFromOCI(t *testing.T) {
-	ev, _, repeats := Normalize(loadEvent(t, "kustomization_oci.json"), testNow)
+	ev, _, report := Normalize(loadEvent(t, "kustomization_oci.json"), testNow)
 	if err := ev.Validate(); err != nil {
 		t.Fatal(err)
 	}
@@ -26,8 +26,8 @@ func TestGoldenKustomizationFromOCI(t *testing.T) {
 		}
 	}
 	// Another push of the same commit can have other contents.
-	if !strings.Contains(repeats.State, ":latest@sha256:85089a70") {
-		t.Errorf("state %q", repeats.State)
+	if !strings.Contains(report.Same, ":latest@sha256:85089a70") {
+		t.Errorf("%+v", report)
 	}
 }
 

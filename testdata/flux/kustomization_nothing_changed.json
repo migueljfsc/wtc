@@ -1,0 +1,30 @@
+{
+  "involvedObject": {
+    "kind": "Kustomization",
+    "namespace": "shop-prod",
+    "name": "booking",
+    "uid": "0cdb12ba-813f-4403-93fe-7d1d6a14528c",
+    "apiVersion": "kustomize.toolkit.fluxcd.io/v1",
+    "resourceVersion": "1602"
+  },
+  "relatedObject": {
+    "kind": "GitRepository",
+    "namespace": "ares",
+    "name": "booking",
+    "uid": "7aa3eb79-b614-4daf-aaf7-eb8e9389297c",
+    "apiVersion": "source.toolkit.fluxcd.io/v1",
+    "resourceVersion": "1906"
+  },
+  "severity": "info",
+  "timestamp": "2026-12-26T16:10:10Z",
+  "message": "Reconciliation finished in 66.23625ms, next run in 10m0s",
+  "reason": "ReconciliationSucceeded",
+  "action": "Reconcile",
+  "metadata": {
+    "cluster": "ares",
+    "commit_status": "update",
+    "revision": "main@sha1:e57d5877cf7e7a9511292a4a4fe7ab61754db078"
+  },
+  "reportingController": "kustomize-controller",
+  "reportingInstance": "kustomize-controller-76f8548ccc-v49cl"
+}

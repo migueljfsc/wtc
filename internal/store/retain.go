@@ -17,6 +17,10 @@ type RetentionResult struct {
 	DeletedEphemeral int64 `json:"deleted_ephemeral"`
 }
 
+// reconcileKeep is how long a reconcile stays, unless the rest is kept for less. There
+// can be one for every commit, service and environment, and it changed nothing.
+const reconcileKeep = 30 * 24 * time.Hour
+
 // Retain deletes events past their retention cutoff, then reclaims freed pages
 // via incremental_vacuum (auto_vacuum=INCREMENTAL is set at Open). Rows whose
 // env matches ephemeralPattern (a SQLite GLOB such as "pr-*") use ephemeralKeep;
@@ -73,6 +77,14 @@ func (s *Store) Retain(ctx context.Context, now time.Time, keep, ephemeralKeep t
 		return res, fmt.Errorf("retain: delete: %w", err)
 	}
 	res.DeletedNormal, _ = r.RowsAffected()
+
+	r, err = s.writeDB.ExecContext(ctx, `DELETE FROM events WHERE kind = ? AND ts < ?`,
+		string(model.KindReconcile), model.FormatTS(now.Add(-reconcileKeep)))
+	if err != nil {
+		return res, fmt.Errorf("retain: reconciles: %w", err)
+	}
+	reconciles, _ := r.RowsAffected()
+	res.DeletedNormal += reconciles
 
 	// Reclaim pages freed by the deletes above (sqlite only — postgres
 	// autovacuum handles reclamation). A no-op when nothing was freed.

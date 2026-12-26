@@ -1,0 +1,307 @@
+package flux
+
+import (
+	"cmp"
+	"encoding/json"
+	"fmt"
+	"regexp"
+	"slices"
+	"strings"
+	"time"
+
+	"github.com/migueljfsc/wtc/internal/model"
+	"github.com/migueljfsc/wtc/internal/normalize"
+)
+
+// Change is an object that Flux or somebody else changed. Namespace is empty for one
+// that belongs to the whole cluster.
+type Change struct {
+	Kind, Namespace, Name string
+	Action                string // created, configured or deleted; changed or removed by somebody else
+}
+
+// String is the change as Flux writes it, such as "Deployment/shop/api configured".
+func (c Change) String() string {
+	if c.Namespace == "" {
+		return fmt.Sprintf("%s/%s %s", c.Kind, c.Name, c.Action)
+	}
+	return fmt.Sprintf("%s/%s/%s %s", c.Kind, c.Namespace, c.Name, c.Action)
+}
+
+// changedLine is how kustomize-controller lists an object that it changed, and
+// helm-controller one that differs from the release.
+var changedLine = regexp.MustCompile(`(?m)^([A-Z]\w*)/(?:([^/\s]+)/)?([^/\s]+) (created|configured|deleted|changed|removed)(?: \(.*\))?$`)
+
+func changesIn(message string) []Change {
+	var out []Change
+	for _, m := range changedLine.FindAllStringSubmatch(message, -1) {
+		out = append(out, Change{Kind: m[1], Namespace: m[2], Name: m[3], Action: m[4]})
+	}
+	return out
+}
+
+// maxChanges bounds how many changed objects an entry lists.
+const maxChanges = 200
+
+// ChangesOf are the objects that a stored deploy changed.
+func ChangesOf(e model.Event) []Change {
+	return changesIn(strings.Join(said(e).Changes, "\n"))
+}
+
+func summary(changes []Change) string {
+	say := func(c Change) string { return fmt.Sprintf("%s %s %s", c.Kind, c.Name, c.Action) }
+	switch n := len(changes); n {
+	case 1:
+		return say(changes[0])
+	case 2:
+		return say(changes[0]) + ", " + say(changes[1])
+	default:
+		return fmt.Sprintf("%s and %d more", say(changes[0]), n-1)
+	}
+}
+
+// sources are the kinds of Flux objects that only fetch or find what others apply.
+var sources = map[string]bool{
+	"GitRepository": true, "OCIRepository": true, "HelmRepository": true, "HelmChart": true, "Bucket": true,
+	"ArtifactGenerator": true, "ExternalArtifact": true, "ImageRepository": true, "ImagePolicy": true,
+}
+
+// drift is what helm-controller says when a release isn't what it installed. It looks
+// for that with spec.driftDetection, and undoes it if that says so.
+var drift = map[string]bool{"DriftDetected": true, "DriftCorrected": true}
+
+// drifted turns an event about drift into the change that somebody made. Whether it was
+// undone, too, is no other change.
+func drifted(fe *Event, ev *model.Event, report *Report) {
+	changes := changesIn(fe.Message)
+	report.undone = fe.Reason == "DriftCorrected"
+	what := " outside of git"
+	for i, c := range changes {
+		switch c.Action {
+		case "configured":
+			changes[i].Action = "changed"
+		case "created":
+			changes[i].Action = "removed"
+		}
+	}
+	if report.undone {
+		what += ", undone"
+	}
+	if len(changes) == 0 {
+		return // in other words than those we know
+	}
+	ev.Kind, ev.Status, ev.Actor, ev.Artifact = model.KindManual, model.StatusSucceeded, "", ""
+	ev.Title = report.prefix + summary(changes) + what
+	edit(ev, func(p map[string]any) { p["changes"], p["undone"] = lines(changes), report.undone })
+	report.Same, report.drift = report.Object+"drift:", changes
+}
+
+// passesOn tells the kinds of objects that run nothing by themselves (Flux's own, and
+// what holds the values of a HelmRelease), and which of them report what they do.
+func passesOn(kind string) (ok, reports bool) {
+	reports = kind == "HelmRelease" || kind == "Kustomization"
+	return reports || sources[kind] || kind == "ConfigMap" || kind == "Secret", reports
+}
+
+// Carried are the HelmReleases and Kustomizations among the changes, if all the others
+// are only there for them. Whatever happens next is up to these, and they report it
+// themselves. Empty when something else was changed as well.
+func Carried(changes []Change) []Change {
+	var out []Change
+	for _, c := range changes {
+		ok, reports := passesOn(c.Kind)
+		if !ok {
+			return nil
+		}
+		if reports {
+			out = append(out, c)
+		}
+	}
+	return out
+}
+
+// OnlySources reports whether nothing but the places to fetch from was changed.
+func OnlySources(changes []Change) bool {
+	return !slices.ContainsFunc(changes, func(c Change) bool { return !sources[c.Kind] })
+}
+
+// Report ties an event to the entries of the ledger about the same object. The strings
+// are beginnings of dedup keys.
+type Report struct {
+	Object  string   // all entries about it; empty for an event that is always news
+	Same    string   // those at the same revision
+	Gone    string   // the one that says that this very object was deleted
+	Changes []Change // what a Kustomization is applying
+
+	kustomization, source bool
+	drift                 []Change // what somebody changed
+	undone                bool     // and Flux changed back
+	prefix                string   // of titles
+}
+
+// finishedIn is what kustomize-controller says about how long it took.
+var finishedIn = regexp.MustCompile(`^Reconciliation finished in ([0-9a-zµ.]+),`)
+
+// Settle decides what an event adds to the ledger, given the latest entry about its
+// object (nil when there is none). False means nothing. Otherwise the event finishes
+// that entry, whose key it gets, or is one of its own.
+//
+// Flux applies each commit of a repo to all of its Kustomizations, and reports success
+// for each. That is only a deploy where something changed.
+func (r Report) Settle(ev, last *model.Event) bool {
+	if last != nil && r.Gone != "" && strings.HasPrefix(last.DedupKey, r.Gone) {
+		return false
+	}
+	if ev.Kind == model.KindRemoval {
+		return true
+	}
+	if len(r.drift) > 0 {
+		// Something in the cluster may change it again and again. That is news once.
+		return last == nil || !strings.HasPrefix(last.DedupKey, r.Same) || !slices.Equal(ChangesOf(*last), r.drift)
+	}
+	ok := ev.Status == model.StatusSucceeded
+	if r.source && ok {
+		ev.Kind = model.KindReconcile
+	}
+	if last == nil || last.Kind == model.KindRemoval {
+		if r.kustomization && ok {
+			ev.Title = r.prefix + "already running"
+		}
+		return true
+	}
+
+	same := strings.HasPrefix(last.DedupKey, r.Same)
+	switch {
+	case ev.Status == model.StatusStarted:
+		if !same || last.Status != model.StatusSucceeded {
+			return true
+		}
+		// Somebody changed it by hand, or the Kustomization itself is another now. A
+		// tug-of-war with something else in the cluster is news once.
+		if said(*last).SameCommit && slices.Equal(ChangesOf(*last), r.Changes) {
+			return false
+		}
+		ev.Title += ", at the same commit"
+		edit(ev, func(p map[string]any) { p["same_commit"] = true })
+	case r.Continues(last):
+		r.finish(ev, last)
+	case r.kustomization && ok && last.Status == model.StatusStarted:
+		// Its outcome got lost. A later commit that works includes what it changed.
+		r.finish(ev, last)
+	case last.Status == ev.Status && same:
+		return false
+	case !ok && sameFailure(ev, last):
+		// This commit doesn't repair it. That is no news, but good to know about the commit.
+		ev.Kind = model.KindReconcile
+		edit(ev, func(p map[string]any) { p["repeats"] = brokeAs(last) })
+	case !r.kustomization || !ok:
+	case last.Status == model.StatusSucceeded:
+		ev.Kind = model.KindReconcile
+		ev.Title = r.prefix + "nothing changed"
+	case last.Status == model.StatusFailed:
+		ev.Kind = brokeAs(last)
+		ev.Title = r.prefix + "recovered"
+	}
+	return true
+}
+
+// Continues reports whether the latest entry about the object is the same reconcile,
+// still under way.
+func (r Report) Continues(last *model.Event) bool {
+	return last != nil && last.Status == model.StatusStarted && strings.HasPrefix(last.DedupKey, r.Same)
+}
+
+// Undoes reports whether the event says that what the latest entry is about was changed
+// back.
+func (r Report) Undoes(last *model.Event) bool {
+	return r.undone && last != nil && strings.HasPrefix(last.DedupKey, r.Same) && slices.Equal(ChangesOf(*last), r.drift) && !said(*last).Undone
+}
+
+func (r Report) finish(ev, last *model.Event) {
+	ev.DedupKey, ev.Kind = last.DedupKey, last.Kind
+	if ev.Status == model.StatusSucceeded {
+		ev.Title = last.Title
+	}
+	if !r.Continues(last) {
+		ev.Ref, ev.Artifact, ev.Payload = last.Ref, last.Artifact, last.Payload
+		return
+	}
+	took := ev.TS.Sub(last.TS)
+	edit(ev, func(p map[string]any) {
+		if m := finishedIn.FindStringSubmatch(said(*ev).Message); m != nil {
+			if d, err := time.ParseDuration(m[1]); err == nil {
+				took = d
+			}
+		}
+		if changes := ChangesOf(*last); len(changes) > 0 {
+			p["changes"] = lines(changes)
+		}
+		if said(*last).SameCommit {
+			p["same_commit"] = true
+		}
+	})
+	ms := took.Round(time.Millisecond).Milliseconds()
+	ev.DurationMS = &ms
+}
+
+// Amend adds the changes to an entry that is there already, and reports whether any of
+// them were missing.
+func (r Report) Amend(e *model.Event) bool {
+	changes := ChangesOf(*e)
+	known := len(changes)
+	for _, c := range r.Changes {
+		if !slices.Contains(changes, c) {
+			changes = append(changes, c)
+		}
+	}
+	if len(changes) == known {
+		return false
+	}
+	edit(e, func(p map[string]any) { p["changes"] = lines(changes) })
+	if e.Status != model.StatusFailed {
+		e.Title = r.prefix + summary(changes)
+	}
+	return true
+}
+
+// brokeAs is the kind of the entry that a failure was first recorded with.
+func brokeAs(e *model.Event) model.Kind { return cmp.Or(said(*e).Repeats, e.Kind) }
+
+var digits = regexp.MustCompile(`[0-9]+`)
+
+// sameFailure reports whether two failures have the same reason, whatever time they
+// took and however the temporary folder is called.
+func sameFailure(a, b *model.Event) bool {
+	why := func(e *model.Event) string { return digits.ReplaceAllString(said(*e).Message, "") }
+	return a.Status == model.StatusFailed && why(a) != "" && why(a) == why(b)
+}
+
+// payload is what an entry about a Flux object says.
+type payload struct {
+	Message    string     `json:"message"`
+	Changes    []string   `json:"changes"`
+	SameCommit bool       `json:"same_commit"` // as the one before it
+	Undone     bool       `json:"undone"`      // what somebody else had changed
+	Repeats    model.Kind `json:"repeats"`     // of the failure that an earlier commit began
+}
+
+func said(e model.Event) (p payload) {
+	_ = json.Unmarshal([]byte(e.Payload), &p)
+	return p
+}
+
+func lines(changes []Change) []string {
+	out := []string{}
+	for _, c := range changes[:min(len(changes), maxChanges)] {
+		out = append(out, c.String())
+	}
+	return out
+}
+
+// edit changes what an event's payload says.
+func edit(e *model.Event, change func(p map[string]any)) {
+	p := map[string]any{}
+	_ = json.Unmarshal([]byte(e.Payload), &p)
+	change(p)
+	e.Payload = normalize.Redact(mustPayload(p))
+}

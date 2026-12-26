@@ -97,39 +97,33 @@ var helmAction = regexp.MustCompile(`^(Install|Upgrade|Rollback|Uninstall|Test)(
 // the last reconcile.
 var pruned = regexp.MustCompile(`^(\S+ (deleted|skipped)\n)*\S+ deleted(\n\S+ (deleted|skipped))*$`)
 
-// Repeats says what makes an event a repeat: the latest one in the ledger about
-// Object has the same State, or says that the object is Gone. All are beginnings of
-// dedup keys. Empty for an event that is always news.
-type Repeats struct{ Object, State, Gone string }
-
-// Of reports whether an event is a repeat, by the key of the latest one.
-func (r Repeats) Of(last string) bool {
-	is := func(state string) bool {
-		return state != "" && (last == state || strings.HasPrefix(last, state+":"))
-	}
-	return is(r.State) || is(r.Gone)
-}
-
 // Normalize maps a notification event onto the Event schema + facts.
 // kind=deploy: a reconcile applies change to a runtime env. kind=removal: it was the
-// last one, or an uninstall. severity info → succeeded, error → failed (reconciles
-// report outcomes, never "started"). Events without an outcome return nil.
+// last one, or an uninstall. kind=manual: somebody else changed a release. severity info → succeeded, error → failed (reconciles
+// report outcomes), and started for what a Kustomization is applying. Events that say
+// neither return nil.
 //
 // The dedup key ends in the event's own time: an object can come back to a revision
 // and reason it had before, when it recovers or is rolled back.
-func Normalize(fe *Event, now time.Time) (*model.Event, normalize.Facts, Repeats) {
-	if noOutcome[fe.Reason] {
-		return nil, normalize.Facts{}, Repeats{}
+func Normalize(fe *Event, now time.Time) (*model.Event, normalize.Facts, Report) {
+	obj := fe.InvolvedObject
+	var changes []Change
+	if obj.Kind == "Kustomization" && fe.Reason == "Progressing" {
+		changes = changesIn(fe.Message)
+	}
+	if noOutcome[fe.Reason] && len(changes) == 0 {
+		return nil, normalize.Facts{}, Report{}
 	}
 	status := model.StatusUnknown
-	switch fe.Severity {
-	case "info":
+	switch {
+	case len(changes) > 0:
+		status = model.StatusStarted
+	case fe.Severity == "info":
 		status = model.StatusSucceeded
-	case "error":
+	case fe.Severity == "error":
 		status = model.StatusFailed
 	}
 
-	obj := fe.InvolvedObject
 	cluster := fe.Metadata["cluster"] // Alert eventMetadata; "" when unset
 	ts := fe.Timestamp
 	if ts.IsZero() {
@@ -145,13 +139,19 @@ func Normalize(fe *Event, now time.Time) (*model.Event, normalize.Facts, Repeats
 		Cluster:    cluster,
 		Namespace:  obj.Namespace,
 		Actor:      "flux",
-		Title:      fmt.Sprintf("%s %s/%s: %s", obj.Kind, obj.Namespace, obj.Name, fe.Reason),
 	}
+	prefix := fmt.Sprintf("%s %s/%s: ", obj.Kind, obj.Namespace, obj.Name)
+	ev.Title = prefix + fe.Reason
 
 	revision := fe.Metadata["revision"]
 	payload := map[string]any{"message": fe.Message, "revision": revision}
 	if origin := fe.Metadata["originRevision"]; origin != "" {
 		payload["originRevision"] = origin
+	}
+	if len(changes) > 0 {
+		delete(payload, "message") // which lists the same
+		payload["changes"] = lines(changes)
+		ev.Title = prefix + summary(changes)
 	}
 	switch commit := fe.commit(); {
 	case obj.Kind == "ImageUpdateAutomation":
@@ -160,7 +160,7 @@ func Normalize(fe *Event, now time.Time) (*model.Event, normalize.Facts, Repeats
 		p := pushed.FindStringSubmatch(fe.Message)
 		if p == nil {
 			if status == model.StatusSucceeded {
-				return nil, normalize.Facts{}, Repeats{} // nothing to update
+				return nil, normalize.Facts{}, Report{} // nothing to update
 			}
 			break
 		}
@@ -182,25 +182,28 @@ func Normalize(fe *Event, now time.Time) (*model.Event, normalize.Facts, Repeats
 	ev.Payload = mustPayload(payload)
 
 	object := fmt.Sprintf("flux:%s:%s/%s/%s:", cluster, obj.Kind, obj.Namespace, obj.Name)
-	repeats := Repeats{Object: object, State: object + revision + ":" + fe.Reason}
+	report := Report{Object: object, Same: object + revision + ":", Changes: changes, kustomization: obj.Kind == "Kustomization", source: sources[obj.Kind], prefix: prefix}
+	if obj.Kind == "HelmRelease" && drift[fe.Reason] {
+		drifted(fe, ev, &report)
+	}
+	ev.DedupKey = report.Same + fe.Reason
 	switch {
 	case obj.Kind == "HelmRelease" && strings.HasPrefix(fe.Reason, "Uninstall"):
 		ev.Kind = model.KindRemoval
 	case obj.Kind == "Kustomization" && obj.UID != "":
 		// A last "Reconciliation finished" follows. Whatever has another uid is new.
-		repeats.Gone = object + "deleted:" + obj.UID
+		report.Gone = object + "deleted:" + obj.UID
 		if status == model.StatusSucceeded && pruned.MatchString(strings.TrimSpace(fe.Message)) {
 			ev.Kind = model.KindRemoval
-			ev.Title = fmt.Sprintf("%s %s/%s: Deleted", obj.Kind, obj.Namespace, obj.Name)
-			repeats.State = repeats.Gone
+			ev.Title = prefix + "Deleted"
+			ev.DedupKey = report.Gone
 		}
 	}
-	ev.DedupKey = repeats.State
 	if !fe.Timestamp.IsZero() {
 		ev.DedupKey += ":" + fe.Timestamp.UTC().Format(time.RFC3339)
 	}
 	if obj.Kind == "HelmRelease" && helmAction.MatchString(fe.Reason) {
-		repeats = Repeats{}
+		report = Report{}
 	}
 	facts := normalize.Facts{
 		Source:     "flux",
@@ -210,7 +213,7 @@ func Normalize(fe *Event, now time.Time) (*model.Event, normalize.Facts, Repeats
 		Namespace:  obj.Namespace,
 		Reason:     fe.Reason,
 	}
-	return ev, facts, repeats
+	return ev, facts, report
 }
 
 // pushed matches what image-automation-controller says about a commit it made. The

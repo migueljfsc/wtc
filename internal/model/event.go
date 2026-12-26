@@ -78,7 +78,8 @@ const (
 	KindConfigChange Kind = "config_change"
 	KindInfraChange  Kind = "infra_change"
 	KindRollback     Kind = "rollback"
-	KindRemoval      Kind = "removal" // ref and artifact are what ran until then
+	KindRemoval      Kind = "removal"   // ref and artifact are what ran until then
+	KindReconcile    Kind = "reconcile" // a GitOps engine applied a commit that changed nothing there
 	KindAlert        Kind = "alert"
 	KindManual       Kind = "manual"
 )
@@ -86,7 +87,7 @@ const (
 var validKinds = map[Kind]bool{
 	KindBuild: true, KindMerge: true, KindPush: true, KindDeploy: true,
 	KindConfigChange: true, KindInfraChange: true, KindRollback: true,
-	KindRemoval: true, KindAlert: true, KindManual: true,
+	KindRemoval: true, KindReconcile: true, KindAlert: true, KindManual: true,
 }
 
 // Kinds lists the known kinds by name.

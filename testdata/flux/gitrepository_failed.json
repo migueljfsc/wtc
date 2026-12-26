@@ -1,0 +1,20 @@
+{
+  "involvedObject": {
+    "kind": "GitRepository",
+    "namespace": "zeus",
+    "name": "search",
+    "uid": "f61c09b7-f271-42a3-abd3-670ccecb741a",
+    "apiVersion": "source.toolkit.fluxcd.io/v1",
+    "resourceVersion": "9261"
+  },
+  "severity": "error",
+  "timestamp": "2026-12-26T16:39:22Z",
+  "message": "failed to checkout and determine revision: unable to clone 'http://host.docker.internal:18485/search.git': couldn't find remote ref \"refs/heads/nope\"",
+  "reason": "GitOperationFailed",
+  "action": "Reconcile",
+  "metadata": {
+    "cluster": "zeus"
+  },
+  "reportingController": "source-controller",
+  "reportingInstance": "source-controller-5b894df796-kvmnt"
+}

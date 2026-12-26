@@ -64,7 +64,7 @@
           { "name": "service", "in": "query", "description": "Facet OR-set (comma-separated).", "schema": { "type": "string" } },
           { "name": "repo", "in": "query", "description": "Facet OR-set (comma-separated): source repo (owner/name).", "schema": { "type": "string" } },
           { "name": "owner", "in": "query", "description": "Facet OR-set (comma-separated): owning team.", "schema": { "type": "string" } },
-          { "name": "kind", "in": "query", "description": "Facet OR-set (comma-separated).", "schema": { "type": "string" } },
+          { "name": "kind", "in": "query", "description": "Facet OR-set (comma-separated). Without it, reconciles are left out.", "schema": { "type": "string" } },
           { "name": "status", "in": "query", "description": "Facet OR-set (comma-separated).", "schema": { "type": "string" } },
           { "name": "actor", "in": "query", "description": "Facet OR-set (comma-separated).", "schema": { "type": "string" } },
           { "name": "ref", "in": "query", "description": "Exact git sha/revision OR-set (comma-separated) — used to scope the timeline to one changeset.", "schema": { "type": "string" } },
@@ -239,7 +239,7 @@
           { "name": "service", "in": "query", "description": "Service(s), comma-separated.", "schema": { "type": "string" } },
           { "name": "repo", "in": "query", "description": "Repo(s), comma-separated.", "schema": { "type": "string" } },
           { "name": "owner", "in": "query", "description": "Owning team(s), comma-separated.", "schema": { "type": "string" } },
-          { "name": "kind", "in": "query", "description": "Kind(s), comma-separated.", "schema": { "type": "string" } },
+          { "name": "kind", "in": "query", "description": "Kind(s), comma-separated. Without it, reconciles are left out.", "schema": { "type": "string" } },
           { "name": "status", "in": "query", "description": "Status(es), comma-separated.", "schema": { "type": "string" } },
           { "name": "actor", "in": "query", "description": "Actor(s), comma-separated.", "schema": { "type": "string" } },
           { "name": "ref", "in": "query", "description": "Exact git sha / revision OR-set, comma-separated.", "schema": { "type": "string" } },
@@ -523,7 +523,7 @@
           "ts": { "type": "string", "format": "date-time", "description": "Source event time (UTC)." },
           "ingested_at": { "type": "string", "format": "date-time", "description": "When wtc stored it (UTC)." },
           "source": { "type": "string", "enum": ["github", "flux", "argocd", "helm", "terraform", "manual", "generic", "alertmanager"] },
-          "kind": { "type": "string", "enum": ["build", "merge", "push", "deploy", "config_change", "infra_change", "rollback", "removal", "alert", "manual"], "description": "removal: what a deploy brought was taken away again; ref and artifact say what ran until then." },
+          "kind": { "type": "string", "enum": ["build", "merge", "push", "deploy", "config_change", "infra_change", "rollback", "removal", "reconcile", "alert", "manual"], "description": "removal: what a deploy brought was taken away again; ref and artifact say what ran until then. reconcile: a GitOps engine applied a commit that changed nothing there, or only objects that report themselves." },
           "status": { "type": "string", "enum": ["started", "succeeded", "failed", "degraded", "unknown"] },
           "env": { "type": "string", "description": "Empty string means unmapped (surfaced by doctor)." },
           "cluster": { "type": "string" },
@@ -663,7 +663,17 @@
           "builds": { "type": "array", "items": { "$ref": "#/components/schemas/Event" } },
           "intents": { "type": "array", "items": { "$ref": "#/components/schemas/Event" } },
           "envs": { "type": "array", "items": { "$ref": "#/components/schemas/WhereEnv" } },
+          "unchanged": { "type": "array", "items": { "type": "string" }, "description": "Envs that have applied the commit, where it changed nothing." },
+          "still_failing": { "type": "array", "items": { "$ref": "#/components/schemas/StillFailing" }, "description": "Objects that an earlier commit broke, and that this one doesn't repair." },
           "notes": { "type": "array", "items": { "type": "string" } }
+        }
+      },
+      "StillFailing": {
+        "type": "object",
+        "required": ["env", "object"],
+        "properties": {
+          "env": { "type": "string" },
+          "object": { "type": "string", "description": "Such as \"Kustomization api\"." }
         }
       },
       "DiffRow": {
@@ -748,6 +758,7 @@
         "properties": {
           "event": { "$ref": "#/components/schemas/Event" },
           "reason": { "type": "string", "description": "Why it failed, in the source's words. Absent when it worked or the source gave none." },
+          "changed": { "type": "array", "items": { "type": "string" }, "description": "The objects that a GitOps engine changed, such as \"Deployment/shop/api configured\"." },
           "previous": { "description": "The last deploy that worked there before this one.", "allOf": [{ "$ref": "#/components/schemas/Event" }] },
           "later": { "description": "After a failed deploy: the first that worked there again.", "allOf": [{ "$ref": "#/components/schemas/Event" }] },
           "brought": { "description": "From the previous version (current) to this one (next). Its alerts are always empty.", "allOf": [{ "$ref": "#/components/schemas/PendingService" }] }
@@ -988,7 +999,7 @@
         "required": ["sha", "title", "services", "envs", "clusters", "owners", "repos", "actors", "kinds", "refs", "first_ts", "last_ts", "events", "failed", "deployed"],
         "properties": {
           "sha": { "type": "string", "description": "Longest known form of the app commit sha." },
-          "title": { "type": "string", "description": "Representative title (merge > build > other)." },
+          "title": { "type": "string", "description": "Representative title (merge > push of the commit > build > other)." },
           "services": { "type": "array", "items": { "type": "string" } },
           "envs": { "type": "array", "items": { "type": "string" }, "description": "Envs with a succeeded deploy of this sha." },
           "clusters": { "type": "array", "items": { "type": "string" }, "description": "Clusters with a succeeded deploy of this sha." },
@@ -1003,7 +1014,8 @@
           "failed": { "type": "boolean", "description": "Any failed/degraded event, also when a later try worked. Where the change stands now is in stages." },
           "deployed": { "type": "boolean", "description": "Any succeeded deploy." },
           "build": { "$ref": "#/components/schemas/ChangeStage", "description": "State of this sha's builds: the latest run per workflow, a failing one first. Absent when none was ingested." },
-          "stages": { "type": "array", "items": { "$ref": "#/components/schemas/ChangeStage" }, "description": "Where the change stands per env: its latest deploy, or the one still failing or running when an env has several clusters or services. In promotion order. Servers up to v0.34.0 omit it." }
+          "stages": { "type": "array", "items": { "$ref": "#/components/schemas/ChangeStage" }, "description": "Where the change stands per env: its latest deploy, or the one still failing or running when an env has several clusters or services. In promotion order. Servers up to v0.34.0 omit it." },
+          "unchanged": { "type": "array", "items": { "type": "string" }, "description": "Other envs that have applied the commit itself, where it changed nothing." }
         }
       },
       "ChangeStage": {

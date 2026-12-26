@@ -197,7 +197,11 @@ func Overdue(ctx context.Context, st *store.Store, tags *normalize.TagResolver, 
 	}
 
 	quiet := o.goneQuiet() // first: the others mention it
-	items := slices.Concat(o.notDeployed(), o.notFinished())
+	missing, err := o.notDeployed(ctx, st)
+	if err != nil {
+		return nil, err
+	}
+	items := slices.Concat(missing, o.notFinished())
 	waiting, err := o.waiting(ctx, st)
 	if err != nil {
 		return nil, err
@@ -316,7 +320,7 @@ func late(took []time.Duration, floor, unknown time.Duration) (after, usual time
 func (o *overdue) ago(t time.Time) string { return model.Span(o.in.Now.Sub(t)) }
 
 // notDeployed finds promotions that were merged and never reached their environment.
-func (o *overdue) notDeployed() []OverdueItem {
+func (o *overdue) notDeployed(ctx context.Context, st *store.Store) ([]OverdueItem, error) {
 	reporting := set{} // environments that wtc hears deploys from
 	deployed := set{}
 	for p := range o.deploys {
@@ -346,6 +350,11 @@ func (o *overdue) notDeployed() []OverdueItem {
 		}
 		last := merged[len(merged)-1] // the ones before it no longer matter
 		if _, ok := o.arrival(p, last); ok || o.removed[p].After(last.TS) {
+			continue
+		}
+		if ok, err := o.changedNothing(ctx, st, p, last); err != nil {
+			return nil, err
+		} else if ok {
 			continue
 		}
 		o.coming[p] = true
@@ -382,7 +391,21 @@ func (o *overdue) notDeployed() []OverdueItem {
 		i.Note = o.quietNote(p)
 		out = append(out, i)
 	}
-	return out
+	return out, nil
+}
+
+// changedNothing reports whether a merged promotion, or a later commit of its repo, was
+// applied in its environment without changing the service.
+func (o *overdue) changedNothing(ctx context.Context, st *store.Store, p place, m model.Event) (bool, error) {
+	reconciles, _, err := st.ListEvents(ctx, store.Filter{
+		Kinds: []string{string(model.KindReconcile)}, Services: []string{p.service}, Envs: []string{p.env},
+		Since: m.TS.Add(-arrivalLeeway), Until: o.in.Now, Limit: skippedMax,
+	})
+	return slices.ContainsFunc(reconciles, func(r model.Event) bool {
+		return r.Status == model.StatusSucceeded && len(changedObjects(r)) == 0 && (refsMatch(r.Ref, m.Ref) || slices.ContainsFunc(o.events, func(c model.Event) bool {
+			return (c.Kind == model.KindMerge || c.Kind == model.KindPush) && c.Repo == m.Repo && c.TS.After(m.TS) && refsMatch(c.Ref, r.Ref)
+		}))
+	}), err
 }
 
 // arrival is when a merged promotion showed up in its environment: as itself, as

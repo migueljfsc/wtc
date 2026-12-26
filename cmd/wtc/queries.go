@@ -43,10 +43,6 @@ func newWhereCmd(flags *clientFlags) *cobra.Command {
 			out := cmd.OutOrStdout()
 
 			if len(r.Builds)+len(r.Intents)+len(r.Envs) == 0 {
-				if r.Sha != "" {
-					_, _ = fmt.Fprintf(out, "nothing is recorded about %s\n", r.Sha)
-					return nil
-				}
 				for _, n := range r.Notes {
 					_, _ = fmt.Fprintln(out, n)
 				}

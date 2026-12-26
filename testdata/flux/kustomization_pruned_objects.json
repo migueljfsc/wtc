@@ -1,0 +1,30 @@
+{
+  "involvedObject": {
+    "kind": "Kustomization",
+    "namespace": "hera",
+    "name": "infra-cert",
+    "uid": "20f904ef-a261-4e6c-97d3-f9768dbb381e",
+    "apiVersion": "kustomize.toolkit.fluxcd.io/v1",
+    "resourceVersion": "3657"
+  },
+  "relatedObject": {
+    "kind": "ExternalArtifact",
+    "namespace": "hera",
+    "name": "infrastructure",
+    "uid": "9c5108cf-c3a5-4dc3-920c-7f468cf43e0a",
+    "apiVersion": "source.toolkit.fluxcd.io/v1",
+    "resourceVersion": "3889"
+  },
+  "severity": "info",
+  "timestamp": "2026-12-26T16:17:42Z",
+  "message": "Service/infra-hera/cert deleted\nClusterRole/cert-reader deleted",
+  "reason": "Progressing",
+  "action": "Prune",
+  "metadata": {
+    "cluster": "hera",
+    "originRevision": "main@sha1:2abe6c1a5bf53a928403660c0c3b32ee3da7081b",
+    "revision": "latest@sha256:3c2813c2cfdfb08bfd1e56df31566940b33d9d99c204c80551e0d98b8dd5e696"
+  },
+  "reportingController": "kustomize-controller",
+  "reportingInstance": "kustomize-controller-76f8548ccc-v49cl"
+}

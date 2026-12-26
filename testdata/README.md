@@ -16,7 +16,7 @@ headers (`raw/` is gitignored). Fixtures here are curated copies:
   the queued/in_progress pair captured by re-running a live build under a
   5s poll), a merged PR, a PR file list, a default-branch commit, and empty
   responses.
-- `flux/` — notification-controller v1beta3 deliveries from a kind cluster
+- `flux/` — notification-controller deliveries from a kind cluster
   running Flux v2.9 (podinfo reconciles): Kustomization success + failure,
   HelmRelease install. These pinned the real `X-Signature: sha256=<hex>`
   format and the `metadata.revision` shape (`master@sha1:<sha>`).
@@ -38,6 +38,14 @@ headers (`raw/` is gitignored). Fixtures here are curated copies:
   `kustomization_oci.json` (pushed with `flux push artifact --revision`),
   `helmrelease_oci_upgraded.json` (its chart is from a registry, too) and
   `kustomization_oci_no_origin.json` (pushed without a revision).
+  From Flux v2.10, what a reconcile changed: `kustomization_nothing_changed.json`; a broken
+  image and its repair with `kustomization_changed_deployment.json`, `_health_failed.json`,
+  `_changed_deployment_fixed.json`, `_health_passed.json` and
+  `_changed_deployment_succeeded.json`; `kustomization_pruned_objects.json` and
+  `kustomization_build_failed.json`. Changes made with kubectl to a HelmRelease with
+  `driftDetection`: `helmrelease_drift_detected.json` (its severity is `error`),
+  `_drift_corrected.json`, `_drift_removed.json` and `_drift_recreated.json`. A source:
+  `gitrepository_new_artifact.json`, `_failed.json` and `_recovered.json`.
 - `argocd/` — notifications-controller webhook deliveries from Argo CD
   v3.4.5 (kind cluster, `argocd` namespace) driven by
   `docs/setup/argocd-notifications.yaml` against three guestbook

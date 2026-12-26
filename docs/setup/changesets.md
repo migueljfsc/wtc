@@ -27,7 +27,9 @@ overlay bumps still land on the right change. Events with no resolvable app sha
 (flux reconciles with no image artifact, alerts) aren't part of a changeset.
 
 Each changeset reports the services touched, the envs a succeeded deploy
-reached, the owning team(s), whether anything failed, and the event count.
+reached, the owning team(s), whether anything failed, and the event count. `unchanged`
+lists the other envs where Flux applied the commit and nothing changed. The board shows
+"No change" there and doesn't count the change as waiting for them.
 Expand the full journey for one change with `wtc where <sha>`.
 
 ## Surfaces

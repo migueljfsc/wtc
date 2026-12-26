@@ -2,7 +2,9 @@ package query
 
 import (
 	"context"
+	"maps"
 	"reflect"
+	"strings"
 	"testing"
 	"time"
 
@@ -256,5 +258,29 @@ func TestChangesetBuild(t *testing.T) {
 				t.Errorf("build = %+v, want %s", b, tt.want)
 			}
 		})
+	}
+}
+
+// Without a pull request, the commit says best what the change is.
+func TestChangesetTitle(t *testing.T) {
+	h := newHistory(t)
+	h.put("CI #7 success (main)", 5, model.KindBuild, func(e *model.Event) { e.Ref = sha40("aaaaaaa") })
+	h.put("feat: faster search", 5.1, model.KindPush, func(e *model.Event) { e.Ref = sha40("aaaaaaa") })
+	h.deploy("api", "dev", "aaaaaaa", 4)
+	h.put("Automated image update", 4.1, model.KindPush, func(e *model.Event) {
+		e.Ref, e.Payload = sha40("ccccccc"), strings.ReplaceAll(bump, "aaa1111", "bbbbbbb")
+	})
+	h.put("CI #8 success (main)", 4.2, model.KindBuild, func(e *model.Event) { e.Ref = sha40("bbbbbbb") })
+
+	r, err := Changesets(t.Context(), h.st, resolver(t), pnow.AddDate(0, 0, -1), pnow, store.AggScope{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := map[string]string{}
+	for _, c := range r.Changesets {
+		got[short(c.Sha)] = c.Title
+	}
+	if want := map[string]string{"aaaaaaa": "feat: faster search", "bbbbbbb": "CI #8 success (main)"}; !maps.Equal(got, want) {
+		t.Errorf("%q, want %q", got, want)
 	}
 }

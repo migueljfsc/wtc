@@ -46,7 +46,7 @@ type Filter struct {
 	Services []string
 	Repos    []string
 	Owners   []string
-	Kinds    []string
+	Kinds    []string // empty = all but reconciles, which change nothing
 	Statuses []string
 	Actors   []string
 	Refs     []string // exact git sha / revision set — backs the changeset drill-in
@@ -90,6 +90,9 @@ func (s *Store) ListEvents(ctx context.Context, f Filter) (events []model.Event,
 	}
 	addIn("source", f.Sources)
 	addIn("repo", f.Repos)
+	if len(f.Kinds) == 0 {
+		add("kind <> ?", string(model.KindReconcile))
+	}
 	addIn("kind", f.Kinds)
 	addIn("status", f.Statuses)
 	addIn("actor", f.Actors)

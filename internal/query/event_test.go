@@ -105,6 +105,20 @@ func TestAboutAFailedDeploy(t *testing.T) {
 	}
 }
 
+func TestAboutChangedObjects(t *testing.T) {
+	h := newHistory(t)
+	h.put("Kustomization infra/cert: Deployment cert configured", 1, model.KindDeploy, func(e *model.Event) {
+		e.Payload = `{"changes":["Deployment/infra/cert configured","ClusterRole/cert deleted"]}`
+	})
+	h.put("somebody else's", 1, model.KindManual, func(e *model.Event) { e.Payload = `{"changes":3}` })
+	if r := h.about("Kustomization infra/cert: Deployment cert configured"); !slices.Equal(r.Changed, []string{"Deployment/infra/cert configured", "ClusterRole/cert deleted"}) {
+		t.Errorf("%q", r.Changed)
+	}
+	if r := h.about("somebody else's"); r.Changed != nil {
+		t.Errorf("%q", r.Changed)
+	}
+}
+
 func TestAboutOtherEvents(t *testing.T) {
 	h := newHistory(t)
 	h.pr("1", "first", "alice", "aaaaaaa", 50)

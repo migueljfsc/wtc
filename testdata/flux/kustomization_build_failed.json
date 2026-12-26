@@ -1,0 +1,30 @@
+{
+  "involvedObject": {
+    "kind": "Kustomization",
+    "namespace": "hera",
+    "name": "infra-cert",
+    "uid": "20f904ef-a261-4e6c-97d3-f9768dbb381e",
+    "apiVersion": "kustomize.toolkit.fluxcd.io/v1",
+    "resourceVersion": "3922"
+  },
+  "relatedObject": {
+    "kind": "ExternalArtifact",
+    "namespace": "hera",
+    "name": "infrastructure",
+    "uid": "9c5108cf-c3a5-4dc3-920c-7f468cf43e0a",
+    "apiVersion": "source.toolkit.fluxcd.io/v1",
+    "resourceVersion": "4187"
+  },
+  "severity": "error",
+  "timestamp": "2026-12-26T16:18:27Z",
+  "message": "kustomize build failed: trouble configuring builtin PatchTransformer with config: `\npatch: '[{op: replace, path: /spec/replicas, value: 1}]'\ntarget:\n  kind: Deployment\n`: unable to parse SM or JSON patch from [patch: \"[{op: replace, path: /spec/replicas, value: 1}]\"]",
+  "reason": "BuildFailed",
+  "action": "Reconcile",
+  "metadata": {
+    "cluster": "hera",
+    "originRevision": "main@sha1:631ced3451ebb1df848ffb2c6371fcf2683ed47a",
+    "revision": "latest@sha256:49f75d7f245c649d7981fa7878a5906604432528e695377b23c6e65bceb7668e"
+  },
+  "reportingController": "kustomize-controller",
+  "reportingInstance": "kustomize-controller-76f8548ccc-v49cl"
+}

@@ -302,7 +302,7 @@ func (s *Store) announce(source model.Source, r writeResp) {
 	}
 	// New rows and status changes only: poller sweeps and redeliveries that
 	// change nothing must neither flood live views nor notify again.
-	if r.deduped && !r.transitioned {
+	if r.deduped && !r.transitioned || r.merged.Kind == model.KindReconcile {
 		return
 	}
 	s.broadcast.publish(r.merged)

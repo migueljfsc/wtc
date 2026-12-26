@@ -576,9 +576,19 @@ func testLatestKey(t *testing.T, s *Store) {
 		3:  "flux:dev:Kustomization/f/shop:main@sha1:bbb:ok:2026-07-13T20:01:00Z",
 		9:  "flux:dev:Kustomization/f/shop:main@sha1:eee:ok",
 	} {
-		id, key, err := s.LatestKey(t.Context(), "flux:dev:Kustomization/f/shop:", start.Add(time.Duration(minute)*time.Minute))
-		if err != nil || key != want || id != ids[want] {
-			t.Errorf("minute %d: %q, %v, want %q", minute, key, err, want)
+		e, err := s.LatestByKey(t.Context(), "flux:dev:Kustomization/f/shop:", start.Add(time.Duration(minute)*time.Minute))
+		if err != nil || (e == nil) != (want == "") || e != nil && (e.DedupKey != want || e.ID != ids[want]) {
+			t.Errorf("minute %d: %+v, %v, want %q", minute, e, err, want)
+		}
+	}
+	for minute, want := range map[int]string{
+		0: "flux:dev:Kustomization/f/shop:main@sha1:aaa:ok",
+		2: "flux:dev:Kustomization/f/shop-api:main@sha1:ccc:ok",
+		5: "",
+	} {
+		e, err := s.FirstByKey(t.Context(), "flux:dev:Kustomization/f/", start.Add(time.Duration(minute)*time.Minute))
+		if err != nil || (e == nil) != (want == "") || e != nil && e.DedupKey != want {
+			t.Errorf("from minute %d: %+v, %v, want %q", minute, e, err, want)
 		}
 	}
 }

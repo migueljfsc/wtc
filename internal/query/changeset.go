@@ -19,7 +19,7 @@ import (
 // `where` journey summarized for a list view.
 type Changeset struct {
 	Sha      string    `json:"sha"`      // longest known form of the app commit sha
-	Title    string    `json:"title"`    // representative (merge > build > other)
+	Title    string    `json:"title"`    // representative (merge > push of the commit > build > other)
 	Services []string  `json:"services"` // distinct services touched
 	Envs     []string  `json:"envs"`     // envs with a succeeded deploy of this sha
 	Clusters []string  `json:"clusters"` // clusters with a succeeded deploy of this sha
@@ -36,6 +36,9 @@ type Changeset struct {
 
 	Build  *ChangeStage  `json:"build,omitempty"` // state of this sha's builds, nil when none was ingested
 	Stages []ChangeStage `json:"stages"`          // where the change stands per env
+
+	// Other envs that have applied the commit itself, where it changed nothing.
+	Unchanged []string `json:"unchanged,omitempty"`
 }
 
 // ChangeStage is a change's current state at one stop of its journey.
@@ -81,6 +84,7 @@ func (r *ChangesetsReport) SortEnvs(order []string) {
 	compare := byStage(order)
 	for _, c := range r.Changesets {
 		slices.SortStableFunc(c.Envs, compare)
+		slices.SortStableFunc(c.Unchanged, compare)
 		slices.SortStableFunc(c.Stages, func(a, b ChangeStage) int { return compare(a.Env, b.Env) })
 	}
 }
@@ -107,15 +111,18 @@ type csAccum struct {
 	latest    map[target]model.Event   // latest deploy per target
 }
 
-// titleRank prefers a merge's PR title, then a build's, over anything else —
-// the intent describes the change best.
-func titleRank(k model.Kind) int {
-	switch k {
-	case model.KindMerge:
+// rankTitle prefers a merge's PR title, then the message of the commit itself, over
+// anything else: they describe the change best. The push that only brings its image tag
+// comes last.
+func (a *csAccum) rankTitle(e model.Event) int {
+	switch {
+	case e.Kind == model.KindMerge:
+		return 4
+	case e.Kind == model.KindPush && refsMatch(e.Ref, a.sha):
 		return 3
-	case model.KindBuild:
+	case e.Kind == model.KindBuild:
 		return 2
-	case model.KindDeploy:
+	case e.Kind == model.KindDeploy:
 		return 1
 	default:
 		return 0
@@ -126,7 +133,7 @@ func (a *csAccum) add(e model.Event, envReached bool) {
 	if len(e.Ref) > len(a.sha) && refsMatch(e.Ref, a.sha) {
 		a.sha = e.Ref // expand to the longest sha form
 	}
-	if r := titleRank(e.Kind); r > a.titleRank || (r == a.titleRank && a.title == "") {
+	if r := a.rankTitle(e); r > a.titleRank || (r == a.titleRank && a.title == "") {
 		a.title, a.titleRank = e.Title, r
 		if m := mergedTitle.FindStringSubmatch(e.Title); m != nil {
 			a.title = m[3] // the change's own title, without "PR #12 merged: "
@@ -290,8 +297,16 @@ func Changesets(ctx context.Context, st *store.Store, tags *normalize.TagResolve
 		}
 	}
 
+	unchanged, err := unchangedBy(ctx, st, groups)
+	if err != nil {
+		return nil, err
+	}
 	out := make([]Changeset, 0, len(groups))
-	for _, g := range groups {
+	for key, g := range groups {
+		stages := g.stages()
+		for _, s := range stages {
+			delete(unchanged[key], s.Env)
+		}
 		out = append(out, Changeset{
 			Sha:      g.sha,
 			Title:    g.title,
@@ -309,7 +324,9 @@ func Changesets(ctx context.Context, st *store.Store, tags *normalize.TagResolve
 			Failed:   g.failed,
 			Deployed: g.deployed,
 			Build:    g.buildStage(),
-			Stages:   g.stages(),
+			Stages:   stages,
+
+			Unchanged: unchanged[key].sorted(),
 		})
 	}
 
@@ -330,6 +347,28 @@ func Changesets(ctx context.Context, st *store.Store, tags *normalize.TagResolve
 	sort.Slice(out, func(i, j int) bool { return out[i].LastTS.After(out[j].LastTS) })
 
 	return &ChangesetsReport{Since: since.UTC(), Until: until.UTC(), Changesets: out}, nil
+}
+
+// unchangedBy finds the envs where the commits, given by their short shas, were applied
+// and changed nothing.
+func unchangedBy(ctx context.Context, st *store.Store, groups map[string]*csAccum) (map[string]set, error) {
+	reconciles, err := st.EventsByShortRefs(ctx, slices.Collect(maps.Keys(groups)), []model.Kind{model.KindReconcile})
+	if err != nil {
+		return nil, err
+	}
+	byCommit := map[string][]model.Event{}
+	for _, r := range reconciles {
+		byCommit[short(r.Ref)] = append(byCommit[short(r.Ref)], r)
+	}
+	out := map[string]set{}
+	for commit, reconciles := range byCommit {
+		services := set{}
+		for t := range groups[commit].latest {
+			services.add(t.service)
+		}
+		out[commit] = sumUp(reconciles, services).unchanged
+	}
+	return out, nil
 }
 
 // joinChanges works out which app commit each event belongs to, and calls visit

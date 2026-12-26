@@ -1,0 +1,21 @@
+{
+  "involvedObject": {
+    "kind": "GitRepository",
+    "namespace": "zeus",
+    "name": "search",
+    "uid": "f61c09b7-f271-42a3-abd3-670ccecb741a",
+    "apiVersion": "source.toolkit.fluxcd.io/v1",
+    "resourceVersion": "9805"
+  },
+  "severity": "info",
+  "timestamp": "2026-12-26T16:41:22Z",
+  "message": "stored artifact for commit 'main@sha1:9857508c6265fbbba99d0a4c6e0498eba4f2c7bc'",
+  "reason": "Succeeded",
+  "action": "Reconcile",
+  "metadata": {
+    "cluster": "zeus",
+    "revision": "main@sha1:9857508c6265fbbba99d0a4c6e0498eba4f2c7bc"
+  },
+  "reportingController": "source-controller",
+  "reportingInstance": "source-controller-5b894df796-kvmnt"
+}

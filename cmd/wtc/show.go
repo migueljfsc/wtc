@@ -19,8 +19,8 @@ func newShowCmd(flags *clientFlags) *cobra.Command {
 		Use:   "show <event-id>",
 		Short: "Show one event: why it failed, and what a deploy brought",
 		Long: `Shows one event in full. For one that failed, that includes the reason the source
-gave. For a deploy, it includes the version that worked there before and the pull
-requests merged between the two.`,
+gave. For a deploy, it includes the objects that Flux changed, the version that worked
+there before and the pull requests merged between the two.`,
 		Example: `  wtc show <Tab>   # offers the newest events
   wtc show 01KXGA0ZP6QQ9M129XYAR1KTSY`,
 		Args: needArgs(1),
@@ -72,6 +72,12 @@ func printEvent(out io.Writer, r *query.EventReport) error {
 		line("\nWhy it %s", map[model.Status]string{model.StatusFailed: "failed", model.StatusDegraded: "is degraded"}[e.Status])
 		line("  %s", strings.ReplaceAll(cmp.Or(r.Reason, "The source gave no reason."), "\n", "\n  "))
 	}
+	if len(r.Changed) > 0 {
+		line("\nChanged there")
+		for _, c := range r.Changed {
+			line("  %s", c)
+		}
+	}
 	b := r.Brought
 	if b == nil {
 		return nil
@@ -87,7 +93,7 @@ func printEvent(out io.Writer, r *query.EventReport) error {
 	case r.Later != nil:
 		line("\nWorked again: %s, %s after", r.LaterVersion(), model.Span(r.Later.TS.Sub(e.TS)))
 	case e.Status.Broken():
-		line("\nNothing has worked there since.")
+		line("\nNo deploy has worked there since.")
 	}
 
 	if len(b.Changes) > 0 {

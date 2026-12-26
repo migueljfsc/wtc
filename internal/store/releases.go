@@ -5,7 +5,6 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
-	"strings"
 
 	"github.com/migueljfsc/wtc/internal/model"
 )
@@ -100,40 +99,41 @@ func (s *Store) DeleteRelease(ctx context.Context, cluster, namespace, name stri
 
 // SetRef corrects the commit of a stored event, and tells subscribers.
 func (s *Store) SetRef(ctx context.Context, id, ref string) error {
-	return s.setRef(ctx, id, ref, `UPDATE events SET ref = ? WHERE id = ?`)
+	_, err := s.correct(ctx, id, `UPDATE events SET ref = ? WHERE id = ?`, ref)
+	return err
 }
 
-func (s *Store) setRef(ctx context.Context, id, ref, update string) error {
-	if _, err := s.writeDB.ExecContext(ctx, update, ref, id); err != nil {
-		return fmt.Errorf("set ref of %s: %w", id, err)
-	}
-	ev, err := s.EventByID(ctx, id)
+// Amend corrects the kind of a stored event and what it says, and tells subscribers.
+// What was a reconcile until now is news to the notifications as well.
+func (s *Store) Amend(ctx context.Context, e *model.Event) error {
+	before, err := s.EventByID(ctx, e.ID)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil // retention has taken it
 	}
 	if err != nil {
 		return err
 	}
-	ev.Payload, ev.Facts = "", ""
-	s.broadcast.publish(*ev)
-	return nil
+	after, err := s.correct(ctx, e.ID, `UPDATE events SET kind = ?, title = ?, payload = ? WHERE id = ?`, string(e.Kind), e.Title, e.Payload)
+	if err == nil && after != nil && before.Kind == model.KindReconcile && after.Kind != before.Kind && s.notifyFn != nil {
+		s.notifyFn(*after, false)
+	}
+	return err
 }
 
-// SetManifestsCommit names the commit of a deploy that is only known by the digest of
-// its manifests, like one that was stored with it from the start. It leaves all other
-// deploys alone.
-func (s *Store) SetManifestsCommit(ctx context.Context, id, ref string) error {
+func (s *Store) correct(ctx context.Context, id, update string, args ...any) (*model.Event, error) {
+	if _, err := s.writeDB.ExecContext(ctx, update, append(args, id)...); err != nil {
+		return nil, fmt.Errorf("correct %s: %w", id, err)
+	}
 	ev, err := s.EventByID(ctx, id)
 	if errors.Is(err, sql.ErrNoRows) {
-		return nil
+		return nil, nil // retention has taken it
 	}
 	if err != nil {
-		return err
+		return nil, err
 	}
-	if ref == "" || ev.Ref != "" || !strings.Contains(ev.Artifact, "@sha256:") {
-		return nil
-	}
-	return s.setRef(ctx, id, ref, `UPDATE events SET ref = ?, artifact = '' WHERE id = ?`)
+	ev.Payload, ev.Facts = "", ""
+	s.broadcast.publish(*ev)
+	return ev, nil
 }
 
 // HasKey reports whether an event with this dedup key is stored.

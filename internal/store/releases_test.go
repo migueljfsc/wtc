@@ -1,7 +1,6 @@
 package store
 
 import (
-	"fmt"
 	"testing"
 	"time"
 
@@ -74,30 +73,38 @@ func testSetRef(t *testing.T, s *Store) {
 	}
 }
 
-func TestSetManifestsCommit(t *testing.T)   { testSetManifestsCommit(t, openTestStore(t)) }
-func TestPGSetManifestsCommit(t *testing.T) { testSetManifestsCommit(t, openTestPG(t)) }
+func TestAmend(t *testing.T)   { testAmend(t, openTestStore(t)) }
+func TestPGAmend(t *testing.T) { testAmend(t, openTestPG(t)) }
 
-func testSetManifestsCommit(t *testing.T, s *Store) {
-	const digest = "apps@latest@sha256:85089a70"
-	for i, tt := range []struct{ ref, artifact, commit, wantRef, wantArtifact string }{
-		{"", digest, "new", "new", ""},
-		{"", digest, "", "", digest},
-		{"old", digest, "new", "old", digest},
-		{"", "api@2.0.0", "new", "", "api@2.0.0"},
-		{"old", "", "new", "old", ""},
-	} {
-		id, _, err := s.Ingest(t.Context(), testEvent(fmt.Sprintf("flux:m%d", i), time.Now(), func(e *model.Event) { e.Ref, e.Artifact = tt.ref, tt.artifact }))
-		if err != nil {
-			t.Fatal(err)
-		}
-		if err := s.SetManifestsCommit(t.Context(), id, tt.commit); err != nil {
-			t.Fatal(err)
-		}
-		if e, err := s.EventByID(t.Context(), id); err != nil || e.Ref != tt.wantRef || e.Artifact != tt.wantArtifact {
-			t.Errorf("%+v: ref %q, artifact %q, %v", tt, e.Ref, e.Artifact, err)
-		}
+func testAmend(t *testing.T, s *Store) {
+	id, _, err := s.Ingest(t.Context(), testEvent("flux:x", time.Now(), func(e *model.Event) { e.Kind, e.Title = model.KindReconcile, "nothing changed" }))
+	if err != nil {
+		t.Fatal(err)
 	}
-	if err := s.SetManifestsCommit(t.Context(), "gone", "new"); err != nil {
-		t.Error(err)
+	if seen, _, err := s.ListEvents(t.Context(), Filter{}); err != nil || len(seen) != 0 {
+		t.Errorf("a reconcile is listed without asking: %+v, %v", seen, err)
+	}
+	if seen, err := s.EventsInWindow(t.Context(), time.Time{}, time.Time{}, nil); err != nil || len(seen) != 0 {
+		t.Errorf("or counted: %+v, %v", seen, err)
+	}
+	var notified []model.Event
+	s.SetNotifyFunc(func(e model.Event, _ bool) { notified = append(notified, e) })
+	heard := s.Subscribe()
+	defer s.Unsubscribe(heard)
+	if _, _, err := s.Ingest(t.Context(), testEvent("flux:y", time.Now(), func(e *model.Event) { e.Kind = model.KindReconcile })); err != nil || len(heard)+len(notified) > 0 {
+		t.Errorf("told about nothing: %d, %+v, %v", len(heard), notified, err)
+	}
+	if err := s.Amend(t.Context(), &model.Event{ID: id, Kind: model.KindDeploy, Title: "Deployment api configured", Payload: `{"changes":[]}`}); err != nil {
+		t.Fatal(err)
+	}
+	if e := <-heard; e.ID != id || e.Kind != model.KindDeploy {
+		t.Errorf("heard %+v", e)
+	}
+	if err := s.Amend(t.Context(), &model.Event{ID: id, Kind: model.KindDeploy, Title: "Deployment api configured", Payload: `{"changes":[]}`}); err != nil || len(notified) != 1 || notified[0].ID != id {
+		t.Errorf("a deploy after all is news once: %+v, %v", notified, err)
+	}
+	found, _, err := s.ListEvents(t.Context(), Filter{Query: "configured"})
+	if err != nil || len(found) != 1 || found[0].Payload != `{"changes":[]}` {
+		t.Errorf("%+v, %v", found, err)
 	}
 }

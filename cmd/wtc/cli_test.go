@@ -193,7 +193,7 @@ func TestShowSaysWhyADeployFailed(t *testing.T) {
 	for _, want := range []string{
 		"deploy bbbbbbb\n", "failed deploy", "api in prod", "https://ci.acme.dev/7", id,
 		"\nWhy it failed\n  timed out\n  password=[REDACTED]\n",
-		"\nLast one that worked: sha-aaaaaaa, 24 h before\n", "\nNothing has worked there since.\n",
+		"\nLast one that worked: sha-aaaaaaa, 24 h before\n", "\nNo deploy has worked there since.\n",
 	} {
 		if !strings.Contains(out, want) {
 			t.Errorf("no %q in\n%s", want, out)
@@ -239,6 +239,10 @@ func TestShowListsWhatADeployBrought(t *testing.T) {
 	r.Event.Source, r.Event.Artifact, r.Event.Ref = model.SourceFlux, "api@2.0.0", "abc1234"
 	if out := show(); !strings.Contains(out, "\n  api@2.0.0, commit abc1234\n") {
 		t.Errorf("a Helm release:\n%s", out)
+	}
+	r.Changed = []string{"Deployment/shop/api configured", "Service/shop/old deleted"}
+	if out := show(); !strings.Contains(out, "\nChanged there\n  Deployment/shop/api configured\n  Service/shop/old deleted\n\nBefore it") {
+		t.Errorf("objects:\n%s", out)
 	}
 	r.Brought.Back = true
 	if out := show(); !strings.Contains(out, "Taken out, because") || strings.Contains(out, "New in it") {

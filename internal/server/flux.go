@@ -1,7 +1,9 @@
 package server
 
 import (
+	"cmp"
 	"context"
+	"fmt"
 	"net/http"
 	"slices"
 	"strings"
@@ -49,19 +51,123 @@ func (s *Server) handleIngestFlux(w http.ResponseWriter, r *http.Request) {
 		s.fluxFailed(w, err)
 		return
 	}
-	ev, facts, repeats := flux.Normalize(fe, time.Now())
+	ev, facts, report := flux.Normalize(fe, time.Now())
 	if ev == nil {
 		// Nothing happened, or not yet: the outcome is an event of its own.
 		s.writeStatus(w, "ignored")
 		return
 	}
-	if facts.ObjectKind == "HelmRelease" && s.fluxScope.Permit(facts) {
-		if err := s.nameCommit(r.Context(), ev, facts); err != nil {
-			s.fluxFailed(w, err)
-			return
+	ef := normalize.EventFacts{Event: ev, Facts: facts}
+	if !s.permitted(w, "flux", s.fluxScope, ef) {
+		return
+	}
+	key := cmp.Or(report.Object, ev.DedupKey)
+	if len(report.Changes) > 0 {
+		s.fluxSuppressor.Forget(key) // whatever comes of it is news
+	} else if s.shed(w, "flux", s.fluxSuppressor, key, report.Same+report.Gone+ev.Title) {
+		return
+	}
+
+	// Two deliveries about one object must not both find the ledger unaware.
+	s.reconciling.Lock()
+	defer s.reconciling.Unlock()
+	if facts.ObjectKind == "HelmRelease" && ev.Kind != model.KindManual {
+		err = s.nameCommit(r.Context(), ev, facts)
+	}
+	var known string
+	if err == nil {
+		known, err = s.settle(r.Context(), ev, report)
+	}
+	if !strings.HasPrefix(ev.DedupKey, report.Same) {
+		s.fluxSuppressor.Forget(key) // it closed the entry of another commit, and will be back about its own
+	}
+	switch {
+	case err != nil:
+		s.fluxFailed(w, err)
+	case known != "":
+		s.writeStored(w, known, true)
+		return
+	case s.storeReconcile(w, r, "flux", ef):
+		return
+	}
+	s.fluxSuppressor.Forget(key) // not stored: let the sender's retry through
+}
+
+// settle finds out what an event adds to the ledger. It returns the id of the entry
+// that says it all already, or "" when the event is to be stored.
+func (s *Server) settle(ctx context.Context, ev *model.Event, report flux.Report) (known string, err error) {
+	if report.Object == "" {
+		return "", nil
+	}
+	last, err := s.store.LatestByKey(ctx, report.Object, ev.TS)
+	if err != nil {
+		return "", err
+	}
+	if len(report.Changes) > 0 {
+		entry, err := s.store.FirstByKey(ctx, report.Same, ev.TS) // its outcome was faster, or this is sent again
+		if err != nil {
+			return "", err
+		}
+		if entry == nil && report.Continues(last) {
+			entry = last
+		}
+		if entry != nil {
+			if !report.Amend(entry) {
+				return entry.ID, nil
+			}
+			if entry.Kind, err = s.reconcileKind(ctx, *entry); err != nil {
+				return "", err
+			}
+			return entry.ID, s.store.Amend(ctx, entry)
 		}
 	}
-	s.ingestReconcile(w, r, "flux", normalize.EventFacts{Event: ev, Facts: facts}, s.fluxScope, s.fluxSuppressor, repeats)
+	if report.Undoes(last) {
+		last.Title, last.Payload = ev.Title, ev.Payload
+		return last.ID, s.store.Amend(ctx, last)
+	}
+	if !report.Settle(ev, last) {
+		return last.ID, nil
+	}
+	if ev.Kind, err = s.reconcileKind(ctx, *ev); err != nil {
+		return "", err
+	}
+	if last != nil && last.DedupKey == ev.DedupKey && last.Kind != ev.Kind {
+		last.Kind = ev.Kind
+		return "", s.store.Amend(ctx, last)
+	}
+	return "", nil
+}
+
+// reconcileKind tells a Kustomization that changed something itself from one that only
+// passed a commit on to HelmReleases or other Kustomizations. These report what comes
+// of it, so that isn't another deploy.
+func (s *Server) reconcileKind(ctx context.Context, e model.Event) (model.Kind, error) {
+	changes := flux.ChangesOf(e)
+	if len(changes) == 0 || e.Kind == model.KindManual {
+		return e.Kind, nil
+	}
+	if flux.OnlySources(changes) {
+		return model.KindConfigChange, nil
+	}
+	carried := flux.Carried(changes)
+	blamed := false
+	for _, c := range carried {
+		of := fmt.Sprintf("flux:%s:%s/%s/", e.Cluster, c.Kind, c.Namespace)
+		if any, err := s.store.LatestByKey(ctx, of, time.Now()); err != nil {
+			return "", err
+		} else if any == nil {
+			return model.KindDeploy, nil // the Alert leaves them out
+		}
+		last, err := s.store.LatestByKey(ctx, of+c.Name+":", e.TS)
+		if err != nil {
+			return "", err
+		}
+		blamed = blamed || last != nil && last.Status == model.StatusFailed
+	}
+	if len(carried) == 0 || e.Status == model.StatusFailed && !blamed {
+		return model.KindDeploy, nil
+	}
+	return model.KindReconcile, nil
 }
 
 func (s *Server) fluxFailed(w http.ResponseWriter, err error) {

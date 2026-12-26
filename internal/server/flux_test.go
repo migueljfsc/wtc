@@ -12,13 +12,11 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
-	"strings"
 	"testing"
 	"time"
 
 	"github.com/prometheus/client_golang/prometheus/testutil"
 
-	"github.com/migueljfsc/wtc/internal/ingest/flux"
 	"github.com/migueljfsc/wtc/internal/metrics"
 	"github.com/migueljfsc/wtc/internal/normalize"
 	"github.com/migueljfsc/wtc/internal/store"
@@ -230,85 +228,43 @@ func TestFluxNotConfiguredFailsClosed(t *testing.T) {
 	}
 }
 
-// fluxAt is a captured delivery at another time, with some fields changed.
-func fluxAt(t *testing.T, fixture string, at time.Time, revision, reason, severity string) []byte {
-	t.Helper()
-	var m map[string]any
-	if err := json.Unmarshal(fluxFixture(t, fixture), &m); err != nil {
-		t.Fatal(err)
-	}
-	m["timestamp"] = at.UTC().Format(time.RFC3339)
-	m["reason"], m["severity"] = reason, severity
-	m["metadata"].(map[string]any)["revision"] = revision
-	out, err := json.Marshal(m)
-	if err != nil {
-		t.Fatal(err)
-	}
-	return out
-}
-
 // Recoveries and rollbacks bring back a state that was there before. Both must be in
 // the ledger, however often Flux repeats a state in between.
 func TestFluxStateComesBack(t *testing.T) {
-	const (
-		good, bad  = "main@sha1:46b93c870014ed9ee43488f0463b0f0744ac327c", "main@sha1:aaa93c870014ed9ee43488f0463b0f0744ac327c"
-		ok, broken = "ReconciliationSucceeded", "HealthCheckFailed"
-	)
-	start := time.Now().Add(-time.Hour)
-	steps := []struct {
-		min              int
-		revision, reason string
-	}{
-		{0, good, ok}, {1, good, ok},
-		{2, good, broken}, {3, good, broken},
-		{4, good, ok}, {5, good, ok}, // recovered
-		{6, bad, ok},
-		{7, good, ok}, {8, good, ok}, // rolled back
+	steps := []say{
+		{0, kust, "a", "Progressing", changedApi}, {0, kust, "a", fine, finished},
+		{1 * time.Minute, kust, "a", fine, finished},
+		{2 * time.Minute, kust, "a", "HealthCheckFailed", "x"}, {3 * time.Minute, kust, "a", "HealthCheckFailed", "x"},
+		{4 * time.Minute, kust, "a", fine, finished}, {5 * time.Minute, kust, "a", fine, finished}, // recovered
+		{6 * time.Minute, kust, "b", "Progressing", changedApi}, {6 * time.Minute, kust, "b", fine, finished},
+		{7 * time.Minute, kust, "a", "Progressing", changedApi}, {7 * time.Minute, kust, "a", fine, finished}, // rolled back
+		{8 * time.Minute, kust, "a", fine, finished},
 	}
+	const changed = " Kustomization shop/api: Deployment api configured"
 	for _, window := range []time.Duration{0, 10 * time.Minute} {
-		ts, st := newFluxTestServer(t, window)
+		s := newFluxStory(t, window)
 		for range 2 { // the second time as late redeliveries
-			for _, s := range steps {
-				severity := "info"
-				if s.reason == broken {
-					severity = "error"
-				}
-				body := fluxAt(t, "kustomization_reconcile_succeeded.json", start.Add(time.Duration(s.min)*time.Minute), s.revision, s.reason, severity)
-				if resp, rbody := postFlux(t, ts.URL, body, fluxSign(body)); resp.StatusCode >= 300 {
-					t.Fatalf("%+v: %d %s", s, resp.StatusCode, rbody)
-				}
-			}
-		}
-		events, _, err := st.ListEvents(t.Context(), store.Filter{})
-		if err != nil {
-			t.Fatal(err)
-		}
-		var got []string
-		for _, e := range events {
-			got = append(got, string(e.Status)+" "+e.Ref[:3]+" "+e.TS.Sub(start.Truncate(time.Second)).Round(time.Minute).String())
-		}
-		if want := []string{"succeeded 46b 7m0s", "succeeded aaa 6m0s", "succeeded 46b 4m0s", "failed 46b 2m0s", "succeeded 46b 0s"}; !slices.Equal(got, want) {
-			t.Errorf("window %s: got %q, want %q", window, got, want)
+			s.post(steps...)
+			s.want(window.String(), "succeeded a"+changed, "failed a Kustomization shop/api: HealthCheckFailed", "succeeded a Kustomization shop/api: recovered", "succeeded b"+changed, "succeeded a"+changed)
 		}
 	}
 }
 
-// Rows from before the time was part of the key.
-func TestFluxKnowsOldRows(t *testing.T) {
-	ts, st := newFluxTestServer(t, 0)
-	fe, err := flux.Parse(fluxFixture(t, "kustomization_reconcile_succeeded.json"))
+// newScopedFluxServer takes in events about one kind of object only.
+func newScopedFluxServer(t *testing.T, kind string) (*httptest.Server, *store.Store) {
+	t.Helper()
+	st, err := store.Open(filepath.Join(t.TempDir(), "wtc.db"))
 	if err != nil {
 		t.Fatal(err)
 	}
-	old, _, repeats := flux.Normalize(fe, time.Now())
-	old.DedupKey = repeats.State
-	if _, _, err := st.Ingest(t.Context(), old); err != nil {
+	t.Cleanup(func() { _ = st.Close() })
+	scope, err := normalize.ScopeFilter{Allow: []normalize.ScopeMatch{{ObjectKind: kind}}}.Compile()
+	if err != nil {
 		t.Fatal(err)
 	}
-	body := fluxAt(t, "kustomization_reconcile_succeeded.json", old.TS.Add(time.Hour), fe.Metadata["revision"], fe.Reason, "info")
-	if resp, rbody := postFlux(t, ts.URL, body, fluxSign(body)); resp.StatusCode != http.StatusOK || !strings.Contains(string(rbody), old.ID) {
-		t.Errorf("%d %s, want the row %s", resp.StatusCode, rbody, old.ID)
-	}
+	ts := httptest.NewServer(New(st, Options{Tokens: []string{testToken}, FluxHMACKey: testFluxKey, FluxScope: scope}, slog.New(slog.DiscardHandler)).Handler())
+	t.Cleanup(ts.Close)
+	return ts, st
 }
 
 // Flux says once more that a deleted Kustomization is fine. One that is created again

@@ -2,7 +2,6 @@ package flux
 
 import (
 	"cmp"
-	"regexp"
 	"slices"
 	"strings"
 	"time"
@@ -24,10 +23,8 @@ type Applied struct {
 	Deleted  []Object // releases that are gone
 	Values   []string // namespaces with a changed ConfigMap or Secret, which can hold values
 	Partly   bool     // it failed on the way, and doesn't say what it had changed by then
+	Ready    bool     // it waited for all of its objects, and none has anything left to do
 }
-
-// changedLine is how kustomize-controller lists an object that it changed.
-var changedLine = regexp.MustCompile(`(?m)^(HelmRelease|ConfigMap|Secret)/([^/\s]+)/(\S+) (created|configured|deleted)$`)
 
 // AppliedBy reads what a Kustomization changed from its event. It returns nil when
 // that doesn't matter to a HelmRelease, or when no commit is named.
@@ -43,21 +40,21 @@ func AppliedBy(fe *Event) *Applied {
 		At:            fe.Timestamp.UTC(),
 		// A dry run comes first, and fails with other words.
 		Partly: fe.Severity == "error" && strings.Contains(fe.Message, " apply failed: "),
+		Ready:  strings.HasPrefix(fe.Message, "Health check passed"),
 	}
-	for _, m := range changedLine.FindAllStringSubmatch(fe.Message, -1) {
-		o := Object{m[2], m[3]}
+	for _, c := range changesIn(fe.Message) {
+		o := Object{c.Namespace, c.Name}
 		switch {
-		case m[1] != "HelmRelease":
-			if m[4] != "deleted" && !slices.Contains(a.Values, o.Namespace) {
-				a.Values = append(a.Values, o.Namespace)
-			}
-		case m[4] == "deleted":
+		case c.Kind == "HelmRelease" && c.Action == "deleted":
 			a.Deleted = append(a.Deleted, o)
-		default:
+		case c.Kind == "HelmRelease":
 			a.Releases = append(a.Releases, o)
+		case c.Kind != "ConfigMap" && c.Kind != "Secret" || c.Action == "deleted":
+		case !slices.Contains(a.Values, o.Namespace):
+			a.Values = append(a.Values, o.Namespace)
 		}
 	}
-	if len(a.Releases)+len(a.Deleted)+len(a.Values) == 0 && !a.Partly {
+	if len(a.Releases)+len(a.Deleted)+len(a.Values) == 0 && !a.Partly && !a.Ready {
 		return nil
 	}
 	return a
@@ -75,6 +72,12 @@ const upgrading = time.Hour
 // Note adds the commit to what is known of a release that the Kustomization applies.
 // It returns the id of an event that turns out to be about this commit, or "".
 func (a *Applied) Note(r *model.Release) (early string) {
+	if a.Ready {
+		if a.Ref == cmp.Or(r.Values, r.Applied) {
+			r.Waiting = 0 // whether it took an upgrade or not
+		}
+		return ""
+	}
 	if a.At.Before(r.AppliedAt) || a.Ref == cmp.Or(r.Values, r.Applied) {
 		return "" // an old delivery, or the same commit again
 	}

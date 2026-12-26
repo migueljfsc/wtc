@@ -39,7 +39,7 @@ spec:
   path: ./demo/worker/infrastructure/overlays/dev
   prune: true
 ---
-apiVersion: notification.toolkit.fluxcd.io/v1beta3
+apiVersion: notification.toolkit.fluxcd.io/v1
 kind: Alert
 metadata:
   name: wtc-dev

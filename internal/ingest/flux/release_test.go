@@ -28,6 +28,10 @@ func TestAppliedBy(t *testing.T) {
 			Cluster: "staging", Kustomization: "flux-system/apps", Ref: "256548448aae",
 			At: time.Date(2026, 12, 26, 13, 10, 36, 0, time.UTC), Deleted: []Object{object("apps", "fast")},
 		},
+		"kustomization_health_passed.json": {
+			Cluster: "hera", Kustomization: "hera/infra-cert", Ref: "f6f682167f98",
+			At: time.Date(2026, 12, 26, 16, 24, 5, 0, time.UTC), Ready: true,
+		},
 		"kustomization_reconcile_succeeded.json": nil,
 		"kustomization_artifact_failed.json":     nil,
 		"helmrelease_upgrade_same_chart.json":    nil,
@@ -40,7 +44,7 @@ func TestAppliedBy(t *testing.T) {
 			continue
 		}
 		if got.Cluster != want.Cluster || got.Kustomization != want.Kustomization || !strings.HasPrefix(got.Ref, want.Ref) || !got.At.Equal(want.At) ||
-			!slices.Equal(got.Releases, want.Releases) || !slices.Equal(got.Deleted, want.Deleted) || !slices.Equal(got.Values, want.Values) || got.Partly != want.Partly {
+			!slices.Equal(got.Releases, want.Releases) || !slices.Equal(got.Deleted, want.Deleted) || !slices.Equal(got.Values, want.Values) || got.Partly != want.Partly || got.Ready != want.Ready {
 			t.Errorf("%s: %+v, want %+v", fixture, got, want)
 		}
 	}
@@ -72,6 +76,7 @@ func TestReleaseCommits(t *testing.T) {
 		change  = "change"  // the commit changed the HelmRelease
 		values  = "values"  // it changed a ConfigMap in its namespace
 		partly  = "partly"  // applying it failed halfway
+		ready   = "ready"   // all that it applied is up to date
 		elapsed = "elapsed" // a minute passes
 		hours   = "hours"   // two hours pass
 	)
@@ -155,6 +160,22 @@ func TestReleaseCommits(t *testing.T) {
 			[]string{change + " a", "InstallSucceeded", change + " b", hours, "UpgradeSucceeded", values + " c", elapsed, "TestSucceeded"},
 			[]string{"a", "c", "c"},
 		},
+		"another change after one that needed no upgrade": {
+			[]string{change + " a", "InstallSucceeded", change + " b", ready + " b", elapsed, change + " c", "UpgradeSucceeded"},
+			[]string{"a", "c"},
+		},
+		"values that needed none, either": {
+			[]string{change + " a", "InstallSucceeded", change + " b", values + " c", ready + " c", change + " d", "UpgradeSucceeded"},
+			[]string{"a", "d"},
+		},
+		"ready before the upgrade is reported": {
+			[]string{change + " a", "InstallSucceeded", change + " b", ready + " b", "UpgradeSucceeded"},
+			[]string{"a", "b"},
+		},
+		"an earlier commit was ready": {
+			[]string{change + " a", "InstallSucceeded", change + " b", change + " c", ready + " b", "UpgradeSucceeded"},
+			[]string{"a", ""},
+		},
 		"applied halfway": {
 			[]string{change + " a", "InstallSucceeded", partly + " b", "UpgradeSucceeded"},
 			[]string{"a", "b"},
@@ -177,7 +198,7 @@ func TestReleaseCommits(t *testing.T) {
 				case step == hours:
 					at = at.Add(2 * time.Hour)
 				case isCommit:
-					a := &Applied{Ref: ref, At: at, Partly: word == partly}
+					a := &Applied{Ref: ref, At: at, Partly: word == partly, Ready: word == ready}
 					switch word {
 					case change:
 						a.Releases = []Object{{"apps", "api"}}

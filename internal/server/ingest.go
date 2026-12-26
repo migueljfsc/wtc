@@ -1,7 +1,6 @@
 package server
 
 import (
-	"cmp"
 	"crypto/hmac"
 	"crypto/sha1"
 	"crypto/sha256"
@@ -117,54 +116,40 @@ func (s *Server) ingestAll(w http.ResponseWriter, r *http.Request, source string
 	return n, true
 }
 
-// ingestReconcile is the rest of the pipeline for GitOps engines, which report
-// every reconcile of every object: drop what is out of scope and what repeats,
-// store the rest.
-func (s *Server) ingestReconcile(w http.ResponseWriter, r *http.Request, source string, ef normalize.EventFacts, scope *normalize.CompiledScope, sup *flux.Suppressor, repeats flux.Repeats) {
-	// Scope matches raw facts only, so the decision is independent of
-	// inference and third-party controllers never enter the ledger.
+// permitted reports whether an event of a GitOps engine is in scope, answering the
+// request when it isn't. Scope matches raw facts only, so the decision is independent
+// of inference, and third-party controllers never enter the ledger.
+func (s *Server) permitted(w http.ResponseWriter, source string, scope *normalize.CompiledScope, ef normalize.EventFacts) bool {
 	if !scope.Permit(ef.Facts) {
 		metrics.Filtered.WithLabelValues(source).Inc()
 		s.writeStatus(w, "filtered")
-		return
+		return false
 	}
-	s.applyRules(ef)
 	s.heard.from(ef.Event) // dropped repeats are a sign of life, too
+	return true
+}
 
-	// Repeats inside the window are shed before the ledger is asked.
-	key := cmp.Or(repeats.Object, repeats.State, ef.Event.DedupKey)
-	if sup.Suppress(key, repeats.State+repeats.Gone, time.Now()) {
-		metrics.Suppressed.WithLabelValues(source).Inc()
-		s.writeStatus(w, "suppressed")
-		return
+// shed drops what repeats within the window before the ledger is asked, answering the
+// request.
+func (s *Server) shed(w http.ResponseWriter, source string, sup *flux.Suppressor, key, state string) bool {
+	if !sup.Suppress(key, state, time.Now()) {
+		return false
 	}
-	if repeats.Object != "" {
-		// Two deliveries about one object must not both find the ledger unaware.
-		s.reconciling.Lock()
-		defer s.reconciling.Unlock()
-		id, last, err := s.store.LatestKey(r.Context(), repeats.Object, ef.Event.TS)
-		if err != nil {
-			sup.Forget(key)
-			s.log.Error("ingest", "source", source, "error", err)
-			s.writeError(w, http.StatusInternalServerError, "storage error")
-			return
-		}
-		if repeats.Of(last) {
-			// Entries from before wtc or Flux knew the commit get it now.
-			if err := s.store.SetManifestsCommit(r.Context(), id, ef.Event.Ref); err != nil {
-				s.log.Error("ingest", "source", source, "error", err)
-			}
-			s.writeStored(w, id, true)
-			return
-		}
-	}
+	metrics.Suppressed.WithLabelValues(source).Inc()
+	s.writeStatus(w, "suppressed")
+	return true
+}
+
+// storeReconcile runs an event of a GitOps engine through the rules and stores it.
+func (s *Server) storeReconcile(w http.ResponseWriter, r *http.Request, source string, ef normalize.EventFacts) bool {
+	s.applyRules(ef)
 	id, deduped, ok := s.storeEvent(w, r, source, ef.Event)
 	if !ok {
-		sup.Forget(key) // not stored: let the sender's retry through
-		return
+		return false
 	}
-	s.log.Info("reconcile", "source", source, "object", ef.Event.Title, "deduped", deduped)
+	s.log.Info("reconcile", "source", source, "object", ef.Event.Title, "kind", ef.Event.Kind, "deduped", deduped)
 	s.writeStored(w, id, deduped)
+	return true
 }
 
 // writeStatus acknowledges a delivery that was deliberately not stored.

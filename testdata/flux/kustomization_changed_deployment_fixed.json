@@ -1,0 +1,30 @@
+{
+  "involvedObject": {
+    "kind": "Kustomization",
+    "namespace": "hera",
+    "name": "infra-cert",
+    "uid": "20f904ef-a261-4e6c-97d3-f9768dbb381e",
+    "apiVersion": "kustomize.toolkit.fluxcd.io/v1",
+    "resourceVersion": "5556"
+  },
+  "relatedObject": {
+    "kind": "ExternalArtifact",
+    "namespace": "hera",
+    "name": "infrastructure",
+    "uid": "9c5108cf-c3a5-4dc3-920c-7f468cf43e0a",
+    "apiVersion": "source.toolkit.fluxcd.io/v1",
+    "resourceVersion": "5729"
+  },
+  "severity": "info",
+  "timestamp": "2026-12-26T16:24:00Z",
+  "message": "Deployment/infra-hera/cert configured",
+  "reason": "Progressing",
+  "action": "Apply",
+  "metadata": {
+    "cluster": "hera",
+    "originRevision": "main@sha1:f6f682167f98cf175e447fce9e7436c115e26fbc",
+    "revision": "latest@sha256:3cc16e94a7838f1c060f841c1ceedad85fda0d72c2b19118283ca4abd4b6cfc0"
+  },
+  "reportingController": "kustomize-controller",
+  "reportingInstance": "kustomize-controller-76f8548ccc-v49cl"
+}

@@ -35,7 +35,11 @@ type WhereReport struct {
 	Builds  []model.Event `json:"builds"`
 	Intents []model.Event `json:"intents"`
 	Envs    []WhereEnv    `json:"envs"`
-	Notes   []string      `json:"notes,omitempty"`
+	// Environments that have applied the commit, where it changed nothing.
+	Unchanged []string `json:"unchanged,omitempty"`
+	// Objects that an earlier commit broke, and that this one doesn't repair.
+	StillFailing []StillFailing `json:"still_failing,omitempty"`
+	Notes        []string       `json:"notes,omitempty"`
 }
 
 // Where composes a change's journey. input is a git sha (short or full) or
@@ -75,9 +79,6 @@ func Where(ctx context.Context, st *store.Store, tags *normalize.TagResolver, in
 		if len(b.Ref) > len(r.Sha) && strings.HasPrefix(b.Ref, sha) {
 			r.Sha = b.Ref // expand to the full sha when a build knows it
 		}
-	}
-	if len(builds) == 0 {
-		r.Notes = append(r.Notes, "no build events for this sha (unknown, not fatal)")
 	}
 
 	// INTENT — the commit itself merged/pushed, plus merges whose enriched
@@ -190,10 +191,54 @@ func Where(ctx context.Context, st *store.Store, tags *normalize.TagResolver, in
 	}
 	sort.Slice(r.Envs, func(i, j int) bool { return r.Envs[i].Env < r.Envs[j].Env })
 
-	if len(r.Envs) == 0 {
-		r.Notes = append(r.Notes, "not applied to any environment yet")
+	services := set{}
+	for _, d := range deploysByID {
+		services.add(d.Service)
 	}
+	notes, err := changedNothing(ctx, st, r, services)
+	if err != nil {
+		return nil, err
+	}
+	known := len(r.Builds)+len(r.Intents)+len(r.Envs) > 0
+	if known && len(r.Builds) == 0 {
+		r.Notes = append(r.Notes, "no build events for this sha (unknown, not fatal)")
+	}
+	switch {
+	case len(r.Envs)+len(notes) > 0:
+	case known:
+		notes = []string{"not applied to any environment yet"}
+	default:
+		notes = []string{"nothing is recorded about " + r.Sha}
+	}
+	r.Notes = append(r.Notes, notes...)
 	return r, nil
+}
+
+// changedNothing says which of the other environments the commit was applied to, and
+// what came of it. Services are those that it was deployed to somewhere.
+func changedNothing(ctx context.Context, st *store.Store, r *WhereReport, services set) ([]string, error) {
+	reconciles, err := st.EventsByRefPrefix(ctx, r.Sha, []model.Kind{model.KindReconcile})
+	if err != nil {
+		return nil, err
+	}
+	found := sumUp(slices.DeleteFunc(reconciles, func(e model.Event) bool {
+		return e.Env == "" || slices.ContainsFunc(r.Envs, func(we WhereEnv) bool { return we.Env == e.Env })
+	}), services)
+	var notes []string
+	if len(found.unchanged) > 0 {
+		r.Unchanged = found.unchanged.sorted()
+		notes = append(notes, model.Names(r.Unchanged)+" applied this commit, which changed nothing there")
+	}
+	for _, env := range slices.Sorted(maps.Keys(found.handed)) {
+		notes = append(notes, fmt.Sprintf("%s handed this commit to %s, which reported no change", env, model.Names(found.handed[env].sorted())))
+	}
+	for _, env := range slices.Sorted(maps.Keys(found.failing)) {
+		for _, o := range found.failing[env].sorted() {
+			r.StillFailing = append(r.StillFailing, StillFailing{Env: env, Object: o})
+			notes = append(notes, fmt.Sprintf("%s still fails in %s with this commit, for the same reason as before", o, env))
+		}
+	}
+	return notes, nil
 }
 
 // placedIntents are the intents, once for every place they set tags in.
@@ -328,7 +373,9 @@ func onlyRunning(ctx context.Context, st *store.Store, tags *normalize.TagResolv
 
 // SortEnvs puts the envs in promotion order; empty = well-known names.
 func (r *WhereReport) SortEnvs(order []string) {
-	slices.SortStableFunc(r.Envs, func(a, b WhereEnv) int { return byStage(order)(a.Env, b.Env) })
+	compare := byStage(order)
+	slices.SortStableFunc(r.Envs, func(a, b WhereEnv) int { return compare(a.Env, b.Env) })
+	slices.SortStableFunc(r.Unchanged, compare)
 }
 
 // bumpsResolveTo reports whether payload's image_bumps contain a new tag

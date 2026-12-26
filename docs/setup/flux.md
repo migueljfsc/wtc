@@ -9,7 +9,7 @@ works in fully private deployments.
 sources:
   flux:
     hmac_key: ${WTC_FLUX_HMAC_KEY}
-    suppression_window: 10m     # drop re-emits of the same (object,revision,reason)
+    suppression_window: 10m     # drop what an object repeats within this time
 ```
 
 Unset key ⇒ `/ingest/flux` fails closed (503).
@@ -58,6 +58,43 @@ authority` and wtc never hears of the event.
 flux reconcile kustomization <name> -n flux-system
 wtc log --env <env> --kind deploy --since 10m
 ```
+
+The Alert in the template covers the Kustomizations and HelmReleases of its own
+namespace. Flux has no wildcard for namespaces, so list the others:
+
+```yaml
+  eventSources:
+    - { kind: Kustomization, name: '*' }
+    - { kind: HelmRelease, name: '*' }
+    - { kind: Kustomization, name: '*', namespace: shop }
+    - { kind: HelmRelease, name: '*', namespace: shop }
+```
+
+## What counts as a deploy
+
+Flux applies each commit to every Kustomization that uses the repo, and reports success
+for each of them, whether the commit changed anything there or not. wtc goes by the
+objects that Flux says it changed:
+
+| Flux reports | wtc records |
+|---|---|
+| changed objects, then success or failure | one `deploy`, from `started` to its end. Its title and `wtc show <event-id>` name the objects |
+| success, and nothing changed | a `reconcile`, which only `--kind reconcile` lists |
+| only HelmReleases or other Kustomizations changed | a `reconcile` as well, since these report what they do. Without them in the Alert, it stays a `deploy` |
+| only sources changed, such as a GitRepository | a `config_change` |
+| the first success wtc ever hears of an object | a `deploy` with the title `already running` |
+| success after a failure | a `deploy` with the title `recovered`, unless it says what it changed |
+| a failure without any change, such as `BuildFailed` | a failed `deploy`. Later commits that fail for the same reason are a failed `reconcile` each |
+| changed objects at the commit that is there already | a `deploy`, `at the same commit`: somebody had changed them by hand, or the Kustomization itself is another now. If it goes on, it is recorded once |
+| `DriftDetected`, `DriftCorrected` of a HelmRelease | one `manual` change, `undone` if Flux changed it back |
+
+`wtc where <sha>` says in which environments a commit changed nothing, and where something
+still fails that it may have been meant to repair. A `reconcile` is
+kept for 30 days, or for as long as everything else if that is less.
+
+`eventSeverity: info` is needed for all of this. An Alert can have `GitRepository` and
+other sources in its `eventSources`, too: wtc records when one of them fails, but new
+commits in it only as a `reconcile`.
 
 ## Which image an environment runs
 
@@ -200,10 +237,11 @@ in the template. It works with a `scope` that leaves the Kustomizations out, too
 - When a second commit arrives before the upgrade for the first is over, that upgrade has
   no commit, because it could be either. The next one has it again.
 - `wtc diff` and `pending` compare the images, and the chart's version as well.
-- Without a commit, `wtc diff` says `same chart`. After an update from wtc 0.57 or older
-  that is so until the manifest of the HelmRelease changes for the first time. It stays so
-  for releases that no Kustomization applies, and for manifests from an OCI registry whose
-  commit isn't known (see below).
+- A commit that changes a HelmRelease without a need for an upgrade, such as its
+  interval, doesn't count as a second one when the Kustomization has `wait: true`.
+- Without a commit, `wtc diff` says `same chart`. That is so for releases that no
+  Kustomization applies, and for manifests from an OCI registry whose commit isn't known
+  (see below).
 
 ### Manifests from an OCI registry
 
@@ -266,15 +304,16 @@ a bad pattern or an all-empty entry fails `wtc serve` at startup.
   `metadata.originRevision`. HelmRelease revisions are chart versions and land in
   `artifact` as `<release>@<version>`; their `ref` is the commit that the Kustomization
   applied.
-- severity `info` → status succeeded, `error` → failed. Reconciles never
-  produce `started`.
+- severity `info` → status succeeded, `error` → failed.
 - A Kustomization repeats its state on every reconcile interval. wtc stores an entry
-  when the state (revision and reason) differs from the last one it has for that
-  object, so a recovery or a rollback to an earlier commit is an entry of its own. The
-  suppression window sheds most repeats before the ledger is asked.
+  when the revision or the status differs from the last one it has for that object, so a
+  recovery or a rollback to an earlier commit is an entry of its own. The suppression
+  window sheds most repeats before the ledger is asked.
 - Flux retries a delivery for a short time only. After a longer outage of wtc, the
   next reconcile brings the current state of each Kustomization, but the states in
-  between are lost, and so is every HelmRelease action.
+  between are lost, and so is every HelmRelease action. A deploy that Flux made
+  meanwhile looks like a commit that changed nothing.
+- If the end of a deploy gets lost, the next success of the Kustomization ends it.
 - A HelmRelease reports each install, upgrade, rollback and test once, and each is an
   entry, also when only values changed and the chart version is the same.
 - An uninstalled HelmRelease and a deleted Kustomization are recorded as `removal`, and
@@ -288,8 +327,8 @@ a bad pattern or an all-empty entry fails `wtc serve` at startup.
 - Flux doesn't send the same message twice within five minutes. A release that you
   install, uninstall and install again faster than that counts as removed until its next
   upgrade.
-- `Progressing` and `DependencyNotReady` are skipped: the outcome follows. What a
-  Kustomization changed about HelmReleases is remembered, but is no entry.
+- `DependencyNotReady` and a `Progressing` that lists no objects are skipped: the outcome
+  follows.
 - An `ImageUpdateAutomation` is recorded when it pushes a commit, as a `push`. If its
   commit message lists the changes, wtc also knows the image tags:
 

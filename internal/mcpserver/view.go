@@ -311,7 +311,7 @@ func waitingFor(env string, sets []query.Changeset, ephemeral string) []query.Ch
 	}
 	var out []query.Changeset
 	for _, c := range sets {
-		if slices.ContainsFunc(c.Envs, lasting) && !slices.Contains(c.Envs, env) && !replaced(c) {
+		if slices.ContainsFunc(c.Envs, lasting) && !slices.Contains(c.Envs, env) && !slices.Contains(c.Unchanged, env) && !replaced(c) {
 			out = append(out, c)
 		}
 	}
