@@ -96,10 +96,9 @@ func TestConfigEdit(t *testing.T) {
 	newSrv := func() string {
 		eng, _ := normalize.NewEngine(fileRules)
 		srv := New(st, Options{
-			Tokens:      []string{testToken},
-			Engine:      normalize.NewEngineHolder(eng),
-			Rules:       fileRules,
-			TagPatterns: normalize.DefaultTagPatterns,
+			Tokens: []string{testToken},
+			Engine: normalize.NewEngineHolder(eng),
+			Rules:  fileRules,
 		}, slog.New(slog.DiscardHandler))
 		return newHTTPTest(t, srv)
 	}

@@ -117,9 +117,8 @@ sources:
     webhook_secret: ${WTC_ARGOCD_WEBHOOK_SECRET}  # static shared secret (X-WTC-Token); Argo templates can't HMAC-sign bodies
     suppression_window: 10m              # drop repeats of (app,revision,phase|health) — Argo re-notifies on every resync
 
-tag_patterns:                            # ordered; first regex with a <sha> group that matches an image tag wins
-  - '^sha-(?P<sha>[0-9a-f]{7,40})$'                     # sha-abc1234
-  - '^v?\d+\.\d+\.\d+-(?P<sha>[0-9a-f]{7,40})$'         # 1.4.2-abc1234
+tag_patterns:                            # more ways to find the commit in an image tag; a regex with a <sha> group, tried in order
+  - '^build(?P<sha>[0-9a-f]{7})of\d+$'                  # buildabc1234of77
 
 image_patterns:                          # more ways to write an image version in a PR's files, on top of newTag/tag/digest/image
   - key: imageTag                                       # name before ":" or "="; all YAML files unless `files` is set
@@ -284,7 +283,7 @@ Filtered scan ordered by `ts desc`. Default `--since 24h`, limit 100. `-q` uses 
 ### `wtc where <ref>`
 Composed picture of a change's journey:
 
-1. **BUILD** — events kind=build with `ref = sha` or sha-prefix match, or `artifact/artifacts[]` containing `<ref>`. Image tags resolve to shas through the configured `tag_patterns` list (§2), so `where` accepts either form.
+1. **BUILD** — events kind=build with `ref = sha` or sha-prefix match, or `artifact/artifacts[]` containing `<ref>`. Image tags resolve to shas through `tag_patterns` (§2), then through what is built in, so `where` accepts either form. Built in is a sha that is a part of the tag by itself, between `-`, `_` or `.`: `sha-abc1234`, `abc1234`, `1.4.2-abc1234`, `102-abc1234`, `main-abc1234-1700000000`, `1.4.2-14-gabc1234`. The last one counts, those with a letter before those without; dates, timestamps and run ids don't.
 2. **INTENT** — merge/push events whose payload references the sha or the image tag produced by step 1 (tag set comes from build-event `artifacts[]`; enrichment in §7 makes this reliable).
 3. **APPLIED** — deploy events per env whose `ref` equals the manifest-repo revision(s) from step 2, or whose `artifact` matches a step-1 tag.
 

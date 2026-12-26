@@ -9,8 +9,8 @@ Each service is shaped like a production microservice: its own Go module
 (invisible to the root build), its own commitizen version lifecycle
 (`.cz.yaml`, tags `demo-<svc>-vX.Y.Z`), its own
 `infrastructure/base` + `overlays/{dev,staging,prod}` kustomize tree, and
-images on GHCR tagged `sha-<sha7>` **and** `<version>-<sha7>` — the two
-default `tag_patterns` wtc resolves.
+images on GHCR tagged `sha-<sha7>` **and** `<version>-<sha7>`; wtc finds the
+commit in both.
 
 ## The flows this generates
 

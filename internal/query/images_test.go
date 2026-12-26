@@ -386,3 +386,38 @@ func TestWhereTagWithoutCommit(t *testing.T) {
 		t.Errorf("ddd4444 is in %+v", r.Envs)
 	}
 }
+
+// A shared chart, and CI runs that write their number and commit into the values.
+func TestImagesNumberedByRun(t *testing.T) {
+	h := newHistory(t)
+	bump := func(env, rev, from, to string, hours float64) {
+		h.put("deploy "+to+" to "+env, hours, model.KindPush, func(e *model.Event) {
+			e.Env, e.Service, e.Ref = env, "api", sha40(rev)
+			e.Payload = `{"image_bumps":[{"file":"infrastructure/flux/` + env + `/release.yaml","old":"` + from + `","new":"` + to + `"}]}`
+		})
+		h.deploy("api", env, rev, hours-0.1, manifests(rev), func(e *model.Event) { e.Artifact = "api@1.0.0" })
+	}
+	h.pr("1", "login", "ana", "aaaaaaa", 9)
+	bump("staging", "d1d1d1d", "100-0000000", "101-aaaaaaa", 8)
+	bump("prod", "e1e1e1e", "100-0000000", "101-aaaaaaa", 7)
+	h.pr("2", "logout", "ana", "bbbbbbb", 5)
+	bump("staging", "d2d2d2d", "101-aaaaaaa", "102-bbbbbbb", 4)
+
+	for ref, want := range map[string]string{"bbbbbbb": "staging", "102-bbbbbbb": "staging", "aaaaaaa": "prod staging"} {
+		r, err := Where(t.Context(), h.st, resolver(t), ref)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var envs []string
+		for _, e := range r.Envs {
+			envs = append(envs, e.Env)
+		}
+		if got := strings.Join(envs, " "); got != want {
+			t.Errorf("%s is in %q, want %q", ref, got, want)
+		}
+	}
+	p := h.pending(store.AggScope{})
+	if len(p.Services) != 1 || len(p.Services[0].Changes) != 1 || !strings.Contains(p.Services[0].Changes[0].Title, "logout") {
+		t.Errorf("%+v", p.Services)
+	}
+}

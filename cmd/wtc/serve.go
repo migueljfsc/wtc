@@ -215,12 +215,6 @@ func serverOptions(cfg *config.Config, log *slog.Logger) (server.Options, error)
 	if err != nil {
 		return none, fmt.Errorf("tag_patterns: %w", err)
 	}
-	// The config endpoint shows the effective tag patterns, so surface the
-	// defaults when none are configured.
-	tagPatterns := cfg.TagPatterns
-	if len(tagPatterns) == 0 {
-		tagPatterns = normalize.DefaultTagPatterns
-	}
 
 	images, err := enrich.NewPatterns(cfg.ImagePatterns)
 	if err != nil {
@@ -272,7 +266,7 @@ func serverOptions(cfg *config.Config, log *slog.Logger) (server.Options, error)
 		Tags:               normalize.NewTagResolverHolder(tags),
 		OwnerResolver:      cat.Owner,
 		Rules:              cfg.Rules,
-		TagPatterns:        tagPatterns,
+		TagPatterns:        cfg.TagPatterns,
 		Images:             enrich.NewPatternsHolder(images),
 		ImagePatterns:      cfg.ImagePatterns,
 		EphemeralEnvs:      cfg.Retention.Effective().EphemeralEnvPattern,

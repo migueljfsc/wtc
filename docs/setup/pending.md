@@ -54,7 +54,7 @@ exactly what the code host knows. The output says so when:
 | "goes back" | staging runs an older version than prod, so promoting would undo the changes listed |
 | "may not affect api" | the repo holds several services and the change names none ([rules](onboarding.md) can set one) |
 | "other commits in between" | commits were pushed that wtc can't tie to a pull request |
-| "the versions don't lead to commits" | the image tag holds no commit sha; see `tag_patterns` |
+| "the versions don't lead to commits" | the image tag holds no commit, or in a way that needs a [`tag_patterns`](../SPEC.md) entry |
 
 Services that run from the same manifests commit in both, without wtc knowing their
 images, are listed on their own ([why](flux.md#which-image-an-environment-runs)).

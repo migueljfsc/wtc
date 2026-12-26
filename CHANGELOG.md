@@ -25,6 +25,10 @@ Notable changes to wtc. Format loosely follows [Keep a Changelog](https://keepac
 ### Added
 
 - **`wtc show`, the portal and the API list the objects that Flux changed.**
+- **wtc finds the commit in more image tags by itself**: `102-abc1234`, `main-abc1234`,
+  `main-abc1234-1700000000`, `1.4.2-14-gabc1234` and a sha alone. It used to know only
+  `sha-abc1234` and `1.4.2-abc1234`, and took a date behind a version for a commit.
+  `tag_patterns` now adds to that and no longer replaces it.
 - **Flux deploys from OCI artifacts know their git commit**, and so do the HelmReleases
   in them. `wtc where`, `pending`, `overdue` and the image tags in `diff` now work as with
   a git repository. It needs Flux 2.5 and the commit in the artifact, as

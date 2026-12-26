@@ -181,8 +181,8 @@ config:
     - match: { source: argocd }
       set:   { service: "{{ .ObjectName }}" }
 
-  # tag_patterns default to sha-<shortsha> and <semver>-<sha>; only set this if
-  # your image tags use a different convention (SPEC §2).
+  # wtc finds a commit in image tags such as sha-abc1234, 1.4.2-abc1234, 102-abc1234
+  # or main-abc1234-1700000000. Set tag_patterns only if yours hold it in another way.
 ```
 
 Notes:

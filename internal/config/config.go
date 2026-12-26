@@ -233,7 +233,7 @@ type Config struct {
 	Auth        Auth             `yaml:"auth"`
 	Sources     Sources          `yaml:"sources"`
 	Rules       []normalize.Rule `yaml:"rules"`        // ordered env/service inference rules (SPEC §3)
-	TagPatterns []string         `yaml:"tag_patterns"` // tag→sha extraction; empty = defaults (SPEC §2)
+	TagPatterns []string         `yaml:"tag_patterns"` // more ways to find the commit in an image tag (SPEC §2)
 	// ImagePatterns are more ways to write an image version in a pull request.
 	ImagePatterns []enrich.ImagePattern `yaml:"image_patterns"`
 	Catalog       Catalog               `yaml:"catalog"`   // optional service→owner lookup

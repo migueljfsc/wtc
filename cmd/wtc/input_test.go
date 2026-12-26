@@ -101,7 +101,7 @@ func TestLogBySourceAndPerson(t *testing.T) {
 
 func TestWhereSaysWhenItKnowsNothing(t *testing.T) {
 	run := seeded(t)
-	for ref, want := range map[string]string{"nosuch": "is not a git sha", "abc1234": "nothing is recorded about abc1234"} {
+	for ref, want := range map[string]string{"nosuch": "is no git commit", "abc1234": "nothing is recorded about abc1234"} {
 		out, err := run("where", ref)
 		if err != nil || !strings.Contains(out, want) || strings.Contains(out, "BUILD") || strings.HasPrefix(out, "\n") {
 			t.Errorf("where %s: %v\n%s", ref, err, out)

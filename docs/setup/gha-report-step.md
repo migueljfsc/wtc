@@ -1,7 +1,7 @@
 # Optional: report builds from CI via /ingest/generic
 
-Not needed when image tags embed the git sha (the default `tag_patterns`
-resolve them). For pipelines whose tags don't, add one step after the image
+Not needed when the commit is a part of the image tags, as in `sha-abc1234` or
+`102-abc1234`. For pipelines whose tags don't, add one step after the image
 push so `wtc where` can join builds to deploys through `artifacts`:
 
 ```yaml

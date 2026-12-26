@@ -123,9 +123,8 @@ problem `wtc doctor` reports. A push touching only root files resolves to `env="
 
 ## 5. The tag↔sha join (`wtc where`)
 
-Image tags that embed the git sha (`sha-<shortsha>`, `<semver>-<sha>`) match
-wtc's default `tag_patterns`, so `wtc where <sha>` spans the GitLab flow with no
-extra config:
+wtc finds the commit in image tags such as `sha-abc1234`, `1.4.2-abc1234` or
+`main-abc1234`, so `wtc where <sha>` spans the GitLab flow with no extra config:
 
 ```
 $ wtc where sha-190b65d7
