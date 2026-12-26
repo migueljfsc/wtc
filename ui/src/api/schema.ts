@@ -596,10 +596,10 @@ export interface components {
             field: string;
             value?: string;
             /**
-             * @description rule: a rules-engine entry set it. normalizer: the source parser pre-filled it. unmatched: nothing set it.
+             * @description rule: a rules-engine entry set it. file: a changed file names it, found by an image pattern. normalizer: the source parser pre-filled it. unmatched: nothing set it.
              * @enum {string}
              */
-            origin: "rule" | "normalizer" | "unmatched";
+            origin: "rule" | "file" | "normalizer" | "unmatched";
             /** @description Zero-based index into the effective rules list; present when origin=rule. */
             rule_index?: number;
             /** @description Compact match spec of the winning rule, e.g. 'source=flux namespace=prod-*'. */
@@ -635,6 +635,10 @@ export interface components {
             env_label?: string;
             paths?: string[];
             paths_truncated?: boolean;
+            /** @description Environments and services that changed files name themselves, by file (see image_patterns). */
+            named?: {
+                [key: string]: components["schemas"]["Place"][];
+            };
         };
         WhereEnv: {
             env: string;
@@ -1270,14 +1274,20 @@ export interface components {
             image_patterns: components["schemas"]["ImagePattern"][];
             image_patterns_overridden: boolean;
         };
-        /** @description A way to write an image version in the files of a pull request, on top of the built-in ones. Has either a key or a regex. */
+        /** @description A way to write an image version in the files of a pull request, on top of the built-in ones. Has one of key, regex and path. */
         ImagePattern: {
             /** @description The name before a ":" or "=". */
             key?: string;
-            /** @description Matched against each line; the group named tag is the version. */
+            /** @description Matched against each line; the group named tag is the version. Groups named env and service say whose it is. */
             regex?: string;
-            /** @description Globs of the files to look in. Empty: all YAML files. */
+            /** @description Leads to the version in a YAML or JSON file, which is read whole. {env} and {service} take the names that are there, * is any key, [] any item of a list and [key={env}] the items with that key. Example: spec.generators[].list.elements[env={env}].tag */
+            path?: string;
+            /** @description Globs of the files to look in. Empty: all YAML files. Required with a path. */
             files?: string[];
+            /** @description What environments and services in the file are called in wtc, for those that have another name. An empty one means that it is no environment or service. */
+            names?: {
+                [key: string]: string;
+            };
         };
     };
     responses: {

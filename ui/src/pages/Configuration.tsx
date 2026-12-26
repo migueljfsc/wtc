@@ -467,6 +467,8 @@ function Normalization() {
               Other ways your pull requests write an image version, such as{" "}
               <code className="font-mono text-xs">{`{"key": "imageTag"}`}</code> or{" "}
               <code className="font-mono text-xs break-all">{`{"regex": "release = (?P<tag>\\\\S+)", "files": ["**/*.hcl"]}`}</code>.
+              For a YAML or JSON file with several environments in it, a path says which is which:{" "}
+              <code className="font-mono text-xs break-all">{`{"path": "{env}.image.tag", "files": ["apps/*/values.yaml"], "names": {"production": "prod"}}`}</code>.
               The version found is stored, so don’t name a key that holds a secret.
             </p>
             <Textarea aria-label="Image patterns" className="bg-background" rows={4} value={imagesText} onChange={(e) => setImagesText(e.target.value)} />
@@ -551,8 +553,14 @@ function Normalization() {
             <ul className="space-y-1">
               {imagePatterns.map((p, i) => (
                 <li key={i} className="rounded-md bg-background px-2.5 py-1.5 font-mono text-xs break-all">
-                  {p.key ?? p.regex}
+                  {p.path ?? p.key ?? p.regex}
                   <span className="text-muted-foreground"> in {p.files?.length ? p.files.join(", ") : "all YAML files"}</span>
+                  {p.names &&
+                    Object.entries(p.names).map(([from, to]) => (
+                      <span key={from} className="block text-muted-foreground">
+                        {from} is {to || "no environment or service"}
+                      </span>
+                    ))}
                 </li>
               ))}
             </ul>
