@@ -888,6 +888,8 @@ export interface components {
             refused?: components["schemas"]["SourceError"][];
             /** @description Deliveries of the last day that were stored although their sender leaves something out, such as an outdated Argo CD template. */
             incomplete?: components["schemas"]["SourceError"][];
+            /** @description Flux objects that a Kustomization changed more than an hour ago, but that never reported anything themselves: the Alert leaves out their namespace. */
+            unheard?: components["schemas"]["Unheard"][];
             /** @description Events of the last 24h that should have an env and don't. Builds, merges and pushes don't count. */
             unmapped_24h: number;
             /** @description The latest of them per source and cluster, with the names of both. */
@@ -903,6 +905,19 @@ export interface components {
             webhook_churn?: components["schemas"]["WebhookChurn"][];
             /** @description Recent per-source mapping-template eval failures. */
             webhook_mapping_errors?: components["schemas"]["SourceError"][];
+        };
+        Unheard: {
+            /** @description Empty if the Alert doesn't name it. */
+            cluster: string;
+            /** @description HelmRelease or Kustomization. */
+            kind: string;
+            namespace: string;
+            objects: string[];
+            /**
+             * Format: date-time
+             * @description The first change.
+             */
+            since: string;
         };
         ClockSkew: {
             source: string;

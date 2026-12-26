@@ -18,6 +18,7 @@ import {
   useDoctor,
 } from "@/lib/queries";
 import { bytes, dateTime, relativeTime } from "@/lib/format";
+import { listed } from "@/lib/places";
 
 type Rule = components["schemas"]["Rule"];
 type ImagePattern = components["schemas"]["ImagePattern"];
@@ -335,6 +336,22 @@ function SourceHealth() {
         </table>
       </div>
 
+      {d.unheard && d.unheard.length > 0 && (
+        <div className="max-w-3xl space-y-1.5">
+          <p>
+            Flux changed these objects, but they never reported. Add their namespaces to{" "}
+            <code className="font-mono text-xs">eventSources</code> of the Alert.
+          </p>
+          <ul className="space-y-1 text-muted-foreground">
+            {d.unheard.map((u) => (
+              <li key={`${u.cluster}/${u.kind}/${u.namespace}`}>
+                {u.kind} in <span className="font-medium text-foreground">{u.namespace}</span>
+                {u.cluster && `, cluster ${u.cluster}`}: {listed(u.objects)}, changed {relativeTime(u.since)}
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
       {d.unmapped_samples && d.unmapped_samples.length > 0 && (
         <p className="text-[13px] text-muted-foreground">
           The latest events without an environment, per sender: {d.unmapped_samples.join(", ")}
