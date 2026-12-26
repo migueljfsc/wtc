@@ -94,39 +94,22 @@ func (p *Poller) Run(ctx context.Context) {
 	p.Poller.Run(ctx, p.Sweep)
 }
 
-// Sweep polls every (project, resource) pair once. Failures are logged and
-// skipped — the watermark only advances on success, so nothing is lost. Unlike
-// GitHub there is no cheap "all accessible projects" discovery equivalent that
-// maps to the poller model, so projects must be configured explicitly.
+// Sweep polls every (project, resource) pair once. Unlike GitHub there is no cheap
+// "all accessible projects" discovery equivalent that maps to the poller model, so
+// projects must be configured explicitly.
 func (p *Poller) Sweep(ctx context.Context) {
-	projects, failed := p.resolveScope(ctx)
-	for _, project := range projects {
-		for _, res := range []struct {
-			name string
-			read func(ctx context.Context, project string, since time.Time, page int) (poll.Page, error)
-		}{
-			{"pipelines", p.pipelines},
-			{"mrs", p.mergedMRs},
-			{"commits", p.commits},
-		} {
-			err := p.Resource(ctx, project, res.name, "gitlab:"+res.name,
-				func(ctx context.Context, since time.Time, page int) (poll.Page, error) {
-					return res.read(ctx, project, since, page)
-				})
-			if err != nil {
-				if ctx.Err() != nil {
-					return
-				}
-				p.Log.Error("poll failed", "project", project, "resource", res.name, "error", err)
-				failed = append(failed, poll.Failure{Repo: project, Err: err})
-			}
-		}
+	step := func(name string, read func(ctx context.Context, project string, q poll.Query) (poll.Page, error)) poll.Step {
+		return poll.Step{Name: name, Read: func(ctx context.Context, project string) error {
+			return p.Resource(ctx, project, name, "gitlab:"+name, func(ctx context.Context, q poll.Query) (poll.Page, error) {
+				return read(ctx, project, q)
+			})
+		}}
 	}
-	p.Status.Swept(p.Source, p.Interval, failed, time.Now())
+	p.Poller.Sweep(ctx, p.resolveScope, step("pipelines", p.pipelines), step("mrs", p.mergedMRs), step("commits", p.commits))
 }
 
-func (p *Poller) pipelines(ctx context.Context, project string, since time.Time, page int) (poll.Page, error) {
-	raw, err := p.client.ListPipelines(ctx, project, since, page)
+func (p *Poller) pipelines(ctx context.Context, project string, q poll.Query) (poll.Page, error) {
+	raw, err := p.client.ListPipelines(ctx, project, q.Since, q.Page)
 	if err != nil {
 		return poll.Page{}, err
 	}
@@ -134,9 +117,13 @@ func (p *Poller) pipelines(ctx context.Context, project string, since time.Time,
 	if err := json.Unmarshal(raw, &list); err != nil {
 		return poll.Page{}, fmt.Errorf("decode pipelines: %w", err)
 	}
-	out := poll.Page{Raw: raw, More: len(list) >= poll.PerPage}
+	out := poll.Page{Answer: poll.Answer{Body: raw}, More: len(list) >= poll.PerPage}
 	for _, item := range list {
-		ev, facts := NormalizePipeline(p.pipelineDetail(ctx, project, item), project, time.Now())
+		detail, err := p.pipelineDetail(ctx, project, item)
+		if err != nil {
+			return poll.Page{}, err
+		}
+		ev, facts := NormalizePipeline(detail, project, time.Now())
 		out.Events = append(out.Events, normalize.EventFacts{Event: ev, Facts: facts})
 	}
 	return out, nil
@@ -144,23 +131,26 @@ func (p *Poller) pipelines(ctx context.Context, project string, since time.Time,
 
 // pipelineDetail fetches what the list item lacks: finished_at, duration and
 // actor. On any failure the sparse item stands in — a path-unknown event beats a
-// dropped one.
-func (p *Poller) pipelineDetail(ctx context.Context, project string, item restPipeline) restPipeline {
+// dropped one — unless it ends the sweep, after which all of it comes again.
+func (p *Poller) pipelineDetail(ctx context.Context, project string, item restPipeline) (restPipeline, error) {
 	raw, err := p.client.GetPipeline(ctx, project, item.ID)
 	if err != nil {
+		if poll.Stops(err) {
+			return item, err
+		}
 		p.Log.Error("pipeline detail", "project", project, "pipeline", item.ID, "error", err)
-		return item
+		return item, nil
 	}
 	detail := item
 	if err := json.Unmarshal(raw, &detail); err != nil {
 		p.Log.Error("decode pipeline detail", "project", project, "pipeline", item.ID, "error", err)
-		return item
+		return item, nil
 	}
-	return detail
+	return detail, nil
 }
 
-func (p *Poller) mergedMRs(ctx context.Context, project string, since time.Time, page int) (poll.Page, error) {
-	raw, err := p.client.ListMergedMRs(ctx, project, since, page)
+func (p *Poller) mergedMRs(ctx context.Context, project string, q poll.Query) (poll.Page, error) {
+	raw, err := p.client.ListMergedMRs(ctx, project, q.Since, q.Page)
 	if err != nil {
 		return poll.Page{}, err
 	}
@@ -168,7 +158,7 @@ func (p *Poller) mergedMRs(ctx context.Context, project string, since time.Time,
 	if err := json.Unmarshal(raw, &list); err != nil {
 		return poll.Page{}, fmt.Errorf("decode merge requests: %w", err)
 	}
-	out := poll.Page{Raw: raw, More: len(list) >= poll.PerPage}
+	out := poll.Page{Answer: poll.Answer{Body: raw}, More: len(list) >= poll.PerPage}
 	for _, mr := range list {
 		ev, facts := NormalizeMergedMR(mr, project, time.Now())
 		if ev == nil {
@@ -177,6 +167,9 @@ func (p *Poller) mergedMRs(ctx context.Context, project string, since time.Time,
 		ef := normalize.EventFacts{Event: ev, Facts: facts}
 		// Failing to read the files degrades to an unenriched event, never a drop.
 		if err := p.enrich(ctx, &ef, project, mr); err != nil {
+			if poll.Stops(err) {
+				return poll.Page{}, err
+			}
 			p.Log.Error("mr enrichment", "project", project, "mr", mr.IID, "error", err)
 		}
 		out.Events = append(out.Events, ef)
@@ -196,8 +189,8 @@ func (p *Poller) enrich(ctx context.Context, ef *normalize.EventFacts, project s
 	})
 }
 
-func (p *Poller) commits(ctx context.Context, project string, since time.Time, page int) (poll.Page, error) {
-	raw, err := p.client.ListCommits(ctx, project, since, page)
+func (p *Poller) commits(ctx context.Context, project string, q poll.Query) (poll.Page, error) {
+	raw, err := p.client.ListCommits(ctx, project, q.Since, q.Page)
 	if err != nil {
 		return poll.Page{}, err
 	}
@@ -205,7 +198,7 @@ func (p *Poller) commits(ctx context.Context, project string, since time.Time, p
 	if err := json.Unmarshal(raw, &list); err != nil {
 		return poll.Page{}, fmt.Errorf("decode commits: %w", err)
 	}
-	out := poll.Page{Raw: raw, More: len(list) >= poll.PerPage}
+	out := poll.Page{Answer: poll.Answer{Body: raw}, More: len(list) >= poll.PerPage}
 	for _, c := range list {
 		ev, facts := NormalizeCommit(c, project, time.Now())
 		out.Events = append(out.Events, normalize.EventFacts{Event: ev, Facts: facts})

@@ -22,6 +22,7 @@ type Status struct {
 type pollerStatus struct {
 	every   time.Duration
 	failing map[string]failing // by repo
+	stopped string             // why the sweep ended early, "" if it didn't
 }
 
 type failing struct {
@@ -47,6 +48,9 @@ func (s *Status) Swept(source string, every time.Duration, failed []Failure, now
 	defer s.mu.Unlock()
 	next := &pollerStatus{every: every, failing: map[string]failing{}}
 	for _, f := range failed {
+		if Stops(f.Err) {
+			next.stopped = f.Err.Error()
+		}
 		is := failing{now, f.Err.Error()}
 		if was := s.pollers[source]; was != nil && was.failing[f.Repo].err != "" {
 			is.since = was.failing[f.Repo].since
@@ -74,7 +78,7 @@ func (s *Status) Health() []query.PollHealth {
 		})
 		if len(h.Repos) > 0 {
 			first := p.failing[h.Repos[0]]
-			h.FailingSince, h.Error = first.since, first.err
+			h.FailingSince, h.Error = first.since, cmp.Or(p.stopped, first.err)
 		}
 		out = append(out, h)
 	}

@@ -85,6 +85,13 @@ var (
 		Help: "Notification deliveries dropped (queue_full | retries_exhausted), by subscription and sink type.",
 	}, []string{"notification", "sink", "reason"})
 
+	// PollQuota is how many more requests an API allows, as of its latest answer.
+	// GitHub counts by the hour, gitlab.com by the minute.
+	PollQuota = factory.NewGaugeVec(prometheus.GaugeOpts{
+		Name: "wtc_poll_requests_remaining",
+		Help: "Requests left before the polled API refuses more, per source.",
+	}, []string{"source"})
+
 	// PollLastSuccess is the unix time of the last successful poll per
 	// (source, repo, resource). Lag is derived in PromQL:
 	// time() - wtc_poll_last_success_timestamp_seconds.

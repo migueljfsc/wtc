@@ -14,8 +14,27 @@ Fine-grained PAT scoped to the repos you want watched, **read-only**:
 - Pull requests
 - Metadata (implicit)
 
-Classic PAT alternative: `repo` scope. Rate budget: one repo costs 3 requests
-per poll — at 60s that's 180/h/repo against a 5,000/h limit.
+Classic PAT alternative: `repo` scope.
+
+### How many repos one token can take
+
+GitHub allows 5,000 requests an hour, but doesn't count those that find nothing new. A
+repo that nothing happens in costs nothing, so hundreds of them work with one token. What
+counts:
+
+- one or two requests for each listing that changed (runs, pull requests, commits), at
+  most 3 per repo and poll
+- one for every merged pull request, and one for every file that an image pattern with a
+  `path` needs from it
+- one per 100 repos and poll to find them, if `repos` is empty or has globs
+
+A new installation reads the last 24 hours first and costs the most then. All tokens of one
+user share the limit.
+
+At the limit, wtc waits for as long as GitHub says and then goes on where it stopped.
+Nothing is lost, it only arrives later. `wtc doctor` says so, and the metric
+[`wtc_poll_requests_remaining`](metrics.md) shows it coming. A longer `poll_interval`
+helps, or [webhooks](github-webhook.md) with a poller that only fills the gaps.
 
 ## 2. Config
 
@@ -67,6 +86,9 @@ status — duplicates are impossible by design (`dedup_key` upsert). Runs that
 take longer, or wait for an approval, are looked up one by one until they end.
 
 ## Notes
+
+- A repo that doesn't exist, or that the token may not read, is asked about again after
+  10 minutes. A restart does it at once.
 
 - Build/push events land with `env=""` — REST payloads carry no changed-file
   lists, and wtc never guesses. That is normal, so `wtc doctor` doesn't count

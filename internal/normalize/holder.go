@@ -31,6 +31,9 @@ func (h *EngineHolder) Infer(ev *model.Event, f Facts) error {
 	return h.p.Load().Infer(ev, f)
 }
 
+// Load returns the current engine.
+func (h *EngineHolder) Load() *Engine { return h.p.Load() }
+
 // Swap installs a newly-built engine as the current one.
 func (h *EngineHolder) Swap(e *Engine) { h.p.Store(e) }
 

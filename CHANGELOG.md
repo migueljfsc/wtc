@@ -29,8 +29,15 @@ Notable changes to wtc. Format loosely follows [Keep a Changelog](https://keepac
   `mr-*`, `preview-*` and `review-*` by default. `retention.ephemeral_keep` is now
   `preview_keep`.
 
+- **Polling GitHub costs nothing for repos where nothing changed.** Every repo took 3
+  requests per poll, so 28 of them used up a token's hourly limit at the default interval.
+
 ### Fixed
 
+- **The pollers respect GitHub's and GitLab's limits.** They went on asking and failing.
+  Now they wait for as long as the API says, go on with the repo they stopped at, and don't
+  store a merge without its image tags because of it. `wtc doctor` and the new metric
+  `wtc_poll_requests_remaining` tell.
 - Flux objects whose source is pinned to a commit have that commit, and `wtc where` finds
   them.
 - With more than 500 previews, `prod` and `staging` no longer vanish from the portal's

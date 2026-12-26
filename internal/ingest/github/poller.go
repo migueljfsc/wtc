@@ -3,7 +3,6 @@ package github
 import (
 	"context"
 	"encoding/json"
-	"errors"
 	"fmt"
 	"log/slog"
 	"regexp"
@@ -37,6 +36,8 @@ type Poller struct {
 	repos  []string
 	exact  []string         // scope entries without globs
 	globs  []*regexp.Regexp // compiled glob entries, rules dialect
+
+	open map[string]map[string]string // ETags of the unfinished runs, by repo and dedup key
 }
 
 // NewPoller wires a poller; captureDir "" disables capture. The engine is a
@@ -58,6 +59,7 @@ func NewPoller(client *Client, st *store.Store, engine *normalize.EngineHolder, 
 		repos:  repos,
 		exact:  exact,
 		globs:  globs,
+		open:   map[string]map[string]string{},
 	}
 }
 
@@ -71,33 +73,16 @@ func (p *Poller) Run(ctx context.Context) {
 	p.Poller.Run(ctx, p.Sweep)
 }
 
-// Sweep polls every (repo, resource) pair once. Failures are logged and
-// skipped — the watermark only advances on success, so nothing is lost. When
-// no repos are configured, or entries carry globs, the accessible set
-// is (re)discovered each sweep, so repos added to/removed from the token —
-// or newly created ones matching a pattern — are picked up automatically.
+// Sweep polls every (repo, resource) pair once. When no repos are configured, or
+// entries carry globs, the accessible set is (re)discovered each sweep, so repos
+// added to/removed from the token — or newly created ones matching a pattern — are
+// picked up automatically.
 func (p *Poller) Sweep(ctx context.Context) {
-	repos, failed := p.resolveScope(ctx)
-	for _, repo := range repos {
-		for _, res := range []struct {
-			name string
-			read func(context.Context, string) error
-		}{
-			{"runs", p.pollRuns},
-			{"open runs", p.refreshOpenRuns},
-			{"prs", p.pollPRs},
-			{"commits", p.pollCommits},
-		} {
-			if err := res.read(ctx, repo); err != nil {
-				if ctx.Err() != nil {
-					return
-				}
-				p.Log.Error("poll failed", "repo", repo, "resource", res.name, "error", err)
-				failed = append(failed, poll.Failure{Repo: repo, Err: err})
-			}
-		}
-	}
-	p.Status.Swept(p.Source, p.Interval, failed, time.Now())
+	p.Poller.Sweep(ctx, p.resolveScope,
+		poll.Step{Name: "runs", Read: p.pollRuns},
+		poll.Step{Name: "open runs", Read: p.refreshOpenRuns},
+		poll.Step{Name: "prs", Read: p.pollPRs},
+		poll.Step{Name: "commits", Read: p.pollCommits})
 }
 
 // resolveScope returns the repos of this sweep, and what failed in finding them.
@@ -126,26 +111,26 @@ func (p *Poller) resolveScope(ctx context.Context) (repos []string, failed []pol
 func (p *Poller) pollRuns(ctx context.Context, repo string) error {
 	var until time.Time // end of the current search; zero = now
 	first := 1          // page number the current search began at
-	return p.Resource(ctx, repo, "runs", "runs", func(ctx context.Context, since time.Time, page int) (poll.Page, error) {
-		raw, err := p.client.ListWorkflowRuns(ctx, repo, since, until, page-first+1)
-		if err != nil {
-			return poll.Page{}, err
+	return p.Resource(ctx, repo, "runs", "runs", func(ctx context.Context, q poll.Query) (poll.Page, error) {
+		a, err := p.client.ListWorkflowRuns(ctx, repo, q.Since, until, q.Page-first+1, q.ETag)
+		if err != nil || a.Unchanged {
+			return poll.Page{Answer: a}, err
 		}
 		var list restWorkflowRunList
-		if err := json.Unmarshal(raw, &list); err != nil {
+		if err := json.Unmarshal(a.Body, &list); err != nil {
 			return poll.Page{}, fmt.Errorf("decode runs: %w", err)
 		}
-		out := poll.Page{Raw: raw, More: len(list.WorkflowRuns) >= poll.PerPage}
+		out := poll.Page{Answer: a, More: len(list.WorkflowRuns) >= poll.PerPage}
 		for _, run := range list.WorkflowRuns {
 			ev, facts := NormalizeWorkflowRun(run, time.Now())
 			out.Events = append(out.Events, normalize.EventFacts{Event: ev, Facts: facts})
 		}
-		if out.More && page-first+1 == maxRunPages {
+		if out.More && q.Page-first+1 == maxRunPages {
 			// Past the last page of one search the rest is reached by a new
 			// search that ends at the oldest run seen.
 			oldest := list.WorkflowRuns[len(list.WorkflowRuns)-1].CreatedAt
 			out.More = !oldest.Equal(until)
-			until, first = oldest, page+1
+			until, first = oldest, q.Page+1
 		}
 		return out, nil
 	})
@@ -167,23 +152,30 @@ func (p *Poller) refreshOpenRuns(ctx context.Context, repo string) error {
 	if err != nil {
 		return err
 	}
+	known, waiting := p.open[repo], map[string]string{}
+	p.open[repo] = waiting
 	for _, ev := range open {
 		id, attempt, ok := parseRunKey(ev.DedupKey, repo)
 		if !ok {
 			continue
 		}
-		raw, err := p.client.GetWorkflowRunAttempt(ctx, repo, id, attempt)
-		if errors.Is(err, errNotFound) {
+		a, err := p.client.GetWorkflowRunAttempt(ctx, repo, id, attempt, known[ev.DedupKey])
+		if poll.NotFound(err) {
 			continue // deleted; its outcome is gone
 		}
 		if err != nil {
 			return err
 		}
+		if a.Unchanged {
+			waiting[ev.DedupKey] = a.ETag
+			continue
+		}
 		var run restWorkflowRun
-		if err := json.Unmarshal(raw, &run); err != nil {
+		if err := json.Unmarshal(a.Body, &run); err != nil {
 			return fmt.Errorf("decode run: %w", err)
 		}
 		if run.Status != "completed" {
+			waiting[ev.DedupKey] = a.ETag
 			continue
 		}
 		done, facts := NormalizeWorkflowRun(run, now)
@@ -195,30 +187,34 @@ func (p *Poller) refreshOpenRuns(ctx context.Context, repo string) error {
 }
 
 func (p *Poller) pollPRs(ctx context.Context, repo string) error {
-	return p.Resource(ctx, repo, "prs", "prs", func(ctx context.Context, since time.Time, page int) (poll.Page, error) {
-		raw, err := p.client.ListClosedPRs(ctx, repo, page)
-		if err != nil {
-			return poll.Page{}, err
+	return p.Resource(ctx, repo, "prs", "prs", func(ctx context.Context, q poll.Query) (poll.Page, error) {
+		a, err := p.client.ListClosedPRs(ctx, repo, q.Page, q.ETag)
+		if err != nil || a.Unchanged {
+			return poll.Page{Answer: a}, err
 		}
 		var list []restPullRequest
-		if err := json.Unmarshal(raw, &list); err != nil {
+		if err := json.Unmarshal(a.Body, &list); err != nil {
 			return poll.Page{}, fmt.Errorf("decode prs: %w", err)
 		}
-		out := poll.Page{Raw: raw, More: len(list) >= poll.PerPage}
+		out := poll.Page{Answer: a, More: len(list) >= poll.PerPage}
 		for _, pr := range list {
 			// Last updated first, and merging updates a PR: everything after this
 			// one was merged even earlier.
-			if pr.UpdatedAt.Before(since) {
+			if pr.UpdatedAt.Before(q.Since) {
 				out.More = false
 				break
 			}
-			if pr.MergedAt == nil || pr.MergedAt.Before(since) {
+			if pr.MergedAt == nil || pr.MergedAt.Before(q.Since) {
 				continue
 			}
 			ev, facts := NormalizeMergedPR(pr, repo, time.Now())
 			ef := normalize.EventFacts{Event: ev, Facts: facts}
 			// Failing to read the files degrades to an unenriched event, never a drop.
 			if err := p.enrich(ctx, &ef, repo, pr); err != nil {
+				if poll.Stops(err) {
+					return poll.Page{}, err // all of it comes again after the wait
+				}
+				out.ETag = ""
 				p.Log.Error("pr enrichment", "repo", repo, "pr", pr.Number, "error", err)
 			}
 			out.Events = append(out.Events, ef)
@@ -240,16 +236,16 @@ func (p *Poller) enrich(ctx context.Context, ef *normalize.EventFacts, repo stri
 }
 
 func (p *Poller) pollCommits(ctx context.Context, repo string) error {
-	return p.Resource(ctx, repo, "commits", "commits", func(ctx context.Context, since time.Time, page int) (poll.Page, error) {
-		raw, err := p.client.ListCommits(ctx, repo, since, page)
-		if err != nil {
-			return poll.Page{}, err
+	return p.Resource(ctx, repo, "commits", "commits", func(ctx context.Context, q poll.Query) (poll.Page, error) {
+		a, err := p.client.ListCommits(ctx, repo, q.Since, q.Page, q.ETag)
+		if err != nil || a.Unchanged {
+			return poll.Page{Answer: a}, err
 		}
 		var list []restCommit
-		if err := json.Unmarshal(raw, &list); err != nil {
+		if err := json.Unmarshal(a.Body, &list); err != nil {
 			return poll.Page{}, fmt.Errorf("decode commits: %w", err)
 		}
-		out := poll.Page{Raw: raw, More: len(list) >= poll.PerPage}
+		out := poll.Page{Answer: a, More: len(list) >= poll.PerPage}
 		for _, c := range list {
 			ev, facts := NormalizeCommit(c, repo, time.Now())
 			out.Events = append(out.Events, normalize.EventFacts{Event: ev, Facts: facts})

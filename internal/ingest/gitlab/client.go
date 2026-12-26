@@ -1,11 +1,10 @@
 package gitlab
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
-	"errors"
 	"fmt"
-	"io"
 	"net/http"
 	"net/url"
 	"strconv"
@@ -14,35 +13,23 @@ import (
 
 	"github.com/migueljfsc/wtc/internal/ingest/enrich"
 	"github.com/migueljfsc/wtc/internal/ingest/poll"
+	"github.com/migueljfsc/wtc/internal/model"
 )
-
-// errNotFound marks an HTTP 404 so ListNamespaceProjects can fall back from
-// the group endpoint to the user endpoint (user namespaces are not groups).
-var errNotFound = errors.New("not found")
 
 const defaultBase = "https://gitlab.com"
 
-// Client is a minimal hand-rolled GitLab REST (v4) client. A handful of
-// endpoints, one token — a full SDK dependency isn't justified. Mirrors
-// internal/ingest/github.Client.
-type Client struct {
-	base  string
-	token string
-	http  *http.Client
-}
+// Client reads the few endpoints of GitLab's REST API (v4) that the poller needs.
+type Client struct{ api *poll.API }
 
 // NewClient builds a client; base overrides the instance root for
 // self-managed GitLab and tests ("" = gitlab.com). The token is sent as
 // PRIVATE-TOKEN (personal/project/group access token).
 func NewClient(token, base string) *Client {
-	if base == "" {
-		base = defaultBase
+	header := http.Header{"Accept": {"application/json"}}
+	if token != "" {
+		header.Set("PRIVATE-TOKEN", token)
 	}
-	return &Client{
-		base:  strings.TrimRight(base, "/"),
-		token: token,
-		http:  &http.Client{Timeout: 30 * time.Second},
-	}
+	return &Client{poll.NewAPI(string(model.SourceGitLab), strings.TrimRight(cmp.Or(base, defaultBase), "/")+"/api/v4", header)}
 }
 
 // encodeProject URL-encodes a project path ("group/service") for use as a
@@ -52,39 +39,9 @@ func encodeProject(path string) string {
 	return strings.ReplaceAll(path, "/", "%2F")
 }
 
-// get performs one authenticated GET and returns the raw body. Callers decode;
-// capture mode wants the untouched bytes.
 func (c *Client) get(ctx context.Context, path string, params url.Values) ([]byte, error) {
-	u := c.base + "/api/v4" + path
-	if len(params) > 0 {
-		u += "?" + params.Encode()
-	}
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, u, nil)
-	if err != nil {
-		return nil, fmt.Errorf("build request: %w", err)
-	}
-	req.Header.Set("Accept", "application/json")
-	if c.token != "" {
-		req.Header.Set("PRIVATE-TOKEN", c.token)
-	}
-
-	resp, err := c.http.Do(req)
-	if err != nil {
-		return nil, fmt.Errorf("gitlab api %s: %w", path, err)
-	}
-	defer func() { _ = resp.Body.Close() }()
-
-	body, err := io.ReadAll(io.LimitReader(resp.Body, 10<<20))
-	if err != nil {
-		return nil, fmt.Errorf("gitlab api %s: read body: %w", path, err)
-	}
-	if resp.StatusCode == http.StatusNotFound {
-		return nil, fmt.Errorf("gitlab api %s: HTTP 404: %w", path, errNotFound)
-	}
-	if resp.StatusCode != http.StatusOK {
-		return nil, fmt.Errorf("gitlab api %s: HTTP %d: %s", path, resp.StatusCode, poll.ErrorText(body))
-	}
-	return body, nil
+	a, err := c.api.Get(ctx, path, params, nil) // GitLab counts unchanged answers as well
+	return a.Body, err
 }
 
 // parseProjectPaths extracts non-archived project paths from one page of a
@@ -116,7 +73,7 @@ func parseProjectPaths(body []byte) (paths []string, total int, err error) {
 func (c *Client) ListNamespaceProjects(ctx context.Context, namespace string) ([]string, error) {
 	paths, err := c.listProjects(ctx, "/groups/"+encodeProject(namespace)+"/projects",
 		url.Values{"include_subgroups": {"true"}})
-	if errors.Is(err, errNotFound) {
+	if poll.NotFound(err) {
 		return c.listProjects(ctx, "/users/"+url.PathEscape(namespace)+"/projects", nil)
 	}
 	return paths, err

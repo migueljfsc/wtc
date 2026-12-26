@@ -4,11 +4,10 @@
 package github
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
-	"errors"
 	"fmt"
-	"io"
 	"net/http"
 	"net/url"
 	"strconv"
@@ -16,111 +15,62 @@ import (
 
 	"github.com/migueljfsc/wtc/internal/ingest/enrich"
 	"github.com/migueljfsc/wtc/internal/ingest/poll"
+	"github.com/migueljfsc/wtc/internal/model"
 )
 
 const apiBase = "https://api.github.com"
 
-// errNotFound marks an HTTP 404: the item was deleted, or the token can't see it.
-var errNotFound = errors.New("not found")
-
-// Client is a minimal hand-rolled GitHub REST client. A handful of
-// endpoints, one token — a full SDK dependency isn't justified.
-type Client struct {
-	base  string
-	token string
-	http  *http.Client
-}
+// Client reads the few endpoints of GitHub's REST API that the poller needs.
+type Client struct{ api *poll.API }
 
 // NewClient builds a client; base overrides the API root for tests ("" =
 // api.github.com).
 func NewClient(token, base string) *Client {
-	if base == "" {
-		base = apiBase
+	header := http.Header{"Accept": {"application/vnd.github+json"}, "X-Github-Api-Version": {"2022-11-28"}}
+	if token != "" {
+		header.Set("Authorization", "Bearer "+token)
 	}
-	return &Client{
-		base:  base,
-		token: token,
-		http:  &http.Client{Timeout: 30 * time.Second},
-	}
+	return &Client{poll.NewAPI(string(model.SourceGitHub), cmp.Or(base, apiBase), header)}
 }
 
-// Get performs one authenticated GET and returns the raw body. Callers
-// decode; capture mode wants the untouched bytes.
-func (c *Client) Get(ctx context.Context, path string, params url.Values) ([]byte, error) {
-	return c.get(ctx, "application/vnd.github+json", path, params)
-}
-
-func (c *Client) get(ctx context.Context, accept, path string, params url.Values) ([]byte, error) {
-	u := c.base + path
-	if len(params) > 0 {
-		u += "?" + params.Encode()
-	}
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, u, nil)
-	if err != nil {
-		return nil, fmt.Errorf("build request: %w", err)
-	}
-	req.Header.Set("Accept", accept)
-	req.Header.Set("X-GitHub-Api-Version", "2022-11-28")
-	if c.token != "" {
-		req.Header.Set("Authorization", "Bearer "+c.token)
-	}
-
-	resp, err := c.http.Do(req)
-	if err != nil {
-		return nil, fmt.Errorf("github api %s: %w", path, err)
-	}
-	defer func() { _ = resp.Body.Close() }()
-
-	body, err := io.ReadAll(io.LimitReader(resp.Body, 10<<20))
-	if err != nil {
-		return nil, fmt.Errorf("github api %s: read body: %w", path, err)
-	}
-	if resp.StatusCode == http.StatusNotFound {
-		return nil, fmt.Errorf("github api %s: HTTP 404: %w", path, errNotFound)
-	}
-	if resp.StatusCode != http.StatusOK {
-		return nil, fmt.Errorf("github api %s: HTTP %d: %s", path, resp.StatusCode, poll.ErrorText(body))
-	}
-	return body, nil
-}
-
-// The three poller resources (SPEC §7). Every list is newest first.
+// The three poller resources (SPEC §7). Every list is newest first. etag is the one of
+// an answer that is known already, or "".
 
 const createdFmt = "2006-01-02T15:04:05Z"
 
 // ListWorkflowRuns returns raw JSON of one page of the workflow runs created
 // between since and until; a zero until means no end.
-func (c *Client) ListWorkflowRuns(ctx context.Context, repo string, since, until time.Time, page int) ([]byte, error) {
+func (c *Client) ListWorkflowRuns(ctx context.Context, repo string, since, until time.Time, page int, etag string) (poll.Answer, error) {
 	created := ">=" + since.UTC().Format(createdFmt)
 	if !until.IsZero() {
 		created = since.UTC().Format(createdFmt) + ".." + until.UTC().Format(createdFmt)
 	}
 	params := pageParams(page)
 	params.Set("created", created)
-	return c.Get(ctx, "/repos/"+repo+"/actions/runs", params)
+	return c.api.Get(ctx, "/repos/"+repo+"/actions/runs", params, poll.IfChanged(etag))
 }
 
 // GetWorkflowRunAttempt returns raw JSON of one attempt of a workflow run.
-func (c *Client) GetWorkflowRunAttempt(ctx context.Context, repo string, id int64, attempt int) ([]byte, error) {
-	return c.Get(ctx, fmt.Sprintf("/repos/%s/actions/runs/%d/attempts/%d", repo, id, attempt), nil)
+func (c *Client) GetWorkflowRunAttempt(ctx context.Context, repo string, id int64, attempt int, etag string) (poll.Answer, error) {
+	return c.api.Get(ctx, fmt.Sprintf("/repos/%s/actions/runs/%d/attempts/%d", repo, id, attempt), nil, poll.IfChanged(etag))
 }
 
 // ListClosedPRs returns raw JSON of one page of the closed PRs, last updated
 // first. GitHub can filter neither by date nor by merged.
-func (c *Client) ListClosedPRs(ctx context.Context, repo string, page int) ([]byte, error) {
+func (c *Client) ListClosedPRs(ctx context.Context, repo string, page int, etag string) (poll.Answer, error) {
 	params := pageParams(page)
 	params.Set("state", "closed")
 	params.Set("sort", "updated")
 	params.Set("direction", "desc")
-	return c.Get(ctx, "/repos/"+repo+"/pulls", params)
+	return c.api.Get(ctx, "/repos/"+repo+"/pulls", params, poll.IfChanged(etag))
 }
 
 // ListCommits returns raw JSON of one page of the default-branch commits since
 // the given time.
-func (c *Client) ListCommits(ctx context.Context, repo string, since time.Time, page int) ([]byte, error) {
+func (c *Client) ListCommits(ctx context.Context, repo string, since time.Time, page int, etag string) (poll.Answer, error) {
 	params := pageParams(page)
 	params.Set("since", since.UTC().Format(time.RFC3339))
-	return c.Get(ctx, "/repos/"+repo+"/commits", params)
+	return c.api.Get(ctx, "/repos/"+repo+"/commits", params, poll.IfChanged(etag))
 }
 
 // prFile is one item of GET /repos/{repo}/pulls/{n}/files — shape verified
@@ -135,12 +85,12 @@ type prFile struct {
 // reports a full page — callers must treat the path list as incomplete,
 // exactly like GitHub's own push-payload cap.
 func (c *Client) ListPRFiles(ctx context.Context, repo string, number int) (files []enrich.File, truncated bool, err error) {
-	raw, err := c.Get(ctx, fmt.Sprintf("/repos/%s/pulls/%d/files", repo, number), pageParams(1))
+	a, err := c.api.Get(ctx, fmt.Sprintf("/repos/%s/pulls/%d/files", repo, number), pageParams(1), nil)
 	if err != nil {
 		return nil, false, err
 	}
 	var list []prFile
-	if err := json.Unmarshal(raw, &list); err != nil {
+	if err := json.Unmarshal(a.Body, &list); err != nil {
 		return nil, false, fmt.Errorf("decode pr files: %w", err)
 	}
 	for _, f := range list {
@@ -152,7 +102,8 @@ func (c *Client) ListPRFiles(ctx context.Context, repo string, number int) (file
 // File returns a file as it is in a commit.
 func (c *Client) File(ctx context.Context, repo, commit, file string) ([]byte, error) {
 	path := (&url.URL{Path: "/repos/" + repo + "/contents/" + file}).EscapedPath()
-	return c.get(ctx, "application/vnd.github.raw+json", path, url.Values{"ref": {commit}})
+	a, err := c.api.Get(ctx, path, url.Values{"ref": {commit}}, http.Header{"Accept": {"application/vnd.github.raw+json"}})
+	return a.Body, err
 }
 
 func pageParams(page int) url.Values {
@@ -162,14 +113,13 @@ func pageParams(page int) url.Values {
 // ListAccessibleRepos returns every non-archived repo the token can see
 // (owner + collaborator + org member), as "owner/name". Used when
 // sources.github.repos is left empty ("watch everything the token can see").
-// Pages via ?page= since Get doesn't surface Link headers.
 func (c *Client) ListAccessibleRepos(ctx context.Context) ([]string, error) {
 	var repos []string
 	for page := 1; ; page++ {
 		params := pageParams(page)
 		params.Set("affiliation", "owner,collaborator,organization_member")
 		params.Set("sort", "full_name")
-		body, err := c.Get(ctx, "/user/repos", params)
+		a, err := c.api.Get(ctx, "/user/repos", params, nil)
 		if err != nil {
 			return nil, fmt.Errorf("list accessible repos: %w", err)
 		}
@@ -177,7 +127,7 @@ func (c *Client) ListAccessibleRepos(ctx context.Context) ([]string, error) {
 			FullName string `json:"full_name"`
 			Archived bool   `json:"archived"`
 		}
-		if err := json.Unmarshal(body, &batch); err != nil {
+		if err := json.Unmarshal(a.Body, &batch); err != nil {
 			return nil, fmt.Errorf("list accessible repos: decode: %w", err)
 		}
 		for _, r := range batch {

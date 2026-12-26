@@ -30,11 +30,30 @@ const (
 	defaultBackfill = 24 * time.Hour
 )
 
+// Query asks for one page of a listing.
+type Query struct {
+	Since time.Time
+	Page  int
+	ETag  string // of the answer that was stored last, "" if it has to come again
+}
+
 // Page is one page of a listing.
 type Page struct {
-	Raw    []byte // untouched response, for capture mode
+	Answer
 	Events []normalize.EventFacts
 	More   bool // ask for the next page
+}
+
+// listing is what a poller knows about one resource of one repo, besides its watermark.
+type listing struct {
+	began time.Time // stands in for the watermark until there is one
+
+	// The last answer, once all of it is stored, and what it was stored by. Another
+	// since is another question, and other rules say something else about the events.
+	etag   string
+	since  time.Time
+	engine *normalize.Engine
+	images *enrich.Patterns
 }
 
 // Poller feeds listings through the normalization pipeline. Idempotent by
@@ -50,7 +69,12 @@ type Poller struct {
 	Status     *Status       // told how each sweep went; may be nil
 	Log        *slog.Logger
 
-	known map[string]*change // by id; one sweep runs at a time
+	// One sweep runs at a time.
+	known    map[string]*change  // by id
+	listings map[string]*listing // by repo and resource
+	refused  map[string]refusal  // by repo and step
+	pause    pause
+	now      func() time.Time // for tests; nil = time.Now
 }
 
 // Run sweeps until ctx is cancelled, starting immediately.
@@ -72,7 +96,18 @@ func (p *Poller) Run(ctx context.Context, sweep func(context.Context)) {
 // Resource reads one resource of repo since its watermark, page by page. The
 // watermark moves only after the last page is stored: a sweep that fails halfway
 // starts over, and nothing in between is lost.
-func (p *Poller) Resource(ctx context.Context, repo, resource, watermarkKey string, fetch func(ctx context.Context, since time.Time, page int) (Page, error)) error {
+//
+// An answer that fits on one page isn't read again while it stays the same. fetch leaves
+// out its ETag if something of it is still missing.
+func (p *Poller) Resource(ctx context.Context, repo, resource, watermarkKey string, fetch func(context.Context, Query) (Page, error)) error {
+	list := p.listings[repo+" "+resource]
+	if list == nil {
+		if p.listings == nil {
+			p.listings = map[string]*listing{}
+		}
+		list = &listing{}
+		p.listings[repo+" "+resource] = list
+	}
 	watermark, err := p.Store.PollWatermark(ctx, repo, watermarkKey)
 	if err != nil {
 		return err
@@ -82,17 +117,28 @@ func (p *Poller) Resource(ctx context.Context, repo, resource, watermarkKey stri
 		if backfill <= 0 {
 			backfill = defaultBackfill
 		}
-		watermark = time.Now().Add(-backfill)
+		if list.began.IsZero() {
+			list.began = time.Now().Add(-backfill)
+		}
+		watermark = list.began
 	}
 	since := watermark.Add(-Overlap)
+	engine, images := p.Engine.Load(), p.Images.Load()
+	q := Query{Since: since}
+	if list.since.Equal(since) && list.engine == engine && list.images == images {
+		q.ETag = list.etag
+	}
 
 	newest, stored := watermark, 0
-	for page := 1; ; page++ {
-		pg, err := fetch(ctx, since, page)
+	for q.Page = 1; ; q.Page++ {
+		pg, err := fetch(ctx, q)
 		if err != nil {
 			return err
 		}
-		p.capture(repo, resource, pg.Raw)
+		if pg.Unchanged {
+			break
+		}
+		p.capture(repo, resource, pg.Body)
 		for _, ef := range pg.Events {
 			if err := p.Ingest(ctx, ef); err != nil {
 				return err
@@ -102,7 +148,11 @@ func (p *Poller) Resource(ctx context.Context, repo, resource, watermarkKey stri
 				newest = ef.Event.TS
 			}
 		}
-		if !pg.More {
+		if q.ETag = ""; !pg.More {
+			if q.Page > 1 {
+				pg.ETag = "" // it would only tell about the last page
+			}
+			list.etag, list.since, list.engine, list.images = pg.ETag, since, engine, images
 			break
 		}
 	}

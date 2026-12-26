@@ -27,6 +27,9 @@ type pagedGitHub struct {
 	prs     []map[string]any
 	commits []map[string]any
 	calls   map[string]int
+	count   *counted
+
+	filesFail int // status that a PR's files are refused with
 }
 
 func (g *pagedGitHub) start(t *testing.T) *httptest.Server {
@@ -72,9 +75,16 @@ func (g *pagedGitHub) start(t *testing.T) *httptest.Server {
 		http.NotFound(w, r)
 	})
 	mux.HandleFunc("GET /repos/"+pagedRepo+"/pulls", func(w http.ResponseWriter, r *http.Request) { reply(w, page(r, g.prs)) })
-	mux.HandleFunc("GET /repos/"+pagedRepo+"/pulls/{n}/files", func(w http.ResponseWriter, _ *http.Request) { reply(w, []any{}) })
+	mux.HandleFunc("GET /repos/"+pagedRepo+"/pulls/{n}/files", func(w http.ResponseWriter, _ *http.Request) {
+		if g.filesFail != 0 {
+			w.WriteHeader(g.filesFail)
+			return
+		}
+		reply(w, []any{})
+	})
 	mux.HandleFunc("GET /repos/"+pagedRepo+"/commits", func(w http.ResponseWriter, r *http.Request) { reply(w, page(r, g.commits)) })
-	srv := httptest.NewServer(mux)
+	g.count = &counted{next: mux}
+	srv := httptest.NewServer(g.count)
 	t.Cleanup(srv.Close)
 	return srv
 }

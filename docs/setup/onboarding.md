@@ -194,7 +194,8 @@ Notes:
 - **`repos` is optional** — omit it to watch every repo the token can access
   (owner + collaborator + org member; archived repos skipped). The set is
   re-checked each poll, so repos added to the token appear automatically. Mind
-  the rate budget: each repo costs ~3 requests per poll.
+  the rate budget, though only what changed counts
+  ([details](github-poller.md#how-many-repos-one-token-can-take)).
 - GitHub build/push events legitimately land `env=""` — REST payloads carry no
   changed-file list and wtc never guesses. **Env comes from your GitOps
   engine** (Flux: cluster→env rules; Argo CD: label/namespace/name tiers) and
