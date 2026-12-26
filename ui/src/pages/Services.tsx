@@ -5,7 +5,7 @@ import { useFacets, useMatrix } from "@/lib/queries";
 import { ServiceDetail } from "@/components/services/ServiceDetail";
 import { narrow } from "@/lib/narrow";
 import { useScope } from "@/lib/scope";
-import { isEphemeral } from "@/lib/envOrder";
+import { isPreview } from "@/lib/envOrder";
 import { useHeat } from "@/lib/useHeat";
 import { dateTime, shortAge } from "@/lib/format";
 import { windowEnd } from "@/lib/scopeParams";
@@ -38,7 +38,7 @@ export function Services() {
   }, [facets.data, scope.service, scope.owner, scope.repo]);
 
   // When each service last changed anywhere, to spot the busy ones.
-  const envs = useMemo(() => (facets.data?.envs ?? []).filter((e) => !isEphemeral(e)), [facets.data]);
+  const envs = useMemo(() => (facets.data?.envs ?? []).filter((e) => !isPreview(e)), [facets.data]);
   const matrix = useMatrix(envs, at, { owner: scope.owner });
   const newest = useMemo(
     () =>

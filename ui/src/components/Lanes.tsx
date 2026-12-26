@@ -3,7 +3,7 @@ import { X } from "lucide-react";
 import type { components } from "@/api/schema";
 import { Hint } from "@/components/Hint";
 import { changeRef } from "@/lib/board";
-import { isEphemeral, orderEnvs, targetEnv } from "@/lib/envOrder";
+import { isPreview, orderEnvs, targetEnv } from "@/lib/envOrder";
 import { dateTime, duration } from "@/lib/format";
 import { position, ticks } from "@/lib/timeAxis";
 import { useHeat } from "@/lib/useHeat";
@@ -29,11 +29,11 @@ export function Lanes({ deploys, alerts, from, to, now }: {
   const heat = useHeat(now);
   const link = useScopedLink();
   const seen = [...new Set(deploys.map((e) => e.env))].filter((e): e is string => !!e);
-  const lasting = orderEnvs(seen.filter((e) => !isEphemeral(e)));
+  const lasting = orderEnvs(seen.filter((e) => !isPreview(e)));
   const target = targetEnv(lasting);
   const lanes = [
     ...lasting.map((env) => ({ name: env, events: deploys.filter((e) => e.env === env) })),
-    ...(seen.some(isEphemeral) ? [{ name: "Previews", events: deploys.filter((e) => e.env && isEphemeral(e.env)) }] : []),
+    ...(seen.some(isPreview) ? [{ name: "Previews", events: deploys.filter((e) => e.env && isPreview(e.env)) }] : []),
   ];
 
   return (

@@ -1,6 +1,6 @@
 // The board's rules: which changes wait, which are live, which don't matter any
 // more. No "@/" imports: Node's test runner loads this file directly.
-import { isEphemeral } from "./envOrder.ts";
+import { isPreview } from "./envOrder.ts";
 import { step, type StepState } from "./steps.ts";
 
 export interface Stage {
@@ -77,7 +77,7 @@ export function classify<C extends Change>(changes: C[], columns: string[], targ
 
   /** The envs a change is stuck in. Previews don't count, nor failures it got past. */
   const stuckIn = (c: C): string[] => {
-    const stages = stagesOf(c).filter((s) => !isEphemeral(s.env!));
+    const stages = stagesOf(c).filter((s) => !isPreview(s.env!));
     const got = Math.max(-1, ...stages.filter((s) => s.status === "succeeded").map(place));
     return stages.filter((s) => broken(s) && place(s) >= got).map((s) => s.env!);
   };

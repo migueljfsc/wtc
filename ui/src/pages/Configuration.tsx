@@ -210,6 +210,7 @@ function StorageServer({ cfg }: { cfg: ConfigResponse }) {
           <KV k="listen" v={cfg.server.listen} />
           <KV k="cors origins" v={cfg.server.cors_origins.join(", ")} />
           {cfg.server.portal_url && <KV k="portal url" v={cfg.server.portal_url} />}
+          <KV k="previews" v={cfg.preview_envs?.join(", ") || "None"} mono={!!cfg.preview_envs?.length} />
           <KV k="promotion order" v={cfg.env_order?.join(", ") || "By name: dev, staging, prod and similar"} mono={false} />
           <KV k="api tokens" v={`${cfg.auth.api_tokens.length} configured`} mono={false} />
           {/* servers up to v0.40.0 send none */}
@@ -242,7 +243,7 @@ function Jobs({ cfg }: { cfg: ConfigResponse }) {
           {cfg.retention.enabled ? (
             <>
               <KV k="keep" v={cfg.retention.keep} />
-              <KV k="ephemeral envs" v={`${cfg.retention.ephemeral_env_pattern}, kept ${cfg.retention.ephemeral_keep}`} />
+              <KV k="keep previews" v={cfg.retention.preview_keep ?? cfg.retention.keep} />
               <KV k="prune every" v={cfg.retention.interval ?? ""} />
             </>
           ) : (
@@ -347,6 +348,21 @@ function SourceHealth() {
               <li key={`${u.cluster}/${u.kind}/${u.namespace}`}>
                 {u.kind} in <span className="font-medium text-foreground">{u.namespace}</span>
                 {u.cluster && `, cluster ${u.cluster}`}: {listed(u.objects)}, changed {relativeTime(u.since)}
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
+      {d.conflicts && d.conflicts.length > 0 && (
+        <div className="max-w-3xl space-y-1.5">
+          <p>
+            These services run in several namespaces, and wtc can’t tell them apart. Add a rule that matches the
+            namespace.
+          </p>
+          <ul className="space-y-1 text-muted-foreground">
+            {d.conflicts.map((c) => (
+              <li key={`${c.env}/${c.cluster}/${c.service}/${c.objects[0]}`}>
+                <span className="font-medium text-foreground">{c.service}</span> in {c.env}: {listed(c.objects)}
               </li>
             ))}
           </ul>

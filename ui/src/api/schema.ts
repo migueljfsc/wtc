@@ -599,10 +599,10 @@ export interface components {
             field: string;
             value?: string;
             /**
-             * @description rule: a rules-engine entry set it. file: a changed file names it, found by an image pattern. normalizer: the source parser pre-filled it. unmatched: nothing set it.
+             * @description rule: a rules-engine entry set it. file: a changed file names it, found by an image pattern. change_request: it is the env of a preview, by the number of its pull request. normalizer: the source parser pre-filled it. unmatched: nothing set it.
              * @enum {string}
              */
-            origin: "rule" | "file" | "normalizer" | "unmatched";
+            origin: "rule" | "file" | "change_request" | "normalizer" | "unmatched";
             /** @description Zero-based index into the effective rules list; present when origin=rule. */
             rule_index?: number;
             /** @description Compact match spec of the winning rule, e.g. 'source=flux namespace=prod-*'. */
@@ -649,6 +649,8 @@ export interface components {
             intent?: components["schemas"]["Event"] | null;
             /** @description Latest deploy carrying the change. */
             applied?: components["schemas"]["Event"] | null;
+            /** @description The removal that ended the change there. Absent while one cluster or object still has it. */
+            removed?: components["schemas"]["Event"] | null;
             /**
              * Format: int64
              * @description applied.ts - intent.ts.
@@ -842,6 +844,8 @@ export interface components {
             deploys_by_env: {
                 [key: string]: components["schemas"]["EnvStats"];
             };
+            /** @description Deploys to all previews together. They count nowhere else in this report. */
+            previews: components["schemas"]["EnvStats"];
             /** @description Failed deploys in window. */
             failures?: components["schemas"]["Event"][];
             infra_changes: number;
@@ -890,6 +894,8 @@ export interface components {
             incomplete?: components["schemas"]["SourceError"][];
             /** @description Flux objects that a Kustomization changed more than an hour ago, but that never reported anything themselves: the Alert leaves out their namespace. */
             unheard?: components["schemas"]["Unheard"][];
+            /** @description Services that Flux deploys in several namespaces under one name and to one env. Whichever changed last counts as what the service runs. */
+            conflicts?: components["schemas"]["Conflict"][];
             /** @description Events of the last 24h that should have an env and don't. Builds, merges and pushes don't count. */
             unmapped_24h: number;
             /** @description The latest of them per source and cluster, with the names of both. */
@@ -905,6 +911,13 @@ export interface components {
             webhook_churn?: components["schemas"]["WebhookChurn"][];
             /** @description Recent per-source mapping-template eval failures. */
             webhook_mapping_errors?: components["schemas"]["SourceError"][];
+        };
+        Conflict: {
+            env: string;
+            cluster: string;
+            service: string;
+            /** @description Such as HelmRelease shop/web. */
+            objects: string[];
         };
         Unheard: {
             /** @description Empty if the Alert doesn't name it. */
@@ -1145,6 +1158,10 @@ export interface components {
             workflow?: string;
             cluster?: string;
             object_kind?: string;
+            object_name?: string;
+            namespace?: string;
+            /** @description Number of a preview's pull request; * is any. Rules with it go before the others. */
+            change_request?: string;
             paths?: string[];
         };
         /** @description Fields a rule sets. Values are Go templates over the fact map. */
@@ -1220,6 +1237,8 @@ export interface components {
             cluster?: string;
             /** @description ArgoCD only. */
             project?: string;
+            /** @description Flux only. Number of a preview's pull request; * is any. */
+            change_request?: string;
         };
         /** @description Ingest allow/deny lists. Deny wins over allow; empty allow = allow all; empty deny = deny none. */
         ConfigScope: {
@@ -1274,9 +1293,8 @@ export interface components {
         ConfigRetention: {
             enabled: boolean;
             keep: string;
-            /** @description Glob (* and ?) of the short-lived envs. Always set, whether or not retention is enabled. */
-            ephemeral_env_pattern?: string;
-            ephemeral_keep?: string;
+            /** @description How long previews are kept. */
+            preview_keep?: string;
             interval?: string;
         };
         ConfigMetrics: {
@@ -1292,6 +1310,8 @@ export interface components {
             digest: components["schemas"]["ConfigDigest"];
             retention: components["schemas"]["ConfigRetention"];
             metrics: components["schemas"]["ConfigMetrics"];
+            /** @description Globs (* and ?) of the environments made for a pull request. The matrix, DORA, handoff and overdue leave them out. */
+            preview_envs: string[];
             /** @description Promotion order, first env to last. Empty: clients go by well-known names. */
             env_order: string[];
             overdue: {
@@ -2021,7 +2041,7 @@ export interface operations {
                 service?: string;
                 /** @description Scope facet OR-set (comma-separated). */
                 owner?: string;
-                /** @description Ordered comma-separated column list. Omitted => distinct non-ephemeral envs. */
+                /** @description Ordered comma-separated column list. Omitted => all that are no previews. */
                 envs?: string;
                 /** @description Point-in-time: reconstruct the grid as of this RFC3339 instant. Omitted => current state. */
                 at?: string;

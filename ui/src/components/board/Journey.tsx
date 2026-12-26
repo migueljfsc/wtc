@@ -1,7 +1,7 @@
 import type { components } from "@/api/schema";
 import { useHeat } from "@/lib/useHeat";
 import type { Change } from "@/lib/board";
-import { isEphemeral, orderEnvs } from "@/lib/envOrder";
+import { isPreview, orderEnvs } from "@/lib/envOrder";
 import { dateTime, duration, relativeTime } from "@/lib/format";
 import { step } from "@/lib/steps";
 import { cn } from "@/lib/utils";
@@ -40,13 +40,21 @@ function legs(report: WhereReport, change?: Pick<Change, "build" | "stages">, wa
   }
   const byEnv = new Map((report.envs ?? []).map((e) => [e.env, e]));
   const names = [...byEnv.keys()];
-  for (const env of [...orderEnvs(names.filter((e) => !isEphemeral(e))), ...names.filter(isEphemeral).sort()]) {
-    const { applied, intent, lag_ms: lag } = byEnv.get(env)!;
+  for (const env of [...orderEnvs(names.filter((e) => !isPreview(e))), ...names.filter(isPreview).sort()]) {
+    const { applied, intent, removed, lag_ms: lag } = byEnv.get(env)!;
     const now = change?.stages?.find((s) => s.env === env) ?? applied;
     if (!now) {
       out.push({
         key: env, label: `Merged for ${env}, not deployed`, state: "missing",
         ts: intent?.ts, url: intent?.url, notes: [],
+      });
+      continue;
+    }
+    if (removed) {
+      const after = applied ? Date.parse(removed.ts) - Date.parse(applied.ts) : -1;
+      out.push({
+        key: env, label: `Removed from ${env}`, state: "missing",
+        ts: removed.ts, notes: after >= 0 ? [`Deployed ${duration(after)} earlier`] : [],
       });
       continue;
     }

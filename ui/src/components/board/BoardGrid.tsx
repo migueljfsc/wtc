@@ -2,7 +2,7 @@ import { useState } from "react";
 import { Link } from "react-router-dom";
 import { AgePill } from "@/components/AgePill";
 import { cells, people, stagesOf, type Cell, type Group, type Row } from "@/lib/board";
-import { isEphemeral } from "@/lib/envOrder";
+import { isPreview } from "@/lib/envOrder";
 import { shortSha } from "@/lib/format";
 import { useHeat } from "@/lib/useHeat";
 import { useScopedLink } from "@/lib/useScopedLink";
@@ -78,7 +78,7 @@ function BoardRow({ row, columns, now, selected }: {
   // What prod ran before is history, so it stays quiet.
   const quiet = row.group === "replaced" || (row.group === "reached" && !row.running);
   const previews = stagesOf(change)
-    .filter((s) => isEphemeral(s.env!))
+    .filter((s) => isPreview(s.env!))
     .map((s) => (s.status === "failed" || s.status === "degraded" ? `failed in ${s.env}` : s.env));
   const by = people(change.actors);
   const name = change.services.join(", ") || change.title || shortSha(change.sha);

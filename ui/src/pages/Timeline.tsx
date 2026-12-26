@@ -14,7 +14,7 @@ import {
   useAlert, useCauses, useChangesets, useEventsInfinite, useFacets, useMatrix, useTimelineAlerts, useTimelineEvents,
   type EventFilters,
 } from "@/lib/queries";
-import { isEphemeral, orderEnvs } from "@/lib/envOrder";
+import { isPreview, orderEnvs } from "@/lib/envOrder";
 import { dateTime } from "@/lib/format";
 import { useScope, type RangePreset } from "@/lib/scope";
 import { windowEnd } from "@/lib/scopeParams";
@@ -77,7 +77,7 @@ export function Timeline() {
   const envs = useMemo(() => {
     const known = facets.data?.envs ?? [];
     const wanted = scope.env.split(",").filter(Boolean);
-    return orderEnvs(wanted.length > 0 ? wanted : known.filter((e) => !isEphemeral(e)));
+    return orderEnvs(wanted.length > 0 ? wanted : known.filter((e) => !isPreview(e)));
   }, [facets.data, scope.env]);
   const env = chooseEnv(envs, { picked: params.get("show") ?? undefined, alert: alert.data?.env });
 
@@ -87,7 +87,7 @@ export function Timeline() {
   // Waits for the alert, whose environment decides which one is shown.
   const ready = !!env && !(alertId && alert.isLoading);
   const deploys = useTimelineEvents({ ...lineScope, env }, ready);
-  const others = [...new Set([...envs, ...(facets.data?.envs ?? []).filter((e) => !isEphemeral(e))])].filter((e) => e !== env);
+  const others = [...new Set([...envs, ...(facets.data?.envs ?? []).filter((e) => !isPreview(e))])].filter((e) => e !== env);
   const elsewhere = useTimelineEvents(
     { ...lineScope, env: others.join(","), service: [...expanded].join(",") },
     ready && expanded.size > 0 && others.length > 0,

@@ -3,7 +3,7 @@ import { useFacets, useMatrix } from "@/lib/queries";
 import { useAggScope } from "@/lib/useAggScope";
 import { useScope } from "@/lib/scope";
 import { windowEnd } from "@/lib/scopeParams";
-import { isEphemeral, orderEnvs } from "@/lib/envOrder";
+import { isPreview, orderEnvs } from "@/lib/envOrder";
 import { diffTitle, isUnsure, splitRows } from "@/lib/versions";
 import { dateTime } from "@/lib/format";
 import { HeatKey } from "@/components/HeatKey";
@@ -16,11 +16,11 @@ export function Diff() {
   const agg = useAggScope(scope);
   const facets = useFacets();
   const allEnvs = useMemo(
-    () => orderEnvs((facets.data?.envs ?? []).filter((e) => !isEphemeral(e))),
+    () => orderEnvs((facets.data?.envs ?? []).filter((e) => !isPreview(e))),
     [facets.data],
   );
 
-  // Default selection = every non-ephemeral env, in promotion order. Once the
+  // Default selection = every env that lasts, in promotion order. Once the
   // user deselects, keep their choice (don't clobber on refetch).
   const [chosen, setChosen] = useState<string[] | null>(null);
   const selected = chosen ?? allEnvs;

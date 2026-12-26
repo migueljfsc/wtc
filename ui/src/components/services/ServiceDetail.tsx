@@ -6,7 +6,7 @@ import { Figures, Notice, SectionTitle } from "@/components/Page";
 import { DeliveryChart } from "@/components/services/DeliveryChart";
 import { VersionBars } from "@/components/VersionBars";
 import { changeRef, classify } from "@/lib/board";
-import { isEphemeral, orderEnvs, targetEnv } from "@/lib/envOrder";
+import { isPreview, orderEnvs, targetEnv } from "@/lib/envOrder";
 import { duration, relativeTime, shortSha } from "@/lib/format";
 import { useChangesets, useDORA, useFacets, useMatrix, useServiceAlerts, useServiceDeploys } from "@/lib/queries";
 import { serviceMetrics } from "@/lib/serviceMetrics";
@@ -40,9 +40,9 @@ function Aside({ title, children }: { title: string; children: React.ReactNode }
 export function ServiceDetail({ service, scope }: { service: string; scope: ServiceScope }) {
   const link = useScopedLink();
   const facets = useFacets();
-  // Envs shown = non-ephemeral, narrowed to the scope-bar env facet when set.
+  // Envs shown = those that last, narrowed to the scope-bar env facet when set.
   const lasting = useMemo(
-    () => orderEnvs((facets.data?.envs ?? []).filter((e) => !isEphemeral(e))),
+    () => orderEnvs((facets.data?.envs ?? []).filter((e) => !isPreview(e))),
     [facets.data],
   );
   const envs = useMemo(() => {

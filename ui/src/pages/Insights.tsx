@@ -7,7 +7,7 @@ import { useActivity, useDeployStats, useDORA } from "@/lib/queries";
 import { useAggScope } from "@/lib/useAggScope";
 import { useScope } from "@/lib/scope";
 import { windowEnd } from "@/lib/scopeParams";
-import { isEphemeral, orderEnvs, targetEnv } from "@/lib/envOrder";
+import { isPreview, orderEnvs, targetEnv } from "@/lib/envOrder";
 import { duration, pct } from "@/lib/format";
 
 const asPct = (f: number) => `${(f * 100).toFixed(1)}%`;
@@ -32,18 +32,18 @@ export function Insights() {
   const totals = useMemo(() => {
     const buckets = activity.data?.buckets ?? [];
     const events = buckets.reduce((n, b) => n + b.total, 0);
-    const envs = deploys.data?.envs ?? [];
+    const envs = (deploys.data?.envs ?? []).filter((e) => !isPreview(e.env)); // which have a line of their own
     const deployTotal = envs.reduce((n, e) => n + e.total, 0);
     const deployFailed = envs.reduce((n, e) => n + e.failed, 0);
     return { events, deployTotal, deployFailed };
   }, [activity.data, deploys.data]);
 
   // Lead time is per-env; the headline uses prod (else the last stage)
-  // among the non-ephemeral envs that reported lead time.
+  // among the envs that last that reported lead time.
   const lead = useMemo(() => {
     const groups = dora.data?.lead_time ?? [];
     const byEnv = new Map(groups.map((g) => [g.env, g.median_seconds]));
-    const ordered = orderEnvs(groups.map((g) => g.env).filter((e) => !isEphemeral(e)));
+    const ordered = orderEnvs(groups.map((g) => g.env).filter((e) => !isPreview(e)));
     const prodEnv = targetEnv(ordered);
     return { byEnv, prodEnv, toProd: prodEnv ? byEnv.get(prodEnv) : undefined };
   }, [dora.data]);
@@ -52,7 +52,7 @@ export function Insights() {
   const doraEnvs = useMemo(() => {
     const byKey = new Map((dora.data?.by_env ?? []).map((g) => [g.key, g]));
     const keys = [...byKey.keys()];
-    return [...orderEnvs(keys.filter((k) => !isEphemeral(k))), ...keys.filter(isEphemeral).sort()].map(
+    return [...orderEnvs(keys.filter((k) => !isPreview(k))), ...keys.filter(isPreview).sort()].map(
       (k) => byKey.get(k)!,
     );
   }, [dora.data]);

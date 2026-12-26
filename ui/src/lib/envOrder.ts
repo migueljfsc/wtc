@@ -1,6 +1,6 @@
 // Envs sort in promotion order: the server's env_order when it has one, else
 // well-known stage names (dev → … → prod). The rest follow alphabetically.
-// Ephemeral envs are set apart by the server's own pattern.
+// Previews are set apart by the server's own preview_envs.
 const WELL_KNOWN = [
   "dev", "development", "test", "tst", "testing", "qa", "int", "integration",
   "stage", "staging", "stg", "preprod", "pre-prod", "uat", "acc", "acceptance", "canary",
@@ -42,20 +42,20 @@ export function targetEnv(envs: string[]): string | undefined {
   return listed ?? last((e) => /^prod(uction)?$/i.test(e)) ?? last((e) => /^(prod|prd$|live$)/i.test(e)) ?? last(isStage) ?? last(() => true);
 }
 
-/** The server's default retention.ephemeral_env_pattern. */
-export const DEFAULT_EPHEMERAL = "pr-*";
-let ephemeral = globToRegExp(DEFAULT_EPHEMERAL);
+/** The server's default preview_envs: environments made for a pull request. */
+export const DEFAULT_PREVIEWS = ["pr-*", "mr-*", "preview-*", "review-*", "review/*"];
+let previews = DEFAULT_PREVIEWS.map(globToRegExp);
 
 function globToRegExp(glob: string): RegExp {
   const literal = glob.replace(/[.+^${}()|[\]\\]/g, "\\$&");
   return new RegExp(`^${literal.replaceAll("*", ".*").replaceAll("?", ".")}$`);
 }
 
-/** Use the pattern the server is configured with. */
-export function setEphemeralPattern(glob: string) {
-  ephemeral = globToRegExp(glob);
+/** Use the globs the server is configured with. */
+export function setPreviewEnvs(globs: string[]) {
+  previews = globs.map(globToRegExp);
 }
 
-export function isEphemeral(env: string): boolean {
-  return ephemeral.test(env);
+export function isPreview(env: string): boolean {
+  return previews.some((p) => p.test(env));
 }

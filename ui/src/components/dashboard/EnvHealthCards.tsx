@@ -1,7 +1,7 @@
 import type { components } from "@/api/schema";
 import { AgePill } from "@/components/AgePill";
 import { Notice } from "@/components/Page";
-import { isEphemeral, orderEnvs, targetEnv } from "@/lib/envOrder";
+import { isPreview, orderEnvs, targetEnv } from "@/lib/envOrder";
 import { pct, relativeTime } from "@/lib/format";
 import { statusLabel } from "@/lib/status";
 import { cn } from "@/lib/utils";
@@ -34,8 +34,8 @@ function EnvBand({ env, target }: { env: EnvDeployStats; target: boolean }) {
 /** Lasting envs in promotion order, prod emphasised; previews in one line. */
 export function EnvHealthCards({ data }: { data: DeployStats }) {
   const byEnv = new Map(data.envs.map((e) => [e.env, e]));
-  const lasting = orderEnvs(data.envs.map((e) => e.env).filter((e) => !isEphemeral(e)));
-  const previews = data.envs.filter((e) => isEphemeral(e.env));
+  const lasting = orderEnvs(data.envs.map((e) => e.env).filter((e) => !isPreview(e)));
+  const previews = data.envs.filter((e) => isPreview(e.env));
   if (data.envs.length === 0) {
     return <Notice>No deploys match. Try a longer time range or fewer filters.</Notice>;
   }

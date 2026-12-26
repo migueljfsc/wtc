@@ -9,7 +9,7 @@ import { ScopeBar } from "@/components/ScopeBar";
 import { useTheme } from "@/components/ThemeProvider";
 import { useAuth } from "@/auth/AuthProvider";
 import { config } from "@/lib/config";
-import { DEFAULT_EPHEMERAL, setEnvOrder, setEphemeralPattern } from "@/lib/envOrder";
+import { DEFAULT_PREVIEWS, setEnvOrder, setPreviewEnvs } from "@/lib/envOrder";
 import { pageFilters } from "@/lib/pageFilters";
 import { useConfig, useFacets } from "@/lib/queries";
 import { useLiveUpdates } from "@/lib/useLiveUpdates";
@@ -50,9 +50,9 @@ export function AppShell() {
   // Pages sort envs with these, so they start over in the rare case that they
   // differ from the defaults the pages first rendered with.
   const cfg = useConfig().data;
-  const ephemeral = cfg?.retention.ephemeral_env_pattern || DEFAULT_EPHEMERAL;
+  const previews = cfg?.preview_envs ?? DEFAULT_PREVIEWS;
   const envOrder = cfg?.env_order ?? []; // an older server sends none
-  setEphemeralPattern(ephemeral);
+  setPreviewEnvs(previews);
   setEnvOrder(envOrder);
   const link = useScopedLink();
   const page = pageFilters(pathname);
@@ -135,7 +135,7 @@ export function AppShell() {
       </header>
       {page && !fresh && <ScopeBar page={page} />}
       <main className="flex-1 px-4 pt-4 pb-12 sm:px-6">
-        {page && fresh ? <FirstSource /> : <Outlet key={[ephemeral, ...envOrder].join(" ")} />}
+        {page && fresh ? <FirstSource /> : <Outlet key={[...previews, "", ...envOrder].join(" ")} />}
       </main>
       {finding && <FindDialog pages={FINDABLE} onClose={() => setFinding(false)} />}
     </div>
