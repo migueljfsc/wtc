@@ -7,11 +7,13 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
 
 	"github.com/migueljfsc/wtc/internal/model"
+	"github.com/migueljfsc/wtc/internal/normalize"
 	"github.com/migueljfsc/wtc/internal/query"
 	"github.com/migueljfsc/wtc/internal/server"
 	"github.com/migueljfsc/wtc/internal/store"
@@ -247,5 +249,66 @@ func TestShowListsWhatADeployBrought(t *testing.T) {
 	r.Brought.Back = true
 	if out := show(); !strings.Contains(out, "Taken out, because") || strings.Contains(out, "New in it") {
 		t.Errorf("going back:\n%s", out)
+	}
+}
+
+// Rules in git are tried on the stored events before they are merged.
+func TestConfigCheck(t *testing.T) {
+	run, st := cliWithStore(t)
+	at := time.Now().UTC().Add(-time.Minute)
+	for i, repo := range []string{"acme/shop-frontend", "acme/shop-frontend", "acme/api"} {
+		ev := &model.Event{
+			ID: model.NewID(), TS: at, IngestedAt: at, Source: model.SourceGitHub, Kind: model.KindBuild,
+			Status: model.StatusSucceeded, Title: "CI #" + strconv.Itoa(i), DedupKey: strconv.Itoa(i),
+		}
+		engine, err := normalize.NewEngine([]normalize.Rule{{Set: normalize.RuleSet{Service: `{{ trimPrefix .Repo "acme/" }}`}}})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := engine.Apply(ev, normalize.Facts{Source: "github", Repo: repo}); err != nil {
+			t.Fatal(err)
+		}
+		if _, _, err := st.Ingest(t.Context(), ev); err != nil {
+			t.Fatal(err)
+		}
+	}
+	file := filepath.Join(t.TempDir(), "values.yaml")
+	check := func(rules string, args ...string) string {
+		t.Helper()
+		if err := os.WriteFile(file, []byte("config:\n  rules:\n"+rules), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		out, err := run(append([]string{"config", "check", file}, args...)...)
+		if err != nil {
+			t.Fatalf("%v\n%s", err, out)
+		}
+		return strings.Join(strings.Fields(out), " ")
+	}
+	const byRepo = "    - set: { service: '{{ trimPrefix .Repo \"acme/\" }}' }\n"
+	const alias = "    - { match: { repo: acme/shop-frontend }, set: { service: shop } }\n"
+	if got := check(byRepo); got != "These rules would change none of the 3 stored events that rules can say something about." {
+		t.Error(got)
+	}
+	got := check(alias + byRepo)
+	for _, want := range []string{"These rules would change 2 of the 3 stored events", "EVENTS FIELD NOW THEN FOR EXAMPLE", "2 service shop-frontend shop CI #0"} {
+		if !strings.Contains(got, want) {
+			t.Errorf("no %q in %s", want, got)
+		}
+	}
+	if strings.Contains(got, "portal") {
+		t.Error(got)
+	}
+	if got := check(alias+byRepo, "--json"); !strings.Contains(got, `"changed": 2`) {
+		t.Error(got)
+	}
+
+	// Rules that were saved in the portal go before the file's.
+	if err := st.SetConfigOverride(t.Context(), "rules", "[]"); err != nil {
+		t.Fatal(err)
+	}
+	ts := httptest.NewServer(server.New(st, server.Options{Tokens: []string{"t"}}, slog.New(slog.DiscardHandler)).Handler())
+	t.Cleanup(ts.Close)
+	if got := check(alias, "--server", ts.URL); !strings.Contains(got, "saved in the portal") {
+		t.Error(got)
 	}
 }

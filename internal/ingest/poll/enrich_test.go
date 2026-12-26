@@ -48,10 +48,11 @@ func TestEnrichReadsAChangeOnce(t *testing.T) {
 		if lists != wantLists || files != wantFiles {
 			t.Errorf("%s: %d lists and %d files, want %d and %d", what, lists, files, wantLists, wantFiles)
 		}
-		if ef.Event.Payload != wantPayload {
-			t.Errorf("%s: %s", what, ef.Event.Payload)
+		var got model.Event
+		if err := got.SetImageBumps(ef.Facts.ImageBumps); err != nil || got.Payload != wantPayload {
+			t.Errorf("%s: %s, %v", what, got.Payload, err)
 		}
-		if wantPayload == want && (len(ef.Facts.Paths) != 1 || len(ef.Facts.Named) != 1) {
+		if wantPayload == want && len(ef.Facts.Paths) != 1 {
 			t.Errorf("%s: %+v", what, ef.Facts)
 		}
 	}

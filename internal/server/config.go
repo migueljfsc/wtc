@@ -29,6 +29,8 @@ type ConfigResponse struct {
 	RulesOverridden         bool                  `json:"rules_overridden"`
 	TagPatternsOverridden   bool                  `json:"tag_patterns_overridden"`
 	ImagePatternsOverridden bool                  `json:"image_patterns_overridden"`
+	// Relabelling is true while stored events still have the labels of other rules.
+	Relabelling bool `json:"relabelling"`
 }
 
 // loadConfigOverrides applies any DB-stored rules and patterns over the YAML
@@ -118,6 +120,7 @@ func (s *Server) snapshotConfig() ConfigResponse {
 		RulesOverridden:         s.rulesFromDB,
 		TagPatternsOverridden:   s.tagsFromDB,
 		ImagePatternsOverridden: s.imagesFromDB,
+		Relabelling:             s.relabelling.Load() > 0,
 	}
 }
 
@@ -125,9 +128,9 @@ func (s *Server) handleConfig(w http.ResponseWriter, _ *http.Request) {
 	s.writeJSON(w, http.StatusOK, s.snapshotConfig())
 }
 
-// handlePutRules validates, persists and hot-reloads a new rule set. A rule
-// that fails to compile (bad glob/template) is rejected with 400 and nothing
-// changes.
+// handlePutRules validates, persists and hot-reloads a new rule set, for stored events
+// as well. A rule that fails to compile (bad glob/template) is rejected with 400 and
+// nothing changes.
 func (s *Server) handlePutRules(w http.ResponseWriter, r *http.Request) {
 	var body struct {
 		Rules []normalize.Rule `json:"rules"`
@@ -214,6 +217,9 @@ func (s *Server) changeConfig(w http.ResponseWriter, key string, persist, apply 
 	if err != nil {
 		s.configFailed(w, key, err)
 		return
+	}
+	if key == cfgKeyRules {
+		s.relabelStored()
 	}
 	s.writeJSON(w, http.StatusOK, s.snapshotConfig())
 }

@@ -138,10 +138,13 @@ func serve(cfg *config.Config, st *store.Store, log *slog.Logger) error {
 		}
 	}
 	startPollers(ctx, cfg, st, opts.Engine, opts.Images, opts.Polls, log)
-	startJobs(ctx, cfg, st, log)
+	go func() {
+		api.Relabel(ctx)
+		startJobs(ctx, cfg, st, log) // retention goes by the environment
+	}()
 
 	main := newHTTPServer(cfg.Server.Listen, api.Handler())
-	main.RegisterOnShutdown(api.CloseStreams)
+	main.RegisterOnShutdown(api.Stop)
 	servers := []*http.Server{main}
 	log.Info("wtc serve listening", "addr", cfg.Server.Listen, "version", version)
 

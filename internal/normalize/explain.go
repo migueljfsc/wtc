@@ -9,15 +9,18 @@ import (
 	"github.com/migueljfsc/wtc/internal/model"
 )
 
-// Backs `wtc explain`: which rule set each inferred field of an event. The
-// engine matches ingest-time Facts, which are not reconstructible from stored
-// payloads — so Apply persists them (plus the pre-rules field snapshot) on
-// the event, and Explain replays the CURRENT rules over that record with a
-// first-writer-wins trace.
+// Backs `wtc explain`: which rule set each inferred field of an event. The rules match
+// ingest-time Facts, which are not reconstructible from stored payloads — so Apply
+// persists them on the event, and Explain replays the CURRENT rules over that record
+// with a first-writer-wins trace.
 
 // ruleFields are the event fields rules may set, in report order. Must stay
 // in sync with the set-map in NewEngine and fieldEmpty/setField.
 var ruleFields = []string{"env", "cluster", "namespace", "service", "kind", "actor"}
+
+// recorded are the fields that the record tells the origin of: the owner follows from
+// the service.
+var recorded = append(slices.Clone(ruleFields), "owner")
 
 // factsRecord is the JSON stored in events.facts: the rule facts the parsers
 // derived, plus the fields the normalizer had already set BEFORE rules ran —
@@ -26,22 +29,37 @@ var ruleFields = []string{"env", "cluster", "namespace", "service", "kind", "act
 type factsRecord struct {
 	Facts  Facts             `json:"facts"`
 	Preset map[string]string `json:"preset,omitempty"`
+	// Filled are the fields that were empty until then. What is neither here nor in
+	// Preset comes from an earlier delivery about the same change.
+	Filled []string `json:"filled,omitempty"`
 }
 
-// EncodeFactsRecord serializes facts + preset for the events.facts column.
-func EncodeFactsRecord(f Facts, preset map[string]string) string {
-	b, err := json.Marshal(factsRecord{Facts: f, Preset: preset})
+func (r factsRecord) String() string {
+	b, err := json.Marshal(r)
 	if err != nil {
 		return "" // cannot happen for these types; never block ingest over it
 	}
 	return string(b)
 }
 
-// DecodeFactsRecord parses an events.facts value.
-func DecodeFactsRecord(s string) (Facts, map[string]string, error) {
+func decodeRecord(s string) (factsRecord, error) {
 	var r factsRecord
 	if err := json.Unmarshal([]byte(s), &r); err != nil {
-		return Facts{}, nil, fmt.Errorf("decode facts record: %w", err)
+		return r, fmt.Errorf("decode facts record: %w", err)
+	}
+	return r, nil
+}
+
+// EncodeFactsRecord serializes facts + preset for the events.facts column.
+func EncodeFactsRecord(f Facts, preset map[string]string) string {
+	return factsRecord{Facts: f, Preset: preset}.String()
+}
+
+// DecodeFactsRecord parses an events.facts value.
+func DecodeFactsRecord(s string) (Facts, map[string]string, error) {
+	r, err := decodeRecord(s)
+	if err != nil {
+		return Facts{}, nil, err
 	}
 	if r.Preset == nil {
 		r.Preset = map[string]string{}
@@ -61,6 +79,17 @@ func presetFields(ev *model.Event) map[string]string {
 	return m
 }
 
+// filled lists the fields that got their value between before and after.
+func filled(before, after model.Event) []string {
+	var out []string
+	for _, field := range recorded {
+		if FieldValue(&before, field) == "" && FieldValue(&after, field) != "" {
+			out = append(out, field)
+		}
+	}
+	return out
+}
+
 // FieldValue reads a rule-settable field off an event by name. Exported for
 // the explain endpoint's drift check (stored row vs current-rules replay).
 func FieldValue(ev *model.Event, field string) string {
@@ -77,6 +106,8 @@ func FieldValue(ev *model.Event, field string) string {
 		return string(ev.Kind)
 	case "actor":
 		return ev.Actor
+	case "owner":
+		return ev.Owner
 	}
 	return ""
 }
@@ -131,37 +162,6 @@ func (e *Engine) Explain(f Facts, preset map[string]string) ([]FieldTrace, error
 		out = append(out, FieldTrace{Field: field, Origin: "unmatched"})
 	}
 	return out, nil
-}
-
-// Services are the services that the current rules file a stored event under. Without
-// its facts it's what is stored.
-func (e *Engine) Services(ev model.Event) ([]string, error) {
-	now := ev
-	if ev.Facts != "" {
-		facts, preset, err := DecodeFactsRecord(ev.Facts)
-		if err != nil {
-			return nil, err
-		}
-		now = model.Event{Repo: ev.Repo, Title: ev.Title}
-		for field, v := range preset {
-			setField(&now, field, v)
-		}
-		if err := e.Apply(&now, facts); err != nil {
-			return nil, err
-		}
-	}
-	var out []string
-	for _, p := range append(slices.Clone(now.Places), now.Place()) {
-		if p.Service != "" && !slices.Contains(out, p.Service) {
-			out = append(out, p.Service)
-		}
-	}
-	return out, nil
-}
-
-// Explain on the holder runs the current engine (DB overrides included).
-func (h *EngineHolder) Explain(f Facts, preset map[string]string) ([]FieldTrace, error) {
-	return h.p.Load().Explain(f, preset)
 }
 
 // renderMatch renders a rule's match block compactly for trace output, e.g.

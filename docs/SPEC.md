@@ -42,7 +42,7 @@ CREATE INDEX idx_events_places_ts  ON events(ts, kind) WHERE places IS NOT NULL;
 
 Full-text search: FTS5 external-content table over `(title, service, actor, artifact)` maintained by triggers, plus a substring match on the facet columns `ref/env/cluster/repo/owner` and on `places` (so a query also matches a sha, environment, cluster, repo or owning team); backs `wtc log -q <text>`.
 
-Upsert rule: `INSERT ... ON CONFLICT(dedup_key) DO UPDATE` — only when the incoming status **strictly outranks** the stored one (`unknown < started < succeeded|failed < degraded`; equal rank never overwrites, so a stale terminal replay cannot flip `succeeded↔failed` or move `ts` backward). `degraded` (argocd on-health-degraded) outranks the terminal pair by design: a health regression is observed AFTER the sync operation's row already completed and must win the upsert; a fix arrives as a new revision (or a retry — a new operation, hence a new row), so recovery stays visible. On update: `status`, `ts`, `title` always; `duration_ms`, `payload`, `url`, and identity fields (`env`, `cluster`, `namespace`, `service`, `repo`, `actor`, `ref`, `artifact`) follow **non-empty-wins merge** — a later event enriches the row but never blanks what an earlier event recorded. `kind` and `source` are set by the first event and never updated by an upsert (what a Flux Kustomization changed can arrive after its outcome, or make a `deploy` a `reconcile`; that is an amendment of the row). One exception at equal rank: if the status is the same and the row has neither a payload nor places yet, a repeat fills in both and the empty identity fields (webhook first, then the poller with the PR's files); nothing already set changes.
+Upsert rule: `INSERT ... ON CONFLICT(dedup_key) DO UPDATE` — only when the incoming status **strictly outranks** the stored one (`unknown < started < succeeded|failed < degraded`; equal rank never overwrites, so a stale terminal replay cannot flip `succeeded↔failed` or move `ts` backward). `degraded` (argocd on-health-degraded) outranks the terminal pair by design: a health regression is observed AFTER the sync operation's row already completed and must win the upsert; a fix arrives as a new revision (or a retry — a new operation, hence a new row), so recovery stays visible. On update: `status`, `ts`, `title` always; `duration_ms`, `payload`, `url`, and identity fields (`env`, `cluster`, `namespace`, `service`, `repo`, `actor`, `ref`, `artifact`) follow **non-empty-wins merge** — a later event enriches the row but never blanks what an earlier event recorded. `kind` and `source` are set by the first event and never updated by an upsert (what a Flux Kustomization changed can arrive after its outcome, or make a `deploy` a `reconcile`; that is an amendment of the row). One exception at equal rank: a repeat with the same status fills in the empty fields, and if it knows more about the changed files than the row (webhook first, then the poller with the PR's files), its labels win over those made from the repo alone. Rules that change later label the row again (§3).
 
 ### kind semantics
 
@@ -189,7 +189,9 @@ Runs after each source-specific parser produces a partially-filled Event plus a 
 - A preview says which pull request it is made of (`change_request`; Flux: the annotation `event.toolkit.fluxcd.io/change_request`). The rules that match `change_request` go first for it, and without an env from them it gets `pr-<number>`: it runs in the cluster of an env that lasts, whose rule would take it for one of its deploys.
 - `set` values support minimal Go templates over the fact map: `trimPrefix`, `trimSuffix`, `lower`, `regexReplace`.
 - Truncated path lists (GitHub cap) ⇒ path-based matches are skipped for that event, not treated as non-matching; event lands with `env=""` and is counted by `doctor`.
-- After rules: redaction pass over `title` and `payload`.
+- After rules: redaction pass over `title` and `payload`, also if a rule failed.
+- A key that a rule doesn't have is an error, as a rule without its condition matches everything.
+- **Rules go for stored events as well.** An event keeps the fact map (redacted, without anything a rule made of it) and which of its fields were empty before the rules, so the same function can label it again. That happens after rules are saved or reset, and at every start of the server, for rules that changed in the config file. What the source or an earlier delivery said itself stays, and so does the owner of an event whose service stays. If a rule fails for an event, the event stays as it is. Nothing is sent to notification sinks or the live stream. Events without facts (generic, record, wrap) never change.
 
 ## 4. HTTP surface
 
@@ -226,7 +228,8 @@ GET /api/v1/facets                                          # distinct source/en
 GET /api/v1/matrix?envs=dev,staging,prod                    # services × envs current-deploy grid (portal diff view)
 GET    /api/v1/stream            # SSE: newly-stored events pushed live (text/event-stream; consume with fetch)
 GET    /api/v1/config            # effective rules + tag_patterns (+ overridden flags)
-PUT    /api/v1/config/rules          # replace rules; validated, persisted (DB), hot-reloaded — no restart
+PUT    /api/v1/config/rules          # replace rules; validated, persisted (DB), hot-reloaded — no restart; stored events follow
+POST   /api/v1/config/rules/preview  # what a rule set would change about the stored events; saves nothing
 DELETE /api/v1/config/rules          # drop the override; revert to the YAML baseline
 PUT    /api/v1/config/tag_patterns   # same, for tag_patterns
 DELETE /api/v1/config/tag_patterns
@@ -243,7 +246,8 @@ off by default (`server.cors.allowed_origins`, §2).
 portal. Edits are validated (compiled), persisted to a `config_overrides` DB
 table, and hot-reloaded by atomically swapping the engine/resolver — every
 ingest path (webhook handlers + poller) re-routes at once, no restart, and it
-works when `wtc.yaml` is mounted read-only. Precedence: a DB override wins over
+works when `wtc.yaml` is mounted read-only. New rules go for stored events as well (§3);
+`relabelling` in `GET /api/v1/config` is true until they are through. Precedence: a DB override wins over
 the YAML value; deleting it reverts to the YAML baseline. The YAML remains the
 source for everything else (server/auth/sources). Tokens are NOT UI-editable in
 v1 (they bootstrap auth; the RBAC non-goal stands).
@@ -264,6 +268,8 @@ wtc handoff [--since 7d] [--json]
 wtc record --kind K --env E --service S --title "..." [--ref R] [--artifact A] [--status S] [--ts T]
 wtc wrap [--env E] [--service S] -- <command...>
 wtc doctor [--json]
+wtc config [--json]             # the server's effective configuration, secrets masked
+wtc config check <file> [--json]   # what the rules in a config or Helm values file would change about the stored events
 wtc completion bash|zsh|fish|powershell   # Tab also completes the ledger's names
 ```
 
@@ -316,7 +322,7 @@ Per source: last event age and 24h counts, including sources that are set up and
 
 **Poller — primary ingest when wtc has no public endpoint.** Every `poll_interval`, for each configured repo: list workflow runs, merged PRs, and default-branch commits since the per-repo high-water mark (persisted in the DB); normalize through the same parsers and rules pipeline as webhooks. Idempotent via dedup_key, so poller and webhooks can run simultaneously — the poller doubles as the webhook-loss sweeper. First run backfills a bounded window (default 24h).
 
-**Requests.** A listing that fit on one page is asked for with its ETag once its events are stored; GitHub answers 304 while nothing changed and doesn't count that. New rules or `image_patterns`, a different start time and unread PR files make it a full request again. On 429, a rate-limit 403 or 401 the sweep ends, nothing is asked until the time that the reply gives (`Retry-After`, or the reset of the limit; else 1 minute, doubling, 1 hour at most), and the next sweep begins with the repo that it stopped at. Other 403s, 404, 410 and 451 are asked again after 10 minutes. The same goes for GitLab, except for the ETags.
+**Requests.** A listing that fit on one page is asked for with its ETag once its events are stored; GitHub answers 304 while nothing changed and doesn't count that. New `image_patterns`, a different start time and unread PR files make it a full request again. New rules don't, as they work on the stored events (§3). On 429, a rate-limit 403 or 401 the sweep ends, nothing is asked until the time that the reply gives (`Retry-After`, or the reset of the limit; else 1 minute, doubling, 1 hour at most), and the next sweep begins with the repo that it stopped at. Other 403s, 404, 410 and 451 are asked again after 10 minutes. The same goes for GitLab, except for the ETags.
 
 **PR-diff enrichment.** On merged PRs: fetch changed files, extract image versions from YAML (`newTag`, `tag`, `digest`, and `image` if its name fits the service) and from what `image_patterns` describes, store old→new tags in payload. For a `path`, the file is fetched at the head commit of the PR and compared with itself before the diff, so that every tag has the env and service that the file names; those go before the rules. If that fails, the bump is kept without a version, which reads as "unknown". The rules also run for each of those files alone, and their env and service are stored with the tag, since one PR can change several of both. This creates the tag↔manifest-revision link that `where` step 2/3 depends on. Diffs and files beyond the matched values are not stored. What a PR did is kept in memory while sweeps still return it, so its files are fetched once.
 

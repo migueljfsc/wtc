@@ -8,7 +8,6 @@ import (
 	"strings"
 	"time"
 
-	"github.com/migueljfsc/wtc/internal/ingest/enrich"
 	"github.com/migueljfsc/wtc/internal/model"
 	"github.com/migueljfsc/wtc/internal/normalize"
 	"github.com/migueljfsc/wtc/internal/store"
@@ -451,7 +450,7 @@ func intentSha(e model.Event, tags *normalize.TagResolver) string {
 
 // bumpedTags lists the image tags a merge or push payload introduces.
 func bumpedTags(payload string) []string {
-	bumps := enrich.Recorded(&model.Event{Payload: payload})
+	bumps := (&model.Event{Payload: payload}).ImageBumps()
 	tags := make([]string, 0, len(bumps))
 	for _, b := range bumps {
 		if b.New != "" { // of a file that couldn't be understood

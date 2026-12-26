@@ -1,41 +1,42 @@
 package normalize
 
 import (
+	"sync"
 	"sync/atomic"
-
-	"github.com/migueljfsc/wtc/internal/model"
 )
 
-// EngineHolder wraps an Engine behind an atomic pointer so the rules can be
-// hot-reloaded without restarting. Apply always runs the current engine;
-// Swap installs a rebuilt one. Safe for concurrent Apply + Swap — every ingest
-// path (webhook handlers + poller) holds the same holder, so an edit re-routes
-// all of them at once.
+// EngineHolder holds the rules in use, so that they can change without a restart. Every
+// ingest path (webhook handlers + poller) holds the same one, so an edit re-routes all of
+// them at once.
 type EngineHolder struct {
-	p atomic.Pointer[Engine]
+	mu sync.RWMutex
+	e  *Engine
 }
 
-func NewEngineHolder(e *Engine) *EngineHolder {
-	h := &EngineHolder{}
-	h.p.Store(e)
-	return h
-}
+func NewEngineHolder(e *Engine) *EngineHolder { return &EngineHolder{e: e} }
 
-// Apply runs the current engine's rules against ev given facts.
-func (h *EngineHolder) Apply(ev *model.Event, f Facts) error {
-	return h.p.Load().Apply(ev, f)
-}
-
-// Infer runs the current engine's rules against ev without recording anything.
-func (h *EngineHolder) Infer(ev *model.Event, f Facts) error {
-	return h.p.Load().Infer(ev, f)
+// Use calls fn with the current engine, which stays the current one until fn returns.
+// Ingest applies the rules and stores the event in one go.
+func (h *EngineHolder) Use(fn func(*Engine) error) error {
+	h.mu.RLock()
+	defer h.mu.RUnlock()
+	return fn(h.e)
 }
 
 // Load returns the current engine.
-func (h *EngineHolder) Load() *Engine { return h.p.Load() }
+func (h *EngineHolder) Load() *Engine {
+	h.mu.RLock()
+	defer h.mu.RUnlock()
+	return h.e
+}
 
-// Swap installs a newly-built engine as the current one.
-func (h *EngineHolder) Swap(e *Engine) { h.p.Store(e) }
+// Swap installs a newly-built engine as the current one, once every Use of the last one
+// has returned: whatever comes from the old rules is stored by then.
+func (h *EngineHolder) Swap(e *Engine) {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	h.e = e
+}
 
 // TagResolverHolder is the tag→sha resolver equivalent of EngineHolder.
 type TagResolverHolder struct {

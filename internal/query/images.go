@@ -10,7 +10,6 @@ import (
 	"strings"
 	"time"
 
-	"github.com/migueljfsc/wtc/internal/ingest/enrich"
 	"github.com/migueljfsc/wtc/internal/model"
 	"github.com/migueljfsc/wtc/internal/normalize"
 	"github.com/migueljfsc/wtc/internal/store"
@@ -191,8 +190,8 @@ func (i *images) find(d model.Event) image {
 
 	bumps := i.relevant(d.Service)
 	next := sort.Search(len(bumps), func(n int) bool { return bumps[n][0].event.TS.After(at) })
-	introduced := func(c enrich.ImageBump) string { return c.New }
-	replaced := func(c enrich.ImageBump) string { return c.Old }
+	introduced := func(c model.ImageBump) string { return c.New }
+	replaced := func(c model.ImageBump) string { return c.Old }
 	if tag, b := nearest(slices.Backward(bumps[:next]), d, repo, introduced, replaced); tag != "" {
 		return image{tag, b.TS, b.Ref}
 	}
@@ -203,7 +202,7 @@ func (i *images) find(d model.Event) image {
 // nearest goes through merges and pushes until one sets a tag for the deploy's service
 // and environment. It returns the tag on the near side of it, "" when another one may
 // have come between.
-func nearest(bumps iter.Seq2[int, []*bumped], d model.Event, repo string, near, far func(enrich.ImageBump) string) (string, *model.Event) {
+func nearest(bumps iter.Seq2[int, []*bumped], d model.Event, repo string, near, far func(model.ImageBump) string) (string, *model.Event) {
 	others := set{} // tags that something with another name moved on to or from
 	for _, parts := range bumps {
 		// What is set for exactly this place counts, whatever else came with it: an

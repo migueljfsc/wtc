@@ -4,7 +4,6 @@ import (
 	"encoding/json"
 	"strings"
 
-	"github.com/migueljfsc/wtc/internal/ingest/enrich"
 	"github.com/migueljfsc/wtc/internal/model"
 	"github.com/migueljfsc/wtc/internal/normalize"
 )
@@ -15,14 +14,14 @@ type bumped struct {
 	event *model.Event
 	place place
 	sure  bool // the place comes from the changed files, not from the event
-	tags  []enrich.ImageBump
+	tags  []model.ImageBump
 	read  bool // tags are filled
 }
 
 // changes are the tags set there, read when they are first asked for.
-func (b *bumped) changes() []enrich.ImageBump {
+func (b *bumped) changes() []model.ImageBump {
 	if !b.read {
-		b.tags, b.read = enrich.Recorded(b.event), true
+		b.tags, b.read = b.event.ImageBumps(), true
 	}
 	return b.tags
 }
@@ -38,7 +37,7 @@ func bumpedPlaces(e *model.Event) []*bumped {
 	if !hasPlaces(e) {
 		return whole
 	}
-	changes := enrich.Recorded(e)
+	changes := e.ImageBumps()
 	if len(changes) == 0 {
 		return whole
 	}

@@ -14,7 +14,7 @@ var digestA, digestB = "sha256:" + strings.Repeat("a", 64), "sha256:" + strings.
 const shortA, shortB = "sha256:aaaaaaaaaaaa", "sha256:bbbbbbbbbbbb"
 
 // say writes changes as "image old>new", the way the table below wants them.
-func say(bumps []ImageBump) string {
+func say(bumps []model.ImageBump) string {
 	var out []string
 	for _, b := range bumps {
 		out = append(out, strings.TrimSpace(fmt.Sprintf("%s %s>%s", b.Image, b.Old, b.New)))
@@ -156,7 +156,7 @@ func TestPlaceKeepsTheServicesImages(t *testing.T) {
 		if err := Apply(&ef, Change{Files: []File{{c.dir + "k.yaml", "+" + c.line}}}, nil); err != nil {
 			t.Fatal(err)
 		}
-		if err := Place(normalize.NewEngineHolder(engine), ef); err != nil {
+		if err := engine.Apply(ef.Event, ef.Facts); err != nil {
 			t.Fatal(err)
 		}
 		if got := ef.Event.Payload != ""; got != c.want {

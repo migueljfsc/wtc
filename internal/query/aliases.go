@@ -12,8 +12,7 @@ import (
 	"github.com/migueljfsc/wtc/internal/store"
 )
 
-// aliasSample is how many of a repo's latest builds and merges tell what the rules call
-// it.
+// aliasSample is how many of a repo's latest builds and merges tell what it is called.
 const aliasSample = 20
 
 // inRepos are the kinds of events that name a repo and its service.
@@ -23,9 +22,7 @@ var inRepos = []model.Kind{model.KindBuild, model.KindMerge, model.KindPush}
 // and merges have another, which keeps wtc from telling that they belong together. The
 // commits of the deploys lead to the repo. It counts only where one name stands against
 // one: a repo can also hold the manifests of many services.
-//
-// The names in the repo are those that the rules give today, whatever is stored.
-func Aliases(ctx context.Context, st *store.Store, tags *normalize.TagResolver, engine *normalize.Engine, previews model.Previews) ([]store.Alias, error) {
+func Aliases(ctx context.Context, st *store.Store, tags *normalize.TagResolver, previews model.Previews) ([]store.Alias, error) {
 	grid, err := st.Matrix(ctx, nil, time.Time{}, store.AggScope{}, previews)
 	if err != nil {
 		return nil, err
@@ -58,11 +55,7 @@ func Aliases(ctx context.Context, st *store.Store, tags *normalize.TagResolver, 
 			return nil, err
 		}
 		for _, e := range events {
-			names, err := engine.Services(e)
-			if err != nil {
-				return nil, err
-			}
-			for _, name := range names {
+			for _, name := range e.Services() {
 				called.add(name)
 			}
 			a.Source = cmp.Or(a.Source, string(e.Source))

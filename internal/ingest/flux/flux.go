@@ -12,7 +12,6 @@ import (
 	"sync"
 	"time"
 
-	"github.com/migueljfsc/wtc/internal/ingest/enrich"
 	"github.com/migueljfsc/wtc/internal/model"
 	"github.com/migueljfsc/wtc/internal/normalize"
 )
@@ -262,12 +261,12 @@ var pushed = regexp.MustCompile(`(?s)^pushed commit '([0-9a-f]{7,40})' to branch
 var change = regexp.MustCompile(`(?m)^\s*(?:- )?(\S+) -> (\S+)\s*$`)
 
 // bumpsIn finds the image tags that a commit message says were replaced.
-func bumpsIn(message string) []enrich.ImageBump {
-	var out []enrich.ImageBump
+func bumpsIn(message string) []model.ImageBump {
+	var out []model.ImageBump
 	for _, m := range change.FindAllStringSubmatch(message, -1) {
 		before, after := tagOf(m[1]), tagOf(m[2])
 		if before != "" && after != "" {
-			out = append(out, enrich.ImageBump{Old: before, New: after})
+			out = append(out, model.ImageBump{Old: before, New: after})
 		}
 	}
 	return out

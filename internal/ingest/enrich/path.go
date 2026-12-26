@@ -11,6 +11,8 @@ import (
 	"strings"
 
 	"gopkg.in/yaml.v3"
+
+	"github.com/migueljfsc/wtc/internal/model"
 )
 
 // path leads to the versions in a YAML or JSON file, such as "{env}.image.tag".
@@ -370,7 +372,7 @@ func versionsAt(docs []*yaml.Node, p path) ([]hit, error) {
 // inPaths compares a file before and after its change, if the user's patterns have paths
 // for it. A diff alone rarely shows whose tag it is: that is in a line further up. ok is
 // false when there is no path for the file, or when it can't be read.
-func inPaths(f File, read func(string) ([]byte, error), own *Patterns) (bumps []ImageBump, ok bool, err error) {
+func inPaths(f File, read func(string) ([]byte, error), own *Patterns) (bumps []model.ImageBump, ok bool, err error) {
 	patterns := own.of(f.Name, true)
 	if len(patterns) == 0 {
 		return nil, false, nil
@@ -413,7 +415,7 @@ func inPaths(f File, read func(string) ([]byte, error), own *Patterns) (bumps []
 
 // changes pairs the versions that are new with the ones they replace. Their order
 // matters only among those that nothing else tells apart.
-func (p pattern) changes(file string, had, has []hit) []ImageBump {
+func (p pattern) changes(file string, had, has []hit) []model.ImageBump {
 	left := map[string][]version{}
 	for _, h := range had {
 		left[h.at] = append(left[h.at], h.version)
@@ -426,9 +428,9 @@ func (p pattern) changes(file string, had, has []hit) []ImageBump {
 			added = append(added, h)
 		}
 	}
-	var out []ImageBump
+	var out []model.ImageBump
 	for _, h := range added {
-		b := ImageBump{File: file, New: h.String()}
+		b := model.ImageBump{File: file, New: h.String()}
 		if old := left[h.at]; len(old) > 0 {
 			b.Old, left[h.at] = old[0].String(), old[1:]
 		}

@@ -57,7 +57,7 @@ func (s *Server) handleExplain(w http.ResponseWriter, r *http.Request) {
 		s.writeJSON(w, http.StatusOK, rep)
 		return
 	}
-	traces, err := s.engine.Explain(facts, preset)
+	traces, err := s.engine.Load().Explain(facts, preset)
 	if err != nil {
 		s.log.Error("explain", "error", err)
 		s.writeError(w, http.StatusInternalServerError, "rules replay error")
@@ -67,20 +67,10 @@ func (s *Server) handleExplain(w http.ResponseWriter, r *http.Request) {
 	rep.Facts = &facts
 	rep.Traces = traces
 
-	// The replay ran today's rules; the row was written by ingest-time rules.
-	// Surface any divergence instead of letting the trace silently disagree
-	// with the stored row.
+	// The facts are those of the last delivery about this change.
 	for _, t := range traces {
-		stored := normalize.FieldValue(ev, t.Field)
-		switch {
-		case t.Origin == "rule" && stored != t.Value:
-			rep.Notes = append(rep.Notes, fmt.Sprintf(
-				"%s: current rules produce %q but the stored row has %q — rules changed since ingest",
-				t.Field, t.Value, stored))
-		case t.Origin == "unmatched" && stored != "":
-			rep.Notes = append(rep.Notes, fmt.Sprintf(
-				"%s: stored row has %q but current rules set nothing — rule removed since ingest?",
-				t.Field, stored))
+		if stored := normalize.FieldValue(ev, t.Field); t.Origin == "unmatched" && stored != "" {
+			rep.Notes = append(rep.Notes, fmt.Sprintf("%s: %q comes from an earlier delivery about the same change", t.Field, stored))
 		}
 	}
 	s.writeJSON(w, http.StatusOK, rep)

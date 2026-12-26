@@ -3,10 +3,12 @@ package server
 
 import (
 	"cmp"
+	"context"
 	"encoding/json"
 	"log/slog"
 	"net/http"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/migueljfsc/wtc/internal/config"
@@ -128,8 +130,8 @@ type Server struct {
 	corsOrigins        []string
 	log                *slog.Logger
 	mux                *http.ServeMux
-	closing            chan struct{} // closed by CloseStreams
-	closeOnce          sync.Once
+	running            context.Context // until Stop
+	stop               context.CancelFunc
 
 	// Editable normalization config. fileRules/fileTags are the YAML
 	// baseline; cfg* is the effective, possibly DB-overridden, snapshot served
@@ -145,6 +147,10 @@ type Server struct {
 	tagsFromDB   bool
 	imagesFromDB bool
 	images       *enrich.PatternsHolder // shared with the pollers
+
+	labels      sync.Mutex   // held while the stored events are filed under the rules
+	relabelling atomic.Int32 // how many hold or want it
+	relabelWait time.Duration
 
 	// configView is the pre-redacted effective-config snapshot;
 	// immutable after New.
@@ -208,8 +214,9 @@ func New(st *store.Store, opts Options, log *slog.Logger) *Server {
 		polls:              opts.Polls,
 		log:                log,
 		mux:                http.NewServeMux(),
-		closing:            make(chan struct{}),
+		relabelWait:        relabelWait,
 	}
+	s.running, s.stop = context.WithCancel(context.Background())
 	if s.version == "" {
 		s.version = "dev"
 	}
@@ -304,6 +311,7 @@ func (s *Server) apiRoutes() []apiRoute {
 		{"GET", "/matrix", http.HandlerFunc(s.handleMatrix)},
 		{"GET", "/config", http.HandlerFunc(s.handleConfig)},
 		{"PUT", "/config/rules", http.HandlerFunc(s.handlePutRules)},
+		{"POST", "/config/rules/preview", http.HandlerFunc(s.handlePreviewRules)},
 		{"DELETE", "/config/rules", http.HandlerFunc(s.handleResetRules)},
 		{"PUT", "/config/tag_patterns", http.HandlerFunc(s.handlePutTagPatterns)},
 		{"DELETE", "/config/tag_patterns", http.HandlerFunc(s.handleResetTagPatterns)},

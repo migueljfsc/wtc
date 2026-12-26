@@ -106,6 +106,7 @@ func newConfigCmd(flags *clientFlags) *cobra.Command {
 		},
 	}
 	cmd.Flags().BoolVar(&asJSON, "json", false, "machine-readable output")
+	cmd.AddCommand(newConfigCheckCmd(flags))
 	return cmd
 }
 

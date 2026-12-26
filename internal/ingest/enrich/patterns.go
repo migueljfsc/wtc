@@ -8,6 +8,7 @@ import (
 	"strings"
 	"sync/atomic"
 
+	"github.com/migueljfsc/wtc/internal/model"
 	"github.com/migueljfsc/wtc/internal/normalize"
 )
 
@@ -130,7 +131,7 @@ type names struct{ env, service string }
 
 // place fills in what a change says about its environment and service, by the names
 // that they have elsewhere.
-func (p pattern) place(b *ImageBump, n names) {
+func (p pattern) place(b *model.ImageBump, n names) {
 	known := func(name string) string {
 		if other, ok := p.names[name]; ok {
 			return other

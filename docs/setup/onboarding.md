@@ -328,9 +328,31 @@ Signs it's working:
 Inference is the product's hard problem — everything flows through the ordered
 rules engine (SPEC §3), and unmatched events surface in `wtc doctor` rather than
 being guessed. You can **edit rules live** in the portal (Configuration → Edit):
-saved rules are validated and hot-reloaded, and the **next** ingested event is
-routed by them — no restart, and it works even though the chart mounts the
-config read-only (the edit is stored in the DB).
+saved rules are validated and hot-reloaded, without a restart, and it works even
+though the chart mounts the config read-only (the edit is stored in the DB).
+
+**Rules go for stored events, too**, whether you save them in the portal or the server
+starts with a changed config file. To see what they would do before that, use *See what
+changes* in the portal, or this for rules in git:
+
+```bash
+wtc config check wtc.yaml     # or the chart's values.yaml; needs a token that may change rules
+# These rules would change 214 of the 5120 stored events that rules can say something about:
+#
+# EVENTS  FIELD    NOW            THEN  FOR EXAMPLE
+# 209     service  shop-frontend  shop  CI #812 passed
+# 5       env      -              prod  Kustomization flux-system/shop: Deployment shop configured
+```
+
+- What a source says itself stays, as do events of `wtc record`, `wtc wrap` and
+  `/ingest/generic`, which set their fields directly.
+- A rule can't say from when on it goes. If a cluster becomes another environment, its old
+  events move there, too. To keep them, give the cluster a new name along with its new
+  purpose.
+- Old events that a new rule puts into a preview environment are deleted after
+  `retention.preview_keep`.
+- [`image_patterns`](flux.md) only count for pull requests that are read from then on, as
+  wtc doesn't store the files.
 
 When a value looks wrong (or you're not sure which rule won), ask the event:
 
@@ -343,11 +365,10 @@ wtc explain <event-id>        # id from wtc log --json
 #   actor    -        unmatched
 ```
 
-The trace replays the **current** rules over the event's recorded ingest-time
-facts (first-writer-wins, exactly like ingest) — after a rules edit the output
-flags any field where today's rules disagree with the stored row. Events
-ingested before the facts column existed, or via `generic`/`record`/`wrap`
-(which set fields directly), honestly report "facts not recorded".
+The trace replays the rules over the event's recorded ingest-time facts
+(first-writer-wins, exactly like ingest), and says so if a value comes from an
+earlier delivery about the same change. Events via `generic`/`record`/`wrap`
+(which set fields directly) honestly report "facts not recorded".
 
 ### A service that is named differently in its repo
 
@@ -374,8 +395,8 @@ rules:
     set:   { service: shop-admin }
 ```
 
-Rules apply to what arrives from then on. Each environment is compared by image again
-after the next pull request that sets its tag.
+Once the rule is there, the stored builds and pull requests have the new name, too, and
+environments are compared by image again.
 
 ## Multi-cluster (cluster-per-env)
 

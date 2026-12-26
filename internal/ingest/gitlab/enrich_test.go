@@ -5,6 +5,8 @@ import (
 	"testing"
 
 	"github.com/migueljfsc/wtc/internal/ingest/enrich"
+
+	"github.com/migueljfsc/wtc/internal/model"
 )
 
 // Golden: the MR-changes fixture yields the real changed path plus the
@@ -18,7 +20,7 @@ func TestGoldenExtractBumps(t *testing.T) {
 	if len(mc.Changes) == 0 {
 		t.Fatal("no changes in fixture")
 	}
-	var bumps []enrich.ImageBump
+	var bumps []model.ImageBump
 	var paths []string
 	for _, f := range mc.files() {
 		paths = append(paths, f.Name)

@@ -48,11 +48,10 @@ type Page struct {
 type listing struct {
 	began time.Time // stands in for the watermark until there is one
 
-	// The last answer, once all of it is stored, and what it was stored by. Another
-	// since is another question, and other rules say something else about the events.
+	// The last answer, once all of it is stored, and what it was read with. Another
+	// since is another question, and other patterns find something else in the files.
 	etag   string
 	since  time.Time
-	engine *normalize.Engine
 	images *enrich.Patterns
 }
 
@@ -123,9 +122,9 @@ func (p *Poller) Resource(ctx context.Context, repo, resource, watermarkKey stri
 		watermark = list.began
 	}
 	since := watermark.Add(-Overlap)
-	engine, images := p.Engine.Load(), p.Images.Load()
+	images := p.Images.Load()
 	q := Query{Since: since}
-	if list.since.Equal(since) && list.engine == engine && list.images == images {
+	if list.since.Equal(since) && list.images == images {
 		q.ETag = list.etag
 	}
 
@@ -152,7 +151,7 @@ func (p *Poller) Resource(ctx context.Context, repo, resource, watermarkKey stri
 			if q.Page > 1 {
 				pg.ETag = "" // it would only tell about the last page
 			}
-			list.etag, list.since, list.engine, list.images = pg.ETag, since, engine, images
+			list.etag, list.since, list.images = pg.ETag, since, images
 			break
 		}
 	}
@@ -175,17 +174,16 @@ func (p *Poller) Resource(ctx context.Context, repo, resource, watermarkKey stri
 
 // Ingest applies the rules to one event and stores it.
 func (p *Poller) Ingest(ctx context.Context, ef normalize.EventFacts) error {
-	if err := enrich.Place(p.Engine, ef); err != nil {
-		p.Log.Error("rules for the image tags", "dedup_key", ef.Event.DedupKey, "error", err)
-	}
-	if err := p.Engine.Apply(ef.Event, ef.Facts); err != nil {
-		// Rules failing must not drop the event; it lands unenriched.
-		p.Log.Error("rules apply", "dedup_key", ef.Event.DedupKey, "error", err)
-	}
-	if _, _, err := p.Store.Ingest(ctx, ef.Event); err != nil {
-		return fmt.Errorf("ingest %s: %w", ef.Event.DedupKey, err)
-	}
-	return nil
+	return p.Engine.Use(func(rules *normalize.Engine) error {
+		if err := rules.Apply(ef.Event, ef.Facts); err != nil {
+			// Rules failing must not drop the event; it lands unenriched.
+			p.Log.Error("rules apply", "dedup_key", ef.Event.DedupKey, "error", err)
+		}
+		if _, _, err := p.Store.Ingest(ctx, ef.Event); err != nil {
+			return fmt.Errorf("ingest %s: %w", ef.Event.DedupKey, err)
+		}
+		return nil
+	})
 }
 
 func (p *Poller) capture(repo, resource string, raw []byte) {

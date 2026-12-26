@@ -3,10 +3,13 @@ package config
 import (
 	"os"
 	"path/filepath"
+	"reflect"
 	"slices"
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/migueljfsc/wtc/internal/normalize"
 )
 
 func writeFile(t *testing.T, content string) string {
@@ -440,5 +443,42 @@ func TestPreviewEnvs(t *testing.T) {
 		if _, err := Load(writeFile(t, yaml), false); err == nil || !strings.Contains(err.Error(), "preview_envs") {
 			t.Errorf("%q: %v", yaml, err)
 		}
+	}
+}
+
+// Only the rules matter, so nothing else has to be right, such as a secret's variable.
+func TestReadRules(t *testing.T) {
+	read := func(text string) ([]normalize.Rule, error) {
+		t.Helper()
+		path := filepath.Join(t.TempDir(), "wtc.yaml")
+		if err := os.WriteFile(path, []byte(text), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		return ReadRules(path)
+	}
+	want := []normalize.Rule{{Match: normalize.RuleMatch{Cluster: "eu", Paths: []string{"a/**"}}, Set: normalize.RuleSet{Env: "prod"}}}
+	for name, text := range map[string]string{
+		"a config file":        "auth: { api_tokens: [\"${NOT_SET_ANYWHERE}\"] }\nrules:\n  - { match: { cluster: eu, paths: [a/**] }, set: { env: prod } }\n",
+		"values for the chart": "image: { tag: x }\nconfig:\n  rules:\n    - match: { cluster: eu, paths: [a/**] }\n      set: { env: prod }\n",
+	} {
+		if got, err := read(text); err != nil || !reflect.DeepEqual(got, want) {
+			t.Errorf("%s: %+v, %v", name, got, err)
+		}
+	}
+	if got, err := read("rules: []\n"); err != nil || len(got) != 0 {
+		t.Errorf("without rules: %+v, %v", got, err)
+	}
+	for text, want := range map[string]string{
+		"server: {}\n": "no list of rules, at the top or under config",
+		"":             "no list of rules, at the top or under config",
+		"rules: [{ match: { clusters: eu }, set: { env: prod } }]": "clusters", // would match everything
+		"rules: [\n": "yaml",
+	} {
+		if _, err := read(text); err == nil || !strings.Contains(err.Error(), want) {
+			t.Errorf("%q: %v, want %q", text, err, want)
+		}
+	}
+	if _, err := ReadRules("nowhere.yaml"); err == nil {
+		t.Error("no error for a missing file")
 	}
 }

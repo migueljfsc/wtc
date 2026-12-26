@@ -14,10 +14,10 @@ import (
 // from closing it.
 const streamPing = 25 * time.Second
 
-// CloseStreams ends every live stream. They never finish by themselves, so a
-// graceful shutdown would otherwise wait for them until it times out. Pass it to
+// Stop ends what would outlive the requests that http.Server.Shutdown waits for: open
+// live feeds, and rules on their way through the stored events. Pass it to
 // http.Server.RegisterOnShutdown.
-func (s *Server) CloseStreams() { s.closeOnce.Do(func() { close(s.closing) }) }
+func (s *Server) Stop() { s.stop() }
 
 // handleStream is the SSE live feed: every new event, and every event whose
 // status changes, is pushed as a `data: <event json>` frame. Bearer-authed (via the route table); the portal
@@ -51,7 +51,7 @@ func (s *Server) handleStream(w http.ResponseWriter, r *http.Request) {
 		select {
 		case <-r.Context().Done():
 			return
-		case <-s.closing:
+		case <-s.running.Done():
 			return
 		case ev, open := <-sub:
 			if !open {

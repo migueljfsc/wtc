@@ -2,6 +2,7 @@ package normalize
 
 import (
 	"cmp"
+	"errors"
 	"fmt"
 	"regexp"
 	"slices"
@@ -42,9 +43,10 @@ type Facts struct {
 	// caps push payloads; list APIs omit files). Path-based rules are then
 	// SKIPPED — never treated as "no match".
 	PathsTruncated bool `json:"paths_truncated,omitempty"`
-	// Named are the places that changed files name themselves, by file, where one holds
-	// several environments or services. They go before what rules say.
-	Named map[string][]model.Place `json:"named,omitempty"`
+	// ImageBumps are the image versions that the changed files set, as they say it: env
+	// and service only where a file names them itself, because it holds several. That goes
+	// before what rules say.
+	ImageBumps []model.ImageBump `json:"image_bumps,omitempty"`
 }
 
 // EventFacts pairs a normalized event with its facts. Every parser returns these,
@@ -80,12 +82,6 @@ type RuleSet struct {
 	Service   string `yaml:"service" json:"service,omitempty"`
 	Kind      string `yaml:"kind" json:"kind,omitempty"`
 	Actor     string `yaml:"actor" json:"actor,omitempty"`
-}
-
-// Rule is one ordered entry of the config `rules:` list.
-type Rule struct {
-	Match RuleMatch `yaml:"match" json:"match"`
-	Set   RuleSet   `yaml:"set" json:"set"`
 }
 
 type compiledRule struct {
@@ -208,14 +204,22 @@ func NewEngine(rules []Rule, opts ...EngineOption) (*Engine, error) {
 
 // Apply runs the rules over ev, filling unset fields, then redacts. Env stays
 // "" when nothing matched — surfaced by doctor, never guessed.
-// It also records the facts + the pre-rules field snapshot on ev.Facts so
-// `wtc explain` can later replay the inference.
+// It also records on ev.Facts what the rules went by, for Relabel and `wtc explain`.
+// After an error the event is as good as the rules could make it.
 func (e *Engine) Apply(ev *model.Event, f Facts) error {
-	preset, before := presetFields(ev), *ev
+	r, before := factsRecord{Facts: f, Preset: presetFields(ev)}, *ev
+	err := e.label(ev, f)
+	r.Filled = filled(before, *ev)
+	ev.Facts = r.String()
+	RedactEvent(ev)
+	return err
+}
+
+// label fills everything about an event that follows from the rules.
+func (e *Engine) label(ev *model.Event, f Facts) error {
+	before := *ev
 	takeNamed(ev, f)
-	if err := e.Infer(ev, f); err != nil {
-		return err
-	}
+	err := e.Infer(ev, f)
 	// repo is a raw source-side fact (owner/name), not an inference — persist it
 	// verbatim as the facet dimension. Rules never set it; flux leaves it empty
 	// (its payloads name no repo). A normalizer that already set repo wins —
@@ -229,20 +233,18 @@ func (e *Engine) Apply(ev *model.Event, f Facts) error {
 	if ev.Owner == "" && e.owner != nil {
 		ev.Owner = e.owner(ev.Service, ev.Repo)
 	}
-	err := e.setPlaces(ev, before, f)
-	ev.Facts = EncodeFactsRecord(f, preset)
-	RedactEvent(ev)
-	return err
+	return errors.Join(err, e.setPlaces(ev, before, f), e.placeImages(ev, before, f))
 }
 
 // takeNamed gives an event the first place that one of its files names, and lists the
 // fields that this sets.
 func takeNamed(ev *model.Event, f Facts) (fields []string) {
+	named := f.named()
 	for _, path := range f.Paths {
-		if len(f.Named[path]) == 0 {
+		if len(named[path]) == 0 {
 			continue
 		}
-		p := f.Named[path][0]
+		p := named[path][0]
 		for field, value := range map[string]string{"env": p.Env, "service": p.Service} {
 			if value != "" && fieldEmpty(ev, field) {
 				setField(ev, field, value)
@@ -258,7 +260,8 @@ func takeNamed(ev *model.Event, f Facts) (fields []string) {
 // several environments and services, of which the event's own fields name one each.
 // before is the event as it was when the rules started.
 func (e *Engine) setPlaces(ev *model.Event, before model.Event, f Facts) error {
-	if !e.byPath && len(f.Named) == 0 {
+	named := f.named()
+	if !e.byPath && len(named) == 0 {
 		return nil
 	}
 	var found []model.Place
@@ -282,10 +285,10 @@ func (e *Engine) setPlaces(ev *model.Event, before model.Event, f Facts) error {
 	}
 	for _, path := range f.Paths {
 		facts.Paths = []string{path}
-		if len(f.Named[path]) == 0 {
+		if len(named[path]) == 0 {
 			infer(before)
 		}
-		for _, p := range f.Named[path] {
+		for _, p := range named[path] {
 			at := before
 			at.Env, at.Service = cmp.Or(p.Env, at.Env), cmp.Or(p.Service, at.Service)
 			infer(at)
@@ -397,8 +400,10 @@ func setField(ev *model.Event, field, value string) {
 		ev.Namespace = value
 	case "service":
 		ev.Service = value
+	case "owner":
+		ev.Owner = value
 	case "kind":
-		if model.ValidKind(model.Kind(value)) {
+		if value == "" || model.ValidKind(model.Kind(value)) {
 			ev.Kind = model.Kind(value)
 		}
 	case "actor":

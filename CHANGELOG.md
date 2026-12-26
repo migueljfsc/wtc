@@ -6,6 +6,11 @@ Notable changes to wtc. Format loosely follows [Keep a Changelog](https://keepac
 
 ### Changed
 
+- **Rules go for stored events, too**, whether they are saved in the portal or come with a
+  changed config file. They used to apply only to what arrived afterwards, so a rule for a
+  wrong name left two services in the history. See `docs/setup/onboarding.md`.
+- **A rule with a key that doesn't exist is refused**, by the server at its start as well as
+  by the API. A mistyped `clusters:` was ignored, and the rule matched everything.
 - **Only what changed something counts as a Flux deploy.** Flux applies every commit to
   all Kustomizations of a repo and reports success for each, and wtc recorded all of them
   as deploys. It now goes by the objects that Flux says it changed. One entry covers a
@@ -34,6 +39,10 @@ Notable changes to wtc. Format loosely follows [Keep a Changelog](https://keepac
 
 ### Fixed
 
+- **Secrets are redacted even if a rule fails.** A rule whose template failed for an event,
+  such as one with an invalid pattern in `regexReplace`, made wtc store the payload as it
+  arrived.
+- Saving rules in the portal no longer detaches unchanged tag patterns from the config file.
 - **The pollers respect GitHub's and GitLab's limits.** They went on asking and failing.
   Now they wait for as long as the API says, go on with the repo they stopped at, and don't
   store a merge without its image tags because of it. `wtc doctor` and the new metric
@@ -45,6 +54,8 @@ Notable changes to wtc. Format loosely follows [Keep a Changelog](https://keepac
 
 ### Added
 
+- **`wtc config check <file>` and *See what changes* in the portal** show what a set of rules
+  would change about the stored events, before anything is saved.
 - **`wtc doctor` and the portal find services that have another name in their repo**, such
   as a Kustomization `shop` from the repo `shop-frontend`, and give the rule that joins
   them.

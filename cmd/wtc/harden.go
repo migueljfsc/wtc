@@ -108,10 +108,10 @@ func newExplainCmd(flags *clientFlags) *cobra.Command {
 		Long: `Replay the rules engine over an event's recorded ingest-time facts and
 report, per field, which rule set it (index + match spec), that the source's
 normalizer had already filled it, that a changed file names it (image_patterns),
-or that nothing matched. Runs the CURRENT
-rules — after a rules edit the trace may differ from the stored row, and the
-output says so. Events ingested before the facts migration (or via
-generic/record/wrap, which set fields directly) report "facts not recorded".`,
+or that nothing matched. Events that say their fields themselves, such as those
+of wtc record and wtc wrap, have no recorded facts, so rules don't change them.
+
+To try other rules, use wtc config check.`,
 		Example: `  wtc explain 01KXGA0ZP6QQ9M129XYAR1KTSY   # id from wtc log --json`,
 		Args:    needArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {

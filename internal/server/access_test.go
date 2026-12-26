@@ -18,7 +18,7 @@ func newAccessServer(t *testing.T) (*Server, http.Handler) {
 		Tokens:     []string{testToken, "both"},
 		ReadTokens: []string{readToken, "both"},
 	}, slog.New(slog.DiscardHandler))
-	srv.CloseStreams() // so the live stream ends right after it opens
+	srv.Stop() // so the live stream ends right after it opens
 	return srv, srv.Handler()
 }
 

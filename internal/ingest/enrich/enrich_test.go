@@ -1,6 +1,10 @@
 package enrich
 
-import "testing"
+import (
+	"testing"
+
+	"github.com/migueljfsc/wtc/internal/model"
+)
 
 // Bump extraction over a realistic kustomize promotion patch. Patch content
 // synthetic (fixture-first covers the API shape above; this pins the regex
@@ -9,7 +13,7 @@ func TestBumps(t *testing.T) {
 	tests := []struct {
 		name string
 		file File
-		want []ImageBump
+		want []model.ImageBump
 	}{
 		{
 			name: "kustomize newTag bump",
@@ -22,7 +26,7 @@ func TestBumps(t *testing.T) {
 -    newTag: sha-abc1234
 +    newTag: sha-def5678`,
 			},
-			want: []ImageBump{{
+			want: []model.ImageBump{{
 				File: "demo/api/infrastructure/overlays/prod/kustomization.yaml",
 				Old:  "sha-abc1234",
 				New:  "sha-def5678",
@@ -38,7 +42,7 @@ func TestBumps(t *testing.T) {
 -  tag: "1.4.1-aaa1111"
 +  tag: "1.4.2-bbb2222"`,
 			},
-			want: []ImageBump{{
+			want: []model.ImageBump{{
 				File: "infrastructure/overlays/staging/values.yaml",
 				Old:  "1.4.1-aaa1111",
 				New:  "1.4.2-bbb2222",
@@ -50,7 +54,7 @@ func TestBumps(t *testing.T) {
 				Name: "x/kustomization.yaml",
 				Diff: "@@ -0,0 +1,2 @@\n+images:\n+    newTag: sha-abc1234",
 			},
-			want: []ImageBump{{File: "x/kustomization.yaml", New: "sha-abc1234"}},
+			want: []model.ImageBump{{File: "x/kustomization.yaml", New: "sha-abc1234"}},
 		},
 		{
 			name: "comment after the tag (flux image automation marker)",
@@ -58,7 +62,7 @@ func TestBumps(t *testing.T) {
 				Name: "x/kustomization.yaml",
 				Diff: "-    newTag: sha-abc1234 # {\"$imagepolicy\": \"flux-system:api:tag\"}\n+    newTag: sha-def5678 # {\"$imagepolicy\": \"flux-system:api:tag\"}",
 			},
-			want: []ImageBump{{File: "x/kustomization.yaml", Old: "sha-abc1234", New: "sha-def5678"}},
+			want: []model.ImageBump{{File: "x/kustomization.yaml", Old: "sha-abc1234", New: "sha-def5678"}},
 		},
 		{
 			name: "no diff",

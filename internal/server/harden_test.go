@@ -55,10 +55,10 @@ func TestExplainE2E(t *testing.T) {
 	if svc := byField["service"]; svc.origin != "rule" || svc.value != "podinfo" || svc.idx == nil || *svc.idx != 1 {
 		t.Errorf("service trace = %+v, want rule 1 → podinfo", byField["service"])
 	}
-	// No drift: the rules have not changed since ingest.
+	// The row says the same.
 	for _, n := range rep.Notes {
-		if strings.Contains(n, "changed since ingest") {
-			t.Errorf("unexpected drift note: %s", n)
+		if strings.Contains(n, "earlier delivery") {
+			t.Errorf("unexpected note: %s", n)
 		}
 	}
 

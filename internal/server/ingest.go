@@ -64,12 +64,17 @@ func (s *Server) readBody(w http.ResponseWriter, r *http.Request) ([]byte, bool)
 	return body, true
 }
 
-// applyRules infers env, service and the like. Rules failing must not drop the
-// event; it lands unenriched.
-func (s *Server) applyRules(ef normalize.EventFacts) {
-	if err := s.engine.Apply(ef.Event, ef.Facts); err != nil {
-		s.log.Error("rules apply", "dedup_key", ef.Event.DedupKey, "error", err)
-	}
+// fileEvent infers env, service and the like and stores the event. Rules failing must
+// not drop it; it lands unenriched.
+func (s *Server) fileEvent(w http.ResponseWriter, r *http.Request, source string, ef normalize.EventFacts) (id string, deduped, ok bool) {
+	_ = s.engine.Use(func(rules *normalize.Engine) error {
+		if err := rules.Apply(ef.Event, ef.Facts); err != nil {
+			s.log.Error("rules apply", "dedup_key", ef.Event.DedupKey, "error", err)
+		}
+		id, deduped, ok = s.storeEvent(w, r, source, ef.Event)
+		return nil
+	})
+	return id, deduped, ok
 }
 
 // storeEvent stores one event, answering the request when that fails.
@@ -103,8 +108,7 @@ func (s *Server) writeStored(w http.ResponseWriter, id string, deduped bool) {
 func (s *Server) ingestAll(w http.ResponseWriter, r *http.Request, source string, efs []normalize.EventFacts) (ingestCounts, bool) {
 	var n ingestCounts
 	for _, ef := range efs {
-		s.applyRules(ef)
-		_, deduped, ok := s.storeEvent(w, r, source, ef.Event)
+		_, deduped, ok := s.fileEvent(w, r, source, ef)
 		if !ok {
 			return n, false
 		}
@@ -142,8 +146,7 @@ func (s *Server) shed(w http.ResponseWriter, source string, sup *flux.Suppressor
 
 // storeReconcile runs an event of a GitOps engine through the rules and stores it.
 func (s *Server) storeReconcile(w http.ResponseWriter, r *http.Request, source string, ef normalize.EventFacts) bool {
-	s.applyRules(ef)
-	id, deduped, ok := s.storeEvent(w, r, source, ef.Event)
+	id, deduped, ok := s.fileEvent(w, r, source, ef)
 	if !ok {
 		return false
 	}

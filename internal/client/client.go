@@ -16,6 +16,7 @@ import (
 
 	"github.com/migueljfsc/wtc/internal/ingest/generic"
 	"github.com/migueljfsc/wtc/internal/model"
+	"github.com/migueljfsc/wtc/internal/normalize"
 	"github.com/migueljfsc/wtc/internal/query"
 	"github.com/migueljfsc/wtc/internal/server"
 	"github.com/migueljfsc/wtc/internal/store"
@@ -213,6 +214,13 @@ func (c *Client) DORA(ctx context.Context, params url.Values) (query.DORAReport,
 func (c *Client) Changesets(ctx context.Context, params url.Values) (query.ChangesetsReport, error) {
 	var out query.ChangesetsReport
 	err := c.do(ctx, http.MethodGet, "/api/changesets?"+params.Encode(), nil, &out)
+	return out, err
+}
+
+// PreviewRules says what a rule set would change about the stored events.
+func (c *Client) PreviewRules(ctx context.Context, rules []normalize.Rule) (store.Relabelling, error) {
+	var out store.Relabelling
+	err := c.do(ctx, http.MethodPost, "/api/config/rules/preview", map[string]any{"rules": rules}, &out)
 	return out, err
 }
 

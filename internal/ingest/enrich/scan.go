@@ -3,6 +3,8 @@ package enrich
 import (
 	"regexp"
 	"strings"
+
+	"github.com/migueljfsc/wtc/internal/model"
 )
 
 // The built-in ways to write an image version, all in YAML: kustomize's newTag and
@@ -77,7 +79,7 @@ type mapping struct {
 
 // Bumps finds the image versions that a file's diff adds, paired in order with the ones
 // it removes. own are the user's patterns for lines, tried before the built-in ones.
-func Bumps(f File, own *Patterns) []ImageBump {
+func Bumps(f File, own *Patterns) []model.ImageBump {
 	patterns := own.of(f.Name, false)
 	if f.Diff == "" || !isYAML(f.Name) && len(patterns) == 0 {
 		return nil
@@ -88,9 +90,9 @@ func Bumps(f File, own *Patterns) []ImageBump {
 	for _, o := range olds {
 		left[o.names] = append(left[o.names], o)
 	}
-	var bumps []ImageBump
+	var bumps []model.ImageBump
 	for _, n := range news {
-		b := ImageBump{File: f.Name, New: n.String()}
+		b := model.ImageBump{File: f.Name, New: n.String()}
 		if same := left[n.names]; len(same) > 0 {
 			b.Old, left[n.names] = same[0].String(), same[1:]
 		}
@@ -219,21 +221,4 @@ func ownVersion(text string, own []pattern) (*pattern, version, names) {
 		break
 	}
 	return nil, version{}, names{}
-}
-
-// fits reports whether an image looks like the one of a service, which often has the
-// name of its repo: shop-api for api, payments for payments-service.
-func fits(image, service, repo string) bool {
-	base := func(s string) string { return strings.ToLower(s[strings.LastIndex(s, "/")+1:]) }
-	name, svc := words(base(image)), words(strings.ToLower(service))
-	return name != "" && (strings.Contains(name, svc) || strings.HasPrefix(svc, name) || name == words(base(repo)))
-}
-
-// words writes a name as "-shop-api-", so that parts are compared as a whole.
-func words(s string) string {
-	parts := strings.FieldsFunc(s, func(r rune) bool { return r == '-' || r == '_' || r == '.' })
-	if len(parts) == 0 {
-		return ""
-	}
-	return "-" + strings.Join(parts, "-") + "-"
 }

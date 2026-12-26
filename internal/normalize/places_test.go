@@ -82,6 +82,9 @@ func TestPlacesThatFilesName(t *testing.T) {
 		{Match: RuleMatch{Paths: []string{"overlays/dev/**"}}, Set: RuleSet{Env: "dev", Service: "web"}},
 		{Match: RuleMatch{Source: "github"}, Set: RuleSet{Env: "main"}},
 	}
+	says := func(file, env, service string) model.ImageBump {
+		return model.ImageBump{File: file, New: "v2", Env: &env, Service: service}
+	}
 	owners := WithOwnerResolver(func(service, _ string) string { return map[string]string{"api": "payments"}[service] })
 	for name, tt := range map[string]struct {
 		rules        []Rule
@@ -89,15 +92,15 @@ func TestPlacesThatFilesName(t *testing.T) {
 		env, service string
 		want         []model.Place
 	}{
-		"one environment": {rules[:2], Facts{Paths: []string{"apps/api/values.yaml"}, Named: map[string][]model.Place{"apps/api/values.yaml": {{Env: "prod"}}}},
+		"one environment": {rules[:2], Facts{Paths: []string{"apps/api/values.yaml"}, ImageBumps: []model.ImageBump{says("apps/api/values.yaml", "prod", "")}},
 			"prod", "api", nil},
-		"two": {rules[:2], Facts{Paths: []string{"apps/api/values.yaml"}, Named: map[string][]model.Place{"apps/api/values.yaml": {{Env: "staging"}, {Env: "prod"}}}},
+		"two": {rules[:2], Facts{Paths: []string{"apps/api/values.yaml"}, ImageBumps: []model.ImageBump{says("apps/api/values.yaml", "staging", ""), says("apps/api/values.yaml", "prod", "")}},
 			"staging", "api", []model.Place{{Env: "staging", Service: "api", Owner: "payments"}, {Env: "prod", Service: "api", Owner: "payments"}}},
-		"next to an overlay": {rules[:2], Facts{Paths: []string{"overlays/dev/k.yaml", "apps/api/values.yaml"}, Named: map[string][]model.Place{"apps/api/values.yaml": {{Env: "prod"}}}},
+		"next to an overlay": {rules[:2], Facts{Paths: []string{"overlays/dev/k.yaml", "apps/api/values.yaml"}, ImageBumps: []model.ImageBump{says("apps/api/values.yaml", "prod", "")}},
 			"prod", "api", []model.Place{{Env: "dev", Service: "web"}, {Env: "prod", Service: "api", Owner: "payments"}}},
-		"before what a rule says": {rules, Facts{Source: "github", Paths: []string{"versions.yaml"}, Named: map[string][]model.Place{"versions.yaml": {{Env: "prod", Service: "api"}}}},
+		"before what a rule says": {rules, Facts{Source: "github", Paths: []string{"versions.yaml"}, ImageBumps: []model.ImageBump{says("versions.yaml", "prod", "api")}},
 			"prod", "api", nil},
-		"without rules": {nil, Facts{Paths: []string{"versions.yaml"}, Named: map[string][]model.Place{"versions.yaml": {{Env: "prod", Service: "api"}, {Env: "prod", Service: "web"}}}},
+		"without rules": {nil, Facts{Paths: []string{"versions.yaml"}, ImageBumps: []model.ImageBump{says("versions.yaml", "prod", "api"), says("versions.yaml", "prod", "web")}},
 			"prod", "api", []model.Place{{Env: "prod", Service: "api", Owner: "payments"}, {Env: "prod", Service: "web"}}},
 	} {
 		t.Run(name, func(t *testing.T) {

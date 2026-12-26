@@ -52,14 +52,11 @@ func TestPlace(t *testing.T) {
 			if err := Apply(&ef, Change{Files: files, Truncated: c.truncated}, nil); err != nil {
 				t.Fatal(err)
 			}
-			if err := Place(normalize.NewEngineHolder(e), ef); err != nil {
+			if err := e.Apply(ef.Event, ef.Facts); err != nil {
 				t.Fatal(err)
 			}
 			if ef.Event.Payload != c.want {
 				t.Errorf("got  %s\nwant %s", ef.Event.Payload, c.want)
-			}
-			if ef.Event.Env != "" || ef.Event.Service != "" {
-				t.Errorf("the event itself changed: %+v", ef.Event)
 			}
 		})
 	}

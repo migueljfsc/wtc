@@ -131,33 +131,20 @@ func testPlacesKept(t *testing.T, st *Store) {
 		}
 		return got
 	}
-	nothing := func(*model.Event) {}
-	known := func(e *model.Event) { e.Env, e.Places = "staging", both }
+	unknown := func(e *model.Event) { e.Facts = `{"facts":{"paths_truncated":true}}` }
+	known := func(e *model.Event) { e.Env, e.Places, e.Facts = "staging", both, `{"facts":{"paths":["a","b"]}}` }
 
-	if e := put(model.StatusStarted, nothing); e.Places != nil {
+	if e := put(model.StatusStarted, unknown); e.Places != nil {
 		t.Errorf("places from nowhere: %+v", e.Places)
 	}
 	// The poller knows the files, even of a change that sets no image tag.
 	if e := put(model.StatusStarted, known); !slices.Equal(e.Places, both) || e.Env != "staging" {
 		t.Errorf("not filled in: %q %+v", e.Env, e.Places)
 	}
-	if e := put(model.StatusSucceeded, nothing); !slices.Equal(e.Places, both) {
+	if e := put(model.StatusSucceeded, unknown); !slices.Equal(e.Places, both) {
 		t.Errorf("lost with a new status: %+v", e.Places)
 	}
-	// A change to one environment has no places, but the poller knows which one it is.
-	alone := func(env string) *model.Event {
-		return testEvent("places:2", placesT0, func(e *model.Event) { e.Kind, e.Env, e.Facts = model.KindMerge, env, `{"env":"`+env+`"}` })
-	}
-	for _, env := range []string{"", "prod", "staging"} {
-		if _, _, err := st.Ingest(t.Context(), alone(env)); err != nil {
-			t.Fatal(err)
-		}
-	}
-	if got, _, err := st.ListEvents(t.Context(), Filter{Envs: []string{"prod"}, Kinds: []string{"merge"}, Limit: 1}); err != nil ||
-		len(got) != 1 || got[0].DedupKey != "places:2" || got[0].Facts != `{"env":"prod"}` {
-		t.Errorf("%v: environment not filled in, or more than once: %+v", err, got)
-	}
-	if n := len(heard); n != 3 || !slices.Equal(heard[1].Places, both) {
+	if n := len(heard); n != 2 || !slices.Equal(heard[1].Places, both) {
 		t.Errorf("told %d times, last about %+v", n, heard[n-1].Places)
 	}
 }

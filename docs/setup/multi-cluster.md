@@ -90,7 +90,7 @@ rules:
 
 If your cluster names already equal your env names, one rule does it:
 `match: { source: flux } → set: { env: "{{ .Cluster }}" }`. Rules hot-reload
-from the portal's Configuration tab — no restart. Events from an unmapped
+from the portal's Configuration tab, without a restart, and go for stored events, too. Events from an unmapped
 cluster land with `env=""` and surface in `wtc doctor`, never guessed.
 
 **Many clusters per env is native.** An env is a logical grouping, not one

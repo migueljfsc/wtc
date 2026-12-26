@@ -103,8 +103,6 @@ func TestDoctorNamesServicesWithTwoNames(t *testing.T) {
 	if got := aliases(); len(got) != 0 {
 		t.Errorf("with the rule: %+v", got)
 	}
-	promote("staging", "ccc3333", "12-aaa1111", "13-bbb1111")
-	promote("prod", "ccc4444", "12-aaa1111", "13-bbb1111")
 	if b := basis(); b != query.BasisImage {
 		t.Errorf("compared by %s", b)
 	}

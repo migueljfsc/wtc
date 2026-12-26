@@ -11,10 +11,9 @@ import (
 // change is what a merged change did to files. Every sweep sees the latest ones again,
 // but their files stay the same.
 type change struct {
-	own     *enrich.Patterns // that it was read with
-	facts   normalize.Facts
-	payload string
-	used    time.Time
+	own   *enrich.Patterns // that it was read with
+	facts normalize.Facts
+	used  time.Time
 }
 
 // Enrich adds to ef what a merged change did to files, which read fetches when they
@@ -40,11 +39,10 @@ func (p *Poller) Enrich(ef *normalize.EventFacts, id string, read func() (enrich
 				delete(p.known, id)
 			}
 		}
-		p.known[id] = &change{own, ef.Facts, ef.Event.Payload, now}
+		p.known[id] = &change{own, ef.Facts, now}
 		return err
 	}
 	c.used = now
-	ef.Facts.Paths, ef.Facts.PathsTruncated, ef.Facts.Named = c.facts.Paths, c.facts.PathsTruncated, c.facts.Named
-	ef.Event.Payload = c.payload
+	ef.Facts.Paths, ef.Facts.PathsTruncated, ef.Facts.ImageBumps = c.facts.Paths, c.facts.PathsTruncated, c.facts.ImageBumps
 	return nil
 }

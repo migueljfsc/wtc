@@ -82,7 +82,7 @@ func TestPollerPaysOnlyForWhatChanged(t *testing.T) {
 		t.Errorf("still marked as started: %+v, %v", open, err)
 	}
 
-	// Other rules say something else about the same answers.
+	// Other rules go for what is stored, so nothing has to be read again.
 	g.sweeps(p)
 	g.sweeps(p)
 	engine, err := normalize.NewEngine([]normalize.Rule{{Match: normalize.RuleMatch{Repo: pagedRepo}, Set: normalize.RuleSet{Service: "api"}}})
@@ -90,11 +90,8 @@ func TestPollerPaysOnlyForWhatChanged(t *testing.T) {
 		t.Fatal(err)
 	}
 	p.Engine.Swap(engine)
-	if paid := g.sweeps(p); paid != "/actions/runs /pulls /commits" {
-		t.Errorf("new rules: paid for %q", paid)
-	}
 	if paid := g.sweeps(p); paid != "" {
-		t.Errorf("after that: paid for %q", paid)
+		t.Errorf("new rules: paid for %q", paid)
 	}
 }
 

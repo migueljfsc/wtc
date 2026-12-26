@@ -142,6 +142,21 @@ func TestEngineRedactsAfterRules(t *testing.T) {
 	}
 }
 
+// The event is stored all the same, and may be filed right once the rule is.
+func TestAFailingRuleHidesNothingAndRevealsNothing(t *testing.T) {
+	e := mustEngine(t, []Rule{{Set: RuleSet{Service: `{{ regexReplace .Repo "(" "" }}`}}})
+	ev := &model.Event{Title: "deploy with password=hunter2"}
+	if err := e.Apply(ev, Facts{Source: "github", Repo: "acme/api"}); err == nil {
+		t.Fatal("no error")
+	}
+	if ev.Title != "deploy with password=[REDACTED]" || ev.Repo != "acme/api" || ev.Facts == "" {
+		t.Errorf("%+v", ev)
+	}
+	if now, changed, err := mustEngine(t, []Rule{{Set: RuleSet{Service: "api"}}}).Relabel(*ev); err != nil || !changed || now.Service != "api" {
+		t.Errorf("%+v, %v", now, err)
+	}
+}
+
 func TestCompileGlob(t *testing.T) {
 	tests := []struct {
 		pattern, s string

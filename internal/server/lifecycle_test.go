@@ -73,7 +73,7 @@ func TestShutdownEndsStreams(t *testing.T) {
 	defer func() { _ = st.Close() }()
 	srv := New(st, Options{Tokens: []string{testToken}}, slog.New(slog.DiscardHandler))
 	ts := httptest.NewUnstartedServer(srv.Handler())
-	ts.Config.RegisterOnShutdown(srv.CloseStreams)
+	ts.Config.RegisterOnShutdown(srv.Stop)
 	ts.Start()
 	defer ts.Close()
 

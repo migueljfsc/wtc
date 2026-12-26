@@ -22,7 +22,7 @@ func newNamed(t *testing.T, first ...normalize.Rule) named {
 	return h
 }
 
-// rules puts rules in front of the documented ones.
+// rules puts rules in front of the documented ones, for what is stored as well.
 func (h *named) rules(first ...normalize.Rule) {
 	h.t.Helper()
 	repo := normalize.RuleSet{Service: `{{ trimPrefix .Repo "acme/" }}`}
@@ -31,6 +31,9 @@ func (h *named) rules(first ...normalize.Rule) {
 		normalize.Rule{Match: normalize.RuleMatch{Repo: "acme/fleet", Paths: []string{"apps/shop/**"}}, Set: normalize.RuleSet{Service: "shop"}},
 		normalize.Rule{Match: normalize.RuleMatch{Source: "git*"}, Set: repo},
 	))
+	if err == nil {
+		_, err = h.st.Relabel(h.t.Context(), true, h.engine.Relabel)
+	}
 	if err != nil {
 		h.t.Fatal(err)
 	}
@@ -51,7 +54,7 @@ func (h *named) event(repo string, kind model.Kind, sha string, hours float64, p
 
 func (h *named) aliases() []store.Alias {
 	h.t.Helper()
-	got, err := Aliases(h.t.Context(), h.st, resolver(h.t), h.engine, model.DefaultPreviews)
+	got, err := Aliases(h.t.Context(), h.st, resolver(h.t), model.DefaultPreviews)
 	if err != nil {
 		h.t.Fatal(err)
 	}
@@ -87,7 +90,6 @@ func TestAliasByTheManifestsCommit(t *testing.T) {
 	h.deploy("shop", "prod", "", 6, ref("aaa2222"))
 	h.want("another name", shop)
 
-	// What is stored keeps its name, but it was the rules that needed a change.
 	h.rules(normalize.Rule{Match: normalize.RuleMatch{Source: shop.Source, Repo: shop.Repo}, Set: normalize.RuleSet{Service: shop.Service}})
 	h.want("with the rule")
 }

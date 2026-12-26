@@ -11,6 +11,7 @@ import (
 	"fmt"
 	"net/url"
 	"path/filepath"
+	"strings"
 	"sync"
 	"time"
 
@@ -132,23 +133,38 @@ WHERE ? > (CASE events.status WHEN 'degraded' THEN 3 WHEN 'succeeded' THEN 2 WHE
 RETURNING id, ts, ingested_at, source, kind, status, env, cluster, namespace,
           service, repo, owner, actor, ref, artifact, title, url, duration_ms, dedup_key, places`
 
-// fillSQL adds what a repeated delivery knows and the first one didn't: a webhook tells
-// of a merge, and only the poller reads which files it changed. Nothing that is there
-// already changes, so this isn't news for subscribers.
+// fillSQL is for a repeated delivery that knows more of the changed files: a webhook
+// tells of a merge, and only the poller reads them. What the rules make of that goes
+// before what they made of the repo alone. It isn't news for subscribers.
 const fillSQL = `
 UPDATE events SET
-  payload   = ?,
-  facts     = coalesce(?, facts),
+  payload   = coalesce(?, payload),
+  facts     = ?,
   places    = ?,
-  env       = coalesce(nullif(env, ''), ?),
-  cluster   = coalesce(nullif(cluster, ''), ?),
-  namespace = coalesce(nullif(namespace, ''), ?),
-  service   = coalesce(nullif(service, ''), ?),
-  owner     = coalesce(nullif(owner, ''), ?)
-WHERE dedup_key = ? AND status = ? AND payload IS NULL AND places IS NULL`
+  env       = coalesce(nullif(?, ''), env),
+  cluster   = coalesce(nullif(?, ''), cluster),
+  namespace = coalesce(nullif(?, ''), namespace),
+  service   = coalesce(nullif(?, ''), service),
+  owner     = coalesce(nullif(?, ''), owner)
+WHERE dedup_key = ? AND status = ? AND `
 
-// fillEnvSQL is for a repeat with nothing new to keep but the environment.
-const fillEnvSQL = fillSQL + ` AND env = ''`
+// fileFacts are the facts that only the changed files tell, as they are stored.
+var fileFacts = []string{`"paths":[`, `"image_bumps":[`}
+
+// knowsMore is the condition for a stored event that lacks some of what facts say about
+// the changed files; "" if they say nothing.
+func knowsMore(facts string) string {
+	var lacks []string
+	for _, f := range fileFacts {
+		if strings.Contains(facts, f) {
+			lacks = append(lacks, `facts NOT LIKE '%`+f+`%'`)
+		}
+	}
+	if len(lacks) == 0 {
+		return ""
+	}
+	return "(" + strings.Join(lacks, " OR ") + ")"
+}
 
 // Open opens (creating if needed) the SQLite database at path, applies
 // pragmas and migrations, prepares the hot-path statements, and starts the
@@ -399,12 +415,8 @@ func (s *Store) upsert(ev *model.Event) writeResp {
 		if err := s.idByDedupStmt.QueryRow(ev.DedupKey).Scan(&storedID); err != nil {
 			return writeResp{err: fmt.Errorf("read back event id: %w", err)}
 		}
-		if fill := payload != nil || places != nil; fill || ev.Env != "" {
-			stmt := fillSQL
-			if !fill {
-				stmt = fillEnvSQL
-			}
-			if _, err := s.writeDB.ExecContext(context.Background(), stmt, payload, facts, places, ev.Env, ev.Cluster, ev.Namespace,
+		if more := knowsMore(ev.Facts); more != "" {
+			if _, err := s.writeDB.ExecContext(context.Background(), fillSQL+more, payload, facts, places, ev.Env, ev.Cluster, ev.Namespace,
 				ev.Service, ev.Owner, ev.DedupKey, string(ev.Status)); err != nil {
 				return writeResp{err: fmt.Errorf("fill event: %w", err)}
 			}

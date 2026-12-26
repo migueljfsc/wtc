@@ -403,7 +403,7 @@
     "/api/v1/config/rules": {
       "put": {
         "operationId": "putRules",
-        "summary": "Replace the inference rules (validated, persisted, hot-reloaded).",
+        "summary": "Replace the inference rules (validated, persisted, hot-reloaded). They go for stored events as well.",
         "requestBody": {
           "required": true,
           "content": { "application/json": { "schema": {
@@ -423,6 +423,25 @@
         "summary": "Drop the rules override; revert to the YAML baseline.",
         "responses": {
           "200": { "description": "New effective config.", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ConfigResponse" } } } },
+          "401": { "$ref": "#/components/responses/Unauthorized" },
+          "403": { "$ref": "#/components/responses/Forbidden" }
+        }
+      }
+    },
+    "/api/v1/config/rules/preview": {
+      "post": {
+        "operationId": "previewRules",
+        "summary": "What a rule set would change about the stored events. Nothing is saved.",
+        "requestBody": {
+          "required": true,
+          "content": { "application/json": { "schema": {
+            "type": "object", "required": ["rules"],
+            "properties": { "rules": { "type": "array", "items": { "$ref": "#/components/schemas/Rule" } } }
+          } } }
+        },
+        "responses": {
+          "200": { "description": "The changes, most common first.", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Relabelling" } } } },
+          "400": { "$ref": "#/components/responses/BadRequest" },
           "401": { "$ref": "#/components/responses/Unauthorized" },
           "403": { "$ref": "#/components/responses/Forbidden" }
         }
@@ -616,7 +635,7 @@
           "facts_recorded": { "type": "boolean", "description": "False for rows ingested before the facts migration or via sources that set fields directly; traces are then absent." },
           "facts": { "$ref": "#/components/schemas/RuleFacts" },
           "traces": { "type": "array", "items": { "$ref": "#/components/schemas/FieldTrace" } },
-          "notes": { "type": "array", "items": { "type": "string" }, "description": "Caveats — unrecorded facts, rules drift since ingest." }
+          "notes": { "type": "array", "items": { "type": "string" }, "description": "Caveats — unrecorded facts, values from an earlier delivery." }
         }
       },
       "RuleFacts": {
@@ -640,7 +659,19 @@
           "env_label": { "type": "string" },
           "paths": { "type": "array", "items": { "type": "string" } },
           "paths_truncated": { "type": "boolean" },
-          "named": { "type": "object", "additionalProperties": { "type": "array", "items": { "$ref": "#/components/schemas/Place" } }, "description": "Environments and services that changed files name themselves, by file (see image_patterns)." }
+          "image_bumps": { "type": "array", "items": { "$ref": "#/components/schemas/ImageBump" }, "description": "Image versions that the changed files set, as the files say it." }
+        }
+      },
+      "ImageBump": {
+        "type": "object",
+        "required": ["new"],
+        "properties": {
+          "file": { "type": "string" },
+          "old": { "type": "string" },
+          "new": { "type": "string", "description": "Empty: the file changed, and what it sets can't be told." },
+          "env": { "type": "string", "description": "Only if the file names it." },
+          "service": { "type": "string", "description": "Only if the file names it." },
+          "image": { "type": "string", "description": "The image's name, where it decides whether the version counts." }
         }
       },
       "WhereEnv": {
@@ -881,7 +912,7 @@
         "required": ["service", "called", "repo", "source"],
         "properties": {
           "service": { "type": "string", "description": "The name that it's deployed under." },
-          "called": { "type": "string", "description": "What the current rules call it in the repo." },
+          "called": { "type": "string", "description": "Its name in the repo." },
           "repo": { "type": "string" },
           "source": { "type": "string", "description": "Where the builds and merges come from, such as github." }
         }
@@ -1347,10 +1378,31 @@
           "listen": { "type": "string", "description": "Separate unauthenticated /metrics listener address; \"\" = not open." }
         }
       },
+      "Relabelling": {
+        "type": "object",
+        "required": ["checked", "changed", "failed", "changes"],
+        "properties": {
+          "checked": { "type": "integer", "description": "Stored events that rules can say something about." },
+          "changed": { "type": "integer" },
+          "failed": { "type": "integer", "description": "Those that stay as they are, because a rule fails for them." },
+          "changes": { "type": "array", "items": { "$ref": "#/components/schemas/LabelChange" } }
+        }
+      },
+      "LabelChange": {
+        "type": "object",
+        "required": ["field", "from", "to", "events", "example"],
+        "properties": {
+          "field": { "type": "string", "description": "env, cluster, namespace, service, kind, actor, owner, or images: which image versions of pull requests count, and where." },
+          "from": { "type": "string", "description": "Empty: nothing. Names of several places are joined by a comma." },
+          "to": { "type": "string" },
+          "events": { "type": "integer" },
+          "example": { "type": "object", "required": ["id", "title"], "properties": { "id": { "type": "string" }, "title": { "type": "string" } } }
+        }
+      },
       "ConfigResponse": {
         "type": "object",
         "description": "Effective config: live-editable normalization (rules, tag_patterns, image_patterns) plus the redacted static snapshot of server/storage/auth/sources/jobs. Secrets are constant \"********\" masks — values never leave the server.",
-        "required": ["server", "storage", "auth", "sources", "digest", "retention", "metrics", "env_order", "preview_envs", "overdue", "rules", "tag_patterns", "image_patterns", "rules_overridden", "tag_patterns_overridden", "image_patterns_overridden"],
+        "required": ["server", "storage", "auth", "sources", "digest", "retention", "metrics", "env_order", "preview_envs", "overdue", "rules", "tag_patterns", "image_patterns", "rules_overridden", "tag_patterns_overridden", "image_patterns_overridden", "relabelling"],
         "properties": {
           "server": { "$ref": "#/components/schemas/ConfigServer" },
           "storage": { "$ref": "#/components/schemas/ConfigStorage" },
@@ -1367,7 +1419,8 @@
           "rules_overridden": { "type": "boolean", "description": "true when rules come from a DB override rather than the YAML baseline." },
           "tag_patterns_overridden": { "type": "boolean" },
           "image_patterns": { "type": "array", "items": { "$ref": "#/components/schemas/ImagePattern" } },
-          "image_patterns_overridden": { "type": "boolean" }
+          "image_patterns_overridden": { "type": "boolean" },
+          "relabelling": { "type": "boolean", "description": "true while stored events still have the labels of other rules." }
         }
       },
       "ImagePattern": {

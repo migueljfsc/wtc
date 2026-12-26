@@ -78,7 +78,7 @@ func diffOf(before, after string) string {
 }
 
 // placed writes changes as "env/service old>new"; a name that isn't known is "?".
-func placed(bumps []ImageBump) string {
+func placed(bumps []model.ImageBump) string {
 	var out []string
 	for _, b := range bumps {
 		env := "?"
@@ -102,7 +102,7 @@ func bumpsOf(t *testing.T, patterns []ImagePattern, file, before, after string) 
 		Files: []File{{file, diffOf(before, after)}},
 		Read:  func(string) ([]byte, error) { return []byte(after), nil },
 	}, own)
-	return placed(Recorded(ef.Event)), err
+	return placed(ef.Facts.ImageBumps), err
 }
 
 const perEnv = `
@@ -296,7 +296,7 @@ func TestUnreadableFiles(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			ef := normalize.EventFacts{Event: &model.Event{}}
 			err := Apply(&ef, Change{Files: []File{{"k.yaml", c.diff}}, Read: func(string) ([]byte, error) { return []byte(c.file), c.read }}, c.own)
-			if got := placed(Recorded(ef.Event)); got != c.want {
+			if got := placed(ef.Facts.ImageBumps); got != c.want {
 				t.Errorf("got %q, want %q", got, c.want)
 			}
 			if known := !strings.Contains(c.want, "?/?"); known != (err == nil) {
@@ -313,8 +313,8 @@ func TestUnreadableFiles(t *testing.T) {
 	// A change that only removes lines sets nothing, so the file isn't asked for.
 	ef := normalize.EventFacts{Event: &model.Event{}}
 	read := func(string) ([]byte, error) { t.Error("read"); return nil, nil }
-	if err := Apply(&ef, Change{Files: []File{{"k.yaml", "@@ -1,2 +1 @@\n prod: v1\n-staging: v1"}, {"image.png", ""}}, Read: read}, own); err != nil || ef.Event.Payload != "" {
-		t.Errorf("%q, %v", ef.Event.Payload, err)
+	if err := Apply(&ef, Change{Files: []File{{"k.yaml", "@@ -1,2 +1 @@\n prod: v1\n-staging: v1"}, {"image.png", ""}}, Read: read}, own); err != nil || ef.Facts.ImageBumps != nil {
+		t.Errorf("%+v, %v", ef.Facts.ImageBumps, err)
 	}
 }
 
