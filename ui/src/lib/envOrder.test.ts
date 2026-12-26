@@ -25,6 +25,12 @@ test("without a configured order, well-known names come first", () => {
   assert.deepEqual(orderEnvs(["tools", "prod", "Dev", "staging", "apps"]), ["Dev", "staging", "prod", "apps", "tools"]);
 });
 
+test("short names are known, too", () => {
+  assert.deepEqual(orderEnvs(["dev", "prd", "stg", "tst"]), ["dev", "tst", "stg", "prd"]);
+  assert.equal(targetEnv(["dev", "stg", "prd", "sandbox"]), "prd");
+  assert.equal(targetEnv(["dev", "stg", "live", "tools"]), "live");
+});
+
 test("a configured order replaces the well-known names", (t) => {
   t.after(() => setEnvOrder([]));
   setEnvOrder(["lab", "Preview", "live"]);

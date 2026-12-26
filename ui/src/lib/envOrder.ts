@@ -2,9 +2,9 @@
 // well-known stage names (dev → … → prod). The rest follow alphabetically.
 // Ephemeral envs are set apart by the server's own pattern.
 const WELL_KNOWN = [
-  "dev", "development", "test", "qa", "int", "integration",
-  "stage", "staging", "preprod", "pre-prod", "uat", "canary",
-  "prod", "production",
+  "dev", "development", "test", "tst", "testing", "qa", "int", "integration",
+  "stage", "staging", "stg", "preprod", "pre-prod", "uat", "acc", "acceptance", "canary",
+  "prod", "production", "prd", "live",
 ];
 let stages = WELL_KNOWN;
 let configured = false;
@@ -39,7 +39,7 @@ export function isStage(env: string): boolean {
 export function targetEnv(envs: string[]): string | undefined {
   const last = (test: (env: string) => boolean) => envs.filter(test).pop();
   const listed = configured ? last(isStage) : undefined;
-  return listed ?? last((e) => /^prod(uction)?$/i.test(e)) ?? last((e) => /^prod/i.test(e)) ?? last(isStage) ?? last(() => true);
+  return listed ?? last((e) => /^prod(uction)?$/i.test(e)) ?? last((e) => /^(prod|prd$|live$)/i.test(e)) ?? last(isStage) ?? last(() => true);
 }
 
 /** The server's default retention.ephemeral_env_pattern. */
