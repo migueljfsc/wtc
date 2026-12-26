@@ -45,6 +45,9 @@ Notable changes to wtc. Format loosely follows [Keep a Changelog](https://keepac
 
 ### Added
 
+- **`wtc doctor` and the portal find services that have another name in their repo**, such
+  as a Kustomization `shop` from the repo `shop-frontend`, and give the rule that joins
+  them.
 - **`wtc doctor` and the portal name services that run in several namespaces** and overwrite
   each other in one environment.
 - **`wtc where` and the portal say when a deploy was removed again.**

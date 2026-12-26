@@ -349,6 +349,34 @@ flags any field where today's rules disagree with the stored row. Events
 ingested before the facts column existed, or via `generic`/`record`/`wrap`
 (which set fields directly), honestly report "facts not recorded".
 
+### A service that is named differently in its repo
+
+The rules above name builds and pull requests after the repo, and deploys after the
+Flux or Argo CD object. Where those differ, as with a Kustomization `shop` from the repo
+`shop-frontend`, wtc sees two services, and `wtc diff` compares commits of manifests
+instead of images. `wtc doctor` and the portal's Configuration page find such services
+through the commits, and give you the rule to put before the others:
+
+```yaml
+rules:
+  - match: { source: github, repo: your-org/shop-frontend }
+    set:   { service: shop }
+```
+
+A repo with several services needs a rule for each, by the files or the CI workflow. wtc
+doesn't point these out:
+
+```yaml
+rules:
+  - match: { source: github, repo: your-org/shop, paths: ["infrastructure/admin/**"] }
+    set:   { service: shop-admin }
+  - match: { source: github, repo: your-org/shop, workflow: "Build admin" }
+    set:   { service: shop-admin }
+```
+
+Rules apply to what arrives from then on. Each environment is compared by image again
+after the next pull request that sets its tag.
+
 ## Multi-cluster (cluster-per-env)
 
 The operator model is one cluster per env (`dev`/`staging`/`prod`), wtc deployed

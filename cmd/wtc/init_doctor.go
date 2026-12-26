@@ -176,6 +176,13 @@ func printDoctor(out io.Writer, r *store.DoctorReport, now time.Time) {
 		_, _ = fmt.Fprintf(out, "  %s in %s: %s\n", c.Service, c.Env, model.Names(c.Objects))
 	}
 
+	if len(r.Aliases) > 0 {
+		_, _ = fmt.Fprintln(out, "\nDeployed under one name, but built and merged under another — if they are the same, put the\nrule before the others:")
+	}
+	for _, a := range r.Aliases {
+		_, _ = fmt.Fprintf(out, "  %s is %s in %s\n    - { match: { source: %q, repo: %q }, set: { service: %q } }\n", a.Service, a.Called, a.Repo, a.Source, a.Repo, a.Service)
+	}
+
 	if r.Unmapped24h > 0 {
 		_, _ = fmt.Fprintf(out, "\nmissing an environment, 24h: %d — add a rule for them (`wtc explain <event-id>` shows what matched)\n", r.Unmapped24h)
 		for _, t := range r.UnmappedSamples {

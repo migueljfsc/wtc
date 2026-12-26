@@ -66,6 +66,14 @@ type Unheard struct {
 	Since     time.Time `json:"since"` // the first change
 }
 
+// Alias is a service that has one name where it is deployed, and another in its repo.
+type Alias struct {
+	Service string `json:"service"` // as it is deployed
+	Called  string `json:"called"`  // what its builds and merges are filed under
+	Repo    string `json:"repo"`
+	Source  string `json:"source"` // of the builds and merges
+}
+
 // Conflict is a service of one environment that is several objects of the same kind, in
 // different namespaces. Whichever changed last counts as what the service runs.
 type Conflict struct {
@@ -103,6 +111,7 @@ type DoctorReport struct {
 	Incomplete           []SourceError  `json:"incomplete,omitempty"`       // stored, but the sender leaves something out
 	Unheard              []Unheard      `json:"unheard,omitempty"`          // Flux objects that an Alert leaves out
 	Conflicts            []Conflict     `json:"conflicts,omitempty"`        // services that are several objects
+	Aliases              []Alias        `json:"aliases,omitempty"`          // services with another name in their repo
 	Unmapped24h          int            `json:"unmapped_24h"`
 	UnmappedSamples      []string       `json:"unmapped_samples,omitempty"` // the latest title of each sender
 	UnownedServices      []string       `json:"unowned_services,omitempty"` // services absent from the catalog (only when a catalog is in use)

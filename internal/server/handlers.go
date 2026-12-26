@@ -304,6 +304,10 @@ func (s *Server) handleDoctor(w http.ResponseWriter, r *http.Request) {
 		s.queryFailed(w, "doctor", err)
 		return
 	}
+	if report.Aliases, err = query.Aliases(r.Context(), s.store, s.tags.Load(), s.engine.Load(), s.previews); err != nil {
+		s.queryFailed(w, "doctor", err)
+		return
+	}
 	s.writeJSON(w, http.StatusOK, report)
 }
 

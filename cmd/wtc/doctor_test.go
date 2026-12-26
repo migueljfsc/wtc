@@ -28,6 +28,7 @@ func TestDoctorOutput(t *testing.T) {
 			{Kind: "Kustomization", Namespace: "2048", Objects: []string{"web"}, Since: now.Add(-3 * time.Hour)},
 		},
 		Conflicts: []store.Conflict{{Env: "dev", Cluster: "dev", Service: "web", Objects: []string{"HelmRelease feat-12-cart/web", "HelmRelease shop/web"}}},
+		Aliases:   []store.Alias{{Service: "2048", Called: "game-2048", Repo: "acme/game-2048", Source: "github"}},
 	}, now)
 	got := strings.Join(strings.Fields(out.String()), " ")
 	for _, want := range []string{
@@ -40,6 +41,7 @@ func TestDoctorOutput(t *testing.T) {
 		"cluster prod: api, cart, web +1, changed 2 h ago - { kind: HelmRelease, name: '*', namespace: shop }",
 		"no cluster name: web, changed 3 h ago - { kind: Kustomization, name: '*', namespace: \"2048\" }",
 		"web in dev: HelmRelease feat-12-cart/web, HelmRelease shop/web",
+		`2048 is game-2048 in acme/game-2048 - { match: { source: "github", repo: "acme/game-2048" }, set: { service: "2048" } }`,
 	} {
 		if !strings.Contains(got, want) {
 			t.Errorf("no %q in:\n%s", want, out.String())
@@ -48,7 +50,7 @@ func TestDoctorOutput(t *testing.T) {
 
 	out.Reset()
 	printDoctor(&out, &store.DoctorReport{}, now)
-	if s := out.String(); strings.Contains(s, "poll") || strings.Contains(s, "refused") || strings.Contains(s, "Alert") || strings.Contains(s, "namespaces") {
+	if s := out.String(); strings.Contains(s, "poll") || strings.Contains(s, "refused") || strings.Contains(s, "Alert") || strings.Contains(s, "namespaces") || strings.Contains(s, "names") {
 		t.Errorf("trouble without any:\n%s", s)
 	}
 }

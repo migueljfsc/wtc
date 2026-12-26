@@ -3,6 +3,7 @@ package normalize
 import (
 	"encoding/json"
 	"fmt"
+	"slices"
 	"strings"
 
 	"github.com/migueljfsc/wtc/internal/model"
@@ -128,6 +129,32 @@ func (e *Engine) Explain(f Facts, preset map[string]string) ([]FieldTrace, error
 			continue
 		}
 		out = append(out, FieldTrace{Field: field, Origin: "unmatched"})
+	}
+	return out, nil
+}
+
+// Services are the services that the current rules file a stored event under. Without
+// its facts it's what is stored.
+func (e *Engine) Services(ev model.Event) ([]string, error) {
+	now := ev
+	if ev.Facts != "" {
+		facts, preset, err := DecodeFactsRecord(ev.Facts)
+		if err != nil {
+			return nil, err
+		}
+		now = model.Event{Repo: ev.Repo, Title: ev.Title}
+		for field, v := range preset {
+			setField(&now, field, v)
+		}
+		if err := e.Apply(&now, facts); err != nil {
+			return nil, err
+		}
+	}
+	var out []string
+	for _, p := range append(slices.Clone(now.Places), now.Place()) {
+		if p.Service != "" && !slices.Contains(out, p.Service) {
+			out = append(out, p.Service)
+		}
 	}
 	return out, nil
 }
