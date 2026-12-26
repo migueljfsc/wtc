@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"net/url"
 	"os"
+	"reflect"
 	"regexp"
 	"slices"
 	"strconv"
@@ -357,7 +358,14 @@ func Load(path string, optional bool) (*Config, error) {
 		if err != nil {
 			return nil, fmt.Errorf("config %s: %w", path, err)
 		}
-		if err := yaml.Unmarshal(expanded, &cfg); err != nil {
+		var doc yaml.Node
+		if err := yaml.Unmarshal(expanded, &doc); err != nil {
+			return nil, fmt.Errorf("parse config %s: %w", path, err)
+		}
+		if unknown := unknownKeys(&doc, reflect.TypeFor[Config]()); len(unknown) > 0 {
+			return nil, fmt.Errorf("config %s has settings that wtc doesn't know:\n  %s", path, strings.Join(unknown, "\n  "))
+		}
+		if err := doc.Decode(&cfg); err != nil {
 			return nil, fmt.Errorf("parse config %s: %w", path, err)
 		}
 	case os.IsNotExist(err) && optional:

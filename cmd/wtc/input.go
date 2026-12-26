@@ -13,6 +13,7 @@ import (
 
 	"github.com/migueljfsc/wtc/internal/model"
 	"github.com/migueljfsc/wtc/internal/store"
+	"github.com/migueljfsc/wtc/internal/suggest"
 )
 
 // What people type, and what to tell them when it doesn't fit.
@@ -129,7 +130,7 @@ func (f filters) apply(params url.Values) error {
 			if slices.Contains(c.valid, v) {
 				continue
 			}
-			if near := nearest(v, c.valid); near != "" {
+			if near := suggest.Nearest(v, c.valid); near != "" {
 				return fmt.Errorf("--%s: %q is not a %s; did you mean %s?", c.name, v, c.name, near)
 			}
 			return fmt.Errorf("--%s: %q is not a %s; use one of %s", c.name, v, c.name, strings.Join(c.valid, ", "))
@@ -170,7 +171,7 @@ func explainNothing(cmd *cobra.Command, flags *clientFlags, names ...map[string]
 				}
 				said = true
 				hint := ""
-				if near := nearest(v, values); near != "" {
+				if near := suggest.Nearest(v, values); near != "" {
 					hint = "; did you mean " + near + "?"
 				} else if len(values) > 0 && len(values) <= 10 {
 					hint = "; known are " + strings.Join(values, ", ")
@@ -199,44 +200,6 @@ func splitList(s string) []string {
 		}
 	}
 	return out
-}
-
-// nearest returns the candidate that s is probably a typo or a start of, or "".
-func nearest(s string, candidates []string) string {
-	s = strings.ToLower(s)
-	best, bestDistance := "", min(3, len(s)/2+1) // a short name may differ in one letter
-	for _, c := range candidates {
-		lower := strings.ToLower(c)
-		d := editDistance(s, lower)
-		if len(s) >= 3 && strings.HasPrefix(lower, s) {
-			d = min(d, 1)
-		}
-		if d < bestDistance {
-			best, bestDistance = c, d
-		}
-	}
-	return best
-}
-
-// editDistance counts the letters to add, drop or change to turn a into b.
-func editDistance(a, b string) int {
-	row := make([]int, len(b)+1)
-	for j := range row {
-		row[j] = j
-	}
-	for i := range len(a) {
-		diagonal := row[0]
-		row[0] = i + 1
-		for j := range len(b) {
-			change := diagonal
-			if a[i] != b[j] {
-				change++
-			}
-			diagonal = row[j+1]
-			row[j+1] = min(change, row[j]+1, row[j+1]+1)
-		}
-	}
-	return row[len(b)]
 }
 
 // shortList keeps a table narrow: the first few names and how many more.

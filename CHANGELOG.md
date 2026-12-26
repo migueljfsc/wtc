@@ -9,8 +9,10 @@ Notable changes to wtc. Format loosely follows [Keep a Changelog](https://keepac
 - **Rules go for stored events, too**, whether they are saved in the portal or come with a
   changed config file. They used to apply only to what arrived afterwards, so a rule for a
   wrong name left two services in the history. See `docs/setup/onboarding.md`.
-- **A rule with a key that doesn't exist is refused**, by the server at its start as well as
-  by the API. A mistyped `clusters:` was ignored, and the rule matched everything.
+- **A setting that doesn't exist is refused at the start**, with its line and what was
+  probably meant. It used to be ignored, so a mistyped `serivce:` in a notification's match
+  sent everything, and `allowed_origins` outside of `cors` did nothing. The API refuses such
+  keys in rules, too.
 - **Only what changed something counts as a Flux deploy.** Flux applies every commit to
   all Kustomizations of a repo and reports success for each, and wtc recorded all of them
   as deploys. It now goes by the objects that Flux says it changed. One entry covers a

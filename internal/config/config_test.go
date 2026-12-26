@@ -225,7 +225,7 @@ auth:
 # sources:
 #   github:
 #     api_token: ${WTC_GH_API_TOKEN}   # unset, but commented — must not error
-  db2: value # trailing ${ALSO_UNSET} in a comment
+  read_tokens: [feed] # trailing ${ALSO_UNSET} in a comment
 `)
 	cfg, err := Load(path, false)
 	if err != nil {
@@ -342,14 +342,6 @@ auth:
 	want := []string{"file-token", "env-token"}
 	if len(cfg.Auth.APITokens) != 2 || cfg.Auth.APITokens[0] != want[0] || cfg.Auth.APITokens[1] != want[1] {
 		t.Errorf("APITokens = %v, want %v", cfg.Auth.APITokens, want)
-	}
-}
-
-// infra_path did nothing and is gone; configs that still set it keep loading.
-func TestRemovedKeysStillLoad(t *testing.T) {
-	path := writeFile(t, "sources:\n  github:\n    infra_path: infrastructure/\n  gitlab:\n    infra_path: deploy/\n")
-	if _, err := Load(path, false); err != nil {
-		t.Errorf("Load: %v", err)
 	}
 }
 

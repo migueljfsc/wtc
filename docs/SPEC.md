@@ -178,7 +178,7 @@ digest:                                  # optional serve-side Slack digest
   slack_webhook: ${WTC_SLACK_WEBHOOK}
 ```
 
-Env expansion `${VAR}` at load. `WTC_SERVER_LISTEN`-style overrides win over file values.
+Env expansion `${VAR}` at load. `WTC_SERVER_LISTEN`-style overrides win over file values. A key that no setting has is a startup error that names its line and the likely one: ignored, a condition that is misspelled would match everything.
 
 ## 3. Normalization rules engine
 

@@ -67,6 +67,7 @@ internal/query/       where, diff, handoff logic
 internal/client/      thin HTTP client for all non-serve subcommands
 internal/mcpserver/   `wtc mcp`: read-only tools for AI assistants, over internal/client
 internal/wrap/        `wtc wrap` command runner + helm/terraform arg sniffers
+internal/suggest/     "did you mean" for the CLI and the config
 deploy/               Dockerfile context, helm chart, docker-compose
 web/                  phase 5 embedded UI (toolchain-free, go:embed)
 ui/                    phases 7-10 portal SPA (React/TS/Vite; own toolchain, separate build) — not yet created
