@@ -23,6 +23,10 @@ func TestDoctorOutput(t *testing.T) {
 		}},
 		Refused:    []store.SourceError{{Source: "flux", Count: 4, LastError: "invalid flux signature", LastAt: now.Add(-time.Minute)}},
 		Incomplete: []store.SourceError{{Source: "argocd", Count: 2, LastError: "old template", LastAt: now.Add(-time.Minute)}},
+		Unheard: []store.Unheard{
+			{Cluster: "prod", Kind: "HelmRelease", Namespace: "shop", Objects: []string{"api", "cart", "web", "zoo"}, Since: now.Add(-2 * time.Hour)},
+			{Kind: "Kustomization", Namespace: "2048", Objects: []string{"web"}, Since: now.Add(-3 * time.Hour)},
+		},
 	}, now)
 	got := strings.Join(strings.Fields(out.String()), " ")
 	for _, want := range []string{
@@ -32,6 +36,8 @@ func TestDoctorOutput(t *testing.T) {
 		"github: failing for 3 min (acme/api and 2 more) · github api /repos/acme/api/actions/runs: HTTP 401: Bad credentials",
 		"flux: 4, the last 1 min ago · invalid flux signature",
 		"argocd: 2, the last 1 min ago · old template",
+		"cluster prod: api, cart, web +1, changed 2 h ago - { kind: HelmRelease, name: '*', namespace: shop }",
+		"no cluster name: web, changed 3 h ago - { kind: Kustomization, name: '*', namespace: \"2048\" }",
 	} {
 		if !strings.Contains(got, want) {
 			t.Errorf("no %q in:\n%s", want, out.String())
@@ -40,7 +46,7 @@ func TestDoctorOutput(t *testing.T) {
 
 	out.Reset()
 	printDoctor(&out, &store.DoctorReport{}, now)
-	if s := out.String(); strings.Contains(s, "poll") || strings.Contains(s, "refused") {
+	if s := out.String(); strings.Contains(s, "poll") || strings.Contains(s, "refused") || strings.Contains(s, "Alert") {
 		t.Errorf("trouble without any:\n%s", s)
 	}
 }

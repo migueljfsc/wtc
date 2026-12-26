@@ -62,6 +62,9 @@ things per cluster:
   is the only thing that tells the hub which cluster an event came from — make it
   distinct and stable (`prod-eu`, `prod-us`, `staging`, …).
 
+If a cluster has Flux objects outside of `flux-system`, let
+[`wtc init flux`](flux.md#flux-objects-in-several-namespaces) write both for it.
+
 Use the **same** `hmac_key` across spokes for simplicity, or a per-cluster key if
 you want to be able to revoke one cluster's access independently — the hub's
 `sources.flux.hmac_key` accepts one key today, so per-cluster keys mean fronting

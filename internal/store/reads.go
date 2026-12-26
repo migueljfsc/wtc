@@ -108,6 +108,16 @@ func (s *Store) EventsArtifactContaining(ctx context.Context, needle string, kin
 		 ORDER BY ts ASC`, args...)
 }
 
+// FluxChanges returns the events since a moment in which Flux says that it changed
+// other Flux objects, oldest first.
+func (s *Store) FluxChanges(ctx context.Context, since time.Time) ([]model.Event, error) {
+	return s.queryEvents(ctx, `
+SELECT `+eventColumns+` FROM events
+WHERE source = ? AND ts >= ? AND payload LIKE '%"changes":[%'
+  AND (payload LIKE '%"HelmRelease/%' OR payload LIKE '%"Kustomization/%')
+ORDER BY ts, id`, string(model.SourceFlux), model.FormatTS(since))
+}
+
 // LatestByKey returns the latest event up to a moment whose dedup key begins with
 // prefix, nil when there is none.
 func (s *Store) LatestByKey(ctx context.Context, prefix string, until time.Time) (*model.Event, error) {

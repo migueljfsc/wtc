@@ -296,6 +296,10 @@ func (s *Server) handleDoctor(w http.ResponseWriter, r *http.Request) {
 		s.queryFailed(w, "doctor", err)
 		return
 	}
+	if report.Unheard, err = s.unheard(r.Context(), now); err != nil {
+		s.queryFailed(w, "doctor", err)
+		return
+	}
 	s.writeJSON(w, http.StatusOK, report)
 }
 

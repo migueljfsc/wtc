@@ -7,6 +7,8 @@
 #    one below is for a wtc in this cluster: http://<release>.<namespace>.svc…
 # 3. Set eventMetadata.cluster to this cluster's name — it is how wtc knows
 #    which cluster (and via rules, which env) an event belongs to.
+# 4. Flux objects in other namespaces need entries of their own in eventSources.
+#    `wtc init flux` writes this file with all of them.
 apiVersion: v1
 kind: Secret
 metadata:

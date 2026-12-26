@@ -59,16 +59,50 @@ flux reconcile kustomization <name> -n flux-system
 wtc log --env <env> --kind deploy --since 10m
 ```
 
+### Flux objects in several namespaces
+
 The Alert in the template covers the Kustomizations and HelmReleases of its own
-namespace. Flux has no wildcard for namespaces, so list the others:
+namespace. Flux has no wildcard for namespaces, so the Alert has to list all others. Let
+wtc write it:
+
+```bash
+kubectl get ks,hr -A -o json |
+  wtc init flux --cluster prod --address https://wtc.example.com > wtc-alert.yaml
+```
+
+The output is a Provider and an Alert without any secrets, so it can go into git. Add
+`iua` to the kinds if you use image automation. wtc reads the objects on your machine and
+sends them nowhere.
+
+New namespaces have to be added, too:
+
+- `kubectl get ks,hr,alerts -A -o json | wtc init flux --check` lists the objects that
+  the Alert leaves out, and exits with an error if there are any.
+- `wtc doctor` and the portal's Configuration page name the objects that a Kustomization
+  changed more than an hour ago, but that never reported anything.
+
+If something generates the namespaces, such as a Crossplane composition, a `ResourceSet`
+of the Flux Operator or a chart, let it create an Alert as well. An Alert per namespace
+needs no list, and they can all use the same Provider if they are in its namespace:
 
 ```yaml
+apiVersion: notification.toolkit.fluxcd.io/v1
+kind: Alert
+metadata:
+  name: wtc-shop
+  namespace: flux-system         # where the Provider is
+spec:
+  providerRef: { name: wtc }
+  eventSeverity: info
+  eventMetadata: { cluster: prod }
   eventSources:
-    - { kind: Kustomization, name: '*' }
-    - { kind: HelmRelease, name: '*' }
     - { kind: Kustomization, name: '*', namespace: shop }
     - { kind: HelmRelease, name: '*', namespace: shop }
 ```
+
+With `--no-cross-namespace-refs=true`, Flux ignores other namespaces in an Alert. Each
+one needs a Provider, a Secret and an Alert of its own then. An object that two Alerts
+cover is recorded once.
 
 ## What counts as a deploy
 

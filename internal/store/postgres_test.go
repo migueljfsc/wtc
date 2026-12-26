@@ -133,6 +133,7 @@ func TestPGLatestWithoutRemoved(t *testing.T) { testLatestWithoutRemoved(t, open
 func TestPGLatestKey(t *testing.T) { testLatestKey(t, openTestPG(t)) }
 
 func TestPGDoctorWarnings(t *testing.T) { testDoctorWarnings(t, openTestPG(t)) }
+func TestPGFluxChanges(t *testing.T)    { testFluxChanges(t, openTestPG(t)) }
 
 // TestPGDoctor exercises the postgres variants: pg_database_size and the churn
 // heuristic's HAVING form.

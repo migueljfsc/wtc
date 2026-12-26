@@ -24,6 +24,11 @@ Notable changes to wtc. Format loosely follows [Keep a Changelog](https://keepac
 
 ### Added
 
+- **`wtc init flux` writes the Flux Alert for all namespaces** that have Flux objects,
+  from what `kubectl get ks,hr -A -o json` prints. Flux has no wildcard for namespaces, and
+  wtc hears nothing of one that isn't listed. `--check` lists what an Alert leaves out.
+- **`wtc doctor` and the portal name the Flux objects that never report**, although a
+  Kustomization changed them.
 - **`wtc show`, the portal and the API list the objects that Flux changed.**
 - **wtc finds the commit in more image tags by itself**: `102-abc1234`, `main-abc1234`,
   `main-abc1234-1700000000`, `1.4.2-14-gabc1234` and a sha alone. It used to know only

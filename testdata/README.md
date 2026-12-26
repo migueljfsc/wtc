@@ -46,6 +46,8 @@ headers (`raw/` is gitignored). Fixtures here are curated copies:
   `driftDetection`: `helmrelease_drift_detected.json` (its severity is `error`),
   `_drift_corrected.json`, `_drift_removed.json` and `_drift_recreated.json`. A source:
   `gitrepository_new_artifact.json`, `_failed.json` and `_recovered.json`.
+  `kubectl_get_ks_hr.json` is no delivery but what `kubectl get ks,hr -A -o json` prints,
+  for `wtc init flux`.
 - `argocd/` — notifications-controller webhook deliveries from Argo CD
   v3.4.5 (kind cluster, `argocd` namespace) driven by
   `docs/setup/argocd-notifications.yaml` against three guestbook

@@ -266,6 +266,10 @@ things:
 kubectl apply -f flux-provider.yaml   # edited, into flux-system on each cluster
 ```
 
+The template covers Flux objects in `flux-system` only. If yours are in other namespaces as
+well, let `wtc init flux` write the Provider and the Alert, and create the Secret yourself:
+see [flux.md](flux.md#flux-objects-in-several-namespaces).
+
 Because wtc runs once, every cluster's Flux points at the **same** wtc address
 but tags its events with its **own** `cluster` name — that is what
 cluster-per-env inference relies on.
@@ -367,6 +371,7 @@ prod` and the portal's env matrix then compare what's actually running per env.
 | Flux events never arrive | Provider `address` unreachable from that cluster, or the Secret `token` ≠ `WTC_FLUX_HMAC_KEY`. `wtc doctor` tells them apart: a wrong key is a refused delivery. |
 | Argo events never arrive | Wrong recipient format, a `notified.…` annotation suppressing re-sends, or template errors — see [argocd.md](argocd.md) §Troubleshooting. |
 | `wtc doctor` lists "cluster prod: nothing yet" | A rule names the cluster, but no event has come from it: its `Alert` or `Provider` is missing or can't get through, or it sends another name. |
+| Flux events arrive for some namespaces only | The `Alert` has to list each namespace. `wtc init flux --check` and `wtc doctor` name the missing ones; see [flux.md](flux.md#flux-objects-in-several-namespaces). |
 | Flux events arrive with `env=""` | `eventMetadata.cluster` doesn't match any `cluster→env` rule. |
 | Argo events arrive with `env=""` | No inference tier matched (no `env` label, unmapped namespace, no name suffix) — add a rule; never inferred from cluster. |
 | GitHub builds have `env=""` | Expected — env comes from Flux + the tag↔sha join, not build events. |

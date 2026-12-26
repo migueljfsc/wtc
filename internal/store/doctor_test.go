@@ -4,6 +4,8 @@ import (
 	"context"
 	"fmt"
 	"slices"
+	"strconv"
+	"strings"
 	"testing"
 	"time"
 
@@ -115,5 +117,39 @@ func testDoctorWarnings(t *testing.T, s *Store) {
 	}
 	if !slices.Equal(r.ClockSkewSources, want) {
 		t.Errorf("wrong clocks = %+v, want %+v", r.ClockSkewSources, want)
+	}
+}
+
+func TestFluxChanges(t *testing.T) { testFluxChanges(t, openTestStore(t)) }
+
+func testFluxChanges(t *testing.T, s *Store) {
+	start := time.Date(2026, 12, 26, 12, 0, 0, 0, time.UTC)
+	for i, e := range []struct {
+		source  model.Source
+		payload string
+	}{
+		{model.SourceFlux, `{"changes":["Deployment/shop/web configured","HelmRelease/shop/api created"]}`},
+		{model.SourceFlux, `{"changes":["Kustomization/shop/api created"]}`},
+		{model.SourceFlux, `{"changes":["Deployment/shop/api configured"]}`},
+		{model.SourceFlux, `{"message":"HelmRelease/shop/api configured"}`},
+		{model.SourceGeneric, `{"changes":["HelmRelease/shop/api created"]}`},
+		{model.SourceFlux, ``},
+	} {
+		if _, _, err := s.Ingest(t.Context(), &model.Event{
+			ID: model.NewID(), TS: start.Add(time.Duration(i) * time.Minute), IngestedAt: start, Source: e.source, Kind: model.KindReconcile,
+			Status: model.StatusSucceeded, Title: strconv.Itoa(i), DedupKey: strconv.Itoa(i), Payload: e.payload,
+		}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for since, want := range map[time.Duration]string{0: "0 1", time.Second: "1", time.Hour: ""} {
+		events, err := s.FluxChanges(t.Context(), start.Add(since))
+		var got []string
+		for _, e := range events {
+			got = append(got, e.Title)
+		}
+		if err != nil || strings.Join(got, " ") != want {
+			t.Errorf("since %s: %q, want %q, %v", since, got, want, err)
+		}
 	}
 }

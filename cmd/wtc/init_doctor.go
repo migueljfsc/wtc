@@ -9,6 +9,7 @@ import (
 
 	"github.com/spf13/cobra"
 
+	"github.com/migueljfsc/wtc/internal/ingest/flux"
 	"github.com/migueljfsc/wtc/internal/model"
 	"github.com/migueljfsc/wtc/internal/store"
 )
@@ -73,6 +74,7 @@ func newInitCmd() *cobra.Command {
 		},
 	}
 	cmd.Flags().StringVar(&path, "config", "wtc.yaml", "where to write the scaffold")
+	cmd.AddCommand(newInitFluxCmd())
 	return cmd
 }
 
@@ -154,6 +156,18 @@ func printDoctor(out io.Writer, r *store.DoctorReport, now time.Time) {
 	}
 	deliveries("\ndeliveries refused — is the key or token the same on both sides?", r.Refused)
 	deliveries("\ndeliveries stored, but with something missing:", r.Incomplete)
+
+	if len(r.Unheard) > 0 {
+		_, _ = fmt.Fprintln(out, "\nFlux changed these, but they never reported — add the lines to eventSources of the Alert:")
+	}
+	for _, u := range r.Unheard {
+		where := "no cluster name"
+		if u.Cluster != "" {
+			where = "cluster " + u.Cluster
+		}
+		line := flux.Reporter{Kind: u.Kind, Namespace: u.Namespace}.EventSource()
+		_, _ = fmt.Fprintf(out, "  %s: %s, changed %s ago\n    %s\n", where, model.Names(u.Objects), model.Span(now.Sub(u.Since)), line)
+	}
 
 	if r.Unmapped24h > 0 {
 		_, _ = fmt.Fprintf(out, "\nmissing an environment, 24h: %d — add a rule for them (`wtc explain <event-id>` shows what matched)\n", r.Unmapped24h)

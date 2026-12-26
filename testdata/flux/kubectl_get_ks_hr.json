@@ -1,0 +1,243 @@
+{
+  "apiVersion": "v1",
+  "items": [
+    {
+      "apiVersion": "kustomize.toolkit.fluxcd.io/v1",
+      "kind": "Kustomization",
+      "metadata": {
+        "annotations": {},
+        "creationTimestamp": "2026-12-26T17:31:45Z",
+        "finalizers": [
+          "finalizers.fluxcd.io"
+        ],
+        "generation": 1,
+        "name": "web",
+        "namespace": "2048",
+        "resourceVersion": "826",
+        "uid": "9df6b490-2ce8-4b45-9912-779863f7311e"
+      },
+      "spec": {
+        "force": false,
+        "interval": "1h",
+        "path": "./",
+        "prune": true,
+        "sourceRef": {
+          "kind": "OCIRepository",
+          "name": "podinfo",
+          "namespace": "flux-system"
+        },
+        "targetNamespace": "2048"
+      },
+      "status": {
+        "conditions": [
+          {
+            "lastTransitionTime": "2026-12-26T17:31:48Z",
+            "message": "Applied revision: 6.9.2@sha256:7e9e47174e6f0a7ff78d3c4b349e115be2098571c632590d622378ae0af7681e",
+            "observedGeneration": 1,
+            "reason": "ReconciliationSucceeded",
+            "status": "True",
+            "type": "Ready"
+          }
+        ],
+        "history": [
+          {
+            "digest": "sha256:0495214d2ae96c115edd5e5e1159e4c2554dc8069c51f6144287bd8454a79c3c",
+            "firstReconciled": "2026-12-26T17:31:48Z",
+            "lastReconciled": "2026-12-26T17:31:48Z",
+            "lastReconciledDuration": "139.267834ms",
+            "lastReconciledStatus": "ReconciliationSucceeded",
+            "metadata": {
+              "originRevision": "6.9.2/e86405a8674ecab990d0a389824c7ebbd82973b5",
+              "revision": "6.9.2@sha256:7e9e47174e6f0a7ff78d3c4b349e115be2098571c632590d622378ae0af7681e"
+            },
+            "totalReconciliations": 1
+          }
+        ],
+        "inventory": {
+          "entries": [
+            {
+              "id": "2048_podinfo__Service",
+              "v": "v1"
+            },
+            {
+              "id": "2048_podinfo_apps_Deployment",
+              "v": "v1"
+            },
+            {
+              "id": "2048_podinfo_autoscaling_HorizontalPodAutoscaler",
+              "v": "v2"
+            }
+          ]
+        },
+        "lastAppliedOriginRevision": "6.9.2/e86405a8674ecab990d0a389824c7ebbd82973b5",
+        "lastAppliedRevision": "6.9.2@sha256:7e9e47174e6f0a7ff78d3c4b349e115be2098571c632590d622378ae0af7681e",
+        "lastAttemptedRevision": "6.9.2@sha256:7e9e47174e6f0a7ff78d3c4b349e115be2098571c632590d622378ae0af7681e",
+        "observedGeneration": 1
+      }
+    },
+    {
+      "apiVersion": "kustomize.toolkit.fluxcd.io/v1",
+      "kind": "Kustomization",
+      "metadata": {
+        "annotations": {},
+        "creationTimestamp": "2026-12-26T17:31:45Z",
+        "finalizers": [
+          "finalizers.fluxcd.io"
+        ],
+        "generation": 1,
+        "name": "invoices",
+        "namespace": "billing",
+        "resourceVersion": "806",
+        "uid": "75bf48f7-3edb-49d5-a37b-d6206f3140b7"
+      },
+      "spec": {
+        "force": false,
+        "interval": "1h",
+        "path": "./",
+        "prune": true,
+        "sourceRef": {
+          "kind": "OCIRepository",
+          "name": "podinfo",
+          "namespace": "flux-system"
+        },
+        "targetNamespace": "billing"
+      },
+      "status": {
+        "conditions": [
+          {
+            "lastTransitionTime": "2026-12-26T17:31:48Z",
+            "message": "Applied revision: 6.9.2@sha256:7e9e47174e6f0a7ff78d3c4b349e115be2098571c632590d622378ae0af7681e",
+            "observedGeneration": 1,
+            "reason": "ReconciliationSucceeded",
+            "status": "True",
+            "type": "Ready"
+          }
+        ],
+        "history": [
+          {
+            "digest": "sha256:6c7ba12cf6facd2579da78e193044570bc3d2bd0012a7ec7e86ac7c71f083471",
+            "firstReconciled": "2026-12-26T17:31:48Z",
+            "lastReconciled": "2026-12-26T17:31:48Z",
+            "lastReconciledDuration": "111.977625ms",
+            "lastReconciledStatus": "ReconciliationSucceeded",
+            "metadata": {
+              "originRevision": "6.9.2/e86405a8674ecab990d0a389824c7ebbd82973b5",
+              "revision": "6.9.2@sha256:7e9e47174e6f0a7ff78d3c4b349e115be2098571c632590d622378ae0af7681e"
+            },
+            "totalReconciliations": 1
+          }
+        ],
+        "inventory": {
+          "entries": [
+            {
+              "id": "billing_podinfo__Service",
+              "v": "v1"
+            },
+            {
+              "id": "billing_podinfo_apps_Deployment",
+              "v": "v1"
+            },
+            {
+              "id": "billing_podinfo_autoscaling_HorizontalPodAutoscaler",
+              "v": "v2"
+            }
+          ]
+        },
+        "lastAppliedOriginRevision": "6.9.2/e86405a8674ecab990d0a389824c7ebbd82973b5",
+        "lastAppliedRevision": "6.9.2@sha256:7e9e47174e6f0a7ff78d3c4b349e115be2098571c632590d622378ae0af7681e",
+        "lastAttemptedRevision": "6.9.2@sha256:7e9e47174e6f0a7ff78d3c4b349e115be2098571c632590d622378ae0af7681e",
+        "observedGeneration": 1
+      }
+    },
+    {
+      "apiVersion": "helm.toolkit.fluxcd.io/v2",
+      "kind": "HelmRelease",
+      "metadata": {
+        "annotations": {},
+        "creationTimestamp": "2026-12-26T17:31:45Z",
+        "finalizers": [
+          "finalizers.fluxcd.io"
+        ],
+        "generation": 1,
+        "name": "api",
+        "namespace": "shop",
+        "resourceVersion": "939",
+        "uid": "3cb34fb0-d60e-49e7-bdd6-f469cd9063c3"
+      },
+      "spec": {
+        "chartRef": {
+          "kind": "OCIRepository",
+          "name": "chart"
+        },
+        "interval": "1h",
+        "values": {
+          "ui": {
+            "message": "secret-value"
+          }
+        }
+      },
+      "status": {
+        "conditions": [
+          {
+            "lastTransitionTime": "2026-12-26T17:31:58Z",
+            "message": "Helm install succeeded for release shop/api.v1 with chart podinfo@6.9.2+971fef0d04d5",
+            "observedGeneration": 1,
+            "reason": "InstallSucceeded",
+            "status": "True",
+            "type": "Ready"
+          },
+          {
+            "lastTransitionTime": "2026-12-26T17:31:58Z",
+            "message": "Helm install succeeded for release shop/api.v1 with chart podinfo@6.9.2+971fef0d04d5",
+            "observedGeneration": 1,
+            "reason": "InstallSucceeded",
+            "status": "True",
+            "type": "Released"
+          }
+        ],
+        "history": [
+          {
+            "action": "install",
+            "apiVersion": "v2",
+            "appVersion": "6.9.2",
+            "chartName": "podinfo",
+            "chartVersion": "6.9.2+971fef0d04d5",
+            "configDigest": "sha256:19c3cdf3c027a94bfaeb0958652b6000bdb5708315678eefa4a07822de700d65",
+            "digest": "sha256:8aa4d80c38ce70195b1841ab53862a037ce7c97f6ab0ecb241e110c4ce3a8289",
+            "firstDeployed": "2026-12-26T17:31:48Z",
+            "lastDeployed": "2026-12-26T17:31:48Z",
+            "name": "api",
+            "namespace": "shop",
+            "ociDigest": "sha256:971fef0d04d5b3d03d035701dad59411ea0f60e28d16190f02469ddfe5587588",
+            "status": "deployed",
+            "version": 1
+          }
+        ],
+        "inventory": {
+          "entries": [
+            {
+              "id": "shop_api-podinfo__Service",
+              "v": "v1"
+            },
+            {
+              "id": "shop_api-podinfo_apps_Deployment",
+              "v": "v1"
+            }
+          ]
+        },
+        "lastAttemptedConfigDigest": "sha256:19c3cdf3c027a94bfaeb0958652b6000bdb5708315678eefa4a07822de700d65",
+        "lastAttemptedGeneration": 1,
+        "lastAttemptedReleaseAction": "install",
+        "lastAttemptedReleaseActionDuration": "10.201122713s",
+        "lastAttemptedRevision": "6.9.2+971fef0d04d5",
+        "lastAttemptedRevisionDigest": "sha256:971fef0d04d5b3d03d035701dad59411ea0f60e28d16190f02469ddfe5587588",
+        "observedGeneration": 1,
+        "storageNamespace": "shop"
+      }
+    }
+  ],
+  "kind": "List",
+  "metadata": {
+    "resourceVersion": ""
+  }
+}

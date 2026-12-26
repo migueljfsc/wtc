@@ -53,6 +53,16 @@ type PollFailure struct {
 	LastError string    `json:"last_error"`
 }
 
+// Unheard are Flux objects of one namespace that a Kustomization changed, but that never
+// reported anything themselves. Their namespace is missing from the Alert.
+type Unheard struct {
+	Cluster   string    `json:"cluster"`
+	Kind      string    `json:"kind"`
+	Namespace string    `json:"namespace"`
+	Objects   []string  `json:"objects"`
+	Since     time.Time `json:"since"` // the first change
+}
+
 // maxClockSkew is how far ahead of the server an event's time may be before
 // doctor calls the sender's clock wrong.
 const maxClockSkew = 10 * time.Minute
@@ -79,6 +89,7 @@ type DoctorReport struct {
 	PollFailures         []PollFailure  `json:"poll_failures,omitempty"`    // pollers that don't get through
 	Refused              []SourceError  `json:"refused,omitempty"`          // deliveries turned away, by the reason of the latest
 	Incomplete           []SourceError  `json:"incomplete,omitempty"`       // stored, but the sender leaves something out
+	Unheard              []Unheard      `json:"unheard,omitempty"`          // Flux objects that an Alert leaves out
 	Unmapped24h          int            `json:"unmapped_24h"`
 	UnmappedSamples      []string       `json:"unmapped_samples,omitempty"` // the latest title of each sender
 	UnownedServices      []string       `json:"unowned_services,omitempty"` // services absent from the catalog (only when a catalog is in use)
