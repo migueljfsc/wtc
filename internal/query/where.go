@@ -129,7 +129,7 @@ func Where(ctx context.Context, st *store.Store, tags *normalize.TagResolver, in
 		return nil, err
 	}
 	for _, d := range artifactHits {
-		if resolvesTo(tags, d.Artifact, r.Sha) {
+		if chart, _ := d.ChartFromGit(); refsMatch(chart, r.Sha) || resolvesTo(tags, d.Artifact, r.Sha) {
 			deploysByID[d.ID] = d
 		}
 	}
@@ -166,7 +166,7 @@ func Where(ctx context.Context, st *store.Store, tags *normalize.TagResolver, in
 		var intent, promotion *model.Event
 		for i := range r.Intents { // later intents win (list is ts-ascending)
 			in := &r.Intents[i]
-			if refsMatch(in.Ref, applied.Ref) {
+			if chart, _ := applied.ChartFromGit(); refsMatch(in.Ref, applied.Ref) || refsMatch(in.Ref, chart) {
 				intent = in
 			}
 			if env != "" && !in.TS.After(applied.TS) && slices.ContainsFunc(byPlace(*in), func(part model.Event) bool {
@@ -374,10 +374,13 @@ func onlyRunning(ctx context.Context, st *store.Store, tags *normalize.TagResolv
 
 	placed := r.placedIntents()
 	unsure := map[string]string{}
-	other := map[string]model.Event{} // latest per env
+	other, has := map[string]model.Event{}, map[string]string{} // latest per env, and what it has of the commit
 	runs := set{}
 	for id, d := range deploys {
-		direct := refsMatch(d.Ref, r.Sha)
+		direct, part := refsMatch(d.Ref, r.Sha), "manifests"
+		if chart, manifests := d.ChartFromGit(); refsMatch(chart, r.Sha) && !refsMatch(manifests, r.Sha) {
+			direct, part = true, "chart"
+		}
 		if !manifestsOnly(d) || asked && (direct || refsMatch(img.of(d).by, r.Sha)) { // the question is about the manifests
 			runs.add(d.Env)
 			continue
@@ -389,13 +392,13 @@ func onlyRunning(ctx context.Context, st *store.Store, tags *normalize.TagResolv
 		case sha != "":
 			delete(deploys, id)
 			if o, ok := other[d.Env]; direct && (!ok || d.TS.After(o.TS)) {
-				other[d.Env] = d
+				other[d.Env], has[d.Env] = d, part
 			}
 			continue
 		case direct && tag != "":
-			unsure[id] = fmt.Sprintf("it has this commit's manifests, and runs the image %s, which names no commit", tag)
+			unsure[id] = fmt.Sprintf("it has this commit's %s, and runs the image %s, which names no commit", part, tag)
 		case direct:
-			unsure[id] = "it has this commit's manifests; which image they run is unknown"
+			unsure[id] = fmt.Sprintf("it has this commit's %s; which image it runs is unknown", part)
 		case !brings(placed, d, tags, r.Sha):
 			delete(deploys, id) // the promotion was for another environment or service
 			continue
@@ -404,7 +407,7 @@ func onlyRunning(ctx context.Context, st *store.Store, tags *normalize.TagResolv
 	}
 	for _, env := range slices.Sorted(maps.Keys(other)) {
 		if !runs[env] && env != "" {
-			r.Notes = append(r.Notes, fmt.Sprintf("%s has the manifests of this commit, but runs the image %s", env, img.tag(other[env])))
+			r.Notes = append(r.Notes, fmt.Sprintf("%s has the %s of this commit, but runs the image %s", env, has[env], img.tag(other[env])))
 		}
 	}
 	return unsure, nil

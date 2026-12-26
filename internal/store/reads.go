@@ -48,13 +48,13 @@ func (s *Store) queryEvents(ctx context.Context, q string, args ...any) ([]model
 }
 
 // EventsByRefPrefix returns events of the given kinds whose ref starts with
-// prefix (a full or short git sha), oldest first.
+// prefix (a full or short git sha), oldest first. A stored ref can be the shorter one, too.
 func (s *Store) EventsByRefPrefix(ctx context.Context, prefix string, kinds []model.Kind) ([]model.Event, error) {
 	ph, args := kindPlaceholders(kinds)
-	args = append(args, escapeLike(prefix)+"%")
+	args = append(args, escapeLike(prefix)+"%", ShortRefLen, prefix)
 	return s.queryEvents(ctx,
 		`SELECT `+eventColumns+` FROM events
-		 WHERE kind IN (`+ph+`) AND ref LIKE ? ESCAPE '\'
+		 WHERE kind IN (`+ph+`) AND (ref LIKE ? ESCAPE '\' OR length(ref) >= ? AND substr(?, 1, length(ref)) = ref)
 		 ORDER BY ts ASC`, args...)
 }
 

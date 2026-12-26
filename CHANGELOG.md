@@ -47,6 +47,12 @@ Notable changes to wtc. Format loosely follows [Keep a Changelog](https://keepac
   Now they wait for as long as the API says, go on with the repo they stopped at, and don't
   store a merge without its image tags because of it. `wtc doctor` and the new metric
   `wtc_poll_requests_remaining` tell.
+- **HelmReleases whose chart comes from git have the right commit.** With
+  `reconcileStrategy: Revision`, an upgrade that only brought another chart was listed with
+  an old commit of the release's manifests, and `wtc where` didn't find the chart's. Now it
+  finds both, `wtc show` and `pending` list what changed in the chart, and `diff` no longer
+  calls two environments different that only have the same chart version from another commit
+  and run the same image. See `docs/setup/flux.md`.
 - Flux objects whose source is pinned to a commit have that commit, and `wtc where` finds
   them.
 - With more than 500 previews, `prod` and `staging` no longer vanish from the portal's

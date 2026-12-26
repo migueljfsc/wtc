@@ -13,7 +13,7 @@ import (
 // next event of a release builds on what the last one left.
 
 const releaseColumns = `cluster, namespace, name, kustomization, applied, value_ref, applied_at,
-	waiting, last_ref, running_ref, early_id, early_at, early_failed`
+	waiting, chart, last_ref, running_ref, early_id, early_at, early_failed`
 
 // Release returns what is known of a HelmRelease, which can be nothing but its name.
 func (s *Store) Release(ctx context.Context, cluster, namespace, name string) (model.Release, error) {
@@ -45,7 +45,7 @@ func (s *Store) releases(ctx context.Context, cond string, args ...any) ([]model
 			earlyFailed        int
 		)
 		if err := rows.Scan(&r.Cluster, &r.Namespace, &r.Name, &r.Kustomization, &r.Applied, &r.Values, &appliedAt,
-			&r.Waiting, &r.Last, &r.Running, &r.Early, &earlyAt, &earlyFailed); err != nil {
+			&r.Waiting, &r.Chart, &r.Last, &r.Running, &r.Early, &earlyAt, &earlyFailed); err != nil {
 			return nil, fmt.Errorf("scan release: %w", err)
 		}
 		if r.AppliedAt, err = model.ParseTS(appliedAt); err != nil {
@@ -68,20 +68,21 @@ func (s *Store) SaveRelease(ctx context.Context, r model.Release) error {
 	}
 	_, err := s.writeDB.ExecContext(ctx, `
 INSERT INTO flux_releases (`+releaseColumns+`)
-VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 ON CONFLICT(cluster, namespace, name) DO UPDATE SET
   kustomization = excluded.kustomization,
   applied       = excluded.applied,
   value_ref     = excluded.value_ref,
   applied_at    = excluded.applied_at,
   waiting       = excluded.waiting,
+  chart         = excluded.chart,
   last_ref      = excluded.last_ref,
   running_ref   = excluded.running_ref,
   early_id      = excluded.early_id,
   early_at      = excluded.early_at,
   early_failed  = excluded.early_failed`,
 		r.Cluster, r.Namespace, r.Name, r.Kustomization, r.Applied, r.Values, model.FormatTS(r.AppliedAt),
-		r.Waiting, r.Last, r.Running, r.Early, model.FormatTS(r.EarlyAt), earlyFailed)
+		r.Waiting, r.Chart, r.Last, r.Running, r.Early, model.FormatTS(r.EarlyAt), earlyFailed)
 	if err != nil {
 		return fmt.Errorf("save release %s/%s: %w", r.Namespace, r.Name, err)
 	}

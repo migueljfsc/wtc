@@ -36,7 +36,7 @@ type images struct {
 	found    map[imageKey]image
 }
 
-type imageKey struct{ service, env, ref string }
+type imageKey struct{ service, env, manifests, chart string }
 
 type image struct {
 	tag   string
@@ -50,7 +50,9 @@ func imagesFor(ctx context.Context, st *store.Store, deploys []model.Event, unti
 	charts := false
 	for _, d := range deploys {
 		if manifestsOnly(d) {
-			refs.add(short(d.Ref))
+			for _, ref := range madeOf(d) {
+				refs.add(short(ref))
+			}
 		}
 		charts = charts || chart(d) != ""
 	}
@@ -74,8 +76,13 @@ func imagesAmong(ctx context.Context, st *store.Store, events []model.Event, unt
 		}
 	}
 	for _, e := range events {
-		if e.Kind == model.KindDeploy && manifestsOnly(e) && !known[short(e.Ref)] {
-			missing.add(short(e.Ref))
+		if e.Kind != model.KindDeploy || !manifestsOnly(e) {
+			continue
+		}
+		for _, ref := range madeOf(e) {
+			if !known[short(ref)] {
+				missing.add(short(ref))
+			}
 		}
 	}
 	if len(missing) > 0 {
@@ -117,6 +124,16 @@ func manifestsOnly(d model.Event) bool {
 	return !ownCommit(d) && (d.Source == model.SourceFlux || d.Source == model.SourceArgoCD) && (d.Artifact == "" || chart(d) != "") && hexRef.MatchString(d.Ref)
 }
 
+// madeOf lists the commits that a deploy without an image is made of: that of its
+// manifests, and that of its chart, if it comes from git.
+func madeOf(d model.Event) []string {
+	chart, manifests := d.ChartFromGit()
+	if chart == "" {
+		return []string{d.Ref}
+	}
+	return []string{manifests, chart}
+}
+
 // ownCommit reports whether an object says itself which commit of the application it
 // runs. Flux has that from an annotation.
 func ownCommit(d model.Event) bool {
@@ -124,8 +141,18 @@ func ownCommit(d model.Event) bool {
 }
 
 // chart is the version of the chart that a Flux HelmRelease was deployed with, ""
-// for other deploys.
+// for other deploys. The commit of a chart from git isn't a part of it: any change to
+// its repo makes another, as with manifests.
 func chart(d model.Event) string {
+	version := chartBuild(d)
+	if commit, _ := d.ChartFromGit(); commit != "" {
+		version = strings.TrimSuffix(version, "+"+commit)
+	}
+	return version
+}
+
+// chartBuild is chart with the commit.
+func chartBuild(d model.Event) string {
 	if d.Source != model.SourceFlux || digest.MatchString(d.Artifact) {
 		return ""
 	}
@@ -136,6 +163,13 @@ func chart(d model.Event) string {
 // otherChart reports whether two deploys brought other versions of a chart.
 func otherChart(a, b model.Event) bool {
 	return chart(a) != "" && chart(b) != "" && chart(a) != chart(b)
+}
+
+// otherChartCommit reports whether two deploys brought a chart from different commits.
+func otherChartCommit(a, b model.Event) bool {
+	x, _ := a.ChartFromGit()
+	y, _ := b.ChartFromGit()
+	return x != "" && y != "" && x != y
 }
 
 // commitUnknown reports whether a deploy names a chart, but not what its values are.
@@ -162,47 +196,76 @@ func (i *images) of(d model.Event) image {
 	if i == nil || !manifestsOnly(d) || d.Service == "" || d.Env == "" {
 		return image{}
 	}
-	key := imageKey{d.Service, d.Env, d.Ref}
+	chart, manifests := d.ChartFromGit()
+	if chart == "" {
+		manifests = d.Ref
+	}
+	key := imageKey{d.Service, d.Env, manifests, chart}
 	img, ok := i.found[key]
 	if !ok {
-		img = i.find(d)
+		img = i.find(d, manifests, chart)
 		i.found[key] = img
 	}
 	return img
 }
 
-func (i *images) find(d model.Event) image {
-	// The commit's place in history. The deploy can be much younger, when it goes
-	// back to an old commit.
-	var at time.Time
-	repo := d.Repo
-	for _, e := range i.about[short(d.Ref)] {
-		if (e.Kind == model.KindMerge || e.Kind == model.KindPush) && refsMatch(e.Ref, d.Ref) {
+// merged is a commit's place in history. A deploy can be much younger, when it goes
+// back to an old commit.
+func (i *images) merged(ref string) (at time.Time, repo string) {
+	for _, e := range i.about[short(ref)] {
+		if (e.Kind == model.KindMerge || e.Kind == model.KindPush) && refsMatch(e.Ref, ref) {
 			if e.TS.After(at) {
 				at = e.TS
 			}
 			repo = cmp.Or(repo, e.Repo)
 		}
 	}
+	return at, repo
+}
+
+func (i *images) find(d model.Event, manifests, chart string) image {
+	at, repo := i.merged(manifests)
 	if at.IsZero() {
 		return image{} // commits get there that wtc doesn't hear of, perhaps with other tags
 	}
+	repo = cmp.Or(d.Repo, repo)
+	repos := []string{repo}
 
 	bumps := i.relevant(d.Service)
 	next := sort.Search(len(bumps), func(n int) bool { return bumps[n][0].event.TS.After(at) })
+	// The values of a chart from git can set tags as well, up to its own commit.
+	if chartAt, chartRepo := i.merged(chart); !chartAt.IsZero() {
+		repos = append(repos, chartRepo)
+		if chartRepo == repo && at.After(chartAt) {
+			chartAt = at
+		}
+		var there, later [][]*bumped
+		for n, b := range bumps {
+			in := n < next
+			if b[0].event.Repo == chartRepo {
+				in = !b[0].event.TS.After(chartAt)
+			}
+			if in {
+				there = append(there, b)
+			} else {
+				later = append(later, b)
+			}
+		}
+		bumps, next = slices.Concat(there, later), len(there)
+	}
 	introduced := func(c model.ImageBump) string { return c.New }
 	replaced := func(c model.ImageBump) string { return c.Old }
-	if tag, b := nearest(slices.Backward(bumps[:next]), d, repo, introduced, replaced); tag != "" {
+	if tag, b := nearest(slices.Backward(bumps[:next]), d, repos, introduced, replaced); tag != "" {
 		return image{tag, b.TS, b.Ref}
 	}
-	tag, _ := nearest(slices.All(bumps[next:]), d, repo, replaced, introduced)
+	tag, _ := nearest(slices.All(bumps[next:]), d, repos, replaced, introduced)
 	return image{tag: tag}
 }
 
 // nearest goes through merges and pushes until one sets a tag for the deploy's service
 // and environment. It returns the tag on the near side of it, "" when another one may
-// have come between.
-func nearest(bumps iter.Seq2[int, []*bumped], d model.Event, repo string, near, far func(model.ImageBump) string) (string, *model.Event) {
+// have come between. repos are those of the deploy's manifests and chart, "" when unknown.
+func nearest(bumps iter.Seq2[int, []*bumped], d model.Event, repos []string, near, far func(model.ImageBump) string) (string, *model.Event) {
 	others := set{} // tags that something with another name moved on to or from
 	for _, parts := range bumps {
 		// What is set for exactly this place counts, whatever else came with it: an
@@ -233,7 +296,7 @@ func nearest(bumps iter.Seq2[int, []*bumped], d model.Event, repo string, near, 
 				}
 				continue
 			}
-			if e.Repo != "" && repo != "" && e.Repo != repo || b.place.env != "" && b.place.env != d.Env {
+			if e.Repo != "" && !slices.Contains(repos, "") && !slices.Contains(repos, e.Repo) || b.place.env != "" && b.place.env != d.Env {
 				continue
 			}
 			if b.place.service == "" || len(b.changes()) == 0 {
@@ -313,7 +376,7 @@ func (i *images) same(a, b model.Event) (same bool, basis string) {
 		return manifestsOnly(a) != manifestsOnly(b) && sameTag(nameA, nameB), BasisImage
 	}
 	if chart(a) != "" && chart(b) != "" {
-		return !otherChart(a, b), BasisChart
+		return chartBuild(a) == chartBuild(b), BasisChart
 	}
 	if x, y := manifestsDigest(a), manifestsDigest(b); x != "" && y != "" {
 		return x == y, BasisManifests
@@ -359,7 +422,7 @@ func (i *images) label(d model.Event) string {
 
 // labelOf is label without knowing the image.
 func labelOf(d model.Event) string {
-	if chart(d) != "" && d.Ref != "" {
+	if chart(d) != "" && d.Ref != "" && !strings.Contains(d.Artifact, short(d.Ref)) {
 		return versionOf(d) + ", commit " + short(d.Ref)
 	}
 	return versionOf(d)

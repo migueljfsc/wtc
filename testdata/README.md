@@ -30,6 +30,9 @@ headers (`raw/` is gitignored). Fixtures here are curated copies:
   stopped the apply halfway; the message doesn't say that `HelmRelease/apps/api` had been
   changed), and what helm-controller sent: `helmrelease_upgrade_same_chart.json`,
   `_upgrade_failed.json`, `_rollback.json`, `_uninstall.json`.
+  `sequence_chart_from_git.json` (an array, in the order of arrival) has the deliveries for
+  two releases whose charts come from a git repo with `reconcileStrategy: Revision`, one of
+  them with `valuesFiles`: commits to the chart, to the release, and to both.
   From Flux v2.10, what is removed: `helmrelease_uninstall_remediation.json` (after a failed
   install), `kustomization_finalized.json` (a deleted Kustomization),
   `kustomization_finalized_echo.json` (what it still says right after that) and

@@ -84,6 +84,9 @@ func AboutEvent(ctx context.Context, st *store.Store, tags *normalize.TagResolve
 		}
 	}
 	r.Brought, err = broughtBy(ctx, st, tags, e, r.Previous)
+	if r.Previous != nil {
+		r.Previous = withoutBody(*r.Previous) // not sooner: it can hold the commits
+	}
 	return r, err
 }
 
@@ -104,7 +107,7 @@ func previousSuccess(ctx context.Context, st *store.Store, e model.Event) (*mode
 	}
 	for _, d := range found {
 		if d.ID != e.ID {
-			return withoutBody(d), nil
+			return &d, nil
 		}
 	}
 	return nil, nil
@@ -137,7 +140,7 @@ func broughtBy(ctx context.Context, st *store.Store, tags *normalize.TagResolver
 		return nil, err
 	}
 	if previous != nil {
-		if p.img.again(e, current) || refsMatch(from.sha, to.sha) && !otherChart(e, current) {
+		if p.img.again(e, current) && !otherChartCommit(e, current) || refsMatch(from.sha, to.sha) && !otherChart(e, current) {
 			return &PendingService{
 				Service: e.Service, Repo: to.repo, Current: p.versionFrom(current, from), Next: p.versionFrom(e, to),
 				Changes: []PendingChange{}, Complete: true, Alerts: []model.Event{}, FailedBuilds: failedBuilds(to.events),

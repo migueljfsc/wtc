@@ -81,7 +81,7 @@ func TestReleaseCommits(t *testing.T) {
 		hours   = "hours"   // two hours pass
 	)
 	for name, tt := range map[string]struct {
-		steps []string // the word above and a commit, or a Helm action
+		steps []string // the word above and a commit, or a Helm action (and @ the chart's commit)
 		want  []string // the commit of every action, oldest first
 	}{
 		"each upgrade has its commit": {
@@ -180,6 +180,50 @@ func TestReleaseCommits(t *testing.T) {
 			[]string{change + " a", "InstallSucceeded", partly + " b", "UpgradeSucceeded"},
 			[]string{"a", "b"},
 		},
+		"a chart from git changes": {
+			[]string{change + " a", "InstallSucceeded@c1", elapsed, "UpgradeSucceeded@c2", "TestSucceeded@c2"},
+			[]string{"a", "c2", "c2"},
+		},
+		"it changes, and then the release": {
+			[]string{change + " a", "InstallSucceeded@c1", "UpgradeSucceeded@c2", change + " b", "UpgradeSucceeded@c2", elapsed, "UpgradeSucceeded@c3"},
+			[]string{"a", "c2", "b", "c3"},
+		},
+		"it breaks, and is retried and repaired": {
+			[]string{change + " a", "InstallSucceeded@c1", "UpgradeFailed@c2", "RollbackSucceeded@c1", "UpgradeFailed@c2", "RollbackSucceeded@c1", "UpgradeSucceeded@c3"},
+			[]string{"a", "c2", "a", "c2", "a", "c3"},
+		},
+		"it goes back": {
+			[]string{change + " a", "InstallSucceeded@c1", "UpgradeSucceeded@c2", "UpgradeSucceeded@c1"},
+			[]string{"a", "c2", "c1"},
+		},
+		"it changes while two commits wait": {
+			[]string{change + " a", "InstallSucceeded@c1", change + " b", change + " d", "UpgradeSucceeded@c2"},
+			[]string{"a", "c2"},
+		},
+		"it changes long after a commit that needed no upgrade": {
+			[]string{change + " a", "InstallSucceeded@c1", change + " b", hours, "UpgradeSucceeded@c2"},
+			[]string{"a", "c2"},
+		},
+		"nothing but the chart is known": {
+			[]string{"UpgradeSucceeded@c1", elapsed, "UpgradeFailed@c1", "UpgradeSucceeded@c2"},
+			[]string{"c1", "c1", "c2"},
+		},
+		"chart and release in one repo": {
+			[]string{change + " aaaa", "InstallSucceeded@aa", change + " bbbb", "UpgradeSucceeded@aa", "UpgradeSucceeded@bb", elapsed, "UpgradeSucceeded@cc"},
+			[]string{"aaaa", "bbbb", "bb", "cc"},
+		},
+		"in one repo, with the upgrade reported first": {
+			[]string{change + " aaaa", "InstallSucceeded@aa", elapsed, "UpgradeSucceeded@bb", change + " bbbb", "UpgradeSucceeded@bb", elapsed, "UpgradeSucceeded@cc"},
+			[]string{"aaaa", "bb", "bb", "cc"},
+		},
+		"in one repo, with one upgrade for both": {
+			[]string{change + " aaaa", "InstallSucceeded@aa", elapsed, "UpgradeSucceeded@bb", change + " bbbb", elapsed, "UpgradeSucceeded@cc"},
+			[]string{"aaaa", "bb", "cc"},
+		},
+		"the release's upgrade is reported first": {
+			[]string{change + " a", "InstallSucceeded@c1", "UpgradeSucceeded@c2", elapsed, "UpgradeSucceeded@c2", change + " b", elapsed, "UpgradeSucceeded@c3"},
+			[]string{"a", "c2", "b", "c3"},
+		},
 		"applied again": {
 			[]string{change + " a", "InstallSucceeded", change + " a", "UpgradeSucceeded", elapsed, change + " b", "UpgradeSucceeded"},
 			[]string{"a", "a", "b"},
@@ -214,10 +258,16 @@ func TestReleaseCommits(t *testing.T) {
 					}
 				default:
 					e := &model.Event{ID: model.NewID(), TS: at, Status: model.StatusSucceeded}
-					if strings.HasSuffix(step, "Failed") {
+					reason, chart, _ := strings.Cut(step, "@")
+					if strings.HasSuffix(reason, "Failed") {
 						e.Status = model.StatusFailed
 					}
-					NameCommit(r, e, step)
+					if chart != "" {
+						e.Payload = `{"chart_commit":"` + chart + `"}`
+					}
+					if err := NameCommit(r, e, reason); err != nil {
+						t.Fatal(err)
+					}
 					events = append(events, e)
 				}
 			}
@@ -248,10 +298,49 @@ func TestReleaseStates(t *testing.T) {
 	r := &model.Release{Namespace: "apps", Name: "api", Applied: "b", Waiting: 1, Running: "a", Last: "a"}
 	before := *r
 	drift := &model.Event{Status: model.StatusSucceeded}
-	NameCommit(r, drift, "DriftCorrected")
+	if err := NameCommit(r, drift, "DriftCorrected"); err != nil {
+		t.Fatal(err)
+	}
 	broken := &model.Event{Status: model.StatusFailed}
-	NameCommit(r, broken, "ArtifactFailed")
+	if err := NameCommit(r, broken, "ArtifactFailed"); err != nil {
+		t.Fatal(err)
+	}
 	if drift.Ref != "a" || broken.Ref != "" || *r != before {
 		t.Errorf("drift %q, broken %q, %+v", drift.Ref, broken.Ref, *r)
+	}
+}
+
+// A release with a chart from git is made of two commits.
+func TestManifestsOfAChartFromGit(t *testing.T) {
+	r := &model.Release{Namespace: "apps", Name: "api"}
+	at := testNow
+	apply := func(ref string) {
+		at = at.Add(time.Minute)
+		(&Applied{Ref: ref, At: at, Releases: []Object{{"apps", "api"}}}).Note(r)
+	}
+	upgrade := func(chart, wantRef, wantManifests string) {
+		t.Helper()
+		at = at.Add(time.Minute)
+		e := &model.Event{ID: model.NewID(), TS: at, Status: model.StatusSucceeded, Payload: `{"chart_commit":"` + chart + `","message":"m"}`}
+		if err := NameCommit(r, e, "UpgradeSucceeded"); err != nil {
+			t.Fatal(err)
+		}
+		if got, manifests := e.ChartFromGit(); e.Ref != wantRef || got != chart || manifests != wantManifests || !strings.Contains(e.Payload, `"message":"m"`) {
+			t.Errorf("chart %s: ref %q, %s; want %q with manifests of %q", chart, e.Ref, e.Payload, wantRef, wantManifests)
+		}
+	}
+	upgrade("c0", "c0", "") // before anything is known of the manifests
+	apply("a")
+	upgrade("c1", "a", "a")
+	upgrade("c2", "c2", "a")
+	upgrade("c2", "c2", "a")
+	apply("b")
+	upgrade("c2", "b", "b")
+	apply("d")
+	apply("e")
+	upgrade("c3", "c3", "")
+	early := &model.Event{Ref: "b", Payload: `{"chart_commit":"c2","manifests_commit":"a"}`} // its commit came later
+	if _, manifests := early.ChartFromGit(); manifests != "b" {
+		t.Errorf("manifests of %q", manifests)
 	}
 }

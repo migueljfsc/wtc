@@ -24,6 +24,7 @@ type MatrixRow struct {
 type MatrixCell struct {
 	store.MatrixCell
 	Tag      string           `json:"tag,omitempty"`      // the image tag, when only pull requests tell it
+	Chart    string           `json:"chart,omitempty"`    // version of the Helm chart, from a Flux HelmRelease
 	Basis    string           `json:"basis"`              // what identifies the version
 	Clusters []ClusterVersion `json:"clusters,omitempty"` // when they don't all run the same
 }
@@ -49,7 +50,7 @@ func VersionMatrix(ctx context.Context, st *store.Store, envs []string, asOf tim
 		cells := make(map[string]MatrixCell, len(row.Cells))
 		for env, c := range row.Cells {
 			_, basis := img.version(c.Deploys[0])
-			cells[env] = MatrixCell{MatrixCell: c, Tag: img.tag(c.Deploys[0]), Basis: basis, Clusters: img.clusters(c.Deploys)}
+			cells[env] = MatrixCell{MatrixCell: c, Tag: img.tag(c.Deploys[0]), Chart: chart(c.Deploys[0]), Basis: basis, Clusters: img.clusters(c.Deploys)}
 		}
 		out.Services[n] = MatrixRow{Service: row.Service, Cells: cells}
 	}

@@ -59,7 +59,7 @@ func printEvent(out io.Writer, r *query.EventReport) error {
 	}
 	line("  %s", strings.Join(append(about, localTime(e.TS)), " · "))
 	version := cmp.Or(e.Artifact, e.Ref)
-	if e.Source == model.SourceFlux && e.Artifact != "" && e.Ref != "" {
+	if e.Source == model.SourceFlux && e.Artifact != "" && e.Ref != "" && !strings.HasSuffix(e.Artifact, "+"+e.Ref) {
 		version += ", commit " + e.Ref // a chart, and where its values are
 	}
 	for _, part := range []string{version, e.URL, e.ID} {

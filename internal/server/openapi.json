@@ -723,7 +723,7 @@
           "only_in": { "type": "string", "description": "Env name when deployed to exactly one side." },
           "revision_only": { "type": "boolean", "description": "Compared refs because artifact data was missing." },
           "basis": { "type": "string", "enum": ["image", "commit", "manifests", "chart"], "description": "What identifies the version. manifests: only the commit of the manifests is known, whose overlays can differ in the image. chart: only the chart's version is known, the values can differ." },
-          "a_chart": { "type": "string", "description": "Version of the Helm chart in env A, for a Flux HelmRelease. With basis image, the row is only in sync if the charts are the same, too." },
+          "a_chart": { "type": "string", "description": "Version of the Helm chart in env A, for a Flux HelmRelease. With basis image, the row is only in sync if the charts are the same, too. With basis chart, it includes the commit of a chart from git." },
           "b_chart": { "type": "string", "description": "Same for env B." },
           "a_clusters": { "type": "array", "items": { "$ref": "#/components/schemas/ClusterVersion" }, "description": "What each cluster runs, when those of the environment don't all run the same." },
           "b_clusters": { "type": "array", "items": { "$ref": "#/components/schemas/ClusterVersion" }, "description": "What each cluster runs, when those of the environment don't all run the same." }
@@ -1149,6 +1149,7 @@
           "artifact": { "type": "string" },
           "ts": { "type": "string", "format": "date-time" },
           "tag": { "type": "string", "description": "The image tag, when the deploy doesn't name one but the pull request or push that set it is known." },
+          "chart": { "type": "string", "description": "Version of the Helm chart, for a Flux HelmRelease. The artifact also has the commit, if the chart comes from git with reconcileStrategy: Revision." },
           "basis": { "type": "string", "enum": ["image", "commit", "manifests", "chart"], "description": "What identifies the version. manifests: only the commit of the manifests is known, whose overlays can differ in the image. chart: only the chart's version is known, the values can differ." },
           "clusters": { "type": "array", "items": { "$ref": "#/components/schemas/ClusterVersion" }, "description": "What each cluster runs, when those of the environment don't all run the same." }
         }

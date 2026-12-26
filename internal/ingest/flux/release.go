@@ -102,7 +102,7 @@ func (a *Applied) Note(r *model.Release) (early string) {
 		}
 		return early
 	}
-	if changed {
+	if changed && (r.Chart == "" || !strings.HasPrefix(a.Ref, r.Chart)) { // else the chart was faster
 		r.Waiting++
 	}
 	return ""
@@ -113,22 +113,34 @@ func (a *Applied) Note(r *model.Release) (early string) {
 // An upgrade can take minutes, and other commits may be applied meanwhile. When there
 // was more than one since the last upgrade, or one and then other values, this one can
 // be about any of them.
-func NameCommit(r *model.Release, ev *model.Event, reason string) {
+//
+// A chart from git can bring a commit as well. It is what the event is about unless the
+// release itself changed.
+func NameCommit(r *model.Release, ev *model.Event, reason string) error {
 	action := helmAction.FindStringSubmatch(reason)
 	if action == nil || action[1] != "Install" && action[1] != "Upgrade" {
 		// What it says is about the version that runs, or about one that can't.
 		if action != nil || ev.Status == model.StatusSucceeded {
 			ev.Ref = r.Running
 		}
-		return
+		return nil
 	}
 
 	unmoved := r.Waiting > 0 && ev.TS.Sub(r.AppliedAt) > upgrading
 	if unmoved || r.Waiting == 0 || r.Waiting == 1 && r.Values == "" {
 		ev.Ref = cmp.Or(r.Values, r.Applied)
 	}
+	chart, _ := ev.ChartFromGit()
+	newChart := chart != "" && chart != r.Chart
+	again := chart != "" && chart == r.Last && r.Waiting == 0
+	if again || newChart && (r.Waiting == 0 || unmoved || ev.Ref == "") {
+		if err := ev.CausedByChart(ev.Ref); err != nil {
+			return err
+		}
+	}
+	r.Chart = chart
 	r.Early = ""
-	if unmoved || r.Waiting == 0 && ev.Ref == r.Last && ev.Ref == r.Running {
+	if !newChart && (unmoved || r.Waiting == 0 && ev.Ref == r.Last && ev.Ref == r.Running) {
 		r.Early, r.EarlyAt, r.EarlyFailed = ev.ID, ev.TS, ev.Status == model.StatusFailed
 	}
 	r.Waiting = 0
@@ -136,4 +148,5 @@ func NameCommit(r *model.Release, ev *model.Event, reason string) {
 	if ev.Status == model.StatusSucceeded {
 		r.Running = ev.Ref
 	}
+	return nil
 }

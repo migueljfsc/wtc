@@ -104,6 +104,20 @@ func (fe *Event) commit() string {
 	return cmp.Or(fe.Tags.Resolve(origin), fe.Tags.Resolve(tag))
 }
 
+// chartFromGit finds the commit in the version of a chart from a GitRepository with
+// reconcileStrategy: Revision, as in "1.0.0+448665d2d977". With valuesFiles, ".1" follows.
+var chartFromGit = regexp.MustCompile(`\+([0-9a-f]{12})(\.[0-9]+)?$`)
+
+// chartCommit returns the git commit of a HelmRelease's chart, "" if the event doesn't
+// say. A chart from an OCI registry has its digest in the same place.
+func (fe *Event) chartCommit() string {
+	m := chartFromGit.FindStringSubmatch(fe.Metadata["revision"])
+	if m == nil || fe.InvolvedObject.Kind != "HelmRelease" || fe.Metadata["oci-digest"] != "" {
+		return ""
+	}
+	return m[1]
+}
+
 // noOutcome are reasons of events that come before an outcome, which follows as an
 // event of its own.
 var noOutcome = map[string]bool{"Progressing": true, "ProgressingWithRetry": true, "DependencyNotReady": true}
@@ -168,6 +182,10 @@ func Normalize(fe *Event, now time.Time) (*model.Event, normalize.Facts, Report)
 	if origin := fe.Metadata["originRevision"]; origin != "" {
 		payload["originRevision"] = origin
 	}
+	chart := fe.chartCommit()
+	if chart != "" {
+		payload["chart_commit"] = chart
+	}
 	preview := fe.annotated("change_request", changeRequest)
 	if preview != "" {
 		payload["change_request"] = preview
@@ -205,6 +223,10 @@ func Normalize(fe *Event, now time.Time) (*model.Event, normalize.Facts, Report)
 		ev.Ref = commit
 		// e.g. Helm chart version "6.14.0" — an artifact version, not a sha.
 		ev.Artifact = obj.Name + "@" + revision
+		if chart != "" { // the number after it counts something else in every cluster
+			version, _, _ := strings.Cut(ev.Artifact, "+")
+			ev.Artifact = version + "+" + chart
+		}
 	}
 	state := revision
 	if commit := fe.annotated("commit", bareCommit); commit != "" {

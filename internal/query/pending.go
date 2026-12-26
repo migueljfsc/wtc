@@ -283,11 +283,23 @@ func (p *pending) onlyChart(a, b model.Event) bool {
 	return otherChart(a, b) && p.img.tag(a) != "" && p.img.tag(a) == p.img.tag(b)
 }
 
+// onlyChartCommit reports whether two deploys differ in the commit of their chart, as far
+// as anyone knows.
+func (p *pending) onlyChartCommit(a, b model.Event) bool {
+	return otherChartCommit(a, b) && p.img.tag(a) == p.img.tag(b)
+}
+
 // commitsOf returns the commits that lie between two versions: those of the app or,
-// where only the chart differs, those of the manifests.
+// where only the chart differs, those of the chart or the manifests.
 func (p *pending) commitsOf(next, current model.Event, there bool) (to, from commit, err error) {
 	find := p.commitOf
-	if there && p.onlyChart(next, current) {
+	switch {
+	case there && p.onlyChartCommit(next, current):
+		find = func(d model.Event) (commit, error) {
+			chart, _ := d.ChartFromGit()
+			return p.commitAt(chart, "")
+		}
+	case there && p.onlyChart(next, current):
 		find = func(d model.Event) (commit, error) { return p.commitAt(d.Ref, d.Repo) }
 	}
 	if to, err = find(next); err == nil && there {
@@ -356,7 +368,9 @@ func (p *pending) step(next model.Event, to commit, current model.Event, from co
 	if there {
 		s.Current = p.versionFrom(current, from)
 		switch {
-		case p.onlyChart(next, current):
+		case p.onlyChartCommit(next, current) && p.img.tag(next) == "":
+			note("these are the changes to the chart, the images aren't known")
+		case p.onlyChart(next, current), p.onlyChartCommit(next, current):
 			note("only the chart changes, the image is %s in both", s.Next)
 			s.Current, s.Next = versionOf(current), versionOf(next)
 		case otherChart(next, current) && p.img.tag(next) != "" && p.img.tag(current) != "":

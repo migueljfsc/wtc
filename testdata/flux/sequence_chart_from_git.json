@@ -1,0 +1,569 @@
+[
+  {
+    "involvedObject": {
+      "kind": "Kustomization",
+      "namespace": "flux-system",
+      "name": "apps",
+      "uid": "84a30f00-8506-41b6-a2f6-4aa02538bf3f",
+      "apiVersion": "kustomize.toolkit.fluxcd.io/v1",
+      "resourceVersion": "708"
+    },
+    "relatedObject": {
+      "kind": "GitRepository",
+      "namespace": "flux-system",
+      "name": "platform",
+      "uid": "c5be34fe-2dbd-454e-a8bf-db1b52aef513",
+      "apiVersion": "source.toolkit.fluxcd.io/v1",
+      "resourceVersion": "719"
+    },
+    "severity": "info",
+    "timestamp": "2026-12-26T20:45:04Z",
+    "message": "HelmRelease/shop/api created\nHelmRelease/shop/web created",
+    "reason": "Progressing",
+    "action": "Apply",
+    "metadata": {
+      "cluster": "prod",
+      "revision": "main@sha1:2ae8e60df6c3e4bb1b311b824ebac23e67bbe8ac"
+    },
+    "reportingController": "kustomize-controller",
+    "reportingInstance": "kustomize-controller-65cb885b7c-z784n"
+  },
+  {
+    "involvedObject": {
+      "kind": "Kustomization",
+      "namespace": "flux-system",
+      "name": "apps",
+      "uid": "84a30f00-8506-41b6-a2f6-4aa02538bf3f",
+      "apiVersion": "kustomize.toolkit.fluxcd.io/v1",
+      "resourceVersion": "708"
+    },
+    "relatedObject": {
+      "kind": "GitRepository",
+      "namespace": "flux-system",
+      "name": "platform",
+      "uid": "c5be34fe-2dbd-454e-a8bf-db1b52aef513",
+      "apiVersion": "source.toolkit.fluxcd.io/v1",
+      "resourceVersion": "719"
+    },
+    "severity": "info",
+    "timestamp": "2026-12-26T20:45:04Z",
+    "message": "Reconciliation finished in 76.002292ms, next run in 1m0s",
+    "reason": "ReconciliationSucceeded",
+    "action": "Reconcile",
+    "metadata": {
+      "cluster": "prod",
+      "commit_status": "update",
+      "revision": "main@sha1:2ae8e60df6c3e4bb1b311b824ebac23e67bbe8ac"
+    },
+    "reportingController": "kustomize-controller",
+    "reportingInstance": "kustomize-controller-65cb885b7c-z784n"
+  },
+  {
+    "involvedObject": {
+      "kind": "HelmRelease",
+      "namespace": "shop",
+      "name": "web",
+      "uid": "8f033b96-ead1-46df-983d-689c45f2fb18",
+      "apiVersion": "helm.toolkit.fluxcd.io/v2",
+      "resourceVersion": "746"
+    },
+    "relatedObject": {
+      "kind": "HelmChart",
+      "namespace": "flux-system",
+      "name": "shop-web",
+      "uid": "f3c4f147-e202-4bb3-9b61-1a9dcde8be43",
+      "apiVersion": "source.toolkit.fluxcd.io/v1",
+      "resourceVersion": "761"
+    },
+    "severity": "info",
+    "timestamp": "2026-12-26T20:45:06Z",
+    "message": "Helm install succeeded for release shop/web.v1 with chart web@1.0.0+2ae8e60df6c3.1",
+    "reason": "InstallSucceeded",
+    "action": "HelmInstall",
+    "metadata": {
+      "app-version": "1.0",
+      "cluster": "prod",
+      "revision": "1.0.0+2ae8e60df6c3.1"
+    },
+    "reportingController": "helm-controller",
+    "reportingInstance": "helm-controller-774c675b6-d7lf4"
+  },
+  {
+    "involvedObject": {
+      "kind": "HelmRelease",
+      "namespace": "shop",
+      "name": "api",
+      "uid": "04e1a1c2-7d78-40eb-96dc-90eb5270f7ba",
+      "apiVersion": "helm.toolkit.fluxcd.io/v2",
+      "resourceVersion": "747"
+    },
+    "relatedObject": {
+      "kind": "HelmChart",
+      "namespace": "flux-system",
+      "name": "shop-api",
+      "uid": "c580f9ce-03af-4701-95d9-80ac8761cfd2",
+      "apiVersion": "source.toolkit.fluxcd.io/v1",
+      "resourceVersion": "762"
+    },
+    "severity": "info",
+    "timestamp": "2026-12-26T20:45:06Z",
+    "message": "Helm install succeeded for release shop/api.v1 with chart api@1.0.0+02a48aab9bb3",
+    "reason": "InstallSucceeded",
+    "action": "HelmInstall",
+    "metadata": {
+      "app-version": "1.0",
+      "cluster": "prod",
+      "revision": "1.0.0+02a48aab9bb3"
+    },
+    "reportingController": "helm-controller",
+    "reportingInstance": "helm-controller-774c675b6-d7lf4"
+  },
+  {
+    "involvedObject": {
+      "kind": "HelmRelease",
+      "namespace": "shop",
+      "name": "api",
+      "uid": "04e1a1c2-7d78-40eb-96dc-90eb5270f7ba",
+      "apiVersion": "helm.toolkit.fluxcd.io/v2",
+      "resourceVersion": "782"
+    },
+    "relatedObject": {
+      "kind": "HelmChart",
+      "namespace": "flux-system",
+      "name": "shop-api",
+      "uid": "c580f9ce-03af-4701-95d9-80ac8761cfd2",
+      "apiVersion": "source.toolkit.fluxcd.io/v1",
+      "resourceVersion": "912"
+    },
+    "severity": "info",
+    "timestamp": "2026-12-26T20:45:55Z",
+    "message": "Helm upgrade succeeded for release shop/api.v2 with chart api@1.0.0+448665d2d977",
+    "reason": "UpgradeSucceeded",
+    "action": "HelmUpgrade",
+    "metadata": {
+      "app-version": "1.0",
+      "cluster": "prod",
+      "revision": "1.0.0+448665d2d977"
+    },
+    "reportingController": "helm-controller",
+    "reportingInstance": "helm-controller-774c675b6-d7lf4"
+  },
+  {
+    "involvedObject": {
+      "kind": "HelmRelease",
+      "namespace": "shop",
+      "name": "api",
+      "uid": "04e1a1c2-7d78-40eb-96dc-90eb5270f7ba",
+      "apiVersion": "helm.toolkit.fluxcd.io/v2",
+      "resourceVersion": "924"
+    },
+    "relatedObject": {
+      "kind": "HelmChart",
+      "namespace": "flux-system",
+      "name": "shop-api",
+      "uid": "c580f9ce-03af-4701-95d9-80ac8761cfd2",
+      "apiVersion": "source.toolkit.fluxcd.io/v1",
+      "resourceVersion": "1002"
+    },
+    "severity": "info",
+    "timestamp": "2026-12-26T20:46:20Z",
+    "message": "Helm upgrade succeeded for release shop/api.v3 with chart api@1.0.0+c8aa7ba9445d",
+    "reason": "UpgradeSucceeded",
+    "action": "HelmUpgrade",
+    "metadata": {
+      "app-version": "1.0",
+      "cluster": "prod",
+      "revision": "1.0.0+c8aa7ba9445d"
+    },
+    "reportingController": "helm-controller",
+    "reportingInstance": "helm-controller-774c675b6-d7lf4"
+  },
+  {
+    "involvedObject": {
+      "kind": "Kustomization",
+      "namespace": "flux-system",
+      "name": "apps",
+      "uid": "84a30f00-8506-41b6-a2f6-4aa02538bf3f",
+      "apiVersion": "kustomize.toolkit.fluxcd.io/v1",
+      "resourceVersion": "946"
+    },
+    "relatedObject": {
+      "kind": "GitRepository",
+      "namespace": "flux-system",
+      "name": "platform",
+      "uid": "c5be34fe-2dbd-454e-a8bf-db1b52aef513",
+      "apiVersion": "source.toolkit.fluxcd.io/v1",
+      "resourceVersion": "1083"
+    },
+    "severity": "info",
+    "timestamp": "2026-12-26T20:46:46Z",
+    "message": "HelmRelease/shop/api configured",
+    "reason": "Progressing",
+    "action": "Apply",
+    "metadata": {
+      "cluster": "prod",
+      "revision": "main@sha1:69f492fdb0532689d47f7d4cb4be698b388a17ef"
+    },
+    "reportingController": "kustomize-controller",
+    "reportingInstance": "kustomize-controller-65cb885b7c-z784n"
+  },
+  {
+    "involvedObject": {
+      "kind": "Kustomization",
+      "namespace": "flux-system",
+      "name": "apps",
+      "uid": "84a30f00-8506-41b6-a2f6-4aa02538bf3f",
+      "apiVersion": "kustomize.toolkit.fluxcd.io/v1",
+      "resourceVersion": "946"
+    },
+    "relatedObject": {
+      "kind": "GitRepository",
+      "namespace": "flux-system",
+      "name": "platform",
+      "uid": "c5be34fe-2dbd-454e-a8bf-db1b52aef513",
+      "apiVersion": "source.toolkit.fluxcd.io/v1",
+      "resourceVersion": "1083"
+    },
+    "severity": "info",
+    "timestamp": "2026-12-26T20:46:46Z",
+    "message": "Reconciliation finished in 71.333667ms, next run in 1m0s",
+    "reason": "ReconciliationSucceeded",
+    "action": "Reconcile",
+    "metadata": {
+      "cluster": "prod",
+      "commit_status": "update",
+      "revision": "main@sha1:69f492fdb0532689d47f7d4cb4be698b388a17ef"
+    },
+    "reportingController": "kustomize-controller",
+    "reportingInstance": "kustomize-controller-65cb885b7c-z784n"
+  },
+  {
+    "involvedObject": {
+      "kind": "HelmRelease",
+      "namespace": "shop",
+      "name": "web",
+      "uid": "8f033b96-ead1-46df-983d-689c45f2fb18",
+      "apiVersion": "helm.toolkit.fluxcd.io/v2",
+      "resourceVersion": "783"
+    },
+    "relatedObject": {
+      "kind": "HelmChart",
+      "namespace": "flux-system",
+      "name": "shop-web",
+      "uid": "f3c4f147-e202-4bb3-9b61-1a9dcde8be43",
+      "apiVersion": "source.toolkit.fluxcd.io/v1",
+      "resourceVersion": "1091"
+    },
+    "severity": "info",
+    "timestamp": "2026-12-26T20:46:47Z",
+    "message": "Helm upgrade succeeded for release shop/web.v2 with chart web@1.0.0+69f492fdb053.1",
+    "reason": "UpgradeSucceeded",
+    "action": "HelmUpgrade",
+    "metadata": {
+      "app-version": "1.0",
+      "cluster": "prod",
+      "revision": "1.0.0+69f492fdb053.1"
+    },
+    "reportingController": "helm-controller",
+    "reportingInstance": "helm-controller-774c675b6-d7lf4"
+  },
+  {
+    "involvedObject": {
+      "kind": "HelmRelease",
+      "namespace": "shop",
+      "name": "api",
+      "uid": "04e1a1c2-7d78-40eb-96dc-90eb5270f7ba",
+      "apiVersion": "helm.toolkit.fluxcd.io/v2",
+      "resourceVersion": "1096"
+    },
+    "relatedObject": {
+      "kind": "HelmChart",
+      "namespace": "flux-system",
+      "name": "shop-api",
+      "uid": "c580f9ce-03af-4701-95d9-80ac8761cfd2",
+      "apiVersion": "source.toolkit.fluxcd.io/v1",
+      "resourceVersion": "1002"
+    },
+    "severity": "info",
+    "timestamp": "2026-12-26T20:46:47Z",
+    "message": "Helm upgrade succeeded for release shop/api.v4 with chart api@1.0.0+c8aa7ba9445d",
+    "reason": "UpgradeSucceeded",
+    "action": "HelmUpgrade",
+    "metadata": {
+      "app-version": "1.0",
+      "cluster": "prod",
+      "revision": "1.0.0+c8aa7ba9445d"
+    },
+    "reportingController": "helm-controller",
+    "reportingInstance": "helm-controller-774c675b6-d7lf4"
+  },
+  {
+    "involvedObject": {
+      "kind": "HelmRelease",
+      "namespace": "shop",
+      "name": "web",
+      "uid": "8f033b96-ead1-46df-983d-689c45f2fb18",
+      "apiVersion": "helm.toolkit.fluxcd.io/v2",
+      "resourceVersion": "1111"
+    },
+    "relatedObject": {
+      "kind": "HelmChart",
+      "namespace": "flux-system",
+      "name": "shop-web",
+      "uid": "f3c4f147-e202-4bb3-9b61-1a9dcde8be43",
+      "apiVersion": "source.toolkit.fluxcd.io/v1",
+      "resourceVersion": "1188"
+    },
+    "severity": "info",
+    "timestamp": "2026-12-26T20:47:12Z",
+    "message": "Helm upgrade succeeded for release shop/web.v3 with chart web@1.0.0+80495a296b36.1",
+    "reason": "UpgradeSucceeded",
+    "action": "HelmUpgrade",
+    "metadata": {
+      "app-version": "1.0",
+      "cluster": "prod",
+      "revision": "1.0.0+80495a296b36.1"
+    },
+    "reportingController": "helm-controller",
+    "reportingInstance": "helm-controller-774c675b6-d7lf4"
+  },
+  {
+    "involvedObject": {
+      "kind": "Kustomization",
+      "namespace": "flux-system",
+      "name": "apps",
+      "uid": "84a30f00-8506-41b6-a2f6-4aa02538bf3f",
+      "apiVersion": "kustomize.toolkit.fluxcd.io/v1",
+      "resourceVersion": "1100"
+    },
+    "relatedObject": {
+      "kind": "GitRepository",
+      "namespace": "flux-system",
+      "name": "platform",
+      "uid": "c5be34fe-2dbd-454e-a8bf-db1b52aef513",
+      "apiVersion": "source.toolkit.fluxcd.io/v1",
+      "resourceVersion": "1180"
+    },
+    "severity": "info",
+    "timestamp": "2026-12-26T20:47:12Z",
+    "message": "Reconciliation finished in 85.354792ms, next run in 1m0s",
+    "reason": "ReconciliationSucceeded",
+    "action": "Reconcile",
+    "metadata": {
+      "cluster": "prod",
+      "commit_status": "update",
+      "revision": "main@sha1:80495a296b36727b1e641317a25b035cc598f000"
+    },
+    "reportingController": "kustomize-controller",
+    "reportingInstance": "kustomize-controller-65cb885b7c-z784n"
+  },
+  {
+    "involvedObject": {
+      "kind": "Kustomization",
+      "namespace": "flux-system",
+      "name": "apps",
+      "uid": "84a30f00-8506-41b6-a2f6-4aa02538bf3f",
+      "apiVersion": "kustomize.toolkit.fluxcd.io/v1",
+      "resourceVersion": "1195"
+    },
+    "relatedObject": {
+      "kind": "GitRepository",
+      "namespace": "flux-system",
+      "name": "platform",
+      "uid": "c5be34fe-2dbd-454e-a8bf-db1b52aef513",
+      "apiVersion": "source.toolkit.fluxcd.io/v1",
+      "resourceVersion": "1260"
+    },
+    "severity": "info",
+    "timestamp": "2026-12-26T20:47:37Z",
+    "message": "HelmRelease/shop/web configured",
+    "reason": "Progressing",
+    "action": "Apply",
+    "metadata": {
+      "cluster": "prod",
+      "revision": "main@sha1:8763452ff2fc4b6ce03e9fe34a735f3a4d04eeec"
+    },
+    "reportingController": "kustomize-controller",
+    "reportingInstance": "kustomize-controller-65cb885b7c-z784n"
+  },
+  {
+    "involvedObject": {
+      "kind": "Kustomization",
+      "namespace": "flux-system",
+      "name": "apps",
+      "uid": "84a30f00-8506-41b6-a2f6-4aa02538bf3f",
+      "apiVersion": "kustomize.toolkit.fluxcd.io/v1",
+      "resourceVersion": "1195"
+    },
+    "relatedObject": {
+      "kind": "GitRepository",
+      "namespace": "flux-system",
+      "name": "platform",
+      "uid": "c5be34fe-2dbd-454e-a8bf-db1b52aef513",
+      "apiVersion": "source.toolkit.fluxcd.io/v1",
+      "resourceVersion": "1260"
+    },
+    "severity": "info",
+    "timestamp": "2026-12-26T20:47:37Z",
+    "message": "Reconciliation finished in 72.150084ms, next run in 1m0s",
+    "reason": "ReconciliationSucceeded",
+    "action": "Reconcile",
+    "metadata": {
+      "cluster": "prod",
+      "commit_status": "update",
+      "revision": "main@sha1:8763452ff2fc4b6ce03e9fe34a735f3a4d04eeec"
+    },
+    "reportingController": "kustomize-controller",
+    "reportingInstance": "kustomize-controller-65cb885b7c-z784n"
+  },
+  {
+    "involvedObject": {
+      "kind": "HelmRelease",
+      "namespace": "shop",
+      "name": "web",
+      "uid": "8f033b96-ead1-46df-983d-689c45f2fb18",
+      "apiVersion": "helm.toolkit.fluxcd.io/v2",
+      "resourceVersion": "1204"
+    },
+    "relatedObject": {
+      "kind": "HelmChart",
+      "namespace": "flux-system",
+      "name": "shop-web",
+      "uid": "f3c4f147-e202-4bb3-9b61-1a9dcde8be43",
+      "apiVersion": "source.toolkit.fluxcd.io/v1",
+      "resourceVersion": "1267"
+    },
+    "severity": "info",
+    "timestamp": "2026-12-26T20:47:37Z",
+    "message": "Helm upgrade succeeded for release shop/web.v4 with chart web@1.0.0+8763452ff2fc.1",
+    "reason": "UpgradeSucceeded",
+    "action": "HelmUpgrade",
+    "metadata": {
+      "app-version": "1.0",
+      "cluster": "prod",
+      "revision": "1.0.0+8763452ff2fc.1"
+    },
+    "reportingController": "helm-controller",
+    "reportingInstance": "helm-controller-774c675b6-d7lf4"
+  },
+  {
+    "involvedObject": {
+      "kind": "HelmRelease",
+      "namespace": "shop",
+      "name": "web",
+      "uid": "8f033b96-ead1-46df-983d-689c45f2fb18",
+      "apiVersion": "helm.toolkit.fluxcd.io/v2",
+      "resourceVersion": "1286"
+    },
+    "relatedObject": {
+      "kind": "HelmChart",
+      "namespace": "flux-system",
+      "name": "shop-web",
+      "uid": "f3c4f147-e202-4bb3-9b61-1a9dcde8be43",
+      "apiVersion": "source.toolkit.fluxcd.io/v1",
+      "resourceVersion": "1267"
+    },
+    "severity": "info",
+    "timestamp": "2026-12-26T20:47:38Z",
+    "message": "Helm upgrade succeeded for release shop/web.v5 with chart web@1.0.0+8763452ff2fc.1",
+    "reason": "UpgradeSucceeded",
+    "action": "HelmUpgrade",
+    "metadata": {
+      "app-version": "1.0",
+      "cluster": "prod",
+      "revision": "1.0.0+8763452ff2fc.1"
+    },
+    "reportingController": "helm-controller",
+    "reportingInstance": "helm-controller-774c675b6-d7lf4"
+  },
+  {
+    "involvedObject": {
+      "kind": "HelmRelease",
+      "namespace": "shop",
+      "name": "api",
+      "uid": "04e1a1c2-7d78-40eb-96dc-90eb5270f7ba",
+      "apiVersion": "helm.toolkit.fluxcd.io/v2",
+      "resourceVersion": "1119"
+    },
+    "relatedObject": {
+      "kind": "HelmChart",
+      "namespace": "flux-system",
+      "name": "shop-api",
+      "uid": "c580f9ce-03af-4701-95d9-80ac8761cfd2",
+      "apiVersion": "source.toolkit.fluxcd.io/v1",
+      "resourceVersion": "1358"
+    },
+    "severity": "error",
+    "timestamp": "2026-12-26T20:48:01Z",
+    "message": "Helm upgrade failed for release shop/api with chart api@1.0.0+d0ee1bf45ac6: execution error at (api/templates/bad.yaml:1:3): broken chart\n\nLast Helm logs:\n\n2026-12-26T20:48:01.530390222Z: preparing upgrade: {\"name\":\"api\"}\n2026-12-26T20:48:01.53169268Z: resetting values to the chart's original version: {}",
+    "reason": "UpgradeFailed",
+    "action": "HelmUpgrade",
+    "metadata": {
+      "app-version": "1.0",
+      "cluster": "prod",
+      "revision": "1.0.0+d0ee1bf45ac6"
+    },
+    "reportingController": "helm-controller",
+    "reportingInstance": "helm-controller-774c675b6-d7lf4"
+  },
+  {
+    "involvedObject": {
+      "kind": "HelmRelease",
+      "namespace": "shop",
+      "name": "api",
+      "uid": "04e1a1c2-7d78-40eb-96dc-90eb5270f7ba",
+      "apiVersion": "helm.toolkit.fluxcd.io/v2",
+      "resourceVersion": "1364"
+    },
+    "relatedObject": {
+      "kind": "HelmChart",
+      "namespace": "flux-system",
+      "name": "shop-api",
+      "uid": "c580f9ce-03af-4701-95d9-80ac8761cfd2",
+      "apiVersion": "source.toolkit.fluxcd.io/v1",
+      "resourceVersion": "1358"
+    },
+    "severity": "error",
+    "timestamp": "2026-12-26T20:48:02Z",
+    "message": "Helm upgrade failed for release shop/api with chart api@1.0.0+d0ee1bf45ac6: execution error at (api/templates/bad.yaml:1:3): broken chart\n\nLast Helm logs:\n\n2026-12-26T20:48:02.428800305Z: preparing upgrade: {\"name\":\"api\"}\n2026-12-26T20:48:02.430287055Z: resetting values to the chart's original version: {}",
+    "reason": "UpgradeFailed",
+    "action": "HelmUpgrade",
+    "metadata": {
+      "app-version": "1.0",
+      "cluster": "prod",
+      "revision": "1.0.0+d0ee1bf45ac6"
+    },
+    "reportingController": "helm-controller",
+    "reportingInstance": "helm-controller-774c675b6-d7lf4"
+  },
+  {
+    "involvedObject": {
+      "kind": "HelmRelease",
+      "namespace": "shop",
+      "name": "api",
+      "uid": "04e1a1c2-7d78-40eb-96dc-90eb5270f7ba",
+      "apiVersion": "helm.toolkit.fluxcd.io/v2",
+      "resourceVersion": "1440"
+    },
+    "relatedObject": {
+      "kind": "HelmChart",
+      "namespace": "flux-system",
+      "name": "shop-api",
+      "uid": "c580f9ce-03af-4701-95d9-80ac8761cfd2",
+      "apiVersion": "source.toolkit.fluxcd.io/v1",
+      "resourceVersion": "1451"
+    },
+    "severity": "info",
+    "timestamp": "2026-12-26T20:48:27Z",
+    "message": "Helm upgrade succeeded for release shop/api.v5 with chart api@1.0.0+458075bae6ed",
+    "reason": "UpgradeSucceeded",
+    "action": "HelmUpgrade",
+    "metadata": {
+      "app-version": "1.0",
+      "cluster": "prod",
+      "revision": "1.0.0+458075bae6ed"
+    },
+    "reportingController": "helm-controller",
+    "reportingInstance": "helm-controller-774c675b6-d7lf4"
+  }
+]

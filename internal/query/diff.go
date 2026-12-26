@@ -120,6 +120,7 @@ func Diff(ctx context.Context, st *store.Store, envA, envB string, asOf time.Tim
 				row.A, row.B = short(a.Ref), short(b.Ref)
 			case row.Basis == BasisChart && row.AChart != "" && row.BChart != "":
 				row.A, row.B = a.Artifact, b.Artifact
+				row.AChart, row.BChart = chartBuild(a), chartBuild(b)
 			}
 			if row.InSync && img.unsure(a, b) {
 				row.InSync = false // as far as anyone knows

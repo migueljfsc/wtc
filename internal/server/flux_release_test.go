@@ -170,3 +170,40 @@ func TestFluxFromOCI(t *testing.T) {
 		t.Errorf("%+v, %v", latest, err)
 	}
 }
+
+// What a real Flux sent about two releases with reconcileStrategy: Revision. The chart of
+// api is in a repo of its own, that of web next to the manifests.
+func TestChartsFromGitGetTheirCommits(t *testing.T) {
+	var deliveries []json.RawMessage
+	if err := json.Unmarshal(fluxFixture(t, "sequence_chart_from_git.json"), &deliveries); err != nil {
+		t.Fatal(err)
+	}
+	ts, st := newFluxTestServer(t, 10*time.Minute)
+	for _, body := range deliveries {
+		if resp, rbody := postFlux(t, ts.URL, body, fluxSign(body)); resp.StatusCode >= 300 {
+			t.Fatalf("%s: %d %s", body, resp.StatusCode, rbody)
+		}
+	}
+	const (
+		installed = "2ae8e60df6c3e4bb1b311b824ebac23e67bbe8ac"
+		values    = "69f492fdb0532689d47f7d4cb4be698b388a17ef"
+		both      = "8763452ff2fc4b6ce03e9fe34a735f3a4d04eeec"
+	)
+	want := map[string][]string{
+		"api": {installed, "448665d2d977", "c8aa7ba9445d", values, "d0ee1bf45ac6", "d0ee1bf45ac6", "458075bae6ed"},
+		"web": {installed, "69f492fdb053", "80495a296b36", both, both},
+	}
+	events, _, err := st.ListEvents(t.Context(), store.Filter{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := map[string][]string{}
+	for _, e := range slices.Backward(events) {
+		if name, _, ok := strings.Cut(e.Artifact, "@"); ok {
+			got[name] = append(got[name], e.Ref)
+		}
+	}
+	if !maps.EqualFunc(got, want, slices.Equal) {
+		t.Errorf("got %q, want %q", got, want)
+	}
+}

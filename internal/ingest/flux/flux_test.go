@@ -190,3 +190,32 @@ func TestSuppressor(t *testing.T) {
 		t.Fatal("window 0 disables suppression (repeat call)")
 	}
 }
+
+// What a chart's version says about the git commit that it is from.
+func TestChartCommit(t *testing.T) {
+	for _, tt := range []struct{ version, digest, want string }{
+		{"1.0.0+448665d2d977", "", "448665d2d977"},
+		{"1.0.0+2ae8e60df6c3.1", "", "2ae8e60df6c3"}, // with valuesFiles
+		{"1.0.0-rc.1+448665d2d977", "", "448665d2d977"},
+		{"1.0.0+448665", "", ""},
+		{"1.0.0+20261226", "", ""},
+		{"1.0.0+3", "", ""}, // valuesFiles alone
+		{"1.0.0", "", ""},
+		{"2.0.0+1f4055af874f", "sha256:1f4055af874f1f1bb570f743e7bb03f878eeaceb6172740374a22cd488070823", ""},
+	} {
+		fe := loadEvent(t, "helmrelease_upgrade_same_chart.json")
+		fe.Metadata["revision"] = tt.version
+		if tt.digest != "" {
+			fe.Metadata["oci-digest"] = tt.digest
+		}
+		ev, _, _ := Normalize(fe, testNow)
+		// The number after the commit counts something else in every cluster.
+		if got, _ := ev.ChartFromGit(); got != tt.want || ev.Artifact != "api@"+strings.TrimSuffix(tt.version, ".1") {
+			t.Errorf("%s: %q from %s, want %q", tt.version, got, ev.Payload, tt.want)
+		}
+	}
+	ev, _, _ := Normalize(loadEvent(t, "helmrelease_oci_upgraded.json"), testNow)
+	if got, _ := ev.ChartFromGit(); got != "" {
+		t.Errorf("a digest is no commit: %q", got)
+	}
+}

@@ -14,7 +14,8 @@ type Release struct {
 	AppliedAt time.Time // when the later of both was applied
 	Waiting   int       // commits that changed it since the last install or upgrade
 
-	Last    string // the commit of the last install or upgrade, "" = unknown
+	Chart   string // the commit of the last install's or upgrade's chart, "" = not from git
+	Last    string // the commit that the last install or upgrade was about, "" = unknown
 	Running string // of the last one that worked
 
 	// An install or upgrade that brought nothing new, as it seems. The event with its

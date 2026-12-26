@@ -277,6 +277,14 @@ in the template. It works with a `scope` that leaves the Kustomizations out, too
 - An annotation `event.toolkit.fluxcd.io/commit` on the release comes first. It is taken for
   the application's commit, so put none of the manifests there.
 - `wtc diff` and `pending` compare the images, and the chart's version as well.
+- With `reconcileStrategy: Revision` and a chart from a `GitRepository`, the chart's
+  version has its commit in it, such as `1.4.0+448665d2d977`. wtc reads it from there, so
+  `wtc where` finds commits to the chart as well as those to the release. The deploy is
+  listed with the one that caused it. Flux upgrades such a release after every commit to
+  the chart's repo, even if that only changed a README, and wtc can't tell the difference.
+  When the image is known and stays the same, DORA doesn't count these upgrades.
+- A chart from a `Bucket` has a checksum in the same place, which looks like a commit. The
+  annotation below names the right one.
 - A commit that changes a HelmRelease without a need for an upgrade, such as its
   interval, doesn't count as a second one when the Kustomization has `wait: true`.
 - Without a commit, `wtc diff` says `same chart`. That is so for releases that no
@@ -343,7 +351,7 @@ a bad pattern or an all-empty entry fails `wtc serve` at startup.
   `wtc where` uses. If the revision is a digest, the sha comes from
   `metadata.originRevision`. HelmRelease revisions are chart versions and land in
   `artifact` as `<release>@<version>`; their `ref` is the commit that the Kustomization
-  applied.
+  applied, or that of a chart from git, if that is what changed.
 - severity `info` → status succeeded, `error` → failed.
 - A Kustomization repeats its state on every reconcile interval. wtc stores an entry
   when the revision or the status differs from the last one it has for that object, so a

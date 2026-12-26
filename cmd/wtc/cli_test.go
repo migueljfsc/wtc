@@ -242,6 +242,10 @@ func TestShowListsWhatADeployBrought(t *testing.T) {
 	if out := show(); !strings.Contains(out, "\n  api@2.0.0, commit abc1234\n") {
 		t.Errorf("a Helm release:\n%s", out)
 	}
+	r.Event.Artifact, r.Event.Ref = "api@2.0.0+448665d2d977", "448665d2d977"
+	if out := show(); !strings.Contains(out, "\n  api@2.0.0+448665d2d977\n") {
+		t.Errorf("a chart from git:\n%s", out)
+	}
 	r.Changed = []string{"Deployment/shop/api configured", "Service/shop/old deleted"}
 	if out := show(); !strings.Contains(out, "\nChanged there\n  Deployment/shop/api configured\n  Service/shop/old deleted\n\nBefore it") {
 		t.Errorf("objects:\n%s", out)

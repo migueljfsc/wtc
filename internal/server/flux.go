@@ -231,9 +231,8 @@ func (s *Server) nameCommit(ctx context.Context, ev *model.Event, facts normaliz
 		return err
 	}
 	before := r
-	flux.NameCommit(&r, ev, facts.Reason)
-	if r == before {
-		return nil
+	if err := flux.NameCommit(&r, ev, facts.Reason); err != nil || r == before {
+		return err
 	}
 	return s.store.SaveRelease(ctx, r)
 }

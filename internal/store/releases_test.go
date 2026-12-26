@@ -1,6 +1,7 @@
 package store
 
 import (
+	"slices"
 	"testing"
 	"time"
 
@@ -15,7 +16,7 @@ func testReleases(t *testing.T, s *Store) {
 	at := time.Date(2026, 12, 26, 13, 0, 0, 0, time.UTC)
 	api := model.Release{
 		Cluster: "prod", Namespace: "apps", Name: "api", Kustomization: "flux-system/apps",
-		Applied: "a", Values: "b", AppliedAt: at, Waiting: 2, Last: "c", Running: "d",
+		Applied: "a", Values: "b", AppliedAt: at, Waiting: 2, Chart: "e", Last: "c", Running: "d",
 		Early: "id-1", EarlyAt: at.Add(time.Second), EarlyFailed: true,
 	}
 
@@ -106,5 +107,38 @@ func testAmend(t *testing.T, s *Store) {
 	found, _, err := s.ListEvents(t.Context(), Filter{Query: "configured"})
 	if err != nil || len(found) != 1 || found[0].Payload != `{"changes":[]}` {
 		t.Errorf("%+v, %v", found, err)
+	}
+}
+
+func TestEventsByCommit(t *testing.T)   { testEventsByCommit(t, openTestStore(t)) }
+func TestPGEventsByCommit(t *testing.T) { testEventsByCommit(t, openTestPG(t)) }
+
+// Commits are stored as the source writes them: Flux shortens those of charts.
+func testEventsByCommit(t *testing.T, s *Store) {
+	full := "448665d2d977540d702fe68d4cf27076e891c6fc"
+	for _, ref := range []string{full, full[:12], full[:7], full[:6], "448665d2d978", "main", ""} {
+		ev := testEvent("deploy:"+ref, placesT0, func(e *model.Event) { e.Kind, e.Ref = model.KindDeploy, ref })
+		if _, _, err := s.Ingest(t.Context(), ev); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for asked, want := range map[string][]string{
+		full:      {full, full[:12], full[:7]},
+		full[:12]: {full, full[:12], full[:7]},
+		full[:7]:  {full, full[:12], full[:7], "448665d2d978"},
+	} {
+		events, err := s.EventsByRefPrefix(t.Context(), asked, []model.Kind{model.KindDeploy})
+		if err != nil {
+			t.Fatal(err)
+		}
+		var got []string
+		for _, e := range events {
+			got = append(got, e.Ref)
+		}
+		slices.Sort(got)
+		slices.Sort(want)
+		if !slices.Equal(got, want) {
+			t.Errorf("%s: %q, want %q", asked, got, want)
+		}
 	}
 }

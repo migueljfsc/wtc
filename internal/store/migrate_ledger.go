@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"fmt"
+	"strings"
 )
 
 // MigrateResult reports what a ledger migration copied.
@@ -53,28 +54,19 @@ func MigrateLedger(ctx context.Context, sqlitePath, pgDSN string) (*MigrateResul
 	if _, err := dst.writeDB.ExecContext(ctx, string(removals)); err != nil {
 		return nil, fmt.Errorf("mark removals: %w", err)
 	}
-	if err := copyTable(ctx, src, dst.writeDB,
-		`SELECT repo, resource, watermark, updated_at FROM github_poll_state`,
-		`INSERT INTO github_poll_state (repo, resource, watermark, updated_at)
-		 VALUES (?, ?, ?, ?) ON CONFLICT DO NOTHING`, 4, &res.Watermarks); err != nil {
+	if err := copyTable(ctx, src, dst.writeDB, "github_poll_state", "repo, resource, watermark, updated_at", &res.Watermarks); err != nil {
 		return nil, err
 	}
-	if err := copyTable(ctx, src, dst.writeDB,
-		`SELECT key, value, updated_at FROM config_overrides`,
-		`INSERT INTO config_overrides (key, value, updated_at)
-		 VALUES (?, ?, ?) ON CONFLICT DO NOTHING`, 3, &res.Overrides); err != nil {
+	if err := copyTable(ctx, src, dst.writeDB, "config_overrides", "key, value, updated_at", &res.Overrides); err != nil {
 		return nil, err
 	}
-	// A ledger that this version hasn't served yet doesn't have the table.
-	if err := src.QueryRowContext(ctx, `SELECT COUNT(*) FROM sqlite_master WHERE name = 'flux_releases'`).Scan(&n); err != nil {
+	// A ledger that this version hasn't served yet doesn't have all of the table.
+	if err := src.QueryRowContext(ctx, `SELECT COUNT(*) FROM pragma_table_info('flux_releases') WHERE name = 'chart'`).Scan(&n); err != nil {
 		return nil, fmt.Errorf("read sqlite tables: %w", err)
 	}
 	if n > 0 {
 		var releases int64 // nothing a person would count
-		if err := copyTable(ctx, src, dst.writeDB,
-			`SELECT `+releaseColumns+` FROM flux_releases`,
-			`INSERT INTO flux_releases (`+releaseColumns+`)
-			 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT DO NOTHING`, 13, &releases); err != nil {
+		if err := copyTable(ctx, src, dst.writeDB, "flux_releases", releaseColumns, &releases); err != nil {
 			return nil, err
 		}
 	}
@@ -138,27 +130,27 @@ ON CONFLICT DO NOTHING`))
 	return tx.Commit()
 }
 
-// copyTable streams a small table (watermarks, overrides) row by row. cols is
-// the column count of both statements.
-func copyTable(ctx context.Context, src *sql.DB, dst *dbConn, selectSQL, insertSQL string, cols int, copied *int64) error {
-	rows, err := src.QueryContext(ctx, selectSQL)
+// copyTable copies the rows that aren't there yet, and counts them.
+func copyTable(ctx context.Context, src *sql.DB, dst *dbConn, table, columns string, copied *int64) error {
+	rows, err := src.QueryContext(ctx, `SELECT `+columns+` FROM `+table)
 	if err != nil {
-		return fmt.Errorf("read sqlite table: %w", err)
+		return fmt.Errorf("read sqlite %s: %w", table, err)
 	}
 	defer func() { _ = rows.Close() }()
 
+	cols := strings.Count(columns, ",") + 1
+	insert := `INSERT INTO ` + table + ` (` + columns + `) VALUES (?` + strings.Repeat(", ?", cols-1) + `) ON CONFLICT DO NOTHING`
+	vals, ptrs := make([]any, cols), make([]any, cols)
+	for i := range vals {
+		ptrs[i] = &vals[i]
+	}
 	for rows.Next() {
-		vals := make([]any, cols)
-		ptrs := make([]any, cols)
-		for i := range vals {
-			ptrs[i] = &vals[i]
-		}
 		if err := rows.Scan(ptrs...); err != nil {
-			return fmt.Errorf("scan row: %w", err)
+			return fmt.Errorf("scan %s: %w", table, err)
 		}
-		r, err := dst.ExecContext(ctx, insertSQL, vals...)
+		r, err := dst.ExecContext(ctx, insert, vals...)
 		if err != nil {
-			return fmt.Errorf("insert row: %w", err)
+			return fmt.Errorf("insert into %s: %w", table, err)
 		}
 		if inserted, _ := r.RowsAffected(); inserted == 1 {
 			*copied++
