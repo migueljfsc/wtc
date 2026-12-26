@@ -2,8 +2,10 @@ package server
 
 import (
 	"encoding/json"
+	"maps"
 	"net/http"
 	"slices"
+	"strings"
 	"testing"
 	"time"
 
@@ -130,4 +132,93 @@ func TestAppliedChangesAreNoEvents(t *testing.T) {
 	if events, _, err := st.ListEvents(t.Context(), store.Filter{}); err != nil || len(events) != 0 {
 		t.Errorf("%+v, %v", events, err)
 	}
+}
+
+// The manifests come from an OCI registry, and so does the chart.
+func TestFluxFromOCI(t *testing.T) {
+	const commit = "fba91e8bf8d0180b6e1c4f6f173e25663b8a23a9"
+	ts, st := newFluxTestServer(t, 10*time.Minute)
+	for _, f := range []string{"kustomization_oci_progressing.json", "kustomization_oci.json", "helmrelease_oci_upgraded.json", "kustomization_oci_no_origin.json"} {
+		body := fluxFixture(t, f)
+		if resp, rbody := postFlux(t, ts.URL, body, fluxSign(body)); resp.StatusCode >= 300 {
+			t.Fatalf("%s: %d %s", f, resp.StatusCode, rbody)
+		}
+	}
+	events, _, err := st.ListEvents(t.Context(), store.Filter{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := map[string]string{}
+	for _, e := range events {
+		got[e.Title] = e.Ref
+	}
+	want := map[string]string{
+		"Kustomization flux-system/apps: ReconciliationSucceeded":  commit,
+		"HelmRelease default/api: UpgradeSucceeded":                commit,
+		"Kustomization prod/shop-nothing: ReconciliationSucceeded": "",
+	}
+	if !maps.Equal(got, want) {
+		t.Errorf("commits %q, want %q", got, want)
+	}
+
+	// The commit in a format of one's own.
+	put := []byte(`{"tag_patterns":["^build-\\d+-(?P<sha>[0-9a-f]{7,40})$"]}`)
+	if resp, rbody := doRequest(t, http.MethodPut, ts.URL+"/api/v1/config/tag_patterns", testToken, put); resp.StatusCode != http.StatusOK {
+		t.Fatalf("%d %s", resp.StatusCode, rbody)
+	}
+	var m map[string]any
+	if err := json.Unmarshal(fluxFixture(t, "kustomization_oci.json"), &m); err != nil {
+		t.Fatal(err)
+	}
+	m["timestamp"] = "2026-12-26T16:00:00Z"
+	meta := m["metadata"].(map[string]any)
+	meta["revision"], meta["originRevision"] = "latest@sha256:"+strings.Repeat("c", 64), "build-42-ccccccc"
+	body, err := json.Marshal(m)
+	if err != nil {
+		t.Fatal(err)
+	}
+	postFlux(t, ts.URL, body, fluxSign(body))
+	latest, _, err := st.ListEvents(t.Context(), store.Filter{Limit: 1})
+	if err != nil || len(latest) != 1 || latest[0].Ref != "ccccccc" {
+		t.Errorf("%+v, %v", latest, err)
+	}
+}
+
+// An entry from before Flux or wtc knew the commit gets it when Flux repeats itself.
+func TestFluxFromOCICommitLater(t *testing.T) {
+	ts, st := newFluxTestServer(t, 0)
+	send := func(fixture, origin, at string) {
+		t.Helper()
+		var m map[string]any
+		if err := json.Unmarshal(fluxFixture(t, fixture), &m); err != nil {
+			t.Fatal(err)
+		}
+		m["timestamp"] = at
+		meta := m["metadata"].(map[string]any)
+		if delete(meta, "originRevision"); origin != "" {
+			meta["originRevision"] = origin
+		}
+		body, err := json.Marshal(m)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if resp, rbody := postFlux(t, ts.URL, body, fluxSign(body)); resp.StatusCode >= 300 {
+			t.Fatalf("%d %s", resp.StatusCode, rbody)
+		}
+	}
+	only := func(ref, artifact string) {
+		t.Helper()
+		events, _, err := st.ListEvents(t.Context(), store.Filter{})
+		if err != nil || len(events) != 1 || events[0].Ref != ref || (events[0].Artifact != "") != (artifact != "") || events[0].TS.Hour() != 15 {
+			t.Errorf("%+v, %v; want one of 15:00 with ref %q and artifact %q", events, err, ref, artifact)
+		}
+	}
+	send("kustomization_oci.json", "", "2026-12-26T15:00:00Z")
+	only("", "a digest")
+	send("kustomization_oci.json", "v1.2.0", "2026-12-26T16:00:00Z")
+	only("", "a digest")
+	send("kustomization_oci.json", commitA, "2026-12-26T17:00:00Z")
+	only(commitA, "")
+	send("kustomization_oci.json", commitB, "2026-12-26T18:00:00Z") // never changes again
+	only(commitA, "")
 }

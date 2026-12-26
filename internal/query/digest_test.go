@@ -3,6 +3,7 @@ package query
 import (
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/migueljfsc/wtc/internal/model"
 	"github.com/migueljfsc/wtc/internal/store"
@@ -27,6 +28,39 @@ func TestSameTag(t *testing.T) {
 	} {
 		if sameTag(c.x, c.y) != c.want || sameTag(c.y, c.x) != c.want {
 			t.Errorf("%q and %q: want %v", c.x, c.y, c.want)
+		}
+	}
+}
+
+// Manifests from an OCI registry whose commit isn't known: what the digest says counts,
+// and not the tag that an environment follows, nor how its Kustomization is called.
+func TestDiffOfManifestsByDigest(t *testing.T) {
+	x, y := strings.Repeat("a", 64), strings.Repeat("b", 64)
+	for _, tt := range []struct {
+		staging, prod string
+		same          bool
+	}{
+		{"api@staging@sha256:" + x, "api@production@sha256:" + x, true},
+		{"api-staging@latest@sha256:" + x, "api-prod@latest@sha256:" + x, true},
+		{"api@sha256:" + x, "api@production@sha256:" + x, true},
+		{"api@latest@sha256:" + x, "api@latest@sha256:" + y, false},
+	} {
+		o := overlays{newHistory(t)}
+		named := func(artifact string) func(*model.Event) {
+			return func(e *model.Event) { e.Artifact, e.Ref = artifact, "" }
+		}
+		o.deploy("api", "staging", "x", 8, named(tt.staging))
+		o.deploy("api", "prod", "y", 7, named(tt.prod))
+		r, err := Diff(t.Context(), o.st, "staging", "prod", time.Time{}, store.AggScope{})
+		if err != nil || len(r.Rows) != 1 {
+			t.Fatalf("%+v, %v", r, err)
+		}
+		if d := r.Rows[0]; d.InSync != tt.same || d.Basis != BasisManifests {
+			t.Errorf("%s and %s: %+v", tt.staging, tt.prod, d)
+		}
+		a, b := r.Rows[0].Versions()
+		if len(a) > 45 || len(b) > 45 || !tt.same && a == b {
+			t.Errorf("shown as %s and %s", a, b)
 		}
 	}
 }

@@ -1,0 +1,31 @@
+{
+  "involvedObject": {
+    "kind": "HelmRelease",
+    "namespace": "default",
+    "name": "api",
+    "uid": "fc42fc5a-2f4b-46cc-b781-890d481bfc06",
+    "apiVersion": "helm.toolkit.fluxcd.io/v2",
+    "resourceVersion": "2174"
+  },
+  "relatedObject": {
+    "kind": "OCIRepository",
+    "namespace": "flux-system",
+    "name": "api-chart",
+    "uid": "b1983daf-b27e-4325-ae2b-17229a38ef16",
+    "apiVersion": "source.toolkit.fluxcd.io/v1",
+    "resourceVersion": "893"
+  },
+  "severity": "info",
+  "timestamp": "2026-12-26T15:34:57Z",
+  "message": "Helm upgrade succeeded for release default/api.v2 with chart api@2.0.0+1f4055af874f",
+  "reason": "UpgradeSucceeded",
+  "action": "HelmUpgrade",
+  "metadata": {
+    "app-version": "1.0.0",
+    "cluster": "staging",
+    "oci-digest": "sha256:1f4055af874f1f1bb570f743e7bb03f878eeaceb6172740374a22cd488070823",
+    "revision": "2.0.0+1f4055af874f"
+  },
+  "reportingController": "helm-controller",
+  "reportingInstance": "helm-controller-b49bd85bf-56ds2"
+}

@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
+	"strings"
 
 	"github.com/migueljfsc/wtc/internal/model"
 )
@@ -99,7 +100,11 @@ func (s *Store) DeleteRelease(ctx context.Context, cluster, namespace, name stri
 
 // SetRef corrects the commit of a stored event, and tells subscribers.
 func (s *Store) SetRef(ctx context.Context, id, ref string) error {
-	if _, err := s.writeDB.ExecContext(ctx, `UPDATE events SET ref = ? WHERE id = ?`, ref, id); err != nil {
+	return s.setRef(ctx, id, ref, `UPDATE events SET ref = ? WHERE id = ?`)
+}
+
+func (s *Store) setRef(ctx context.Context, id, ref, update string) error {
+	if _, err := s.writeDB.ExecContext(ctx, update, ref, id); err != nil {
 		return fmt.Errorf("set ref of %s: %w", id, err)
 	}
 	ev, err := s.EventByID(ctx, id)
@@ -112,6 +117,23 @@ func (s *Store) SetRef(ctx context.Context, id, ref string) error {
 	ev.Payload, ev.Facts = "", ""
 	s.broadcast.publish(*ev)
 	return nil
+}
+
+// SetManifestsCommit names the commit of a deploy that is only known by the digest of
+// its manifests, like one that was stored with it from the start. It leaves all other
+// deploys alone.
+func (s *Store) SetManifestsCommit(ctx context.Context, id, ref string) error {
+	ev, err := s.EventByID(ctx, id)
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	if ref == "" || ev.Ref != "" || !strings.Contains(ev.Artifact, "@sha256:") {
+		return nil
+	}
+	return s.setRef(ctx, id, ref, `UPDATE events SET ref = ?, artifact = '' WHERE id = ?`)
 }
 
 // HasKey reports whether an event with this dedup key is stored.

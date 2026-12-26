@@ -4,6 +4,7 @@
 package flux
 
 import (
+	"cmp"
 	"encoding/json"
 	"fmt"
 	"regexp"
@@ -28,7 +29,11 @@ type Event struct {
 	Timestamp time.Time         `json:"timestamp"`
 	Message   string            `json:"message"`
 	Reason    string            `json:"reason"`
-	Metadata  map[string]string `json:"metadata"` // cluster (Alert eventMetadata), revision, …
+	Metadata  map[string]string `json:"metadata"` // cluster (Alert eventMetadata), revision, originRevision, …
+
+	// Tags are the installation's tag_patterns, which can find a commit in the name of
+	// an OCI artifact. Not part of the payload.
+	Tags *normalize.TagResolver `json:"-"`
 }
 
 // Parse decodes a raw delivery body.
@@ -47,6 +52,37 @@ func Parse(raw []byte) (*Event, error) {
 // captures the bare sha, which is what merge/push events carry in ref — the
 // join `wtc where` depends on.
 var gitRevision = regexp.MustCompile(`@sha1:([0-9a-f]{7,40})$`)
+
+// wholeCommit matches a commit by itself or after a branch, as in "main/46b93c87…".
+// Only a full one: a date can look like a short one.
+var wholeCommit = regexp.MustCompile(`(?:^|/)([0-9a-f]{40})$`)
+
+// commit returns the git commit that a Kustomization applied, "" if the event doesn't
+// say. The revision of manifests from an OCI registry is a digest. Where they came
+// from is what CI wrote into the artifact, with `flux push artifact --revision` or as
+// the annotation org.opencontainers.image.revision.
+func (fe *Event) commit() string {
+	revision, origin := fe.Metadata["revision"], fe.Metadata["originRevision"]
+	if m := gitRevision.FindStringSubmatch(revision); m != nil {
+		return m[1]
+	}
+	if fe.InvolvedObject.Kind != "Kustomization" || !strings.Contains(revision, "sha256:") {
+		return ""
+	}
+	for _, re := range []*regexp.Regexp{gitRevision, wholeCommit} {
+		if m := re.FindStringSubmatch(origin); m != nil {
+			return m[1]
+		}
+	}
+	if fe.Tags == nil {
+		return ""
+	}
+	tag, _, tagged := strings.Cut(revision, "@sha256:")
+	if !tagged {
+		tag = "" // pinned by digest, which is no commit
+	}
+	return cmp.Or(fe.Tags.Resolve(origin), fe.Tags.Resolve(tag))
+}
 
 // noOutcome are reasons of events that come before an outcome, which follows as an
 // event of its own.
@@ -114,7 +150,10 @@ func Normalize(fe *Event, now time.Time) (*model.Event, normalize.Facts, Repeats
 
 	revision := fe.Metadata["revision"]
 	payload := map[string]any{"message": fe.Message, "revision": revision}
-	switch m := gitRevision.FindStringSubmatch(revision); {
+	if origin := fe.Metadata["originRevision"]; origin != "" {
+		payload["originRevision"] = origin
+	}
+	switch commit := fe.commit(); {
 	case obj.Kind == "ImageUpdateAutomation":
 		// It commits to git and deploys nothing.
 		ev.Kind = model.KindPush
@@ -134,8 +173,8 @@ func Normalize(fe *Event, now time.Time) (*model.Event, normalize.Facts, Repeats
 				ev.Title += fmt.Sprintf(" and %d more", n)
 			}
 		}
-	case m != nil:
-		ev.Ref = m[1] // git-sourced revision → joinable sha
+	case commit != "":
+		ev.Ref = commit
 	case revision != "":
 		// e.g. Helm chart version "6.14.0" — an artifact version, not a sha.
 		ev.Artifact = obj.Name + "@" + revision

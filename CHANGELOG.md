@@ -6,6 +6,12 @@ Notable changes to wtc. Format loosely follows [Keep a Changelog](https://keepac
 
 ### Added
 
+- **Flux deploys from OCI artifacts know their git commit**, and so do the HelmReleases
+  in them. `wtc where`, `pending`, `overdue` and the image tags in `diff` now work as with
+  a git repository. It needs Flux 2.5 and the commit in the artifact, as
+  `flux push artifact --revision` puts it there; `tag_patterns` can read your own format.
+  Entries of what runs now get their commit the next time Flux reports them. See
+  `docs/setup/flux.md`.
 - **Flux HelmReleases know their git commit and image tag.** Two environments with the same
   chart version and different image tags used to look the same: `wtc pending` had
   nothing to ship, `wtc where` found the commit nowhere, and `wtc overdue` said it was never
@@ -190,6 +196,10 @@ Notable changes to wtc. Format loosely follows [Keep a Changelog](https://keepac
 
 ### Fixed
 
+- **Manifests from an OCI registry are compared by digest.** `wtc diff` reported drift when
+  staging and prod followed different tags of the same artifact. The portal did the
+  opposite: it showed two versions as one when both had the same tag, like `latest`.
+- `wtc diff` shortens digests, which made its table too wide to read.
 - **Services of a deleted Argo CD app still counted as running.** Deleting an app together
   with its resources is now a `removal`. **Update your template** as in
   [argocd.md](docs/setup/argocd.md#updating-an-older-template); your subscriptions can stay

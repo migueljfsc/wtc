@@ -2,6 +2,7 @@ package query
 
 import (
 	"context"
+	"regexp"
 	"sort"
 	"time"
 
@@ -40,12 +41,16 @@ func (r DiffRow) Unsure() bool {
 	return r.InSync && (r.Basis == BasisManifests || r.Basis == BasisChart)
 }
 
+// longDigest is a digest with more digits than anybody reads.
+var longDigest = regexp.MustCompile(`(\bsha256:[0-9a-f]{12})[0-9a-f]+`)
+
 // Versions are A and B in words, with the chart's version where that differs as well.
 func (r DiffRow) Versions() (a, b string) {
+	a, b = longDigest.ReplaceAllString(r.A, "$1"), longDigest.ReplaceAllString(r.B, "$1")
 	if r.Basis != BasisImage || r.AChart == "" || r.BChart == "" || r.AChart == r.BChart {
-		return r.A, r.B
+		return a, b
 	}
-	return r.A + " (chart " + r.AChart + ")", r.B + " (chart " + r.BChart + ")"
+	return a + " (chart " + r.AChart + ")", b + " (chart " + r.BChart + ")"
 }
 
 // DiffReport is the full A-vs-B comparison.

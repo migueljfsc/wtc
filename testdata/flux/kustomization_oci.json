@@ -1,0 +1,31 @@
+{
+  "involvedObject": {
+    "kind": "Kustomization",
+    "namespace": "flux-system",
+    "name": "apps",
+    "uid": "d086cba7-160b-4aa8-9093-e81fb42ab628",
+    "apiVersion": "kustomize.toolkit.fluxcd.io/v1",
+    "resourceVersion": "1896"
+  },
+  "relatedObject": {
+    "kind": "OCIRepository",
+    "namespace": "flux-system",
+    "name": "documented",
+    "uid": "87d073c2-8734-4bc4-9a9b-4a0681cfd641",
+    "apiVersion": "source.toolkit.fluxcd.io/v1",
+    "resourceVersion": "2154"
+  },
+  "severity": "info",
+  "timestamp": "2026-12-26T15:34:57Z",
+  "message": "Reconciliation finished in 115.643833ms, next run in 1m0s",
+  "reason": "ReconciliationSucceeded",
+  "action": "Reconcile",
+  "metadata": {
+    "cluster": "staging",
+    "commit_status": "update",
+    "originRevision": "main@sha1:fba91e8bf8d0180b6e1c4f6f173e25663b8a23a9",
+    "revision": "latest@sha256:85089a70609d3f44815d305f5988a100927c691aaece3bdf1aef66572068b091"
+  },
+  "reportingController": "kustomize-controller",
+  "reportingInstance": "kustomize-controller-749d7769d8-ns2pf"
+}

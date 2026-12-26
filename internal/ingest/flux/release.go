@@ -32,14 +32,14 @@ var changedLine = regexp.MustCompile(`(?m)^(HelmRelease|ConfigMap|Secret)/([^/\s
 // AppliedBy reads what a Kustomization changed from its event. It returns nil when
 // that doesn't matter to a HelmRelease, or when no commit is named.
 func AppliedBy(fe *Event) *Applied {
-	commit := gitRevision.FindStringSubmatch(fe.Metadata["revision"])
-	if fe.InvolvedObject.Kind != "Kustomization" || commit == nil {
+	commit := fe.commit()
+	if fe.InvolvedObject.Kind != "Kustomization" || commit == "" {
 		return nil
 	}
 	a := &Applied{
 		Cluster:       fe.Metadata["cluster"],
 		Kustomization: fe.InvolvedObject.Namespace + "/" + fe.InvolvedObject.Name,
-		Ref:           commit[1],
+		Ref:           commit,
 		At:            fe.Timestamp.UTC(),
 		// A dry run comes first, and fails with other words.
 		Partly: fe.Severity == "error" && strings.Contains(fe.Message, " apply failed: "),

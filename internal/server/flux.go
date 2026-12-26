@@ -44,6 +44,7 @@ func (s *Server) handleIngestFlux(w http.ResponseWriter, r *http.Request) {
 		s.refuse(w, "flux", http.StatusBadRequest, err.Error())
 		return
 	}
+	fe.Tags = s.tags.Load()
 	if err := s.noteApplied(r.Context(), flux.AppliedBy(fe)); err != nil {
 		s.fluxFailed(w, err)
 		return

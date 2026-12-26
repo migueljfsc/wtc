@@ -262,7 +262,7 @@ func (i *images) version(d model.Event) (name, basis string) {
 	switch {
 	case chart(d) != "":
 		return d.Artifact, BasisChart
-	case manifestsOnly(d), d.Source == model.SourceFlux && digest.MatchString(d.Artifact):
+	case manifestsOnly(d), manifestsDigest(d) != "":
 		if d.Artifact != "" {
 			return d.Artifact, BasisManifests
 		}
@@ -278,6 +278,15 @@ func (i *images) version(d model.Event) (name, basis string) {
 // digest matches the revision of manifests that come from an OCI registry.
 var digest = regexp.MustCompile(`@sha\d+:[0-9a-f]+$`)
 
+// manifestsDigest tells manifests from an OCI registry apart where their commit isn't
+// known, "" for other deploys. Environments can follow different tags of one artifact.
+func manifestsDigest(d model.Event) string {
+	if d.Source != model.SourceFlux {
+		return ""
+	}
+	return digest.FindString(d.Artifact)
+}
+
 // same compares what two deploys run, by the best that is known of both.
 func (i *images) same(a, b model.Event) (same bool, basis string) {
 	nameA, basisA := i.version(a)
@@ -291,6 +300,9 @@ func (i *images) same(a, b model.Event) (same bool, basis string) {
 	}
 	if chart(a) != "" && chart(b) != "" {
 		return !otherChart(a, b), BasisChart
+	}
+	if x, y := manifestsDigest(a), manifestsDigest(b); x != "" && y != "" {
+		return x == y, BasisManifests
 	}
 	if manifestsOnly(a) && manifestsOnly(b) {
 		return refsMatch(a.Ref, b.Ref), BasisManifests

@@ -202,8 +202,29 @@ in the template. It works with a `scope` that leaves the Kustomizations out, too
 - `wtc diff` and `pending` compare the images, and the chart's version as well.
 - Without a commit, `wtc diff` says `same chart`. After an update from wtc 0.57 or older
   that is so until the manifest of the HelmRelease changes for the first time. It stays so
-  for releases that no Kustomization applies, and when Flux gets its manifests from an OCI
-  registry.
+  for releases that no Kustomization applies, and for manifests from an OCI registry whose
+  commit isn't known (see below).
+
+### Manifests from an OCI registry
+
+With an `OCIRepository`, Flux deploys a digest. wtc still finds the commit if CI wrote it
+into the artifact, and if Flux is 2.5 or newer:
+
+```bash
+flux push artifact oci://ghcr.io/acme/manifests:latest \
+  --path=./deploy \
+  --source="$(git config --get remote.origin.url)" \
+  --revision="$(git branch --show-current)@sha1:$(git rev-parse HEAD)"
+```
+
+Other tools do the same with the annotation `org.opencontainers.image.revision`. Its value
+can be `main@sha1:<sha>`, `main/<sha>` or the full sha alone. For any other format, add a
+regex with a group named `sha` to [`tag_patterns`](../SPEC.md); it is tried on that value
+and on the artifact's tag. For an `ArtifactGenerator`, set `originRevision: "@<alias>"`.
+
+Without a commit, wtc compares the digests. That is enough for `wtc diff`, also when
+staging and prod follow different tags of the same artifact, but `wtc where` and the image
+tags need the commit.
 
 ## Scope: keep third-party reconciles out of the ledger
 
@@ -241,7 +262,8 @@ a bad pattern or an all-empty entry fails `wtc serve` at startup.
 
 - Kustomization events carry `metadata.revision` like
   `master@sha1:<full-sha>`; wtc extracts the bare sha into `ref` — the join
-  `wtc where` uses. HelmRelease revisions are chart versions and land in
+  `wtc where` uses. If the revision is a digest, the sha comes from
+  `metadata.originRevision`. HelmRelease revisions are chart versions and land in
   `artifact` as `<release>@<version>`; their `ref` is the commit that the Kustomization
   applied.
 - severity `info` → status succeeded, `error` → failed. Reconciles never

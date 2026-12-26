@@ -1,0 +1,30 @@
+{
+  "involvedObject": {
+    "kind": "Kustomization",
+    "namespace": "prod",
+    "name": "shop-nothing",
+    "uid": "5e5e888c-ff97-46dd-a94d-456113c947fb",
+    "apiVersion": "kustomize.toolkit.fluxcd.io/v1",
+    "resourceVersion": "1880"
+  },
+  "relatedObject": {
+    "kind": "OCIRepository",
+    "namespace": "prod",
+    "name": "shop-nothing",
+    "uid": "040cac6d-965f-42bc-970a-f3458071a903",
+    "apiVersion": "source.toolkit.fluxcd.io/v1",
+    "resourceVersion": "1859"
+  },
+  "severity": "info",
+  "timestamp": "2026-12-26T15:34:01Z",
+  "message": "Reconciliation finished in 233.628708ms, next run in 1m0s",
+  "reason": "ReconciliationSucceeded",
+  "action": "Reconcile",
+  "metadata": {
+    "cluster": "prod",
+    "commit_status": "update",
+    "revision": "production@sha256:1a8a1ea90f4d11caea04e9e44fc2790cb7f025b56e76c23cbf809bfefecd4dd8"
+  },
+  "reportingController": "kustomize-controller",
+  "reportingInstance": "kustomize-controller-749d7769d8-ns2pf"
+}

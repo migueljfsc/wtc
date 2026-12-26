@@ -1,6 +1,7 @@
 package store
 
 import (
+	"fmt"
 	"testing"
 	"time"
 
@@ -69,6 +70,34 @@ func testSetRef(t *testing.T, s *Store) {
 		t.Errorf("%+v, %v", e, err)
 	}
 	if err := s.SetRef(t.Context(), "gone", "new"); err != nil { // retention may have taken it
+		t.Error(err)
+	}
+}
+
+func TestSetManifestsCommit(t *testing.T)   { testSetManifestsCommit(t, openTestStore(t)) }
+func TestPGSetManifestsCommit(t *testing.T) { testSetManifestsCommit(t, openTestPG(t)) }
+
+func testSetManifestsCommit(t *testing.T, s *Store) {
+	const digest = "apps@latest@sha256:85089a70"
+	for i, tt := range []struct{ ref, artifact, commit, wantRef, wantArtifact string }{
+		{"", digest, "new", "new", ""},
+		{"", digest, "", "", digest},
+		{"old", digest, "new", "old", digest},
+		{"", "api@2.0.0", "new", "", "api@2.0.0"},
+		{"old", "", "new", "old", ""},
+	} {
+		id, _, err := s.Ingest(t.Context(), testEvent(fmt.Sprintf("flux:m%d", i), time.Now(), func(e *model.Event) { e.Ref, e.Artifact = tt.ref, tt.artifact }))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := s.SetManifestsCommit(t.Context(), id, tt.commit); err != nil {
+			t.Fatal(err)
+		}
+		if e, err := s.EventByID(t.Context(), id); err != nil || e.Ref != tt.wantRef || e.Artifact != tt.wantArtifact {
+			t.Errorf("%+v: ref %q, artifact %q, %v", tt, e.Ref, e.Artifact, err)
+		}
+	}
+	if err := s.SetManifestsCommit(t.Context(), "gone", "new"); err != nil {
 		t.Error(err)
 	}
 }

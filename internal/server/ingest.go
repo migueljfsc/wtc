@@ -150,6 +150,10 @@ func (s *Server) ingestReconcile(w http.ResponseWriter, r *http.Request, source 
 			return
 		}
 		if repeats.Of(last) {
+			// Entries from before wtc or Flux knew the commit get it now.
+			if err := s.store.SetManifestsCommit(r.Context(), id, ef.Event.Ref); err != nil {
+				s.log.Error("ingest", "source", source, "error", err)
+			}
 			s.writeStored(w, id, true)
 			return
 		}

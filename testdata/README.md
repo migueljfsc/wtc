@@ -34,6 +34,10 @@ headers (`raw/` is gitignored). Fixtures here are curated copies:
   install), `kustomization_finalized.json` (a deleted Kustomization),
   `kustomization_finalized_echo.json` (what it still says right after that) and
   `kustomization_finalized_kept.json` (all of its objects are excluded from pruning).
+  From Flux v2.10 with an `OCIRepository`: `kustomization_oci_progressing.json` and
+  `kustomization_oci.json` (pushed with `flux push artifact --revision`),
+  `helmrelease_oci_upgraded.json` (its chart is from a registry, too) and
+  `kustomization_oci_no_origin.json` (pushed without a revision).
 - `argocd/` — notifications-controller webhook deliveries from Argo CD
   v3.4.5 (kind cluster, `argocd` namespace) driven by
   `docs/setup/argocd-notifications.yaml` against three guestbook
