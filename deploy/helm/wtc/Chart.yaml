@@ -3,7 +3,7 @@ name: wtc
 description: Vendor-neutral change ledger — "git log for production"
 type: application
 version: 0.1.0
-appVersion: "0.60.1"
+appVersion: "0.61.0"
 home: https://github.com/migueljfsc/wtc
 annotations:
   wtc-ui-version: "0.53.2"   # the portal release this chart installs
