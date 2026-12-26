@@ -523,7 +523,7 @@
           "ts": { "type": "string", "format": "date-time", "description": "Source event time (UTC)." },
           "ingested_at": { "type": "string", "format": "date-time", "description": "When wtc stored it (UTC)." },
           "source": { "type": "string", "enum": ["github", "flux", "argocd", "helm", "terraform", "manual", "generic", "alertmanager"] },
-          "kind": { "type": "string", "enum": ["build", "merge", "push", "deploy", "config_change", "infra_change", "rollback", "alert", "manual"] },
+          "kind": { "type": "string", "enum": ["build", "merge", "push", "deploy", "config_change", "infra_change", "rollback", "removal", "alert", "manual"], "description": "removal: what a deploy brought was taken away again; ref and artifact say what ran until then." },
           "status": { "type": "string", "enum": ["started", "succeeded", "failed", "degraded", "unknown"] },
           "env": { "type": "string", "description": "Empty string means unmapped (surfaced by doctor)." },
           "cluster": { "type": "string" },
@@ -805,13 +805,14 @@
       },
       "HandoffReport": {
         "type": "object",
-        "required": ["since", "deploys_by_env", "infra_changes", "rollbacks", "unmapped"],
+        "required": ["since", "deploys_by_env", "infra_changes", "rollbacks", "removals", "unmapped"],
         "properties": {
           "since": { "type": "string", "format": "date-time" },
           "deploys_by_env": { "type": "object", "additionalProperties": { "$ref": "#/components/schemas/EnvStats" } },
           "failures": { "type": "array", "items": { "$ref": "#/components/schemas/Event" }, "description": "Failed deploys in window." },
           "infra_changes": { "type": "integer" },
           "rollbacks": { "type": "integer" },
+          "removals": { "type": "integer" },
           "unmapped": { "type": "integer", "description": "Events that should have an env and don't. Builds, merges and pushes don't count." },
           "top_actors": { "type": "array", "items": { "$ref": "#/components/schemas/ActorCount" } },
           "new_services": { "type": "array", "items": { "type": "string" }, "description": "First ever seen inside the window." }

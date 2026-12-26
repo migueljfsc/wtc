@@ -35,7 +35,7 @@ const quietDeploys = 50
 // break an environment by itself.
 var altersSystems = map[model.Kind]bool{
 	model.KindDeploy: true, model.KindRollback: true, model.KindConfigChange: true,
-	model.KindInfraChange: true, model.KindManual: true,
+	model.KindInfraChange: true, model.KindManual: true, model.KindRemoval: true,
 }
 
 // AlertCause picks the one change to name next to an alert. It ranks like Blast

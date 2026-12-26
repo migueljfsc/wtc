@@ -22,6 +22,7 @@ type Event struct {
 		Kind      string `json:"kind"`
 		Namespace string `json:"namespace"`
 		Name      string `json:"name"`
+		UID       string `json:"uid"`
 	} `json:"involvedObject"`
 	Severity  string            `json:"severity"` // info | error
 	Timestamp time.Time         `json:"timestamp"`
@@ -55,15 +56,28 @@ var noOutcome = map[string]bool{"Progressing": true, "ProgressingWithRetry": tru
 // reports each action once; everything else is a state, reported again and again.
 var helmAction = regexp.MustCompile(`^(Install|Upgrade|Rollback|Uninstall|Test)(Succeeded|Failed)$`)
 
+// pruned matches what kustomize-controller says when it deletes a Kustomization: the
+// objects that it had applied, and what became of them. It does so with the reason of
+// the last reconcile.
+var pruned = regexp.MustCompile(`^(\S+ (deleted|skipped)\n)*\S+ deleted(\n\S+ (deleted|skipped))*$`)
+
 // Repeats says what makes an event a repeat: the latest one in the ledger about
-// Object has the same State. Both are beginnings of dedup keys. Empty for an event
-// that is always news.
-type Repeats struct{ Object, State string }
+// Object has the same State, or says that the object is Gone. All are beginnings of
+// dedup keys. Empty for an event that is always news.
+type Repeats struct{ Object, State, Gone string }
+
+// Of reports whether an event is a repeat, by the key of the latest one.
+func (r Repeats) Of(last string) bool {
+	is := func(state string) bool {
+		return state != "" && (last == state || strings.HasPrefix(last, state+":"))
+	}
+	return is(r.State) || is(r.Gone)
+}
 
 // Normalize maps a notification event onto the Event schema + facts.
-// kind=deploy: a reconcile applies change to a runtime env. severity info →
-// succeeded, error → failed (reconciles report outcomes, never "started").
-// Events without an outcome return nil.
+// kind=deploy: a reconcile applies change to a runtime env. kind=removal: it was the
+// last one, or an uninstall. severity info → succeeded, error → failed (reconciles
+// report outcomes, never "started"). Events without an outcome return nil.
 //
 // The dedup key ends in the event's own time: an object can come back to a revision
 // and reason it had before, when it recovers or is rolled back.
@@ -130,6 +144,18 @@ func Normalize(fe *Event, now time.Time) (*model.Event, normalize.Facts, Repeats
 
 	object := fmt.Sprintf("flux:%s:%s/%s/%s:", cluster, obj.Kind, obj.Namespace, obj.Name)
 	repeats := Repeats{Object: object, State: object + revision + ":" + fe.Reason}
+	switch {
+	case obj.Kind == "HelmRelease" && strings.HasPrefix(fe.Reason, "Uninstall"):
+		ev.Kind = model.KindRemoval
+	case obj.Kind == "Kustomization" && obj.UID != "":
+		// A last "Reconciliation finished" follows. Whatever has another uid is new.
+		repeats.Gone = object + "deleted:" + obj.UID
+		if status == model.StatusSucceeded && pruned.MatchString(strings.TrimSpace(fe.Message)) {
+			ev.Kind = model.KindRemoval
+			ev.Title = fmt.Sprintf("%s %s/%s: Deleted", obj.Kind, obj.Namespace, obj.Name)
+			repeats.State = repeats.Gone
+		}
+	}
 	ev.DedupKey = repeats.State
 	if !fe.Timestamp.IsZero() {
 		ev.DedupKey += ":" + fe.Timestamp.UTC().Format(time.RFC3339)

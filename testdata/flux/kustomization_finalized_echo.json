@@ -1,0 +1,22 @@
+{
+  "involvedObject": {
+    "kind": "Kustomization",
+    "namespace": "flux-system",
+    "name": "web",
+    "uid": "831aa729-c321-4b4f-bada-7922ae199e8f",
+    "apiVersion": "kustomize.toolkit.fluxcd.io/v1",
+    "resourceVersion": "1510"
+  },
+  "severity": "info",
+  "timestamp": "2026-12-26T14:17:22Z",
+  "message": "Reconciliation finished in 14.233583ms, next run in 1m0s",
+  "reason": "ReconciliationSucceeded",
+  "action": "Reconcile",
+  "metadata": {
+    "cluster": "staging",
+    "commit_status": "update",
+    "revision": "main@sha1:68f1c124e19d1813e605d001657d19af74979d9d"
+  },
+  "reportingController": "kustomize-controller",
+  "reportingInstance": "kustomize-controller-65cb885b7c-wdjsw"
+}

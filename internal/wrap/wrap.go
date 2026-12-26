@@ -15,6 +15,7 @@ import (
 	"os"
 	"os/exec"
 	"os/signal"
+	"slices"
 	"strings"
 	"syscall"
 	"time"
@@ -41,7 +42,7 @@ type Options struct {
 // Sniffed is what the arg sniffers infer from the wrapped command line.
 type Sniffed struct {
 	Source    string // helm | terraform | generic
-	Kind      string // deploy | infra_change | manual
+	Kind      string // deploy | removal | infra_change | manual
 	Service   string
 	Namespace string
 	Artifact  string
@@ -59,7 +60,21 @@ func Sniff(args []string) Sniffed {
 	switch base(args[0]) {
 	case "helm":
 		sub, rest := firstNonFlag(args[1:])
-		if sub != "upgrade" && sub != "install" {
+		switch sub {
+		case "upgrade", "install":
+		case "uninstall", "delete", "del", "un":
+			if slices.ContainsFunc(args, func(a string) bool { return strings.HasPrefix(a, "--dry-run") }) {
+				return s
+			}
+			s.Source = "helm"
+			s.Kind = "removal"
+			s.Namespace = flagValue(args, "-n", "--namespace")
+			release, others := firstNonFlag(rest)
+			if other, _ := firstNonFlag(others); other == "" {
+				s.Service = release
+			}
+			return s
+		default:
 			return s
 		}
 		s.Source = "helm"
@@ -119,7 +134,7 @@ func firstNonFlag(args []string) (string, []string) {
 func isFlagWithValue(flag string) bool {
 	switch strings.TrimLeft(flag, "-") {
 	case "n", "namespace", "f", "values", "set", "set-string", "set-file",
-		"version", "kube-context", "kubeconfig", "timeout", "var", "var-file":
+		"version", "kube-context", "kubeconfig", "timeout", "cascade", "description", "var", "var-file":
 		return true
 	}
 	return false

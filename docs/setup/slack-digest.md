@@ -1,7 +1,7 @@
 # Slack digest
 
 Post the `handoff` digest (deploys/failures per env, infra changes,
-rollbacks, unmapped counts, top actors, first-seen services) to Slack.
+rollbacks, removals, unmapped counts, top actors, first-seen services) to Slack.
 
 ## One-off / cron-of-your-own
 

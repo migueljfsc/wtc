@@ -185,13 +185,16 @@ func Overdue(ctx context.Context, st *store.Store, tags *normalize.TagResolver, 
 	}
 	o := overdue{
 		in: in, tags: tags, events: events, preview: preview,
-		deploys: map[place][]model.Event{}, brings: map[string][]promotion{}, made: map[string]time.Time{},
+		deploys: map[place][]model.Event{}, removed: map[place]time.Time{}, brings: map[string][]promotion{}, made: map[string]time.Time{},
 		quiet: map[Stream]bool{}, coming: map[place]bool{},
 	}
 	if o.img, err = imagesAmong(ctx, st, events, in.Now); err != nil {
 		return nil, err
 	}
 	o.index()
+	if err := o.stillThere(ctx, st); err != nil {
+		return nil, err
+	}
 
 	quiet := o.goneQuiet() // first: the others mention it
 	items := slices.Concat(o.notDeployed(), o.notFinished())
@@ -225,6 +228,7 @@ type overdue struct {
 	preview *regexp.Regexp
 
 	deploys map[place][]model.Event // oldest first, whatever their outcome
+	removed map[place]time.Time     // services that no longer run there
 	img     *images
 	brings  map[string][]promotion // by short manifests revision
 	made    map[string]time.Time   // short app commit → when it was merged or built
@@ -240,6 +244,10 @@ func (o *overdue) index() {
 				p := place{e.Service, e.Env}
 				o.deploys[p] = append(o.deploys[p], e)
 			}
+		case model.KindRemoval:
+			if e.Status == model.StatusSucceeded {
+				o.removed[place{e.Service, e.Env}] = e.TS
+			}
 		case model.KindMerge, model.KindPush, model.KindRollback, model.KindBuild:
 			if firstBumpSha(e.Payload, o.tags) != "" && e.Ref != "" {
 				o.brings[short(e.Ref)] = append(o.brings[short(e.Ref)], promotionsOf(e, o.tags)...)
@@ -248,6 +256,20 @@ func (o *overdue) index() {
 			}
 		}
 	}
+}
+
+// stillThere forgets the removals of a mere part of a service, and those that were
+// undone.
+func (o *overdue) stillThere(ctx context.Context, st *store.Store) error {
+	envs := set{}
+	for p := range o.removed {
+		envs.add(p.env)
+	}
+	latest, err := st.LatestSucceededDeploys(ctx, envs.sorted(), o.in.Now, store.AggScope{})
+	for _, d := range latest {
+		delete(o.removed, place{d.Service, d.Env})
+	}
+	return err
 }
 
 func (o *overdue) lasting(env string) bool { return env != "" && !o.preview.MatchString(env) }
@@ -323,7 +345,7 @@ func (o *overdue) notDeployed() []OverdueItem {
 			}
 		}
 		last := merged[len(merged)-1] // the ones before it no longer matter
-		if _, ok := o.arrival(p, last); ok {
+		if _, ok := o.arrival(p, last); ok || o.removed[p].After(last.TS) {
 			continue
 		}
 		o.coming[p] = true

@@ -80,7 +80,7 @@ portal, and "Investigate" links to the alert there.
 
 - **Likely cause** uses the ranking of
   [`wtc blast`](alertmanager.md#incident-forensics-from-alert-to-cause) over the 2
-  hours before, but is stricter. It only names a deploy, rollback, or config, infra
+  hours before, but is stricter. It only names a deploy, rollback, removal, or config, infra
   or manual change in the alert's environment. If the alert has no environment, it
   goes by service. It is correlation, not proof. When nothing fits, the message says
   so: "No change to prod in the 2 h before."

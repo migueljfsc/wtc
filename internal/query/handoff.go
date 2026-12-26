@@ -20,6 +20,7 @@ type HandoffReport struct {
 	Failures     []model.Event       `json:"failures,omitempty"` // failed deploys in window
 	InfraChanges int                 `json:"infra_changes"`
 	Rollbacks    int                 `json:"rollbacks"`
+	Removals     int                 `json:"removals"`
 	Unmapped     int                 `json:"unmapped"`
 	TopActors    []ActorCount        `json:"top_actors,omitempty"`
 	NewServices  []string            `json:"new_services,omitempty"` // first ever seen inside the window
@@ -69,6 +70,8 @@ func Handoff(ctx context.Context, st *store.Store, since time.Time) (*HandoffRep
 			r.InfraChanges++
 		case model.KindRollback:
 			r.Rollbacks++
+		case model.KindRemoval:
+			r.Removals++
 		}
 	}
 
@@ -117,7 +120,7 @@ func (r *HandoffReport) SlackText() string {
 			fmt.Fprintf(&b, "• [%s] %s\n", ev.Env, ev.Title)
 		}
 	}
-	fmt.Fprintf(&b, "\n_infra %d · rollbacks %d · unmapped %d_\n", r.InfraChanges, r.Rollbacks, r.Unmapped)
+	fmt.Fprintf(&b, "\n_infra %d · rollbacks %d · removals %d · unmapped %d_\n", r.InfraChanges, r.Rollbacks, r.Removals, r.Unmapped)
 	if len(r.TopActors) > 0 {
 		var parts []string
 		for _, a := range r.TopActors {
@@ -159,8 +162,8 @@ func (r *HandoffReport) Markdown() string {
 		}
 	}
 
-	fmt.Fprintf(&b, "\n## Other changes\n\n- infra changes: %d\n- rollbacks: %d\n- unmapped events: %d\n",
-		r.InfraChanges, r.Rollbacks, r.Unmapped)
+	fmt.Fprintf(&b, "\n## Other changes\n\n- infra changes: %d\n- rollbacks: %d\n- removals: %d\n- unmapped events: %d\n",
+		r.InfraChanges, r.Rollbacks, r.Removals, r.Unmapped)
 
 	if len(r.TopActors) > 0 {
 		fmt.Fprintf(&b, "\n## Top actors\n\n")

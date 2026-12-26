@@ -35,6 +35,21 @@ func TestSniff(t *testing.T) {
 			want: Sniffed{Source: "helm", Kind: "deploy", Service: "myapp", Namespace: "edge", Artifact: "repo/chart"},
 		},
 		{
+			name: "helm uninstall",
+			args: strings.Fields("helm uninstall --cascade foreground pr-123 -n pr-123 --wait"),
+			want: Sniffed{Source: "helm", Kind: "removal", Service: "pr-123", Namespace: "pr-123"},
+		},
+		{
+			name: "helm uninstall of two releases names no service",
+			args: strings.Fields("helm delete api web"),
+			want: Sniffed{Source: "helm", Kind: "removal"},
+		},
+		{
+			name: "helm uninstall that only tries",
+			args: strings.Fields("helm uninstall api --dry-run"),
+			want: Sniffed{Source: "generic", Kind: "manual"},
+		},
+		{
 			name: "helm non-deploy subcommand stays generic",
 			args: strings.Fields("helm list -A"),
 			want: Sniffed{Source: "generic", Kind: "manual"},

@@ -409,7 +409,7 @@ Scoring is a fixed, documented heuristic — deterministic, never ML:
   recency        0–30  linear within the window (closer to the anchor = higher)
   same env       +30   the hard signal (disabled when the anchor has no env)
   same service   +20   booster only — alerts often lack a clean service
-  kind           +15   deploy / rollback / config_change
+  kind           +15   deploy / rollback / removal / config_change
                  +12   infra_change   +10 manual   +5 merge/push   +2 build
   failed state   +10   a failed/degraded change right before the alert
 

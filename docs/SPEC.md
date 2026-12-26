@@ -12,7 +12,7 @@ CREATE TABLE events (
   ts          TEXT NOT NULL,               -- RFC3339 UTC, source event time
   ingested_at TEXT NOT NULL,               -- RFC3339 UTC
   source      TEXT NOT NULL,               -- github | flux | argocd | helm | terraform | manual | generic | alertmanager
-  kind        TEXT NOT NULL,               -- build | merge | push | deploy | config_change | infra_change | rollback | alert | manual
+  kind        TEXT NOT NULL,               -- build | merge | push | deploy | config_change | infra_change | rollback | removal | alert | manual
   status      TEXT NOT NULL DEFAULT 'unknown', -- started | succeeded | failed | degraded | unknown
   env         TEXT NOT NULL DEFAULT '',    -- prod | staging | dev | pr-123 | '' (unmapped)
   cluster     TEXT NOT NULL DEFAULT '',
@@ -55,6 +55,7 @@ Upsert rule: `INSERT ... ON CONFLICT(dedup_key) DO UPDATE` — only when the inc
 | config_change | non-image config edit reaching an env | manifests-repo changes not matching a tag bump |
 | infra_change | cloud/infra mutation | `wtc wrap -- terraform apply`; Crossplane-related manifests |
 | rollback | explicit revert | detected revert PRs (phase ≥4) or manual |
+| removal | what a deploy brought was taken away; `ref`/`artifact` say what ran until then | Flux uninstall or deleted Kustomization; `wtc wrap -- helm uninstall ...` |
 | alert | monitoring signal (correlation only) | Alertmanager webhook |
 | manual | anything a human records | `wtc record` |
 
@@ -66,7 +67,7 @@ Upsert rule: `INSERT ... ON CONFLICT(dedup_key) DO UPDATE` — only when the inc
 - gitlab pipeline → `gl:pipeline:<project>:<pipeline_id>` — the pipeline id is stable across queued→running→completed, so one row is upserted through the lifecycle. A *retried* pipeline gets a new id from GitLab and is a truthful second row (a job-retry keeps the id and upserts the one row). `<project>` is the `path_with_namespace`.
 - gitlab merge_request merged → `gl:mr:<project>:<iid>:merged`
 - gitlab push → `gl:push:<project>:<commit_sha>` — one event per commit, so a push webhook and the poller's commit list coalesce on the same key.
-- flux → `flux:<cluster>:<kind>/<ns>/<name>:<revision>:<reason>:<timestamp>` (the event's own time, RFC3339 UTC). Kustomizations repeat their state on every interval: an event is stored only when revision or reason differ from the latest row up to its time whose key begins with `flux:<cluster>:<kind>/<ns>/<name>:`. A key without the time would lose recoveries and rollbacks, which bring back a state that was there before (equal ranks never overwrite; found live). HelmRelease actions (`InstallSucceeded`, `UpgradeFailed`, …) are reported once each and always stored.
+- flux → `flux:<cluster>:<kind>/<ns>/<name>:<revision>:<reason>:<timestamp>` (the event's own time, RFC3339 UTC). Kustomizations repeat their state on every interval: an event is stored only when revision or reason differ from the latest row up to its time whose key begins with `flux:<cluster>:<kind>/<ns>/<name>:`. A key without the time would lose recoveries and rollbacks, which bring back a state that was there before (equal ranks never overwrite; found live). HelmRelease actions (`InstallSucceeded`, `UpgradeFailed`, …) are reported once each and always stored. A deleted Kustomization gets `…:deleted:<uid>:<timestamp>`; anything else that the object with this uid still reports is a repeat.
 - argocd → `argocd:[<cluster>/]<app>:<startedAt>` (RFC3339 UTC) — one row per sync **operation**, which is the "logical change" for Argo: a retry of the same revision IS a new change and the ledger shows both attempts. Keying on (app, revision) alone freezes rows — a Failed sync followed by a Succeeded retry of the same revision can never update (equal terminal ranks never overwrite; found live). The revision is not part of the key: Argo has none while an app's first sync runs, and has the next one as soon as somebody commits. `ref` is the revision the operation applied (`syncedRevision`), never the wanted one. Within one operation startedAt is constant, so Running→Succeeded/Error still upserts a single row; health-degraded carries the previous operation's startedAt and lands on that row. A zero startedAt (pre-first-sync health events) uses the revision instead. The suppression-window key appends `:<phase|Degraded>`; the window plus Argo's own trigger-hash gating (`notified.notifications.argoproj.io` annotation) bound beyond-window resync rows.
 - wrap/record → `local:<ulid>` generated at start, reused for the completion update (a `wtc record` retry without an explicit `--dedup-key` is a NEW event)
 - alertmanager → `am:<fingerprint>:<startsAt>`
@@ -270,6 +271,7 @@ Client resolution: `--server`/`WTC_SERVER` + `WTC_API_TOKEN`; default `http://lo
 1. Emits `started` event (dedup_key `local:<ulid>`), runs the command inheriting stdio, then upserts `succeeded|failed` with `duration_ms` and exit code in payload.
 2. Arg sniffers prefill fields when flags are absent:
    - `helm upgrade|install <release> <chart>` → kind=deploy, service=release, namespace from `-n`, artifact=chart, plus `--set image.tag=...` if present.
+   - `helm uninstall <release>` → kind=removal, service=release, namespace from `-n`. Two releases at once name no service, and a dry run is no removal.
    - `terraform apply|destroy` → kind=infra_change; if stdout is the `-json` stream, count add/change/destroy into the title; **never** store plan/resource bodies.
 3. If the server is unreachable: print a warning, still run the command, exit with the command's code. wtc must never block operations.
 
@@ -291,7 +293,7 @@ Output: staged tree grouped BUILD → per-env (INTENT ts, APPLIED ts/status), wi
 One event. If it is failed or degraded: the reason, which is `message` in its payload (Flux, Argo CD, `wtc record --reason`, or `details.message` on `/ingest/generic`), else the exit code from `wtc wrap`. For a deploy or rollback with an env and a service, also the newest succeeded one before it (same cluster, if it has one), the changes between the two versions as in `wtc pending`, and for a broken one the first that succeeded after it. API: `GET /api/events/{id}`.
 
 ### `wtc diff <a> <b>`
-Per service present in either env: latest `deploy` with status=succeeded in each; compare images (fallback `ref`). Columns: service, a-artifact, b-artifact, drift age (ts delta), last actor. Flag services deployed in exactly one env. When the clusters of an env run different versions, the row says so and lists them.
+Per service present in either env: latest `deploy` with status=succeeded in each that no later `removal` ended (of the same Flux object, if both name one, since a service can have several); compare images (fallback `ref`). Columns: service, a-artifact, b-artifact, drift age (ts delta), last actor. Flag services deployed in exactly one env. When the clusters of an env run different versions, the row says so and lists them.
 
 A Flux or Argo CD deploy names only the manifests commit, which in a repo with all overlays is applied to every env. Its image tag is the one that the nearest merge or push up to that commit set for the same service and env, or else the one that the next replaced. Unknown when a bump in between names no service or env, changed several files, or set several tags; when the commit itself never arrived; never guessed. A HelmRelease deploy names only its chart's version; its commit is the last one with which a Kustomization changed the release, or a ConfigMap or Secret in its namespace, before the install or upgrade (table `flux_releases`). It stays empty when it could be one of several that arrived since the previous one. With both images known, the row also needs equal chart versions to be in sync. `basis` in the API says what a row went by: `image`, `commit`, `manifests` ("same commit", not "in sync") or `chart` ("same chart", with `in_sync: false` if merges set tags for the service). `where`, `pending`, the matrix, changesets, lead time and `overdue` use the same lookup, so a deploy of a commit's manifests that runs another image doesn't count as that commit.
 
@@ -302,7 +304,7 @@ Per service whose version differs: the merges in its repo after the commit runni
 Computed per request, never stored as events. Four checks over the last 30 days: image bumps merged for an env with no deploy after them, builds/deploys/infra changes still `started`, the newest version of an env that the next env never had, and sources silent for 1.5× their longest silence (pollers: failing for 3 rounds). Late = over twice the p90 of the last 20 cases; fixed limits below 5 cases ([details](setup/overdue.md)).
 
 ### `wtc handoff --since 7d`
-Digest: deploys per env (count, failures list), infra_changes, rollbacks, unmapped-event count (as in `wtc doctor`), top actors, first-seen services, alerts. Markdown to stdout (pipeable to Slack later).
+Digest: deploys per env (count, failures list), infra_changes, rollbacks, removals, unmapped-event count (as in `wtc doctor`), top actors, first-seen services, alerts. Markdown to stdout (pipeable to Slack later).
 
 ### `wtc doctor`
 Per source: last event age and 24h counts, including sources that are set up and have sent nothing yet; pollers that fail, since when and why; deliveries refused or incomplete in the last day (wrong key or token, source not configured, unreadable body, outdated Argo CD template) with the latest reason, kept in memory; unmapped (`env=""`) counts with 3 sample titles (builds, merges and pushes normally have no env and don't count), events dated more than 10 minutes in the future with the sources that sent them, db size, retention stats. Exit non-zero if any source silent > threshold.

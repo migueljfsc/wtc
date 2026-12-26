@@ -30,6 +30,10 @@ headers (`raw/` is gitignored). Fixtures here are curated copies:
   stopped the apply halfway; the message doesn't say that `HelmRelease/apps/api` had been
   changed), and what helm-controller sent: `helmrelease_upgrade_same_chart.json`,
   `_upgrade_failed.json`, `_rollback.json`, `_uninstall.json`.
+  From Flux v2.10, what is removed: `helmrelease_uninstall_remediation.json` (after a failed
+  install), `kustomization_finalized.json` (a deleted Kustomization),
+  `kustomization_finalized_echo.json` (what it still says right after that) and
+  `kustomization_finalized_kept.json` (all of its objects are excluded from pruning).
 - `argocd/` — notifications-controller webhook deliveries from Argo CD
   v3.4.5 (kind cluster, `argocd` namespace) driven by
   `docs/setup/argocd-notifications.yaml` against three guestbook

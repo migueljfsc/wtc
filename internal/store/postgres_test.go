@@ -128,6 +128,8 @@ func TestPGListSearchAndCursor(t *testing.T) {
 	}
 }
 
+func TestPGLatestWithoutRemoved(t *testing.T) { testLatestWithoutRemoved(t, openTestPG(t)) }
+
 func TestPGLatestKey(t *testing.T) { testLatestKey(t, openTestPG(t)) }
 
 func TestPGDoctorWarnings(t *testing.T) { testDoctorWarnings(t, openTestPG(t)) }
@@ -306,6 +308,9 @@ func TestPGMigrateLedger(t *testing.T) {
 			if i == 0 {
 				e.Places = []model.Place{{Env: "dev", Service: "api"}, {Env: "prod", Service: "api"}}
 			}
+			if i == 1 { // as a version stored it that didn't know removals
+				e.Source, e.Kind, e.DedupKey = model.SourceFlux, model.KindDeploy, "flux:dev:HelmRelease/apps/api:2.0.0:UninstallSucceeded:"
+			}
 		})); err != nil {
 			t.Fatal(err)
 		}
@@ -360,6 +365,9 @@ func TestPGMigrateLedger(t *testing.T) {
 	}
 	if evs, _, err := dst.ListEvents(ctx, Filter{Envs: []string{"prod"}}); err != nil || len(evs) != 1 {
 		t.Errorf("%d events in prod, want 1 (%v)", len(evs), err)
+	}
+	if evs, _, err := dst.ListEvents(ctx, Filter{Kinds: []string{"removal"}}); err != nil || len(evs) != 1 {
+		t.Errorf("%d removals, want 1 (%v)", len(evs), err)
 	}
 	wm, err := dst.PollWatermark(ctx, "acme/api", "runs")
 	if err != nil || wm.IsZero() {

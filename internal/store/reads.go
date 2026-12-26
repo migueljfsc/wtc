@@ -1,8 +1,10 @@
 package store
 
 import (
+	"cmp"
 	"context"
 	"database/sql"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"slices"
@@ -146,20 +148,20 @@ func (s *Store) ImageBumps(ctx context.Context, until time.Time) ([]model.Event,
 }
 
 // LatestSucceededDeploys returns, for each (env, service) pair in envs, the
-// most recent successful deploy. Deploys without a service are skipped —
-// diff is per-service by definition. A non-zero asOf bounds the search to
-// deploys at or before that instant, reconstructing the state that was
-// running then; the zero value means "now" (no upper bound).
+// most recent successful deploy of something that wasn't removed since. Deploys
+// without a service are skipped — diff is per-service by definition. A non-zero
+// asOf bounds the search to what happened at or before that instant, reconstructing
+// the state that was running then; the zero value means "now" (no upper bound).
 func (s *Store) LatestSucceededDeploys(ctx context.Context, envs []string, asOf time.Time, scope AggScope) ([]model.Event, error) {
-	return s.latestSucceeded(ctx, "env, service", envs, asOf, scope)
+	return s.latestSucceeded(ctx, false, envs, asOf, scope)
 }
 
 // LatestSucceededPerCluster is LatestSucceededDeploys for each cluster of an env.
 func (s *Store) LatestSucceededPerCluster(ctx context.Context, envs []string, asOf time.Time, scope AggScope) ([]model.Event, error) {
-	return s.latestSucceeded(ctx, "env, service, cluster", envs, asOf, scope)
+	return s.latestSucceeded(ctx, true, envs, asOf, scope)
 }
 
-func (s *Store) latestSucceeded(ctx context.Context, per string, envs []string, asOf time.Time, scope AggScope) ([]model.Event, error) {
+func (s *Store) latestSucceeded(ctx context.Context, perCluster bool, envs []string, asOf time.Time, scope AggScope) ([]model.Event, error) {
 	// No envs => no query: `env IN ()` is a syntax error on postgres (and sqlite).
 	// This happens legitimately for a point-in-time `at` before any env existed.
 	if len(envs) == 0 {
@@ -171,7 +173,7 @@ func (s *Store) latestSucceeded(ctx context.Context, per string, envs []string, 
 		ph[i] = "?"
 		args[i] = e
 	}
-	where := `kind = 'deploy' AND status = 'succeeded'
+	where := `status = 'succeeded'
 		   AND env IN (` + strings.Join(ph, ",") + `) AND service != ''`
 	if !asOf.IsZero() {
 		where += ` AND ts <= ?`
@@ -182,13 +184,100 @@ func (s *Store) latestSucceeded(ctx context.Context, per string, envs []string, 
 		where += ` AND ` + own
 		args = append(args, cargs...)
 	}
+	per := "env, service"
+	if perCluster {
+		per += ", cluster"
+	}
+	latest, err := s.latestPer(ctx, per, model.KindDeploy, where, args)
+	if err != nil {
+		return nil, err
+	}
+	removals, err := s.latestPer(ctx, s.perObject(), model.KindRemoval, where, args)
+	if err != nil || len(removals) == 0 {
+		return latest, err
+	}
+
+	// A service can consist of several objects, so where one was removed, the latest
+	// deploy of every other one counts.
+	some := map[string]bool{}
+	in := ""
+	for _, r := range removals {
+		if !some[r.Service] {
+			some[r.Service] = true
+			in += ",?"
+			args = append(args, r.Service)
+		}
+	}
+	objects, err := s.latestPer(ctx, s.perObject(), model.KindDeploy, where+` AND service IN (`+in[1:]+`)`, args)
+	if err != nil {
+		return nil, err
+	}
+	out := slices.DeleteFunc(latest, func(d model.Event) bool { return some[d.Service] })
+	seen := map[[3]string]bool{}
+	for _, d := range objects {
+		at := [3]string{d.Env, d.Service}
+		if perCluster {
+			at[2] = d.Cluster
+		}
+		if !seen[at] && !slices.ContainsFunc(removals, func(r model.Event) bool { return removed(r, d) }) {
+			seen[at] = true
+			out = append(out, d)
+		}
+	}
+	slices.SortFunc(out, func(a, b model.Event) int {
+		return cmp.Or(b.TS.Compare(a.TS), cmp.Compare(b.ID, a.ID))
+	})
+	return out, nil
+}
+
+// latestPer returns the newest event of a kind for each group, newest first.
+func (s *Store) latestPer(ctx context.Context, group string, kind model.Kind, where string, args []any) ([]model.Event, error) {
 	return s.queryEvents(ctx,
 		`SELECT `+eventColumns+` FROM events WHERE id IN (
 			SELECT id FROM (
-				SELECT id, ROW_NUMBER() OVER (PARTITION BY `+per+` ORDER BY ts DESC, id DESC) AS n
-				FROM events WHERE `+where+`
+				SELECT id, ROW_NUMBER() OVER (PARTITION BY `+group+` ORDER BY ts DESC, id DESC) AS n
+				FROM events WHERE kind = '`+string(kind)+`' AND `+where+`
 			) AS ranked WHERE n = 1
 		 ) ORDER BY ts DESC, id DESC`, args...)
+}
+
+// object is what a GitOps engine deployed, such as a HelmRelease. Other sources
+// report none.
+type object struct {
+	Kind string `json:"object_kind"`
+	Name string `json:"object_name"`
+}
+
+func objectOf(e model.Event) object {
+	var record struct {
+		Facts object `json:"facts"`
+	}
+	_ = json.Unmarshal([]byte(e.Facts), &record) // "" for old rows
+	return record.Facts
+}
+
+// perObject groups events by place and object. Facts that aren't valid JSON must not
+// fail the query.
+func (s *Store) perObject() string {
+	fact := func(name string) string {
+		if s.dialect == dialectPostgres {
+			return `substring(facts from '"` + name + `":"([^"]*)"')`
+		}
+		return `CASE WHEN json_valid(facts) THEN json_extract(facts, '$.facts.` + name + `') END`
+	}
+	return `env, service, cluster, namespace, ` + fact("object_kind") + `, ` + fact("object_name")
+}
+
+// removed reports whether what a deploy brought to its environment is gone since r. A
+// cluster, namespace or object that one of them doesn't name can't tell them apart.
+func removed(r, d model.Event) bool {
+	if r.Env != d.Env || r.Service != d.Service || cmp.Or(d.TS.Compare(r.TS), cmp.Compare(d.ID, r.ID)) > 0 {
+		return false
+	}
+	of, by := objectOf(r), objectOf(d)
+	return (r.Cluster == "" || d.Cluster == "" || r.Cluster == d.Cluster) &&
+		(r.Namespace == "" || d.Namespace == "" || r.Namespace == d.Namespace) &&
+		(of == object{} || by == object{} || of == by)
 }
 
 // EventsInWindow returns every event in [since, until], oldest-first and

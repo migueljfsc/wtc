@@ -190,6 +190,13 @@ Notable changes to wtc. Format loosely follows [Keep a Changelog](https://keepac
 
 ### Fixed
 
+- **Uninstalled services still counted as running.** `wtc diff`, `pending`, `overdue` and the
+  portal kept showing the last version. An uninstalled Flux HelmRelease and a deleted
+  Kustomization are now events of their own kind, `removal`, and so is
+  `wtc wrap -- helm uninstall`. Uninstalls recorded earlier are converted. DORA no longer
+  counts them as deployments, and when Flux cleans up after a failed install, `wtc show`
+  no longer says that the service has worked since. Notifications that match
+  `kind: deploy` don't include uninstalls any more; add one for `kind: removal`.
 - **`wtc log --env prod` missed pull requests that change prod and another environment
   together.** They were listed under the first one that matched only. Now the CLI, the
   portal, the feed, notifications and `wtc blast` find them under every environment,

@@ -10,6 +10,9 @@ command still runs**; wtc never blocks operations.
 # feature-branch helm install (service/namespace/chart/tag sniffed)
 wtc wrap --env pr-123 -- helm upgrade pr-123 ./chart -n pr-123 --set image.tag=sha-abc1234
 
+# and its end
+wtc wrap --env pr-123 -- helm uninstall pr-123 -n pr-123
+
 # terraform in CI (kind=infra_change; -json stream counted, plans never stored)
 wtc wrap --env prod -- terraform apply -auto-approve -json
 
@@ -25,6 +28,7 @@ as secrets/vars on the job.
 | command | kind | service | namespace | artifact | extras |
 |---|---|---|---|---|---|
 | `helm upgrade\|install <release> <chart>` | deploy | release | `-n`/`--namespace` | chart | `--set image.tag=` → payload + artifacts |
+| `helm uninstall <release>` | removal | release | `-n`/`--namespace` | — | the service no longer counts as running |
 | `terraform\|tofu apply\|destroy` | infra_change | — | — | — | with `-json`: `(+a ~c -d)` counts in title |
 | anything else | manual | — | — | — | — |
 

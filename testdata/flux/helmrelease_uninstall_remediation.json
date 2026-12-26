@@ -1,0 +1,29 @@
+{
+  "involvedObject": {
+    "kind": "HelmRelease",
+    "namespace": "apps",
+    "name": "broken",
+    "uid": "faa2d720-a591-4588-b7e7-a0870e2ceb9c",
+    "apiVersion": "helm.toolkit.fluxcd.io/v2",
+    "resourceVersion": "816"
+  },
+  "relatedObject": {
+    "kind": "HelmChart",
+    "namespace": "flux-system",
+    "name": "apps-broken",
+    "uid": "936e6d34-bec6-4288-b2f9-df6319a9946c",
+    "apiVersion": "source.toolkit.fluxcd.io/v1",
+    "resourceVersion": "857"
+  },
+  "severity": "info",
+  "timestamp": "2026-12-26T14:15:28Z",
+  "message": "Helm uninstall remediation for release apps/broken.v1 with chart api@2.0.0 succeeded",
+  "reason": "UninstallSucceeded",
+  "action": "HelmUninstall",
+  "metadata": {
+    "cluster": "staging",
+    "revision": "2.0.0"
+  },
+  "reportingController": "helm-controller",
+  "reportingInstance": "helm-controller-774c675b6-v2sjv"
+}

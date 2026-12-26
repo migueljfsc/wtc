@@ -53,7 +53,7 @@ func newRecordCmd(flags *clientFlags) *cobra.Command {
 	}
 
 	f := cmd.Flags()
-	f.StringVar(&req.Kind, "kind", "", "event kind: build|merge|push|deploy|config_change|infra_change|rollback|manual (required)")
+	f.StringVar(&req.Kind, "kind", "", "event kind: build|merge|push|deploy|config_change|infra_change|rollback|removal|manual (required)")
 	f.StringVar(&req.Title, "title", "", "one-line human-readable description (required)")
 	f.StringVar(&req.Env, "env", "", "environment (prod, staging, dev, pr-123, ...)")
 	f.StringVar(&req.Service, "service", "", "service name")

@@ -255,6 +255,17 @@ a bad pattern or an all-empty entry fails `wtc serve` at startup.
   between are lost, and so is every HelmRelease action.
 - A HelmRelease reports each install, upgrade, rollback and test once, and each is an
   entry, also when only values changed and the chart version is the same.
+- An uninstalled HelmRelease and a deleted Kustomization are recorded as `removal`, and
+  the service no longer counts as running there, unless another object of the same
+  service still is. Flux also uninstalls a release by itself when an install fails and
+  `remediation` has retries.
+- Flux says nothing about an object that is suspended when you delete it, and leaves its
+  resources in the cluster. For wtc it keeps running, too. A Kustomization with
+  `prune: false` is the same. `wtc record --kind removal --env <env> --service <service>
+  --status succeeded --title "..."` tells wtc that a service is gone.
+- Flux doesn't send the same message twice within five minutes. A release that you
+  install, uninstall and install again faster than that counts as removed until its next
+  upgrade.
 - `Progressing` and `DependencyNotReady` are skipped: the outcome follows. What a
   Kustomization changed about HelmReleases is remembered, but is no entry.
 - An `ImageUpdateAutomation` is recorded when it pushes a commit, as a `push`. If its

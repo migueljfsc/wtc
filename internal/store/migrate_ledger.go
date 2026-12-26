@@ -45,6 +45,14 @@ func MigrateLedger(ctx context.Context, sqlitePath, pgDSN string) (*MigrateResul
 	if err := copyEvents(ctx, src, dst.writeDB, res); err != nil {
 		return nil, err
 	}
+	// The file can be from a version that stored removals as deploys.
+	removals, err := migrationsFS.ReadFile("migrations/postgres/0010_removals.sql")
+	if err != nil {
+		return nil, fmt.Errorf("read migration: %w", err)
+	}
+	if _, err := dst.writeDB.ExecContext(ctx, string(removals)); err != nil {
+		return nil, fmt.Errorf("mark removals: %w", err)
+	}
 	if err := copyTable(ctx, src, dst.writeDB,
 		`SELECT repo, resource, watermark, updated_at FROM github_poll_state`,
 		`INSERT INTO github_poll_state (repo, resource, watermark, updated_at)

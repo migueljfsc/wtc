@@ -126,7 +126,7 @@ type whatChangedInput struct {
 	Repo    string `json:"repo,omitempty" jsonschema:"source repository, owner/name"`
 	Owner   string `json:"owner,omitempty" jsonschema:"owning team"`
 	Actor   string `json:"actor,omitempty" jsonschema:"who made the change"`
-	Kind    string `json:"kind,omitempty" jsonschema:"build, merge, push, deploy, config_change, infra_change, rollback, manual or alert; several separated by commas"`
+	Kind    string `json:"kind,omitempty" jsonschema:"build, merge, push, deploy, config_change, infra_change, rollback, removal, manual or alert; several separated by commas"`
 	Status  string `json:"status,omitempty" jsonschema:"started, succeeded, failed, degraded or unknown; an alert that is still firing is started"`
 	Search  string `json:"search,omitempty" jsonschema:"words to find in titles and names"`
 	Limit   int    `json:"limit,omitempty" jsonschema:"how many events; default 30, at most 100"`

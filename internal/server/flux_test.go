@@ -310,3 +310,50 @@ func TestFluxKnowsOldRows(t *testing.T) {
 		t.Errorf("%d %s, want the row %s", resp.StatusCode, rbody, old.ID)
 	}
 }
+
+// Flux says once more that a deleted Kustomization is fine. One that is created again
+// has another uid, and can be at the same commit.
+func TestFluxDeletedKustomization(t *testing.T) {
+	for _, window := range []time.Duration{0, 10 * time.Minute} {
+		ts, st := newFluxTestServer(t, window)
+		start := time.Now().Add(-time.Hour).Truncate(time.Second)
+		post := func(name string, after time.Duration, change func(body map[string]any)) {
+			t.Helper()
+			var body map[string]any
+			if err := json.Unmarshal(fluxFixture(t, name), &body); err != nil {
+				t.Fatal(err)
+			}
+			body["timestamp"] = start.Add(after).Format(time.RFC3339)
+			if change != nil {
+				change(body)
+			}
+			raw, err := json.Marshal(body)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if resp, rbody := postFlux(t, ts.URL, raw, fluxSign(raw)); resp.StatusCode >= 300 {
+				t.Fatalf("%s: %d %s", name, resp.StatusCode, rbody)
+			}
+		}
+		again := func(body map[string]any) { body["involvedObject"].(map[string]any)["uid"] = "another" }
+
+		post("kustomization_finalized_echo.json", 0, nil)
+		post("kustomization_finalized.json", time.Minute, nil)
+		post("kustomization_finalized_echo.json", time.Minute+time.Second, nil)
+		post("kustomization_finalized.json", time.Minute, nil) // sent again
+		post("kustomization_finalized_echo.json", 2*time.Minute, again)
+		post("kustomization_finalized_echo.json", 3*time.Minute, again)
+
+		events, _, err := st.ListEvents(t.Context(), store.Filter{})
+		if err != nil {
+			t.Fatal(err)
+		}
+		var got []string
+		for _, e := range events {
+			got = append(got, string(e.Kind)+" "+e.TS.Sub(start).String())
+		}
+		if want := []string{"deploy 2m0s", "removal 1m0s", "deploy 0s"}; !slices.Equal(got, want) {
+			t.Errorf("window %s: got %q, want %q", window, got, want)
+		}
+	}
+}

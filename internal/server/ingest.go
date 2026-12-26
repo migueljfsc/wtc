@@ -12,7 +12,6 @@ import (
 	"hash"
 	"io"
 	"net/http"
-	"strings"
 	"time"
 
 	"github.com/migueljfsc/wtc/internal/ingest/flux"
@@ -134,7 +133,7 @@ func (s *Server) ingestReconcile(w http.ResponseWriter, r *http.Request, source 
 
 	// Repeats inside the window are shed before the ledger is asked.
 	key := cmp.Or(repeats.Object, repeats.State, ef.Event.DedupKey)
-	if sup.Suppress(key, repeats.State, time.Now()) {
+	if sup.Suppress(key, repeats.State+repeats.Gone, time.Now()) {
 		metrics.Suppressed.WithLabelValues(source).Inc()
 		s.writeStatus(w, "suppressed")
 		return
@@ -150,7 +149,7 @@ func (s *Server) ingestReconcile(w http.ResponseWriter, r *http.Request, source 
 			s.writeError(w, http.StatusInternalServerError, "storage error")
 			return
 		}
-		if last == repeats.State || strings.HasPrefix(last, repeats.State+":") {
+		if repeats.Of(last) {
 			s.writeStored(w, id, true)
 			return
 		}

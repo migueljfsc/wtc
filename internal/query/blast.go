@@ -38,6 +38,7 @@ const (
 var blastKindWeight = map[model.Kind]int{
 	model.KindDeploy:       15,
 	model.KindRollback:     15,
+	model.KindRemoval:      15,
 	model.KindConfigChange: 15,
 	model.KindInfraChange:  12,
 	model.KindManual:       10,
