@@ -3,6 +3,7 @@ import type { components } from "@/api/schema";
 import { StatusBadge } from "@/components/StatusBadge";
 import { Button } from "@/components/ui/button";
 import { dateTime, duration } from "@/lib/format";
+import { envsOf, listed, servicesOf } from "@/lib/places";
 import type { useCauses } from "@/lib/queries";
 import { cn } from "@/lib/utils";
 
@@ -77,7 +78,7 @@ export function InvestigatePanel({ alert, start, causes, lookBack, onLookBack, t
           <li key={e.id} onMouseEnter={() => onHover(e.id)} onMouseLeave={() => onHover()} className="py-2.5">
             <button type="button" onClick={() => onSelect(e)} className="flex w-full gap-1.5 text-left font-medium underline-offset-4 hover:underline">
               <span>{i + 1}.</span>
-              <span className="min-w-0 flex-1 break-words">{[e.service, titleOf(e)].filter(Boolean).join(": ")}</span>
+              <span className="min-w-0 flex-1 break-words">{[listed(servicesOf(e)), titleOf(e)].filter(Boolean).join(": ")}</span>
               <span title="How strongly this change is linked to the alert">{score}</span>
             </button>
             <div aria-hidden className="my-1.5 h-1 overflow-hidden rounded-full bg-border">
@@ -87,7 +88,7 @@ export function InvestigatePanel({ alert, start, causes, lookBack, onLookBack, t
               />
             </div>
             <p className="text-[13px] text-muted-foreground">
-              {[`${duration(start - Date.parse(e.ts))} before`, e.env && `in ${e.env}`, ...reasons.filter((r) => r.startsWith("same"))]
+              {[`${duration(start - Date.parse(e.ts))} before`, envsOf(e).length > 0 && `in ${listed(envsOf(e))}`, ...reasons.filter((r) => r.startsWith("same"))]
                 .filter(Boolean)
                 .join(", ")}
               {e.status === "failed" && <span className="font-semibold text-failed">, failed</span>}

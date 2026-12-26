@@ -1,5 +1,6 @@
 import type { components } from "@/api/schema";
 import { AgePill } from "@/components/AgePill";
+import { servicesOf } from "@/lib/places";
 import { whatHappened } from "@/lib/timeline";
 import { eventTone } from "@/lib/tone";
 import { cn } from "@/lib/utils";
@@ -17,6 +18,7 @@ export function EventRow({ event, title, rank, active, onSelect, onHover }: {
   onHover: (id?: string) => void;
 }) {
   const tone = eventTone(event.kind, event.status);
+  const services = servicesOf(event).join(", ");
   const trouble = tone === "alert" || tone === "failed";
   return (
     <button
@@ -30,8 +32,8 @@ export function EventRow({ event, title, rank, active, onSelect, onHover }: {
       )}
     >
       <AgePill ts={event.ts} tone={trouble ? tone : undefined} className="shrink-0" />
-      <span className="w-28 shrink-0 truncate font-semibold max-sm:w-auto max-sm:max-w-36" title={event.service}>
-        {event.service}
+      <span className="w-28 shrink-0 truncate font-semibold max-sm:w-auto max-sm:max-w-36" title={services}>
+        {services}
       </span>
       <span
         className={cn("min-w-0 flex-1 truncate max-sm:order-last max-sm:basis-full", tone === "alert" && "font-semibold text-failed")}

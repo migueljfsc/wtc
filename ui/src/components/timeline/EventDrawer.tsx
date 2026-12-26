@@ -6,6 +6,7 @@ import { WhatHappened } from "@/components/WhatHappened";
 import { changeRef } from "@/lib/board";
 import { WhereJourney } from "@/components/timeline/WhereJourney";
 import { isBroken } from "@/lib/failure";
+import { envsOf, servicesOf } from "@/lib/places";
 import { useWhere } from "@/lib/queries";
 import { useScopedLink } from "@/lib/useScopedLink";
 import { kindLabel } from "@/lib/status";
@@ -35,6 +36,8 @@ export function EventDrawer({ event, onClose }: { event: Event | null; onClose: 
   const ref = event ? changeRef(event) || event.artifact || null : null;
   const where = useWhere(event ? ref : null);
   const link = useScopedLink();
+  const envs = event ? envsOf(event) : [];
+  const services = event ? servicesOf(event) : [];
   const broken = !!event && event.kind !== "alert" && isBroken(event.status);
 
   return (
@@ -49,8 +52,8 @@ export function EventDrawer({ event, onClose }: { event: Event | null; onClose: 
             {broken && <WhatHappened key={event.id} event={event} />}
             <dl>
               <Field label="Kind">{kindLabel(event.kind)}</Field>
-              {event.env && <Field label="Env">{event.env}</Field>}
-              {event.service && <Field label="Service">{event.service}</Field>}
+              {envs.length > 0 && <Field label="Env">{envs.join(", ")}</Field>}
+              {services.length > 0 && <Field label="Service">{services.join(", ")}</Field>}
               {event.owner && <Field label="Owner">{event.owner}</Field>}
               {event.repo && <Field label="Repo">{event.repo}</Field>}
               {event.cluster && <Field label="Cluster">{event.cluster}</Field>}

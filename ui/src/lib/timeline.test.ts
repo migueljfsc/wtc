@@ -185,6 +185,8 @@ test("each event says what happened and where", () => {
   assert.equal(say({ kind: "infra_change", status: "failed" }), "Infra change in prod failed");
   assert.equal(say({ kind: "alert", status: "started" }), "Firing in prod");
   assert.equal(say({ kind: "alert" }), "Resolved in prod");
+  const places = [{ env: "staging", service: "api" }, { env: "prod", service: "web" }];
+  assert.equal(say({ kind: "merge", env: "staging", places }), "Merged in staging and prod");
 });
 
 test("filters pick events; an empty one picks everything", () => {

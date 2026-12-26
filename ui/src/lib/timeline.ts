@@ -2,6 +2,7 @@
 // imports: Node's test runner loads this file directly.
 import { changeRef, isSameSha } from "./board.ts";
 import { targetEnv } from "./envOrder.ts";
+import { envsOf, listed } from "./places.ts";
 import { eventTone } from "./tone.ts";
 import { versionId, type Cell } from "./versions.ts";
 
@@ -17,6 +18,7 @@ export interface TimelineEvent {
   title: string;
   service?: string;
   env?: string;
+  places?: { env?: string; service?: string }[];
   cluster?: string;
   ref?: string;
   artifact?: string;
@@ -252,9 +254,7 @@ export function daySummary(events: TimelineEvent[], env: string): string {
   const landed = events.filter((e) => DEPLOYS.includes(e.kind) && e.env === env && e.status === "succeeded" && e.service);
   const services = [...new Set(landed.map((e) => e.service!))];
   if (services.length === 0) return `Nothing new in ${env}`;
-  const named = services.length > 4 ? [...services.slice(0, 3), `${services.length - 3} more`] : services;
-  const last = named[named.length - 1];
-  return `${named.length > 1 ? `${named.slice(0, -1).join(", ")} and ${last}` : last} deployed to ${env}`;
+  return `${listed(services)} deployed to ${env}`;
 }
 
 /** [done, failed, under way], with the place added where "@" is. */
@@ -278,7 +278,8 @@ export function whatHappened(e: TimelineEvent): string {
     : e.status === "failed" ? failed
     : e.status === "started" ? underway
     : done;
-  return text.replace("@", e.env ? ` in ${e.env}` : "").replace(">", e.env ? ` to ${e.env}` : "");
+  const envs = listed(envsOf(e));
+  return text.replace("@", envs && ` in ${envs}`).replace(">", envs && ` to ${envs}`);
 }
 
 interface EventFilter {

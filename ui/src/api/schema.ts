@@ -533,6 +533,16 @@ export interface components {
             payload?: string;
             /** @description Redacted ingest-time rule facts + pre-rules snapshot (JSON, for /explain); absent when not recorded. */
             facts?: string;
+            /** @description Every place the change reaches, its own included. Only for changes that touch more than env, cluster, service and owner can name, such as a pull request for two environments. Filters look at each place. */
+            places?: components["schemas"]["Place"][];
+        };
+        /** @description Somewhere a change reaches. A missing field is unknown. */
+        Place: {
+            env?: string;
+            cluster?: string;
+            service?: string;
+            /** @description Owning team of the service. */
+            owner?: string;
         };
         EventsResponse: {
             events: components["schemas"]["Event"][];
