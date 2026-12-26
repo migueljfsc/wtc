@@ -71,7 +71,7 @@ func (s *Server) handleIngestFlux(w http.ResponseWriter, r *http.Request) {
 	// Two deliveries about one object must not both find the ledger unaware.
 	s.reconciling.Lock()
 	defer s.reconciling.Unlock()
-	if facts.ObjectKind == "HelmRelease" && ev.Kind != model.KindManual {
+	if facts.ObjectKind == "HelmRelease" && ev.Kind != model.KindManual && ev.Ref == "" {
 		err = s.nameCommit(r.Context(), ev, facts)
 	}
 	var known string

@@ -3,6 +3,7 @@ package query
 import (
 	"context"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 
@@ -63,7 +64,7 @@ func TestDORA(t *testing.T) {
 	// ended) → makes d3 a failure; 30-min MTTR.
 	ingestEv(t, st, &model.Event{DedupKey: "a1", Source: model.SourceAlertmanager, Kind: model.KindAlert, Env: "prod", Owner: "platform", TS: base.Add(2*time.Hour + 40*time.Minute), DurationMS: ms(30 * 60 * 1000)})
 
-	r, err := DORA(context.Background(), st, resolver(t), base.Add(-time.Hour), base.Add(4*time.Hour), time.Hour, store.AggScope{})
+	r, err := DORA(context.Background(), st, resolver(t), base.Add(-time.Hour), base.Add(4*time.Hour), time.Hour, store.AggScope{}, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -109,7 +110,7 @@ func TestDORAWindowBoundary(t *testing.T) {
 	// Alert 90 min later — outside a 60-min window.
 	ingestEv(t, st, &model.Event{DedupKey: "a", Source: model.SourceAlertmanager, Kind: model.KindAlert, Env: "prod", TS: base.Add(90 * time.Minute)})
 
-	r, err := DORA(context.Background(), st, resolver(t), base.Add(-time.Hour), base.Add(3*time.Hour), time.Hour, store.AggScope{})
+	r, err := DORA(context.Background(), st, resolver(t), base.Add(-time.Hour), base.Add(3*time.Hour), time.Hour, store.AggScope{}, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -142,7 +143,7 @@ func TestDORACountsAlertsFromWhenTheyBegan(t *testing.T) {
 			ingestEv(t, st, &model.Event{DedupKey: "d", Source: model.SourceGeneric, Kind: model.KindDeploy, Env: "prod", TS: base})
 			ingestEv(t, st, &model.Event{DedupKey: "a", Source: model.SourceAlertmanager, Kind: model.KindAlert, Env: "prod", TS: base.Add(tc.began + tc.lasted), DurationMS: &ms})
 
-			r, err := DORA(context.Background(), st, resolver(t), base.Add(-time.Hour), base.Add(tc.until), time.Hour, store.AggScope{})
+			r, err := DORA(context.Background(), st, resolver(t), base.Add(-time.Hour), base.Add(tc.until), time.Hour, store.AggScope{}, nil)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -191,7 +192,7 @@ func TestDORACountsNewVersions(t *testing.T) {
 			for _, s := range c.steps {
 				o.deploy("api", "prod", s.sha, s.at, manifests(s.sha), func(e *model.Event) { e.Status = s.status })
 			}
-			r, err := DORA(t.Context(), o.st, resolver(t), pnow.Add(-5*time.Hour), pnow, 0, store.AggScope{})
+			r, err := DORA(t.Context(), o.st, resolver(t), pnow.Add(-5*time.Hour), pnow, 0, store.AggScope{}, nil)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -214,8 +215,56 @@ func TestDORACountsOtherDeploys(t *testing.T) {
 	for _, c := range []string{"eu", "us"} {
 		o.deploy("web", "prod", "bbb2222", 2, manifests("bbb2222"), onCluster(c))
 	}
-	r, err := DORA(t.Context(), o.st, resolver(t), pnow.Add(-5*time.Hour), pnow, 0, store.AggScope{})
+	r, err := DORA(t.Context(), o.st, resolver(t), pnow.Add(-5*time.Hour), pnow, 0, store.AggScope{}, nil)
 	if err != nil || r.Overall.Deploys != 6 || r.Overall.Unchanged != 0 {
 		t.Errorf("%+v, %v; want 6 deploys", r.Overall, err)
+	}
+}
+
+// Work in progress says nothing about how well a team ships.
+func TestDORALeavesOutPreviews(t *testing.T) {
+	st := doraStore(t)
+	since, until := pnow.Add(-24*time.Hour), pnow
+	for i, env := range []string{"prod", "pr-12", "feat-3-cart"} {
+		status := model.StatusFailed
+		if env == "prod" {
+			status = model.StatusSucceeded
+		}
+		ingestEv(t, st, &model.Event{TS: pnow.Add(-time.Duration(i+1) * time.Hour), Kind: model.KindDeploy, Status: status, Env: env, Service: "shop", Ref: "abc1234", DedupKey: env, Source: model.SourceFlux})
+	}
+	previews := model.Previews{"pr-*", "feat-*"}
+	r, err := DORA(t.Context(), st, resolver(t), since, until, 0, store.AggScope{}, previews)
+	if err != nil || r.Overall.Deploys != 1 || r.Overall.Failures != 0 || len(r.ByEnv) != 1 {
+		t.Errorf("%+v, %v", r, err)
+	}
+	// Unless somebody asks for one.
+	r, err = DORA(t.Context(), st, resolver(t), since, until, 0, store.AggScope{Envs: []string{"pr-12"}}, previews)
+	if err != nil || r.Overall.Deploys != 1 || r.Overall.Failures != 1 {
+		t.Errorf("%+v, %v", r, err)
+	}
+}
+
+func TestHandoffSumsUpPreviews(t *testing.T) {
+	st := doraStore(t)
+	for i, e := range []model.Event{
+		{Kind: model.KindDeploy, Status: model.StatusSucceeded, Env: "prod"},
+		{Kind: model.KindDeploy, Status: model.StatusSucceeded, Env: "pr-12"},
+		{Kind: model.KindDeploy, Status: model.StatusFailed, Env: "pr-13"},
+		{Kind: model.KindRemoval, Status: model.StatusSucceeded, Env: "pr-12"},
+	} {
+		e.TS, e.Source, e.Service, e.DedupKey = pnow.Add(time.Duration(i)*time.Minute), model.SourceFlux, "shop", string(e.Kind)+e.Env
+		ingestEv(t, st, &e)
+	}
+	r, err := Handoff(t.Context(), st, pnow.Add(-time.Hour), model.DefaultPreviews)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(r.DeploysByEnv) != 1 || r.DeploysByEnv["prod"].Total != 1 || len(r.Failures) != 0 || r.Removals != 0 || r.Previews != (EnvStats{Total: 2, Failed: 1}) {
+		t.Errorf("%+v", r)
+	}
+	for name, text := range map[string]string{"Slack": r.SlackText(), "Markdown": r.Markdown()} {
+		if !strings.Contains(text, "2 deploys to previews, 1 failed") || strings.Contains(text, "pr-1") {
+			t.Errorf("%s: %s", name, text)
+		}
 	}
 }

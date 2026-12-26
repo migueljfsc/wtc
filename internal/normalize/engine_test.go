@@ -224,3 +224,46 @@ func TestEngineOwnerResolver(t *testing.T) {
 		t.Errorf("preset owner overwritten = %q, want preset-team", pre.Owner)
 	}
 }
+
+// A preview usually runs in the cluster of an environment that lasts, whose rule would
+// take it for one of its deploys.
+func TestPreviewsHaveAnEnvironmentOfTheirOwn(t *testing.T) {
+	cluster := Rule{Match: RuleMatch{Source: "flux", Cluster: "dev"}, Set: RuleSet{Env: "dev"}}
+	service := Rule{Match: RuleMatch{Source: "flux"}, Set: RuleSet{Service: "{{ .ObjectName }}"}}
+	preview := Facts{Source: "flux", Cluster: "dev", Namespace: "feat-12-cart", ObjectName: "shop-12", ChangeRequest: "12"}
+	for name, tt := range map[string]struct {
+		rules        []Rule
+		facts        Facts
+		env, service string
+	}{
+		"by itself":   {[]Rule{cluster, service}, preview, "pr-12", "shop-12"},
+		"without any": {nil, preview, "pr-12", ""},
+		"not one":     {[]Rule{cluster, service}, Facts{Source: "flux", Cluster: "dev", ObjectName: "shop"}, "dev", "shop"},
+		"as a rule for previews says": {[]Rule{cluster, service, {
+			Match: RuleMatch{ChangeRequest: "*"},
+			Set:   RuleSet{Env: "{{ .Namespace }}", Service: `{{ trimSuffix .ObjectName (print "-" .ChangeRequest) }}`},
+		}}, preview, "feat-12-cart", "shop"},
+		"a rule for others": {[]Rule{{Match: RuleMatch{ChangeRequest: "13"}, Set: RuleSet{Env: "x"}}, cluster}, preview, "pr-12", ""},
+		"no preview, no such rule": {[]Rule{{Match: RuleMatch{ChangeRequest: "*"}, Set: RuleSet{Env: "x"}}, cluster},
+			Facts{Source: "flux", Cluster: "dev"}, "dev", ""},
+	} {
+		e := mustEngine(t, tt.rules)
+		ev := apply(t, e, &model.Event{Kind: model.KindDeploy}, tt.facts)
+		if ev.Env != tt.env || ev.Service != tt.service {
+			t.Errorf("%s: env %q, service %q; want %q, %q", name, ev.Env, ev.Service, tt.env, tt.service)
+		}
+		// explain says the same.
+		trace, err := e.Explain(tt.facts, map[string]string{"kind": "deploy"})
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, f := range trace {
+			if f.Field == "env" && (f.Value != tt.env || (f.Origin == "change_request") != (tt.env == "pr-12")) {
+				t.Errorf("%s: %+v", name, f)
+			}
+			if f.Field == "service" && f.Value != tt.service {
+				t.Errorf("%s: %+v", name, f)
+			}
+		}
+	}
+}

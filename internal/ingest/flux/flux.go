@@ -29,7 +29,7 @@ type Event struct {
 	Timestamp time.Time         `json:"timestamp"`
 	Message   string            `json:"message"`
 	Reason    string            `json:"reason"`
-	Metadata  map[string]string `json:"metadata"` // cluster (Alert eventMetadata), revision, originRevision, …
+	Metadata  map[string]string `json:"metadata"` // cluster (Alert eventMetadata), revision, originRevision, annotations …
 
 	// Tags are the installation's tag_patterns, which can find a commit in the name of
 	// an OCI artifact. Not part of the payload.
@@ -50,18 +50,39 @@ func Parse(raw []byte) (*Event, error) {
 
 // gitRevision matches Flux revision strings like "master@sha1:46b93c87…" and
 // captures the bare sha, which is what merge/push events carry in ref — the
-// join `wtc where` depends on.
-var gitRevision = regexp.MustCompile(`@sha1:([0-9a-f]{7,40})$`)
+// join `wtc where` depends on. There is no branch if the source is pinned to a commit.
+var gitRevision = regexp.MustCompile(`(?:^|@)sha1:([0-9a-f]{7,40})$`)
 
 // wholeCommit matches a commit by itself or after a branch, as in "main/46b93c87…".
 // Only a full one: a date can look like a short one.
 var wholeCommit = regexp.MustCompile(`(?:^|/)([0-9a-f]{40})$`)
 
-// commit returns the git commit that a Kustomization applied, "" if the event doesn't
-// say. The revision of manifests from an OCI registry is a digest. Where they came
+// What people write into annotations event.toolkit.fluxcd.io/<key> of an object is in
+// the metadata of its events. These keys are the ones that Flux's own notifications for
+// pull requests go by.
+var (
+	bareCommit    = regexp.MustCompile(`^[0-9a-f]{7,40}$`)
+	changeRequest = regexp.MustCompile(`^[0-9]+$`)
+	webAddress    = regexp.MustCompile(`^https?://\S+$`)
+)
+
+// annotated returns what the object says about itself, "" unless it has that form.
+func (fe *Event) annotated(key string, form *regexp.Regexp) string {
+	if v := fe.Metadata[key]; form.MatchString(v) {
+		return v
+	}
+	return ""
+}
+
+// commit returns the git commit that an object is made of, "" if the event doesn't
+// say. The object itself knows best: that is the application's commit, not the one of
+// the manifests. The revision of manifests from an OCI registry is a digest. Where they came
 // from is what CI wrote into the artifact, with `flux push artifact --revision` or as
 // the annotation org.opencontainers.image.revision.
 func (fe *Event) commit() string {
+	if commit := fe.annotated("commit", bareCommit); commit != "" {
+		return commit
+	}
 	revision, origin := fe.Metadata["revision"], fe.Metadata["originRevision"]
 	if m := gitRevision.FindStringSubmatch(revision); m != nil {
 		return m[1]
@@ -148,6 +169,12 @@ func Normalize(fe *Event, now time.Time) (*model.Event, normalize.Facts, Report)
 	if origin := fe.Metadata["originRevision"]; origin != "" {
 		payload["originRevision"] = origin
 	}
+	preview := fe.annotated("change_request", changeRequest)
+	if preview != "" {
+		payload["change_request"] = preview
+		ev.URL = fe.annotated("preview-url", webAddress)
+		ev.Actor = cmp.Or(fe.Metadata["author"], ev.Actor)
+	}
 	if len(changes) > 0 {
 		delete(payload, "message") // which lists the same
 		payload["changes"] = lines(changes)
@@ -173,16 +200,22 @@ func Normalize(fe *Event, now time.Time) (*model.Event, normalize.Facts, Report)
 				ev.Title += fmt.Sprintf(" and %d more", n)
 			}
 		}
-	case commit != "":
+	case commit != "" && obj.Kind != "HelmRelease":
 		ev.Ref = commit
 	case revision != "":
+		ev.Ref = commit
 		// e.g. Helm chart version "6.14.0" — an artifact version, not a sha.
 		ev.Artifact = obj.Name + "@" + revision
+	}
+	state := revision
+	if commit := fe.annotated("commit", bareCommit); commit != "" {
+		payload["commit"] = commit
+		state += "+" + commit // the same manifests or chart, but another version of the application
 	}
 	ev.Payload = mustPayload(payload)
 
 	object := fmt.Sprintf("flux:%s:%s/%s/%s:", cluster, obj.Kind, obj.Namespace, obj.Name)
-	report := Report{Object: object, Same: object + revision + ":", Changes: changes, kustomization: obj.Kind == "Kustomization", source: sources[obj.Kind], prefix: prefix}
+	report := Report{Object: object, Same: object + state + ":", Changes: changes, kustomization: obj.Kind == "Kustomization", source: sources[obj.Kind], prefix: prefix}
 	if obj.Kind == "HelmRelease" && drift[fe.Reason] {
 		drifted(fe, ev, &report)
 	}
@@ -190,12 +223,13 @@ func Normalize(fe *Event, now time.Time) (*model.Event, normalize.Facts, Report)
 	switch {
 	case obj.Kind == "HelmRelease" && strings.HasPrefix(fe.Reason, "Uninstall"):
 		ev.Kind = model.KindRemoval
+		ev.URL = "" // nothing is there any more
 	case obj.Kind == "Kustomization" && obj.UID != "":
 		// A last "Reconciliation finished" follows. Whatever has another uid is new.
 		report.Gone = object + "deleted:" + obj.UID
 		if status == model.StatusSucceeded && pruned.MatchString(strings.TrimSpace(fe.Message)) {
 			ev.Kind = model.KindRemoval
-			ev.Title = prefix + "Deleted"
+			ev.Title, ev.URL = prefix+"Deleted", ""
 			ev.DedupKey = report.Gone
 		}
 	}
@@ -212,6 +246,9 @@ func Normalize(fe *Event, now time.Time) (*model.Event, normalize.Facts, Report)
 		ObjectName: obj.Name,
 		Namespace:  obj.Namespace,
 		Reason:     fe.Reason,
+
+		ChangeRequest: preview,
+		Branch:        fe.Metadata["branch"],
 	}
 	return ev, facts, report
 }

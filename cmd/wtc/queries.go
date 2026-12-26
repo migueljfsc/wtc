@@ -75,6 +75,9 @@ func newWhereCmd(flags *clientFlags) *cobra.Command {
 					_, _ = fmt.Fprintf(out, "    applied  %s  %s  %s%s\n",
 						localTime(e.Applied.TS), e.Applied.Status, e.Applied.Title, lag)
 				}
+				if e.Removed != nil {
+					_, _ = fmt.Fprintf(out, "    removed  %s\n", localTime(e.Removed.TS))
+				}
 				for _, u := range e.Unknown {
 					_, _ = fmt.Fprintf(out, "    unknown  %s\n", u)
 				}

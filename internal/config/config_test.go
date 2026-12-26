@@ -72,8 +72,7 @@ server:
   db: ./wtc.db
 retention:
   keep: 180d
-  ephemeral_env_pattern: "pr-*"
-  ephemeral_keep: 30d
+  preview_keep: 30d
   interval: 24h
 `)
 	cfg, err := Load(path, false)
@@ -83,11 +82,8 @@ retention:
 	if cfg.Retention.Keep.Std() != 180*24*time.Hour {
 		t.Errorf("Keep = %s, want 180d", cfg.Retention.Keep.Std())
 	}
-	if cfg.Retention.EphemeralKeep.Std() != 30*24*time.Hour {
-		t.Errorf("EphemeralKeep = %s, want 30d", cfg.Retention.EphemeralKeep.Std())
-	}
-	if cfg.Retention.EphemeralEnvPattern != "pr-*" {
-		t.Errorf("EphemeralEnvPattern = %q, want pr-*", cfg.Retention.EphemeralEnvPattern)
+	if cfg.Retention.PreviewKeep.Std() != 30*24*time.Hour {
+		t.Errorf("PreviewKeep = %s, want 30d", cfg.Retention.PreviewKeep.Std())
 	}
 	if cfg.Retention.Interval.Std() != 24*time.Hour {
 		t.Errorf("Interval = %s, want 24h", cfg.Retention.Interval.Std())
@@ -423,5 +419,26 @@ func TestOverdueIgnore(t *testing.T) {
 	def := Default()
 	if got := NewView(&def).Overdue.Ignore; got == nil || len(got) != 0 {
 		t.Errorf("unset ignore = %#v, want an empty list", got)
+	}
+}
+
+func TestPreviewEnvs(t *testing.T) {
+	for yaml, want := range map[string]string{
+		"":                                "pr-*",
+		"preview_envs: []":                "",
+		"preview_envs: [feat-*, 'lab-?']": "feat-* lab-?",
+	} {
+		cfg, err := Load(writeFile(t, yaml), false)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got := strings.Join(cfg.PreviewEnvs, " "); got != want && (yaml != "" || !strings.HasPrefix(got, want)) {
+			t.Errorf("%q: %q, want %q", yaml, got, want)
+		}
+	}
+	for _, yaml := range []string{"preview_envs: ['*']", "preview_envs: ['']"} {
+		if _, err := Load(writeFile(t, yaml), false); err == nil || !strings.Contains(err.Error(), "preview_envs") {
+			t.Errorf("%q: %v", yaml, err)
+		}
 	}
 }

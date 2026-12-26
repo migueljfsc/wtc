@@ -4,6 +4,9 @@ import (
 	"context"
 	"database/sql"
 	"fmt"
+	"maps"
+	"slices"
+	"strings"
 	"time"
 
 	"github.com/migueljfsc/wtc/internal/model"
@@ -63,6 +66,15 @@ type Unheard struct {
 	Since     time.Time `json:"since"` // the first change
 }
 
+// Conflict is a service of one environment that is several objects of the same kind, in
+// different namespaces. Whichever changed last counts as what the service runs.
+type Conflict struct {
+	Env     string   `json:"env"`
+	Cluster string   `json:"cluster"`
+	Service string   `json:"service"`
+	Objects []string `json:"objects"` // such as "HelmRelease shop/web"
+}
+
 // maxClockSkew is how far ahead of the server an event's time may be before
 // doctor calls the sender's clock wrong.
 const maxClockSkew = 10 * time.Minute
@@ -90,6 +102,7 @@ type DoctorReport struct {
 	Refused              []SourceError  `json:"refused,omitempty"`          // deliveries turned away, by the reason of the latest
 	Incomplete           []SourceError  `json:"incomplete,omitempty"`       // stored, but the sender leaves something out
 	Unheard              []Unheard      `json:"unheard,omitempty"`          // Flux objects that an Alert leaves out
+	Conflicts            []Conflict     `json:"conflicts,omitempty"`        // services that are several objects
 	Unmapped24h          int            `json:"unmapped_24h"`
 	UnmappedSamples      []string       `json:"unmapped_samples,omitempty"` // the latest title of each sender
 	UnownedServices      []string       `json:"unowned_services,omitempty"` // services absent from the catalog (only when a catalog is in use)
@@ -388,4 +401,67 @@ func (s *Store) Clusters(ctx context.Context) ([]string, error) {
 		out = append(out, name)
 	}
 	return out, rows.Err()
+}
+
+// Conflicts finds the services that Flux deploys in several namespaces under one name
+// and to one environment, as far as they are still there.
+func (s *Store) Conflicts(ctx context.Context, since time.Time) ([]Conflict, error) {
+	rows, err := s.readDB.QueryContext(ctx, `
+SELECT env, cluster, service FROM events
+WHERE source = 'flux' AND kind = 'deploy' AND env != '' AND service != '' AND ts >= ?
+GROUP BY env, cluster, service HAVING COUNT(DISTINCT namespace) > 1
+ORDER BY env, cluster, service`, model.FormatTS(since))
+	if err != nil {
+		return nil, fmt.Errorf("conflicts: %w", err)
+	}
+	defer func() { _ = rows.Close() }()
+	var found []Conflict
+	for rows.Next() {
+		var c Conflict
+		if err := rows.Scan(&c.Env, &c.Cluster, &c.Service); err != nil {
+			return nil, fmt.Errorf("conflicts scan: %w", err)
+		}
+		found = append(found, c)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("conflicts: %w", err)
+	}
+
+	var out []Conflict
+	for _, c := range found {
+		events, err := s.queryEvents(ctx, `
+SELECT `+eventColumns+` FROM events
+WHERE source = 'flux' AND kind IN ('deploy', 'removal') AND env = ? AND cluster = ? AND service = ? AND ts >= ?
+ORDER BY ts DESC, id DESC`, c.Env, c.Cluster, c.Service, model.FormatTS(since))
+		if err != nil {
+			return nil, err
+		}
+		seen := map[string]bool{}
+		byKind := map[string][]string{}
+		for _, e := range events {
+			object, _, _ := strings.Cut(e.Title, ": ") // HelmRelease shop/web: UpgradeSucceeded
+			kind, _, ok := strings.Cut(object, " ")
+			if !ok || seen[object] {
+				continue
+			}
+			seen[object] = true
+			if e.Kind != model.KindRemoval {
+				byKind[kind] = append(byKind[kind], object)
+			}
+		}
+		// A Kustomization and the HelmRelease that it applies can share the name.
+		for _, kind := range slices.Sorted(maps.Keys(byKind)) {
+			namespaces := map[string]bool{}
+			for _, o := range byKind[kind] {
+				ns, _, _ := strings.Cut(strings.TrimPrefix(o, kind+" "), "/")
+				namespaces[ns] = true
+			}
+			if len(namespaces) > 1 {
+				slices.Sort(byKind[kind])
+				c.Objects = byKind[kind]
+				out = append(out, c)
+			}
+		}
+	}
+	return out, nil
 }

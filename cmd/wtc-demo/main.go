@@ -87,7 +87,7 @@ func open(name string, now time.Time) (*ledger, error) {
 		Engine:        normalize.NewEngineHolder(engine),
 		OwnerResolver: demo.Owner,
 		Rules:         cfg.Rules,
-		EphemeralEnvs: cfg.Retention.Effective().EphemeralEnvPattern,
+		Previews:      cfg.PreviewEnvs,
 		ConfigView:    config.NewView(&cfg),
 		Version:       version,
 	}, slog.New(slog.DiscardHandler))

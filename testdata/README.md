@@ -46,6 +46,10 @@ headers (`raw/` is gitignored). Fixtures here are curated copies:
   `driftDetection`: `helmrelease_drift_detected.json` (its severity is `error`),
   `_drift_corrected.json`, `_drift_removed.json` and `_drift_recreated.json`. A source:
   `gitrepository_new_artifact.json`, `_failed.json` and `_recovered.json`.
+  From Flux v2.10 with the Flux Operator, previews of pull requests:
+  `helmrelease_preview_installed.json`, `_upgraded.json` and `_uninstalled.json` (annotated
+  as its guide does), `helmrelease_preview_by_namespace.json` (without annotations) and
+  `kustomization_preview_pinned.json` (its source is pinned to a commit).
   `kubectl_get_ks_hr.json` is no delivery but what `kubectl get ks,hr -A -o json` prints,
   for `wtc init flux`.
 - `argocd/` — notifications-controller webhook deliveries from Argo CD

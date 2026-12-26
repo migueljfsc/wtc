@@ -22,11 +22,10 @@ func TestRetain(t *testing.T) {
 		testEvent("keep:recent-unmapped", age(10), func(e *model.Event) { e.Env = "" }),
 		testEvent("del:old-unmapped", age(200), func(e *model.Event) { e.Env = "" }),
 		testEvent("keep:recent-pr", age(5), func(e *model.Event) { e.Env = "pr-123" }),
-		// Ephemeral row older than ephemeralKeep but younger than keep: the
-		// ephemeral arm must still prune it (it would survive the normal keep).
+		// Older than previewKeep but younger than keep.
 		testEvent("del:stale-pr", age(40), func(e *model.Event) {
 			e.Env = "pr-124"
-			e.Title = "ephemeral pr-124 deploy"
+			e.Title = "gone pr-124 deploy"
 		}),
 	}
 	for _, ev := range seed {
@@ -35,15 +34,15 @@ func TestRetain(t *testing.T) {
 		}
 	}
 
-	res, err := s.Retain(ctx, now, 180*24*time.Hour, 30*24*time.Hour, "pr-*")
+	res, err := s.Retain(ctx, now, 180*24*time.Hour, 30*24*time.Hour, model.Previews{"pr-*"})
 	if err != nil {
 		t.Fatalf("Retain: %v", err)
 	}
 	if res.DeletedNormal != 2 {
 		t.Fatalf("DeletedNormal = %d, want 2 (old-prod + old-unmapped)", res.DeletedNormal)
 	}
-	if res.DeletedEphemeral != 1 {
-		t.Fatalf("DeletedEphemeral = %d, want 1 (stale-pr)", res.DeletedEphemeral)
+	if res.DeletedPreviews != 1 {
+		t.Fatalf("DeletedPreviews = %d, want 1 (stale-pr)", res.DeletedPreviews)
 	}
 
 	events, _, err := s.ListEvents(ctx, Filter{})
@@ -65,7 +64,7 @@ func TestRetain(t *testing.T) {
 	}
 
 	// FTS must drop the pruned rows too (events_fts_ad trigger).
-	hits, _, err := s.ListEvents(ctx, Filter{Query: "ephemeral"})
+	hits, _, err := s.ListEvents(ctx, Filter{Query: "gone"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -74,9 +73,9 @@ func TestRetain(t *testing.T) {
 	}
 }
 
-// TestRetainNoEphemeralPattern: an empty pattern disables the ephemeral arm;
+// TestRetainWithoutPreviews: without globs there are no previews;
 // every row (pr-* included) falls under the single keep window.
-func TestRetainNoEphemeralPattern(t *testing.T) {
+func TestRetainWithoutPreviews(t *testing.T) {
 	s := openTestStore(t)
 	ctx := context.Background()
 	now := time.Now().UTC()
@@ -89,18 +88,18 @@ func TestRetainNoEphemeralPattern(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	res, err := s.Retain(ctx, now, 90*24*time.Hour, 0, "")
+	res, err := s.Retain(ctx, now, 90*24*time.Hour, 0, nil)
 	if err != nil {
 		t.Fatalf("Retain: %v", err)
 	}
-	if res.DeletedNormal != 1 || res.DeletedEphemeral != 0 {
-		t.Fatalf("res = %+v, want {DeletedNormal:1 DeletedEphemeral:0}", res)
+	if res.DeletedNormal != 1 || res.DeletedPreviews != 0 {
+		t.Fatalf("res = %+v, want {DeletedNormal:1 DeletedPreviews:0}", res)
 	}
 }
 
 func TestRetainRejectsNonPositiveKeep(t *testing.T) {
 	s := openTestStore(t)
-	if _, err := s.Retain(context.Background(), time.Now(), 0, 0, "pr-*"); err == nil {
+	if _, err := s.Retain(context.Background(), time.Now(), 0, 0, model.Previews{"pr-*"}); err == nil {
 		t.Fatal("Retain with keep=0: want error")
 	}
 }
@@ -126,7 +125,7 @@ func testRetainReconciles(t *testing.T, s *Store) {
 			}
 		}
 	}
-	res, err := s.Retain(t.Context(), now, 180*24*time.Hour, 0, "pr-*")
+	res, err := s.Retain(t.Context(), now, 180*24*time.Hour, 0, model.Previews{"pr-*"})
 	if err != nil || res.DeletedNormal != 1 {
 		t.Errorf("%+v, %v", res, err)
 	}

@@ -1,14 +1,11 @@
 package mcpserver
 
 import (
-	"cmp"
-	"path"
 	"slices"
 	"strings"
 	"time"
 	"unicode/utf8"
 
-	"github.com/migueljfsc/wtc/internal/config"
 	"github.com/migueljfsc/wtc/internal/model"
 	"github.com/migueljfsc/wtc/internal/query"
 )
@@ -296,12 +293,8 @@ func viewChanges(sets []query.Changeset) []change {
 
 // waitingFor keeps the changes that run in some lasting environment but not in
 // env, unless a newer change to the same services got there first.
-func waitingFor(env string, sets []query.Changeset, ephemeral string) []query.Changeset {
-	ephemeral = cmp.Or(ephemeral, config.DefaultEphemeralEnvPattern)
-	lasting := func(e string) bool {
-		preview, _ := path.Match(ephemeral, e)
-		return !preview
-	}
+func waitingFor(env string, sets []query.Changeset, previews model.Previews) []query.Changeset {
+	lasting := func(e string) bool { return !previews.Match(e) }
 	replaced := func(c query.Changeset) bool {
 		return len(c.Services) > 0 && !slices.ContainsFunc(c.Services, func(svc string) bool {
 			return !slices.ContainsFunc(sets, func(o query.Changeset) bool {

@@ -52,11 +52,10 @@ rules:
 #env_order: [lab, preview, live]
 
 # Retention prune — opt-in: the whole job stays off until `keep` is set, so a
-# fresh box never silently deletes. Ephemeral pr-* envs get a shorter window.
+# fresh box never silently deletes. Previews can go earlier.
 #retention:
 #  keep: 180d                     # normal envs (and unmapped env="")
-#  ephemeral_env_pattern: "pr-*"  # SQLite GLOB; default "pr-*"
-#  ephemeral_keep: 30d            # pr-* churn; defaults to keep
+#  preview_keep: 30d              # defaults to keep
 #  interval: 24h                  # run cadence; default 24h once keep is set
 
 # Prometheus metrics — /metrics is always on the main port, bearer-authed with

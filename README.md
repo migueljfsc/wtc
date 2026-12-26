@@ -243,7 +243,7 @@ server opens the database. The schema and the API are described in
 | [Onboarding](docs/setup/onboarding.md) | [Changesets](docs/setup/changesets.md) | [Deploying](docs/setup/deploy.md) |
 | [Portal](docs/setup/portal.md) | [DORA metrics](docs/setup/dora.md) | [Retention](docs/setup/retention.md) |
 | [Many clusters](docs/setup/multi-cluster.md) | [Ownership](docs/setup/ownership.md) | [Backups](docs/setup/backup.md), [export](docs/setup/export.md) |
-| [Build reports from CI](docs/setup/gha-report-step.md) | [Schema and API](docs/SPEC.md) | [Postgres](docs/setup/postgres.md) |
+| [Build reports from CI](docs/setup/gha-report-step.md), [previews](docs/setup/previews.md) | [Schema and API](docs/SPEC.md) | [Postgres](docs/setup/postgres.md) |
 | [AI assistants](docs/setup/mcp.md) | [Before you promote](docs/setup/pending.md) | [What didn't happen](docs/setup/overdue.md) |
 
 Working on wtc itself: the [engine](internal/README.md), the

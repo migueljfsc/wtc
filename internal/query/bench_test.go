@@ -57,11 +57,11 @@ func BenchmarkWindowQueries(b *testing.B) {
 			return err
 		},
 		"matrix": func() error {
-			_, err := VersionMatrix(ctx, st, nil, time.Time{}, store.AggScope{}, "pr-*")
+			_, err := VersionMatrix(ctx, st, nil, time.Time{}, store.AggScope{}, model.Previews{"pr-*"})
 			return err
 		},
 		"dora": func() error {
-			_, err := DORA(ctx, st, tags, start, now, 0, store.AggScope{})
+			_, err := DORA(ctx, st, tags, start, now, 0, store.AggScope{}, nil)
 			return err
 		},
 		"changesets": func() error {

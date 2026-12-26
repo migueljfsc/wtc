@@ -42,7 +42,7 @@ func (s *Server) handleStatsDeploys(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) handleFacets(w http.ResponseWriter, r *http.Request) {
-	facets, err := s.store.Facets(r.Context())
+	facets, err := s.store.Facets(r.Context(), s.previews)
 	if err != nil {
 		s.queryFailed(w, "facets", err)
 		return
@@ -52,13 +52,13 @@ func (s *Server) handleFacets(w http.ResponseWriter, r *http.Request) {
 
 // handleMatrix returns the services × environments current-deploy grid. The
 // optional ?envs= is an ordered comma-separated column list; omitted => the
-// distinct non-ephemeral envs.
+// all that are no previews.
 func (s *Server) handleMatrix(w http.ResponseWriter, r *http.Request) {
 	at, ok := s.timeParam(w, r, "at", time.Time{})
 	if !ok {
 		return
 	}
-	matrix, err := query.VersionMatrix(r.Context(), s.store, csv(r.URL.Query().Get("envs")), at, scopeSvcOwner(r), s.ephemeralEnvs)
+	matrix, err := query.VersionMatrix(r.Context(), s.store, csv(r.URL.Query().Get("envs")), at, scopeSvcOwner(r), s.previews)
 	if err != nil {
 		s.queryFailed(w, "matrix", err)
 		return

@@ -3,6 +3,7 @@ package store
 import (
 	"context"
 	"fmt"
+	"slices"
 	"sort"
 	"time"
 
@@ -38,15 +39,16 @@ type Matrix struct {
 }
 
 // Matrix returns the current-deploy grid for envs (order preserved). When envs
-// is empty it defaults to the distinct environments that don't match the ephemeral
-// glob ("" excludes none), alphabetical. A non-zero asOf reconstructs the grid as it stood at that
+// is empty it defaults to all that are no previews, alphabetical. A non-zero asOf reconstructs the grid as it stood at that
 // instant (point-in-time state); the zero value means "now".
-func (s *Store) Matrix(ctx context.Context, envs []string, asOf time.Time, scope AggScope, ephemeral string) (*Matrix, error) {
+func (s *Store) Matrix(ctx context.Context, envs []string, asOf time.Time, scope AggScope, previews model.Previews) (*Matrix, error) {
 	if len(envs) == 0 {
 		var err error
-		if envs, err = s.defaultMatrixEnvs(ctx, asOf, ephemeral); err != nil {
+		if envs, err = s.envs(ctx, asOf); err != nil {
 			return nil, err
 		}
+		envs = slices.DeleteFunc(envs, previews.Match)
+		envs = envs[:min(len(envs), MaxFacetValues)]
 	}
 
 	latest, err := s.LatestSucceededPerCluster(ctx, envs, asOf, scope)
@@ -82,33 +84,24 @@ func (s *Store) Matrix(ctx context.Context, envs []string, asOf time.Time, scope
 	return &Matrix{Envs: envs, Services: out}, nil
 }
 
-// defaultMatrixEnvs lists the distinct mapped, non-ephemeral environments. A
-// non-zero asOf excludes envs whose activity all postdates that instant, so a
-// point-in-time grid never invents a column for an env that did not yet exist.
-func (s *Store) defaultMatrixEnvs(ctx context.Context, asOf time.Time, ephemeral string) ([]string, error) {
-	q := `SELECT DISTINCT env FROM events WHERE env != ''`
-	args := []any{}
-	if ephemeral != "" {
-		cond, arg := s.envGlob(ephemeral)
-		q += ` AND NOT (` + cond + `)`
-		args = append(args, arg)
-	}
+// envs lists the environments that something is recorded about, up to asOf if that is
+// set: a grid of the past has no column for an env that did not exist yet.
+func (s *Store) envs(ctx context.Context, asOf time.Time) ([]string, error) {
+	q, args := `SELECT DISTINCT env FROM events WHERE env != ''`, []any{}
 	if !asOf.IsZero() {
 		q += ` AND ts <= ?`
 		args = append(args, model.FormatTS(asOf))
 	}
-	q += ` ORDER BY env LIMIT ?`
-	args = append(args, MaxFacetValues)
-	rows, err := s.readDB.QueryContext(ctx, q, args...)
+	rows, err := s.readDB.QueryContext(ctx, q+` ORDER BY env`, args...)
 	if err != nil {
-		return nil, fmt.Errorf("matrix envs: %w", err)
+		return nil, fmt.Errorf("envs: %w", err)
 	}
 	defer func() { _ = rows.Close() }()
 	var out []string
 	for rows.Next() {
 		var e string
 		if err := rows.Scan(&e); err != nil {
-			return nil, fmt.Errorf("matrix envs scan: %w", err)
+			return nil, fmt.Errorf("envs scan: %w", err)
 		}
 		out = append(out, e)
 	}

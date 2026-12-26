@@ -34,6 +34,13 @@ func TestInitFlux(t *testing.T) {
 	if !strings.Contains(notes, "match: { source: flux, cluster: prod-eu }") || strings.Contains(out, "match:") {
 		t.Errorf("%s", notes)
 	}
+	out, _, err = initFlux(t, in, "--cluster", "a", "--skip-namespace", "bill*", "--skip-namespace", "2048")
+	if err != nil || strings.Contains(out, "billing") || strings.Contains(out, "2048") || !strings.Contains(out, "namespace: shop") {
+		t.Errorf("%v\n%s", err, out)
+	}
+	if _, _, err := initFlux(t, in, "--cluster", "a", "--skip-namespace", "*"); err == nil || !strings.Contains(err.Error(), "skip") {
+		t.Errorf("without any namespace: %v", err)
+	}
 	if _, _, err := initFlux(t, in); err == nil || !strings.Contains(err.Error(), "cluster") {
 		t.Errorf("without a cluster: %v", err)
 	}

@@ -92,10 +92,9 @@ func fullyPopulatedConfig() *Config {
 			SlackWebhook: "https://hooks.slack.com/services/" + sentinel + "-slack",
 		},
 		Retention: Retention{
-			Keep:                Duration(180 * 24 * time.Hour),
-			EphemeralEnvPattern: "pr-*",
-			EphemeralKeep:       Duration(30 * 24 * time.Hour),
-			Interval:            Duration(24 * time.Hour),
+			Keep:        Duration(180 * 24 * time.Hour),
+			PreviewKeep: Duration(30 * 24 * time.Hour),
+			Interval:    Duration(24 * time.Hour),
 		},
 		Metrics: Metrics{Listen: ":9091"},
 		Notifications: []notify.Subscription{
@@ -187,9 +186,9 @@ func TestViewShape(t *testing.T) {
 			v.Digest.Enabled, v.Retention.Enabled, v.Server.CaptureEnabled)
 	}
 	// Whole-day durations render in the config's own d-suffix form.
-	if v.Retention.Keep != "180d" || v.Retention.EphemeralKeep != "30d" {
+	if v.Retention.Keep != "180d" || v.Retention.PreviewKeep != "30d" {
 		t.Errorf("retention durations = %q/%q, want 180d/30d",
-			v.Retention.Keep, v.Retention.EphemeralKeep)
+			v.Retention.Keep, v.Retention.PreviewKeep)
 	}
 	if v.Metrics.Listen != ":9091" {
 		t.Errorf("metrics.listen = %q", v.Metrics.Listen)
@@ -266,8 +265,8 @@ func TestViewZeroConfig(t *testing.T) {
 }
 
 // TestViewRetentionDefaults: an enabled retention with unset optionals shows
-// the EFFECTIVE scheduler defaults (interval 24h→"1d", pattern "pr-*",
-// ephemeral keep = keep) — the view reports what the job actually runs with.
+// the EFFECTIVE scheduler defaults (interval 24h→"1d",
+// preview_keep = keep) — the view reports what the job actually runs with.
 func TestViewRetentionDefaults(t *testing.T) {
 	cfg := Default()
 	cfg.Retention.Keep = Duration(90 * 24 * time.Hour)
@@ -276,17 +275,17 @@ func TestViewRetentionDefaults(t *testing.T) {
 	if !v.Retention.Enabled {
 		t.Fatal("retention should be enabled")
 	}
-	if v.Retention.Interval != "1d" || v.Retention.EphemeralEnvPattern != "pr-*" || v.Retention.EphemeralKeep != "90d" {
-		t.Errorf("effective defaults = interval %q pattern %q ephemeral_keep %q, want 1d / pr-* / 90d",
-			v.Retention.Interval, v.Retention.EphemeralEnvPattern, v.Retention.EphemeralKeep)
+	if v.Retention.Interval != "1d" || v.Retention.PreviewKeep != "90d" {
+		t.Errorf("effective defaults = interval %q preview_keep %q, want 1d / 90d",
+			v.Retention.Interval, v.Retention.PreviewKeep)
 	}
 }
 
-// The portal needs to know which envs are short-lived, also when nothing is pruned.
-func TestViewEphemeralPatternWithoutRetention(t *testing.T) {
+// The portal needs to know which envs are previews.
+func TestViewPreviews(t *testing.T) {
 	cfg := Default()
-	if v := NewView(&cfg).Retention; v.Enabled || v.EphemeralEnvPattern != DefaultEphemeralEnvPattern {
-		t.Errorf("retention = %+v, want disabled with pattern %q", v, DefaultEphemeralEnvPattern)
+	if v := NewView(&cfg); !v.PreviewEnvs.Match("pr-12") || v.PreviewEnvs.Match("prod") {
+		t.Errorf("%v", v.PreviewEnvs)
 	}
 }
 

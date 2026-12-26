@@ -34,7 +34,7 @@ func TestWhereItStillFails(t *testing.T) {
 	h.reconcile("flux-system", "prod", "aaaaaaa", 5, "Kustomization/prod/api configured")
 	h.stillFails("api", "prod", "aaaaaaa", 5)
 	h.reconcile("api", "dev", "aaaaaaa", 5)
-	r, err := Where(t.Context(), h.st, resolver(t), "aaaaaaa")
+	r, err := Where(t.Context(), h.st, resolver(t), "aaaaaaa", model.DefaultPreviews)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -45,7 +45,7 @@ func TestWhereItStillFails(t *testing.T) {
 
 	// Somebody else's failure says nothing about a change to web.
 	h.deploy("web", "dev", "aaaaaaa", 4.9, manifests("aaaaaaa"))
-	if r, err = Where(t.Context(), h.st, resolver(t), "aaaaaaa"); err != nil || !slices.Equal(r.Unchanged, []string{"prod"}) || r.StillFailing != nil {
+	if r, err = Where(t.Context(), h.st, resolver(t), "aaaaaaa", model.DefaultPreviews); err != nil || !slices.Equal(r.Unchanged, []string{"prod"}) || r.StillFailing != nil {
 		t.Errorf("%+v, %v", r, err)
 	}
 }
@@ -56,7 +56,7 @@ func TestWhereNothingChanged(t *testing.T) {
 	h.reconcile("api", "dev", "aaaaaaa", 4.9)
 	where := func(ref string) (envs, notes string) {
 		t.Helper()
-		r, err := Where(t.Context(), h.st, resolver(t), ref)
+		r, err := Where(t.Context(), h.st, resolver(t), ref, model.DefaultPreviews)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -84,10 +84,10 @@ func TestWhereNothingChanged(t *testing.T) {
 	if envs, notes := where("bbbbbbb"); envs != "" || notes != "prod applied this commit, which changed nothing there; dev handed this commit to HelmRelease api, which reported no change" {
 		t.Errorf("%q %q", envs, notes)
 	}
-	if r, err := Where(t.Context(), h.st, resolver(t), "ddddddd"); err != nil || !slices.Equal(r.Unchanged, []string{"prod"}) || !slices.Equal(r.Notes, []string{"prod applied this commit, which changed nothing there"}) {
+	if r, err := Where(t.Context(), h.st, resolver(t), "ddddddd", model.DefaultPreviews); err != nil || !slices.Equal(r.Unchanged, []string{"prod"}) || !slices.Equal(r.Notes, []string{"prod applied this commit, which changed nothing there"}) {
 		t.Errorf("%+v, %v", r, err)
 	}
-	if r, err := Where(t.Context(), h.st, resolver(t), "eeeeeee"); err != nil || r.Unchanged != nil || !slices.Equal(r.Notes, []string{"nothing is recorded about eeeeeee"}) {
+	if r, err := Where(t.Context(), h.st, resolver(t), "eeeeeee", model.DefaultPreviews); err != nil || r.Unchanged != nil || !slices.Equal(r.Notes, []string{"nothing is recorded about eeeeeee"}) {
 		t.Errorf("%+v, %v", r, err)
 	}
 }

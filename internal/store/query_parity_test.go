@@ -58,7 +58,7 @@ func TestPGPendingAndOverdue(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		overdue, err := query.Overdue(t.Context(), st, tags, query.OverdueInput{Now: now, Ephemeral: "pr-*"})
+		overdue, err := query.Overdue(t.Context(), st, tags, query.OverdueInput{Now: now, Previews: model.Previews{"pr-*"}})
 		if err != nil {
 			t.Fatal(err)
 		}

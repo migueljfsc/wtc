@@ -19,6 +19,7 @@ import (
 	"github.com/migueljfsc/wtc/internal/catalog"
 	"github.com/migueljfsc/wtc/internal/ingest/enrich"
 	"github.com/migueljfsc/wtc/internal/ingest/mapping"
+	"github.com/migueljfsc/wtc/internal/model"
 	"github.com/migueljfsc/wtc/internal/normalize"
 	"github.com/migueljfsc/wtc/internal/notify"
 	"github.com/migueljfsc/wtc/internal/query"
@@ -188,29 +189,19 @@ type Digest struct {
 
 // Retention configures the prune job (SPEC §8). Opt-in: the whole job is
 // disabled unless Keep is set, so a fresh operator never gets silent
-// auto-deletion. Rows whose env matches EphemeralEnvPattern use the shorter
-// EphemeralKeep so ephemeral-env churn doesn't accumulate. The pattern also
-// decides which envs the matrix and the portal set apart, whether or not the job
-// runs.
+// auto-deletion. Previews (Config.PreviewEnvs) can be kept for a shorter time.
 type Retention struct {
-	Keep                Duration `yaml:"keep"`                  // 0 disables the whole job
-	EphemeralEnvPattern string   `yaml:"ephemeral_env_pattern"` // glob with * and ?; default DefaultEphemeralEnvPattern
-	EphemeralKeep       Duration `yaml:"ephemeral_keep"`        // 0 => same as Keep
-	Interval            Duration `yaml:"interval"`              // run cadence; default defaultRetentionInterval
+	Keep        Duration `yaml:"keep"`         // 0 disables the whole job
+	PreviewKeep Duration `yaml:"preview_keep"` // 0 => same as Keep
+	Interval    Duration `yaml:"interval"`     // run cadence; default defaultRetentionInterval
 }
-
-// DefaultEphemeralEnvPattern matches the envs made for a pull request.
-const DefaultEphemeralEnvPattern = "pr-*"
 
 const defaultRetentionInterval = Duration(24 * time.Hour)
 
 // Effective fills in the defaults of everything left unset.
 func (r Retention) Effective() Retention {
-	if r.EphemeralEnvPattern == "" {
-		r.EphemeralEnvPattern = DefaultEphemeralEnvPattern
-	}
-	if r.EphemeralKeep <= 0 {
-		r.EphemeralKeep = r.Keep
+	if r.PreviewKeep <= 0 {
+		r.PreviewKeep = r.Keep
 	}
 	if r.Interval <= 0 {
 		r.Interval = defaultRetentionInterval
@@ -244,6 +235,10 @@ type Config struct {
 	// portal sorts by it, and the last env is where changes are heading. Empty =
 	// the portal goes by well-known names (dev, staging, prod, ...).
 	EnvOrder []string `yaml:"env_order"`
+	// PreviewEnvs are globs (* and ?) of the environments made for a pull request.
+	// The matrix, DORA, handoff and overdue leave them out, and the portal shows
+	// them apart.
+	PreviewEnvs model.Previews `yaml:"preview_envs"`
 	// Notifications are the outbound subscriptions: glob match over stored
 	// events → sink (slack | webhook | grafana-annotation). Schema lives in
 	// internal/notify, mirroring the mapping.Webhook pattern.
@@ -267,6 +262,7 @@ func Default() Config {
 		Storage: Storage{
 			Backend: BackendSQLite,
 		},
+		PreviewEnvs: model.DefaultPreviews,
 		Sources: Sources{
 			GitHub: GitHub{
 				PollInterval: Duration(60 * time.Second),
@@ -407,6 +403,9 @@ func Load(path string, optional bool) (*Config, error) {
 			return nil, fmt.Errorf("config %s: env_order[%d] %q is empty or listed twice", path, i, env)
 		}
 		seen[key] = true
+	}
+	if slices.Contains(cfg.PreviewEnvs, "") || slices.Contains(cfg.PreviewEnvs, "*") {
+		return nil, fmt.Errorf("config %s: preview_envs must name previews; an empty entry or \"*\" doesn't", path)
 	}
 
 	if u := cfg.Server.PortalURL; u != "" {

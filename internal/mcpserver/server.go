@@ -236,7 +236,7 @@ func (t tools) changes(ctx context.Context, in changesInput) (any, error) {
 		if err != nil {
 			return nil, err
 		}
-		sets = waitingFor(in.NotYetIn, sets, cfg.Retention.EphemeralEnvPattern)
+		sets = waitingFor(in.NotYetIn, sets, cfg.PreviewEnvs)
 	}
 	limit := clampLimit(in.Limit)
 	return changeList{Changes: viewChanges(sets[:min(limit, len(sets))]), More: len(sets) > limit}, nil

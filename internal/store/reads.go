@@ -235,7 +235,7 @@ func (s *Store) latestSucceeded(ctx context.Context, perCluster bool, envs []str
 		if perCluster {
 			at[2] = d.Cluster
 		}
-		if !seen[at] && !slices.ContainsFunc(removals, func(r model.Event) bool { return removed(r, d) }) {
+		if !seen[at] && !slices.ContainsFunc(removals, func(r model.Event) bool { return Removed(r, d) }) {
 			seen[at] = true
 			out = append(out, d)
 		}
@@ -284,9 +284,9 @@ func (s *Store) perObject() string {
 	return `env, service, cluster, namespace, ` + fact("object_kind") + `, ` + fact("object_name")
 }
 
-// removed reports whether what a deploy brought to its environment is gone since r. A
+// Removed reports whether what a deploy brought to its environment is gone since r. A
 // cluster, namespace or object that one of them doesn't name can't tell them apart.
-func removed(r, d model.Event) bool {
+func Removed(r, d model.Event) bool {
 	if r.Env != d.Env || r.Service != d.Service || cmp.Or(d.TS.Compare(r.TS), cmp.Compare(d.ID, r.ID)) > 0 {
 		return false
 	}

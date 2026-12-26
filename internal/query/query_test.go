@@ -148,7 +148,7 @@ func TestWhereFullJourney(t *testing.T) {
 
 	for _, input := range []string{"aaa1111", shaApp, "sha-aaa1111", "ghcr.io/x/demo-api:sha-aaa1111"} {
 		t.Run(input, func(t *testing.T) {
-			r, err := Where(ctx, st, resolver(t), input)
+			r, err := Where(ctx, st, resolver(t), input, model.DefaultPreviews)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -198,7 +198,7 @@ func TestWhereFullJourney(t *testing.T) {
 	}
 
 	// Unknown sha: empty journey, not an error.
-	r, err := Where(ctx, st, resolver(t), "f0f0f0f")
+	r, err := Where(ctx, st, resolver(t), "f0f0f0f", model.DefaultPreviews)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -208,7 +208,7 @@ func TestWhereFullJourney(t *testing.T) {
 
 	// Unresolvable input (not a sha, matches no tag_pattern) is not an error:
 	// it yields an empty journey with an explanatory note.
-	ur, err := Where(ctx, st, resolver(t), "latest")
+	ur, err := Where(ctx, st, resolver(t), "latest", model.DefaultPreviews)
 	if err != nil {
 		t.Fatalf("unresolvable input must not error: %v", err)
 	}
@@ -291,7 +291,7 @@ func TestDiffAsOf(t *testing.T) {
 
 func TestHandoffDigest(t *testing.T) {
 	st := seed(t)
-	r, err := Handoff(context.Background(), st, t0.Add(-time.Hour))
+	r, err := Handoff(context.Background(), st, t0.Add(-time.Hour), nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -343,7 +343,7 @@ func TestHandoffCountsWholeWindow(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	r, err := Handoff(context.Background(), st, t0)
+	r, err := Handoff(context.Background(), st, t0, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -374,7 +374,7 @@ func TestWherePairsAnEnvWithItsPromotion(t *testing.T) {
 		e.Source, e.Title = model.SourceGitHub, e.DedupKey
 		ingestEv(t, st, e)
 	}
-	r, err := Where(t.Context(), st, resolver(t), "aaa1111")
+	r, err := Where(t.Context(), st, resolver(t), "aaa1111", model.DefaultPreviews)
 	if err != nil {
 		t.Fatal(err)
 	}

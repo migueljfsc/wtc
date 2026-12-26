@@ -20,6 +20,9 @@ image tag, or another commit where wtc
 is therefore not a deploy here, even if it fails. Going back to an earlier version is one.
 A HelmRelease counts with every install and upgrade.
 
+[Previews](previews.md) of pull requests don't count at all, nor do alerts about them.
+Ask for one with `env` to see its numbers.
+
 **Change-failure rate** — of these deploys, the fraction that "failed": the
 deploy failed outright, its version stopped working within `--window`, **or** an
 `alert` began or a `rollback` landed in the **same env** within `--window` after

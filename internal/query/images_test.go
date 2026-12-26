@@ -138,7 +138,7 @@ func TestImageAfterAutomation(t *testing.T) {
 				e.Payload = `{"image_bumps":[{"old":"` + c.old + `","new":"9.9"}]}`
 			})
 			o.apply("ccc3333", 1, "prod")
-			r, err := VersionMatrix(t.Context(), o.st, []string{"prod"}, time.Time{}, store.AggScope{}, "pr-*")
+			r, err := VersionMatrix(t.Context(), o.st, []string{"prod"}, time.Time{}, store.AggScope{}, model.Previews{"pr-*"})
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -223,7 +223,7 @@ func TestClustersThatDiffer(t *testing.T) {
 	if !web.InSync || web.AClusters != nil || web.BClusters != nil {
 		t.Errorf("web: %+v", web)
 	}
-	m, err := VersionMatrix(t.Context(), o.st, nil, time.Time{}, store.AggScope{}, "pr-*")
+	m, err := VersionMatrix(t.Context(), o.st, nil, time.Time{}, store.AggScope{}, model.Previews{"pr-*"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -247,7 +247,7 @@ func TestWhereByImage(t *testing.T) {
 
 	envs := func(ref string) (string, *WhereReport) {
 		t.Helper()
-		r, err := Where(t.Context(), o.st, resolver(t), ref)
+		r, err := Where(t.Context(), o.st, resolver(t), ref, model.DefaultPreviews)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -328,7 +328,7 @@ func TestWhereSkippedCommit(t *testing.T) {
 	o.commit("ddd4444", 5)
 	o.apply("ddd4444", 4.9, "dev", "prod")
 	for _, ref := range []string{"abc1234", "bbb2222", "sha-abc1234"} {
-		r, err := Where(t.Context(), o.st, resolver(t), ref)
+		r, err := Where(t.Context(), o.st, resolver(t), ref, model.DefaultPreviews)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -353,7 +353,7 @@ func TestImageFromAMergeWithoutStatus(t *testing.T) {
 		})
 	}
 	o.apply("bbb2222", 7, "prod")
-	r, err := VersionMatrix(t.Context(), o.st, []string{"prod"}, time.Time{}, store.AggScope{}, "pr-*")
+	r, err := VersionMatrix(t.Context(), o.st, []string{"prod"}, time.Time{}, store.AggScope{}, model.Previews{"pr-*"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -372,7 +372,7 @@ func TestWhereTagWithoutCommit(t *testing.T) {
 	o.bump("ccc3333", "api", "prod", 6, prodFile+"=bootstrap>sha-0000001")
 	where := func(ref string) *WhereReport {
 		t.Helper()
-		r, err := Where(t.Context(), o.st, resolver(t), ref)
+		r, err := Where(t.Context(), o.st, resolver(t), ref, model.DefaultPreviews)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -404,7 +404,7 @@ func TestImagesNumberedByRun(t *testing.T) {
 	bump("staging", "d2d2d2d", "101-aaaaaaa", "102-bbbbbbb", 4)
 
 	for ref, want := range map[string]string{"bbbbbbb": "staging", "102-bbbbbbb": "staging", "aaaaaaa": "prod staging"} {
-		r, err := Where(t.Context(), h.st, resolver(t), ref)
+		r, err := Where(t.Context(), h.st, resolver(t), ref, model.DefaultPreviews)
 		if err != nil {
 			t.Fatal(err)
 		}

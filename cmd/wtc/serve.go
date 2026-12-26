@@ -269,7 +269,7 @@ func serverOptions(cfg *config.Config, log *slog.Logger) (server.Options, error)
 		TagPatterns:        cfg.TagPatterns,
 		Images:             enrich.NewPatternsHolder(images),
 		ImagePatterns:      cfg.ImagePatterns,
-		EphemeralEnvs:      cfg.Retention.Effective().EphemeralEnvPattern,
+		Previews:           cfg.PreviewEnvs,
 		CaptureDir:         cfg.Server.CaptureDir,
 		CORSAllowedOrigins: cfg.Server.CORS.AllowedOrigins,
 		ConfigView:         config.NewView(cfg),
@@ -307,12 +307,12 @@ func startPollers(ctx context.Context, cfg *config.Config, st *store.Store, engi
 // the retention prune.
 func startJobs(ctx context.Context, cfg *config.Config, st *store.Store, log *slog.Logger) {
 	if ds := server.NewDigestScheduler(st, cfg.Digest.SlackWebhook,
-		cfg.Digest.Interval.Std(), cfg.Digest.Window.Std(), log); ds != nil {
+		cfg.Digest.Interval.Std(), cfg.Digest.Window.Std(), cfg.PreviewEnvs, log); ds != nil {
 		go ds.Run(ctx)
 	}
 	ret := cfg.Retention.Effective()
-	if rs := server.NewRetentionScheduler(st, ret.Keep.Std(), ret.EphemeralKeep.Std(),
-		ret.Interval.Std(), ret.EphemeralEnvPattern, log); rs != nil {
+	if rs := server.NewRetentionScheduler(st, ret.Keep.Std(), ret.PreviewKeep.Std(),
+		ret.Interval.Std(), cfg.PreviewEnvs, log); rs != nil {
 		go rs.Run(ctx)
 	}
 }

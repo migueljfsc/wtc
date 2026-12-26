@@ -19,7 +19,7 @@ func (h history) overdue(muts ...func(*OverdueInput)) []OverdueItem {
 	if err != nil {
 		h.t.Fatal(err)
 	}
-	in := OverdueInput{Now: pnow, Ephemeral: "pr-*"}
+	in := OverdueInput{Now: pnow, Previews: model.Previews{"pr-*"}}
 	for _, m := range muts {
 		m(&in)
 	}

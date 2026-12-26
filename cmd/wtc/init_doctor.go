@@ -169,6 +169,13 @@ func printDoctor(out io.Writer, r *store.DoctorReport, now time.Time) {
 		_, _ = fmt.Fprintf(out, "  %s: %s, changed %s ago\n    %s\n", where, model.Names(u.Objects), model.Span(now.Sub(u.Since)), line)
 	}
 
+	if len(r.Conflicts) > 0 {
+		_, _ = fmt.Fprintln(out, "\nThe same service in several namespaces — tell them apart with a rule that matches the namespace.\nFor previews of pull requests see docs/setup/previews.md:")
+	}
+	for _, c := range r.Conflicts {
+		_, _ = fmt.Fprintf(out, "  %s in %s: %s\n", c.Service, c.Env, model.Names(c.Objects))
+	}
+
 	if r.Unmapped24h > 0 {
 		_, _ = fmt.Fprintf(out, "\nmissing an environment, 24h: %d — add a rule for them (`wtc explain <event-id>` shows what matched)\n", r.Unmapped24h)
 		for _, t := range r.UnmappedSamples {

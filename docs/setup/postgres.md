@@ -118,9 +118,8 @@ a stopped ledger.
   (word-prefix matching); postgres uses per-term case-insensitive substring
   match (`ILIKE`) — deliberately unindexed, the events table is small. Add
   `pg_trgm` yourself only if search ever measurably hurts.
-- **Retention**: `retention.ephemeral_env_pattern` supports `*` and `?` on
-  both backends; sqlite-GLOB character classes (`[...]`) are sqlite-only.
-  Space reclamation is `incremental_vacuum` on sqlite, autovacuum on postgres.
+- **Retention**: space reclamation is `incremental_vacuum` on sqlite, autovacuum on
+  postgres.
 - Everything else — dedup/upsert semantics, queries, API, CLI output — is
   identical; the parity test suite (`TestPG*`, CI postgres service) holds the
   two backends to the same answers.

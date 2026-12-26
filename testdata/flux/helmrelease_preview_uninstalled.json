@@ -1,0 +1,27 @@
+{
+  "involvedObject": {
+    "kind": "HelmRelease",
+    "namespace": "app-preview",
+    "name": "shop-12",
+    "uid": "70ac35c6-64bf-47f3-aa33-ddb6051e3806",
+    "apiVersion": "helm.toolkit.fluxcd.io/v2",
+    "resourceVersion": "1900"
+  },
+  "severity": "info",
+  "timestamp": "2026-12-26T17:55:00Z",
+  "message": "Helm uninstall succeeded for release app-preview/shop-12.v2 with chart podinfo@6.9.0",
+  "reason": "UninstallSucceeded",
+  "action": "HelmUninstall",
+  "metadata": {
+    "app-version": "6.9.0",
+    "author": "dana",
+    "branch": "cart",
+    "change_request": "12",
+    "cluster": "dev",
+    "commit": "3333333ccccccc3333333ccccccc3333333ccccc",
+    "preview-url": "https://shop-12.example.com",
+    "revision": "6.9.0"
+  },
+  "reportingController": "helm-controller",
+  "reportingInstance": "helm-controller-65b6868577-h9ksg"
+}

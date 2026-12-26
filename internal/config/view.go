@@ -34,6 +34,7 @@ type View struct {
 	Retention     RetentionView      `json:"retention"`
 	Metrics       MetricsView        `json:"metrics"`
 	EnvOrder      []string           `json:"env_order"`
+	PreviewEnvs   model.Previews     `json:"preview_envs"`
 	Notifications []NotificationView `json:"notifications"`
 	Overdue       OverdueView        `json:"overdue"`
 }
@@ -177,11 +178,10 @@ type DigestView struct {
 
 // RetentionView mirrors config.Retention (opt-in: disabled unless keep set).
 type RetentionView struct {
-	Enabled             bool   `json:"enabled"`
-	Keep                string `json:"keep"`
-	EphemeralEnvPattern string `json:"ephemeral_env_pattern,omitempty"`
-	EphemeralKeep       string `json:"ephemeral_keep,omitempty"`
-	Interval            string `json:"interval,omitempty"`
+	Enabled     bool   `json:"enabled"`
+	Keep        string `json:"keep"`
+	PreviewKeep string `json:"preview_keep,omitempty"`
+	Interval    string `json:"interval,omitempty"`
 }
 
 // MetricsView shows whether the separate unauthenticated metrics listener
@@ -316,6 +316,7 @@ func NewView(cfg *Config) View {
 		Retention:     retentionView(cfg.Retention),
 		Metrics:       MetricsView{Listen: cfg.Metrics.Listen},
 		EnvOrder:      copyList(cfg.EnvOrder),
+		PreviewEnvs:   copyList(cfg.PreviewEnvs),
 		Overdue:       OverdueView{Ignore: append([]query.OverdueIgnore{}, cfg.Overdue.Ignore...)},
 		Notifications: make([]NotificationView, 0, len(cfg.Notifications)),
 	}
@@ -371,19 +372,17 @@ func digestView(d Digest) DigestView {
 	}
 }
 
-// retentionView shows what the job runs with, defaults included. The ephemeral
-// pattern is there even when the job is off: the portal sets those envs apart.
+// retentionView shows what the job runs with, defaults included.
 func retentionView(r Retention) RetentionView {
 	eff := r.Effective()
 	v := RetentionView{
-		Enabled:             r.Keep.Std() > 0,
-		Keep:                durString(r.Keep),
-		EphemeralEnvPattern: eff.EphemeralEnvPattern,
-		EphemeralKeep:       durString(r.EphemeralKeep),
-		Interval:            durString(r.Interval),
+		Enabled:     r.Keep.Std() > 0,
+		Keep:        durString(r.Keep),
+		PreviewKeep: durString(r.PreviewKeep),
+		Interval:    durString(r.Interval),
 	}
 	if v.Enabled {
-		v.EphemeralKeep, v.Interval = durString(eff.EphemeralKeep), durString(eff.Interval)
+		v.PreviewKeep, v.Interval = durString(eff.PreviewKeep), durString(eff.Interval)
 	}
 	return v
 }

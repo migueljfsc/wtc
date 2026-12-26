@@ -186,16 +186,16 @@ func TestPGRetain(t *testing.T) {
 	}
 	mk("pg:old:prod", "prod", 40*24*time.Hour)  // past keep → deleted
 	mk("pg:new:prod", "prod", time.Hour)        // recent → kept
-	mk("pg:old:pr", "pr-123", 10*24*time.Hour)  // past ephemeral keep → deleted
-	mk("pg:new:pr", "pr-124", 2*24*time.Hour)   // inside ephemeral keep → kept
+	mk("pg:old:pr", "pr-123", 10*24*time.Hour)  // past preview keep → deleted
+	mk("pg:new:pr", "pr-124", 2*24*time.Hour)   // inside preview keep → kept
 	mk("pg:prlike", "primary", 10*24*time.Hour) // must NOT match pr-* glob → kept (inside keep)
 
-	res, err := s.Retain(ctx, now, 30*24*time.Hour, 7*24*time.Hour, "pr-*")
+	res, err := s.Retain(ctx, now, 30*24*time.Hour, 7*24*time.Hour, model.Previews{"pr-*"})
 	if err != nil {
 		t.Fatal(err)
 	}
-	if res.DeletedNormal != 1 || res.DeletedEphemeral != 1 {
-		t.Errorf("deleted = %+v, want 1 normal + 1 ephemeral", res)
+	if res.DeletedNormal != 1 || res.DeletedPreviews != 1 {
+		t.Errorf("deleted = %+v, want 1 normal + 1 preview", res)
 	}
 	evs, _, err := s.ListEvents(ctx, Filter{Limit: 10})
 	if err != nil {
@@ -279,7 +279,7 @@ func TestPGStatsAndMatrix(t *testing.T) {
 		t.Errorf("activity total = %d, want 2 (buckets %+v)", total, stats.Buckets)
 	}
 
-	m, err := s.Matrix(ctx, nil, time.Time{}, AggScope{}, "pr-*")
+	m, err := s.Matrix(ctx, nil, time.Time{}, AggScope{}, model.Previews{"pr-*"})
 	if err != nil {
 		t.Fatal(err)
 	}

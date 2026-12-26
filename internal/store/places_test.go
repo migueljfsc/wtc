@@ -102,7 +102,7 @@ func testPlaces(t *testing.T, st *Store) {
 		}
 	}
 
-	facets, err := st.Facets(t.Context())
+	facets, err := st.Facets(t.Context(), nil)
 	if err != nil {
 		t.Fatal(err)
 	}

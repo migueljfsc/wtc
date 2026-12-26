@@ -115,7 +115,13 @@ func newImages(ctx context.Context, st *store.Store, events []model.Event, until
 // manifestsOnly reports whether a deploy names the commit of its manifests, but no
 // image. It may name a Helm chart, whose values are in the manifests.
 func manifestsOnly(d model.Event) bool {
-	return (d.Source == model.SourceFlux || d.Source == model.SourceArgoCD) && (d.Artifact == "" || chart(d) != "") && hexRef.MatchString(d.Ref)
+	return !ownCommit(d) && (d.Source == model.SourceFlux || d.Source == model.SourceArgoCD) && (d.Artifact == "" || chart(d) != "") && hexRef.MatchString(d.Ref)
+}
+
+// ownCommit reports whether an object says itself which commit of the application it
+// runs. Flux has that from an annotation.
+func ownCommit(d model.Event) bool {
+	return d.Source == model.SourceFlux && d.Ref != "" && strings.Contains(d.Payload, `"commit":"`+d.Ref+`"`)
 }
 
 // chart is the version of the chart that a Flux HelmRelease was deployed with, ""
@@ -134,13 +140,22 @@ func otherChart(a, b model.Event) bool {
 }
 
 // commitUnknown reports whether a deploy names a chart, but not what its values are.
-func commitUnknown(d model.Event) bool { return chart(d) != "" && !manifestsOnly(d) }
+func commitUnknown(d model.Event) bool { return chart(d) != "" && d.Ref == "" }
 
 // tag is the image tag a deploy runs, "" when it can't be told.
-func (i *images) tag(d model.Event) string { return i.of(d).tag }
+func (i *images) tag(d model.Event) string {
+	if ownCommit(d) {
+		return short(d.Ref) // which tells the image as well as its tag does
+	}
+	return i.of(d).tag
+}
 
-// appSha is the app commit that is in the name of a deploy's image, or of its chart.
+// appSha is the app commit that a deploy names itself, or that is in the name of its
+// image or chart.
 func (i *images) appSha(tags *normalize.TagResolver, d model.Event) string {
+	if ownCommit(d) {
+		return d.Ref
+	}
 	return cmp.Or(tags.Resolve(i.tag(d)), tags.Resolve(d.Artifact))
 }
 

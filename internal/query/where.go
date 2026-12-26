@@ -25,6 +25,7 @@ type WhereEnv struct {
 	Intent  *model.Event `json:"intent,omitempty"`  // merge/push that targeted this env
 	Applied *model.Event `json:"applied,omitempty"` // latest deploy carrying the change
 	LagMS   *int64       `json:"lag_ms,omitempty"`  // applied.ts - intent.ts
+	Removed *model.Event `json:"removed,omitempty"` // what ended all of its deploys
 	Unknown []string     `json:"unknown,omitempty"` // explicit gaps, never guessed
 }
 
@@ -44,7 +45,7 @@ type WhereReport struct {
 
 // Where composes a change's journey. input is a git sha (short or full) or
 // an image tag resolvable through tag_patterns.
-func Where(ctx context.Context, st *store.Store, tags *normalize.TagResolver, input string) (*WhereReport, error) {
+func Where(ctx context.Context, st *store.Store, tags *normalize.TagResolver, input string, previews model.Previews) (*WhereReport, error) {
 	// Envs starts non-nil: it is built by conditional appends, and the JSON
 	// contract says array, never null (a sha legitimately reaches no env —
 	// e.g. superseded before any reconcile — and clients index the list).
@@ -154,6 +155,8 @@ func Where(ctx context.Context, st *store.Store, tags *normalize.TagResolver, in
 		we := WhereEnv{Env: env, Applied: &applied}
 		if env == "" {
 			we.Unknown = append(we.Unknown, "deploy has no env — check rules / wtc doctor")
+		} else if we.Removed, err = goneSince(ctx, st, env, ds); err != nil {
+			return nil, err
 		}
 
 		if why := unsure[applied.ID]; why != "" {
@@ -175,7 +178,8 @@ func Where(ctx context.Context, st *store.Store, tags *normalize.TagResolver, in
 		if promotion != nil {
 			intent = promotion
 		}
-		if intent == nil && len(r.Intents) > 0 {
+		preview := previews.Match(env) // deployed before anything is merged
+		if intent == nil && len(r.Intents) > 0 && !preview {
 			intent = &r.Intents[len(r.Intents)-1]
 			we.Unknown = append(we.Unknown, "intent matched by recency, not revision")
 		}
@@ -183,7 +187,7 @@ func Where(ctx context.Context, st *store.Store, tags *normalize.TagResolver, in
 			we.Intent = intent
 			lag := applied.TS.Sub(intent.TS).Milliseconds()
 			we.LagMS = &lag
-		} else {
+		} else if !preview {
 			we.Unknown = append(we.Unknown, "no intent event found (merge/push not ingested or not enriched)")
 		}
 		r.Envs = append(r.Envs, we)
@@ -211,6 +215,42 @@ func Where(ctx context.Context, st *store.Store, tags *normalize.TagResolver, in
 	}
 	r.Notes = append(r.Notes, notes...)
 	return r, nil
+}
+
+// removalsMax bounds how many removals after a deploy are looked at.
+const removalsMax = 500
+
+// goneSince finds the removal that ended the last of an env's deploys, nil if one of them
+// is still there. A service can consist of several objects and run in several clusters.
+func goneSince(ctx context.Context, st *store.Store, env string, deploys []model.Event) (*model.Event, error) {
+	services := set{}
+	for _, d := range deploys {
+		if d.Service == "" {
+			return nil, nil
+		}
+		services.add(d.Service)
+	}
+	removals, _, err := st.ListEvents(ctx, store.Filter{
+		Envs: []string{env}, Services: services.sorted(), Kinds: []string{string(model.KindRemoval)},
+		Since: deploys[0].TS, Limit: removalsMax,
+	})
+	if err != nil {
+		return nil, err
+	}
+	slices.Reverse(removals) // oldest first
+	var last *model.Event
+	for _, d := range deploys {
+		i := slices.IndexFunc(removals, func(r model.Event) bool {
+			return r.Status == model.StatusSucceeded && store.Removed(r, d)
+		})
+		if i < 0 {
+			return nil, nil
+		}
+		if last == nil || removals[i].TS.After(last.TS) {
+			last = &removals[i]
+		}
+	}
+	return last, nil
 }
 
 // changedNothing says which of the other environments the commit was applied to, and

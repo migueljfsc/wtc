@@ -254,7 +254,7 @@ type FacetLink struct {
 }
 
 // MaxFacetValues caps each dimension so a high-cardinality column (many
-// actors/ephemeral envs) can't return an unbounded list.
+// actors/previews) can't return an unbounded list.
 const MaxFacetValues = 500
 
 // maxFacetLinks caps the combinations the same way.
@@ -262,7 +262,8 @@ const maxFacetLinks = 5000
 
 // Facets returns the sorted distinct non-empty source/env/cluster/service/repo/owner/actor values.
 // One pass over the events finds them all; each on its own would take one as well.
-func (s *Store) Facets(ctx context.Context) (*Facets, error) {
+// Previews are the last envs, so that they can't push out the others.
+func (s *Store) Facets(ctx context.Context, previews model.Previews) (*Facets, error) {
 	rows, err := s.readDB.QueryContext(ctx,
 		`SELECT DISTINCT source, env, cluster, service, repo, owner, actor, coalesce(places, '') FROM events`)
 	if err != nil {
@@ -304,6 +305,10 @@ func (s *Store) Facets(ctx context.Context) (*Facets, error) {
 		delete(seen[i], "")
 		out := slices.AppendSeq([]string{}, maps.Keys(seen[i])) // [] in JSON, never null
 		slices.Sort(out)
+		if i == 1 {
+			preview := slices.DeleteFunc(slices.Clone(out), func(env string) bool { return !previews.Match(env) })
+			out = append(slices.DeleteFunc(out, previews.Match), preview...)
+		}
 		return out[:min(len(out), MaxFacetValues)]
 	}
 	f := &Facets{

@@ -79,6 +79,9 @@ func newConfigCmd(flags *clientFlags) *cobra.Command {
 			if len(r.EnvOrder) > 0 {
 				_, _ = fmt.Fprintf(out, "env order      %s\n", strings.Join(r.EnvOrder, ", "))
 			}
+			if len(r.PreviewEnvs) > 0 {
+				_, _ = fmt.Fprintf(out, "previews       %s\n", strings.Join(r.PreviewEnvs, ", "))
+			}
 			if r.Digest.Enabled {
 				_, _ = fmt.Fprintf(out, "digest         every %s (window %s) → slack %s\n",
 					r.Digest.Interval, r.Digest.Window, r.Digest.SlackWebhook)
@@ -86,8 +89,8 @@ func newConfigCmd(flags *clientFlags) *cobra.Command {
 				_, _ = fmt.Fprintln(out, "digest         off")
 			}
 			if r.Retention.Enabled {
-				_, _ = fmt.Fprintf(out, "retention      keep %s · ephemeral %q keep %s · every %s\n",
-					r.Retention.Keep, r.Retention.EphemeralEnvPattern, r.Retention.EphemeralKeep, r.Retention.Interval)
+				_, _ = fmt.Fprintf(out, "retention      keep %s · previews %s · every %s\n",
+					r.Retention.Keep, r.Retention.PreviewKeep, r.Retention.Interval)
 			} else {
 				_, _ = fmt.Fprintln(out, "retention      off (nothing is pruned)")
 			}

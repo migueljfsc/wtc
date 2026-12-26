@@ -11,6 +11,8 @@ import (
 	"text/template"
 
 	"gopkg.in/yaml.v3"
+
+	"github.com/migueljfsc/wtc/internal/normalize"
 )
 
 // reporters are the kinds of objects that say what they change, in the order that an
@@ -104,6 +106,22 @@ func reportersOf(objects []clusterObject) []Reporter {
 		return cmp.Or(cmp.Compare(slices.Index(reporters, a.Kind), slices.Index(reporters, b.Kind)), cmp.Compare(a.Namespace, b.Namespace))
 	})
 	return out
+}
+
+// Skip leaves out the namespaces that one of the globs matches. Whatever creates and
+// deletes a namespace, such as one for a preview, has to do so with its Alert, too.
+func (u *InUse) Skip(namespaces []string) error {
+	for _, glob := range namespaces {
+		re, err := normalize.CompileGlob(glob)
+		if err != nil {
+			return err
+		}
+		u.objects = slices.DeleteFunc(u.objects, func(o clusterObject) bool { return re.MatchString(o.Metadata.Namespace) })
+	}
+	if len(u.objects) == 0 {
+		return errors.New("no Flux objects are left without the namespaces to skip")
+	}
+	return nil
 }
 
 // NotCovered lists the objects that no Alert for the provider tells wtc about.

@@ -25,7 +25,7 @@ func TestRemovedServiceRunsNowhere(t *testing.T) {
 	if err != nil || len(diff.Rows) != 1 || diff.Rows[0].OnlyIn != "staging" {
 		t.Errorf("diff: %+v, %v", diff, err)
 	}
-	grid, err := VersionMatrix(t.Context(), h.st, []string{"staging", "prod"}, time.Time{}, store.AggScope{}, "")
+	grid, err := VersionMatrix(t.Context(), h.st, []string{"staging", "prod"}, time.Time{}, store.AggScope{}, nil)
 	if err != nil || len(grid.Services) != 1 || len(grid.Services[0].Cells) != 1 {
 		t.Errorf("matrix: %+v, %v", grid, err)
 	}
@@ -60,7 +60,7 @@ func TestRemovalFixesNothing(t *testing.T) {
 		t.Errorf("worked later: %+v, %v", r, err)
 	}
 
-	dora, err := DORA(t.Context(), h.st, resolver(t), pnow.Add(-24*time.Hour), pnow, 0, store.AggScope{})
+	dora, err := DORA(t.Context(), h.st, resolver(t), pnow.Add(-24*time.Hour), pnow, 0, store.AggScope{}, nil)
 	if err != nil || dora.Overall.Deploys != 1 {
 		t.Errorf("deployments: %+v, %v", dora, err)
 	}
@@ -109,7 +109,7 @@ func TestHandoffCountsRemovals(t *testing.T) {
 	h := newHistory(t)
 	h.deploy("api", "prod", "aaaaaaa", 3)
 	h.remove("api", "prod", 2)
-	r, err := Handoff(t.Context(), h.st, pnow.Add(-24*time.Hour))
+	r, err := Handoff(t.Context(), h.st, pnow.Add(-24*time.Hour), nil)
 	if err != nil || r.Removals != 1 || r.DeploysByEnv["prod"].Total != 1 {
 		t.Errorf("%+v, %v", r, err)
 	}

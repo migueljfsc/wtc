@@ -132,7 +132,7 @@ func TestPendingOfOneChart(t *testing.T) {
 func TestWhereInOneChart(t *testing.T) {
 	envs := func(o overlays, ref string) (string, []string) {
 		t.Helper()
-		r, err := Where(t.Context(), o.st, resolver(t), ref)
+		r, err := Where(t.Context(), o.st, resolver(t), ref, model.DefaultPreviews)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -234,7 +234,7 @@ func TestDORAOfOneChart(t *testing.T) {
 			for _, s := range c.steps {
 				o.deploy("api", "prod", "x", s.at, chartAt(s.chart, s.sha), func(e *model.Event) { e.Status = s.status })
 			}
-			r, err := DORA(t.Context(), o.st, resolver(t), pnow.Add(-5*time.Hour), pnow, 0, store.AggScope{})
+			r, err := DORA(t.Context(), o.st, resolver(t), pnow.Add(-5*time.Hour), pnow, 0, store.AggScope{}, nil)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -246,7 +246,7 @@ func TestDORAOfOneChart(t *testing.T) {
 }
 
 func TestMatrixOfOneChart(t *testing.T) {
-	m, err := VersionMatrix(t.Context(), oneChart(t, true).st, []string{"staging", "prod"}, time.Time{}, store.AggScope{}, "")
+	m, err := VersionMatrix(t.Context(), oneChart(t, true).st, []string{"staging", "prod"}, time.Time{}, store.AggScope{}, nil)
 	if err != nil {
 		t.Fatal(err)
 	}

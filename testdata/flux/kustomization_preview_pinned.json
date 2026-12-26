@@ -1,0 +1,32 @@
+{
+  "involvedObject": {
+    "kind": "Kustomization",
+    "namespace": "app-preview",
+    "name": "site-21",
+    "uid": "6842637d-5dce-4cf3-b552-0e5ce1bc7902",
+    "apiVersion": "kustomize.toolkit.fluxcd.io/v1",
+    "resourceVersion": "2449"
+  },
+  "relatedObject": {
+    "kind": "GitRepository",
+    "namespace": "app-preview",
+    "name": "site-21",
+    "uid": "970195d6-5ce5-4edd-b643-8c960032a689",
+    "apiVersion": "source.toolkit.fluxcd.io/v1",
+    "resourceVersion": "2460"
+  },
+  "severity": "info",
+  "timestamp": "2026-12-26T17:58:00Z",
+  "message": "Service/site-21/podinfo created\nDeployment/site-21/podinfo created\nHorizontalPodAutoscaler/site-21/podinfo created",
+  "reason": "Progressing",
+  "action": "Apply",
+  "metadata": {
+    "branch": "footer",
+    "change_request": "21",
+    "cluster": "dev",
+    "commit": "fb3b01be30a3f353b221365cd3b4f9484a0885ea",
+    "revision": "sha1:fb3b01be30a3f353b221365cd3b4f9484a0885ea"
+  },
+  "reportingController": "kustomize-controller",
+  "reportingInstance": "kustomize-controller-7dd8f89fb4-fqhwh"
+}

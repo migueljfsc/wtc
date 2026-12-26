@@ -29,8 +29,8 @@ type MatrixCell struct {
 }
 
 // VersionMatrix returns what every service runs in each environment.
-func VersionMatrix(ctx context.Context, st *store.Store, envs []string, asOf time.Time, scope store.AggScope, ephemeral string) (*Matrix, error) {
-	grid, err := st.Matrix(ctx, envs, asOf, scope, ephemeral)
+func VersionMatrix(ctx context.Context, st *store.Store, envs []string, asOf time.Time, scope store.AggScope, previews model.Previews) (*Matrix, error) {
+	grid, err := st.Matrix(ctx, envs, asOf, scope, previews)
 	if err != nil {
 		return nil, err
 	}

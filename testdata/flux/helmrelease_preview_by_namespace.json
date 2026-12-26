@@ -1,0 +1,30 @@
+{
+  "involvedObject": {
+    "kind": "HelmRelease",
+    "namespace": "feat-12-cart",
+    "name": "web",
+    "uid": "6911e753-c0fd-40c5-a9b2-ae967031f3a9",
+    "apiVersion": "helm.toolkit.fluxcd.io/v2",
+    "resourceVersion": "1302"
+  },
+  "relatedObject": {
+    "kind": "HelmChart",
+    "namespace": "flux-system",
+    "name": "feat-12-cart-web",
+    "uid": "9283fdd3-4a2d-4857-a39c-8b4e7bbab94f",
+    "apiVersion": "source.toolkit.fluxcd.io/v1",
+    "resourceVersion": "1377"
+  },
+  "severity": "info",
+  "timestamp": "2026-12-26T17:53:24Z",
+  "message": "Helm install succeeded for release feat-12-cart/web.v1 with chart podinfo@6.9.0",
+  "reason": "InstallSucceeded",
+  "action": "HelmInstall",
+  "metadata": {
+    "app-version": "6.9.0",
+    "cluster": "dev",
+    "revision": "6.9.0"
+  },
+  "reportingController": "helm-controller",
+  "reportingInstance": "helm-controller-65b6868577-h9ksg"
+}

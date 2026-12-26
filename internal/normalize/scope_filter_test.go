@@ -111,3 +111,13 @@ func TestScopeFilterCompileErrors(t *testing.T) {
 		})
 	}
 }
+
+func TestScopeWithoutPreviews(t *testing.T) {
+	cs, err := ScopeFilter{Deny: []ScopeMatch{{ChangeRequest: "*"}}}.Compile()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if cs.Permit(Facts{Source: "flux", ChangeRequest: "12"}) || !cs.Permit(Facts{Source: "flux", ObjectName: "shop"}) {
+		t.Error("a denied preview is let in, or something else isn't")
+	}
+}

@@ -32,11 +32,13 @@ type ScopeMatch struct {
 	ObjectKind string `yaml:"object_kind" json:"object_kind,omitempty"` // e.g. Kustomization, HelmRelease, Application
 	Cluster    string `yaml:"cluster" json:"cluster,omitempty"`         // Flux eventMetadata / Argo template label
 	Project    string `yaml:"project" json:"project,omitempty"`         // ArgoCD only
+	// ChangeRequest is the pull request of a preview; "*" matches all previews. Flux only.
+	ChangeRequest string `yaml:"change_request" json:"change_request,omitempty"`
 }
 
 func (m ScopeMatch) isEmpty() bool {
 	return m.Namespace == "" && m.ObjectName == "" && m.ObjectKind == "" &&
-		m.Cluster == "" && m.Project == ""
+		m.Cluster == "" && m.Project == "" && m.ChangeRequest == ""
 }
 
 // ScopeFilter is a source's allow/deny scope as configured. The zero value
@@ -50,7 +52,7 @@ type ScopeFilter struct {
 func (f ScopeFilter) IsZero() bool { return len(f.Allow) == 0 && len(f.Deny) == 0 }
 
 type compiledMatch struct {
-	namespace, objectName, objectKind, cluster, project *regexp.Regexp
+	namespace, objectName, objectKind, cluster, project, preview *regexp.Regexp
 }
 
 // CompiledScope is a ScopeFilter with every glob compiled. Build via
@@ -75,6 +77,7 @@ func compileMatch(m ScopeMatch) (compiledMatch, error) {
 	set(&c.objectKind, m.ObjectKind)
 	set(&c.cluster, m.Cluster)
 	set(&c.project, m.Project)
+	set(&c.preview, m.ChangeRequest)
 	return c, err
 }
 
@@ -125,6 +128,9 @@ func (c compiledMatch) matches(f Facts) bool {
 		return false
 	}
 	if c.project != nil && !c.project.MatchString(f.Project) {
+		return false
+	}
+	if c.preview != nil && (f.ChangeRequest == "" || !c.preview.MatchString(f.ChangeRequest)) {
 		return false
 	}
 	return true

@@ -70,11 +70,14 @@ func (a *doraAccum) metrics() DORAMetrics {
 // known. It counts as a failure if it failed or broke within window, or if an alert or
 // rollback followed it in the same env within window; an alert counts from when
 // it began, not from when it resolved. MTTR averages the
-// firing→resolved duration of resolved alerts. window <= 0 uses the default.
-func DORA(ctx context.Context, st *store.Store, tags *normalize.TagResolver, since, until time.Time, window time.Duration, scope store.AggScope) (*DORAReport, error) {
+// firing→resolved duration of resolved alerts. window <= 0 uses the default. Previews
+// don't count unless the scope names them.
+func DORA(ctx context.Context, st *store.Store, tags *normalize.TagResolver, since, until time.Time, window time.Duration, scope store.AggScope, previews model.Previews) (*DORAReport, error) {
 	if window <= 0 {
 		window = DefaultDORAWindow
 	}
+	// Work in progress says nothing about how well changes ship.
+	preview := func(e model.Event) bool { return previews.Match(e.Env) && !slices.Contains(scope.Envs, e.Env) }
 	evs, err := st.EventsInWindow(ctx, since, until, []model.Kind{
 		model.KindDeploy, model.KindAlert, model.KindRollback, // change failures, time to restore
 		model.KindBuild, model.KindMerge, model.KindPush, // lead time
@@ -82,6 +85,8 @@ func DORA(ctx context.Context, st *store.Store, tags *normalize.TagResolver, sin
 	if err != nil {
 		return nil, err
 	}
+
+	evs = slices.DeleteFunc(evs, preview)
 
 	// An alert that began in the period but resolved after it is stored under its
 	// end time. It still marks the deploy before it as failed.
@@ -123,7 +128,7 @@ func DORA(ctx context.Context, st *store.Store, tags *normalize.TagResolver, sin
 	}
 
 	for _, e := range later {
-		if began := e.Began(); !began.After(until) && scope.Match(e.Env, e.Cluster, e.Service, e.Owner) {
+		if began := e.Began(); !began.After(until) && !preview(e) && scope.Match(e.Env, e.Cluster, e.Service, e.Owner) {
 			signals = append(signals, signal{began, e.Env})
 		}
 	}
@@ -232,7 +237,7 @@ type run struct {
 // isNew takes the succeeded and failed deploys oldest first, and reports whether one
 // is a deployment.
 func (v *versions) isNew(d model.Event, window time.Duration) bool {
-	if !manifestsOnly(d) {
+	if !manifestsOnly(d) && !ownCommit(d) {
 		return true
 	}
 	key := target{d.Env, d.Cluster, d.Service}
@@ -263,7 +268,7 @@ func (v *versions) isNew(d model.Event, window time.Duration) bool {
 func versionsBefore(ctx context.Context, st *store.Store, evs []model.Event, since, until time.Time) (*versions, *images, error) {
 	envs := set{}
 	for _, e := range evs {
-		if e.Kind == model.KindDeploy && manifestsOnly(e) {
+		if e.Kind == model.KindDeploy && (manifestsOnly(e) || ownCommit(e)) {
 			envs.add(e.Env)
 		}
 	}

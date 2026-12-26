@@ -19,7 +19,7 @@ func leadGroup(groups []LeadTimeGroup, env string) *LeadTimeGroup {
 
 func leadTimes(t *testing.T, st *store.Store, scope store.AggScope) []LeadTimeGroup {
 	t.Helper()
-	r, err := DORA(context.Background(), st, resolver(t), t0.Add(-time.Hour), t0.Add(4*time.Hour), 0, scope)
+	r, err := DORA(context.Background(), st, resolver(t), t0.Add(-time.Hour), t0.Add(4*time.Hour), 0, scope, nil)
 	if err != nil {
 		t.Fatal(err)
 	}

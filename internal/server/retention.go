@@ -5,6 +5,7 @@ import (
 	"log/slog"
 	"time"
 
+	"github.com/migueljfsc/wtc/internal/model"
 	"github.com/migueljfsc/wtc/internal/store"
 )
 
@@ -12,17 +13,17 @@ import (
 // interval. Simple ticker like DigestScheduler — a low-traffic self-hosted
 // tool needs no calendar scheduling.
 type RetentionScheduler struct {
-	store            *store.Store
-	keep             time.Duration
-	ephemeralKeep    time.Duration
-	ephemeralPattern string
-	interval         time.Duration
-	log              *slog.Logger
+	store       *store.Store
+	keep        time.Duration
+	previewKeep time.Duration
+	previews    model.Previews
+	interval    time.Duration
+	log         *slog.Logger
 }
 
 // NewRetentionScheduler returns nil (disabled) unless keep is positive.
 // The other settings come with their defaults filled in (config.Retention).
-func NewRetentionScheduler(st *store.Store, keep, ephemeralKeep, interval time.Duration, ephemeralPattern string, log *slog.Logger) *RetentionScheduler {
+func NewRetentionScheduler(st *store.Store, keep, previewKeep, interval time.Duration, previews model.Previews, log *slog.Logger) *RetentionScheduler {
 	if keep <= 0 {
 		return nil
 	}
@@ -30,12 +31,12 @@ func NewRetentionScheduler(st *store.Store, keep, ephemeralKeep, interval time.D
 		log = slog.Default()
 	}
 	return &RetentionScheduler{
-		store:            st,
-		keep:             keep,
-		ephemeralKeep:    ephemeralKeep,
-		ephemeralPattern: ephemeralPattern,
-		interval:         interval,
-		log:              log,
+		store:       st,
+		keep:        keep,
+		previewKeep: previewKeep,
+		previews:    previews,
+		interval:    interval,
+		log:         log,
 	}
 }
 
@@ -44,8 +45,8 @@ func NewRetentionScheduler(st *store.Store, keep, ephemeralKeep, interval time.D
 // cancelled.
 func (r *RetentionScheduler) Run(ctx context.Context) {
 	r.log.Info("retention scheduler started",
-		"keep", r.keep, "ephemeral_keep", r.ephemeralKeep,
-		"ephemeral_pattern", r.ephemeralPattern, "interval", r.interval)
+		"keep", r.keep, "preview_keep", r.previewKeep,
+		"previews", r.previews, "interval", r.interval)
 	r.prune(ctx)
 	ticker := time.NewTicker(r.interval)
 	defer ticker.Stop()
@@ -60,13 +61,13 @@ func (r *RetentionScheduler) Run(ctx context.Context) {
 }
 
 func (r *RetentionScheduler) prune(ctx context.Context) {
-	res, err := r.store.Retain(ctx, time.Now(), r.keep, r.ephemeralKeep, r.ephemeralPattern)
+	res, err := r.store.Retain(ctx, time.Now(), r.keep, r.previewKeep, r.previews)
 	if err != nil {
 		r.log.Error("retention: prune", "error", err)
 		return
 	}
-	if res.DeletedNormal > 0 || res.DeletedEphemeral > 0 {
+	if res.DeletedNormal > 0 || res.DeletedPreviews > 0 {
 		r.log.Info("retention: pruned",
-			"normal", res.DeletedNormal, "ephemeral", res.DeletedEphemeral)
+			"normal", res.DeletedNormal, "previews", res.DeletedPreviews)
 	}
 }

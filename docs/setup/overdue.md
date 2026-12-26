@@ -62,7 +62,7 @@ rounds, and at least 15 minutes.
 
 Not listed:
 
-- preview environments (`retention.ephemeral_env_pattern`)
+- [previews](previews.md) of pull requests
 - anything a newer version has overtaken
 - failures, which did happen and show elsewhere
 - alertmanager and hand-recorded changes going quiet

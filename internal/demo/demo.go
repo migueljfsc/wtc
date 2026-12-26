@@ -154,7 +154,7 @@ func Events(now time.Time, days int, run string) ([]generic.Request, string) {
 	stuck := fakeSHA(run, "web", days-1)
 	reqs = append(reqs, promotion(run, "web", "prod", stuck, 431, now.Add(-2*time.Hour), "carol"))
 
-	// Two ephemeral PR environments in the last couple of days.
+	// Two previews of pull requests in the last couple of days.
 	reqs = append(reqs,
 		deploy(run, "api", "pr-501", fakeSHA(run, "api-pr", 501), fakeSHA(run, "api-pr", 501)[:7],
 			"ghcr.io/acme/api:pr-501", now.Add(-30*time.Hour), "alice"),
@@ -353,7 +353,7 @@ func request(run, tag, svc string, ts time.Time, r generic.Request) generic.Requ
 	return r
 }
 
-// clusterOf maps env → cluster (cluster-per-env; ephemeral pr-* land on dev).
+// clusterOf maps env → cluster (cluster-per-env; previews land on dev).
 func clusterOf(env string) string {
 	switch env {
 	case "dev", "staging", "prod":

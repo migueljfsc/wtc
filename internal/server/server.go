@@ -15,6 +15,7 @@ import (
 	"github.com/migueljfsc/wtc/internal/ingest/mapping"
 	"github.com/migueljfsc/wtc/internal/ingest/poll"
 	"github.com/migueljfsc/wtc/internal/metrics"
+	"github.com/migueljfsc/wtc/internal/model"
 	"github.com/migueljfsc/wtc/internal/normalize"
 	"github.com/migueljfsc/wtc/internal/query"
 	"github.com/migueljfsc/wtc/internal/store"
@@ -63,9 +64,9 @@ type Options struct {
 	Engine *normalize.EngineHolder
 	// Tags resolves image tags to shas for /api/where; nil means defaults.
 	Tags *normalize.TagResolverHolder
-	// EphemeralEnvs is the glob of the envs left out of the env matrix unless
-	// asked for by name.
-	EphemeralEnvs string
+	// Previews are the envs that aren't meant to last. What looks at the state of
+	// things leaves them out unless they are asked for by name.
+	Previews model.Previews
 	// CaptureDir, when non-empty, dumps every raw ingest body to disk.
 	CaptureDir string
 	// CORSAllowedOrigins enables cross-origin access from the portal SPA. Empty
@@ -122,7 +123,7 @@ type Server struct {
 	mapErrs            *sourceErrors // templates of mapping webhooks that failed
 	refused            *sourceErrors // deliveries turned away
 	incomplete         *sourceErrors // deliveries stored without something they should have
-	ephemeralEnvs      string
+	previews           model.Previews
 	captureDir         string
 	corsOrigins        []string
 	log                *slog.Logger
@@ -191,7 +192,7 @@ func New(st *store.Store, opts Options, log *slog.Logger) *Server {
 		mapErrs:            newSourceErrors(),
 		refused:            newSourceErrors(),
 		incomplete:         newSourceErrors(),
-		ephemeralEnvs:      opts.EphemeralEnvs,
+		previews:           opts.Previews,
 		captureDir:         opts.CaptureDir,
 		corsOrigins:        opts.CORSAllowedOrigins,
 		fileRules:          opts.Rules,

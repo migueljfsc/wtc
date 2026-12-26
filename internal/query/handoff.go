@@ -17,6 +17,7 @@ import (
 type HandoffReport struct {
 	Since        time.Time           `json:"since"`
 	DeploysByEnv map[string]EnvStats `json:"deploys_by_env"`
+	Previews     EnvStats            `json:"previews"`           // deploys to all previews, which count nowhere else
 	Failures     []model.Event       `json:"failures,omitempty"` // failed deploys in window
 	InfraChanges int                 `json:"infra_changes"`
 	Rollbacks    int                 `json:"rollbacks"`
@@ -32,6 +33,13 @@ type EnvStats struct {
 	Failed int `json:"failed"`
 }
 
+func (s *EnvStats) add(deploy model.Event) {
+	s.Total++
+	if deploy.Status == model.StatusFailed {
+		s.Failed++
+	}
+}
+
 // ActorCount is one leaderboard entry.
 type ActorCount struct {
 	Actor string `json:"actor"`
@@ -42,7 +50,7 @@ type ActorCount struct {
 const handoffTopActors = 5
 
 // Handoff aggregates the window's activity.
-func Handoff(ctx context.Context, st *store.Store, since time.Time) (*HandoffReport, error) {
+func Handoff(ctx context.Context, st *store.Store, since time.Time, previews model.Previews) (*HandoffReport, error) {
 	all, err := st.EventsInWindow(ctx, since, time.Time{}, nil)
 	if err != nil {
 		return nil, err
@@ -57,12 +65,17 @@ func Handoff(ctx context.Context, st *store.Store, since time.Time) (*HandoffRep
 		if ev.Env == "" && !slices.Contains(model.NoEnvKinds, ev.Kind) {
 			r.Unmapped++
 		}
+		if previews.Match(ev.Env) {
+			if ev.Kind == model.KindDeploy {
+				r.Previews.add(ev)
+			}
+			continue
+		}
 		switch ev.Kind {
 		case model.KindDeploy:
 			s := r.DeploysByEnv[ev.Env]
-			s.Total++
+			s.add(ev)
 			if ev.Status == model.StatusFailed {
-				s.Failed++
 				r.Failures = append(r.Failures, ev)
 			}
 			r.DeploysByEnv[ev.Env] = s
@@ -114,6 +127,9 @@ func (r *HandoffReport) SlackText() string {
 		}
 		fmt.Fprintf(&b, "• *%s*: %d deploys, %d failed%s\n", name, s.Total, s.Failed, warn)
 	}
+	if r.Previews.Total > 0 {
+		fmt.Fprintf(&b, "_%d deploys to previews, %d failed_\n", r.Previews.Total, r.Previews.Failed)
+	}
 	if len(r.Failures) > 0 {
 		b.WriteString("\n*Failures*\n")
 		for _, ev := range r.Failures {
@@ -154,6 +170,9 @@ func (r *HandoffReport) Markdown() string {
 			name = "(unmapped)"
 		}
 		fmt.Fprintf(&b, "- **%s**: %d deploys, %d failed\n", name, s.Total, s.Failed)
+	}
+	if r.Previews.Total > 0 {
+		fmt.Fprintf(&b, "\n%d deploys to previews, %d failed\n", r.Previews.Total, r.Previews.Failed)
 	}
 	if len(r.Failures) > 0 {
 		fmt.Fprintf(&b, "\n### Failures\n\n")

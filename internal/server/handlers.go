@@ -79,7 +79,7 @@ func (s *Server) queryFailed(w http.ResponseWriter, what string, err error) {
 }
 
 func (s *Server) handleWhere(w http.ResponseWriter, r *http.Request) {
-	report, err := query.Where(r.Context(), s.store, s.tags.Load(), r.PathValue("ref"))
+	report, err := query.Where(r.Context(), s.store, s.tags.Load(), r.PathValue("ref"), s.previews)
 	if err != nil { // an unresolvable ref is an empty journey, not an error
 		s.queryFailed(w, "where", err)
 		return
@@ -111,7 +111,7 @@ func (s *Server) handleHandoff(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	report, err := query.Handoff(r.Context(), s.store, since)
+	report, err := query.Handoff(r.Context(), s.store, since, s.previews)
 	if err != nil {
 		s.queryFailed(w, "handoff", err)
 		return
@@ -130,7 +130,7 @@ func (s *Server) handleDORA(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	report, err := query.DORA(r.Context(), s.store, s.tags.Load(), since, until, window, scopeFrom(r))
+	report, err := query.DORA(r.Context(), s.store, s.tags.Load(), since, until, window, scopeFrom(r), s.previews)
 	if err != nil {
 		s.queryFailed(w, "dora", err)
 		return
@@ -297,6 +297,10 @@ func (s *Server) handleDoctor(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if report.Unheard, err = s.unheard(r.Context(), now); err != nil {
+		s.queryFailed(w, "doctor", err)
+		return
+	}
+	if report.Conflicts, err = s.store.Conflicts(r.Context(), now.Add(-unheardWindow)); err != nil {
 		s.queryFailed(w, "doctor", err)
 		return
 	}

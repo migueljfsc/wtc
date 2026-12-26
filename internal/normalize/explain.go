@@ -84,7 +84,7 @@ func FieldValue(ev *model.Event, field string) string {
 type FieldTrace struct {
 	Field     string `json:"field"`
 	Value     string `json:"value,omitempty"`
-	Origin    string `json:"origin"` // "rule" | "file" | "normalizer" | "unmatched"
+	Origin    string `json:"origin"` // "rule" | "file" | "change_request" | "normalizer" | "unmatched"
 	RuleIndex *int   `json:"rule_index,omitempty"`
 	RuleMatch string `json:"rule_match,omitempty"` // compact match spec of the winning rule
 }
@@ -92,7 +92,7 @@ type FieldTrace struct {
 // Explain replays the rules over a recorded facts+preset pair and reports,
 // per field, which rule set it (index + match spec), that the normalizer had
 // pre-filled it (rules never ran for it), that a changed file names it (see
-// image_patterns), or that nothing matched. It runs
+// image_patterns), that the env is the one of a preview, or that nothing matched. It runs
 // the engine's CURRENT rules — "what would happen now" — which may differ
 // from the ingest-time outcome after a rules edit; callers compare against
 // the stored row to surface that.
@@ -106,28 +106,15 @@ func (e *Engine) Explain(f Facts, preset map[string]string) ([]FieldTrace, error
 	for _, field := range takeNamed(shadow, f) {
 		byField[field] = FieldTrace{Field: field, Value: FieldValue(shadow, field), Origin: "file"}
 	}
-	for i := range e.rules {
-		r := &e.rules[i]
-		if !r.matches(f) {
-			continue
+	err := e.infer(shadow, f, func(field string, rule int) {
+		t := FieldTrace{Field: field, Value: FieldValue(shadow, field), Origin: "change_request"}
+		if rule != byChangeRequest {
+			t.Origin, t.RuleIndex, t.RuleMatch = "rule", &rule, renderMatch(e.rules[rule].match)
 		}
-		for field, tmpl := range r.set {
-			if !fieldEmpty(shadow, field) {
-				continue // first-writer-wins, as in Apply
-			}
-			var b strings.Builder
-			if err := tmpl.Execute(&b, f); err != nil {
-				return nil, fmt.Errorf("rule %d set %s: %w", i, field, err)
-			}
-			setField(shadow, field, b.String())
-			if b.String() != "" {
-				idx := i
-				byField[field] = FieldTrace{
-					Field: field, Value: b.String(), Origin: "rule",
-					RuleIndex: &idx, RuleMatch: renderMatch(r.match),
-				}
-			}
-		}
+		byField[field] = t
+	})
+	if err != nil {
+		return nil, err
 	}
 
 	out := make([]FieldTrace, 0, len(ruleFields))
@@ -168,6 +155,7 @@ func renderMatch(m RuleMatch) string {
 	add("object_kind", m.ObjectKind)
 	add("object_name", m.ObjectName)
 	add("namespace", m.Namespace)
+	add("change_request", m.ChangeRequest)
 	if len(m.Paths) > 0 {
 		parts = append(parts, "paths=["+strings.Join(m.Paths, ", ")+"]")
 	}

@@ -21,9 +21,31 @@ Notable changes to wtc. Format loosely follows [Keep a Changelog](https://keepac
 - The board calls a change that has no pull request by its commit message, not by its build
   or deploy.
 - New commits in a GitRepository or another Flux source are no deploys.
+- **Previews of pull requests don't count as deploys to a lasting environment.** Flux
+  previews with the usual annotations get an environment `pr-<number>`, their commit,
+  author and link, without any rule. DORA leaves previews out, and `wtc handoff` and the
+  Slack digest sum them up in one line. See `docs/setup/previews.md`.
+- **`preview_envs` replaces `retention.ephemeral_env_pattern`.** It is a list and also knows
+  `mr-*`, `preview-*` and `review-*` by default. `retention.ephemeral_keep` is now
+  `preview_keep`.
+
+### Fixed
+
+- Flux objects whose source is pinned to a commit have that commit, and `wtc where` finds
+  them.
+- With more than 500 previews, `prod` and `staging` no longer vanish from the portal's
+  lists of environments.
 
 ### Added
 
+- **`wtc doctor` and the portal name services that run in several namespaces** and overwrite
+  each other in one environment.
+- **`wtc where` and the portal say when a deploy was removed again.**
+- The annotation `event.toolkit.fluxcd.io/commit` on a HelmRelease or Kustomization tells
+  wtc which commit of the application it runs, in `where`, `diff`, `pending`, `overdue`
+  and DORA.
+- Rules and `sources.flux.scope` can match `change_request`, and `wtc init flux` has
+  `--skip-namespace`.
 - **`wtc init flux` writes the Flux Alert for all namespaces** that have Flux objects,
   from what `kubectl get ks,hr -A -o json` prints. Flux has no wildcard for namespaces, and
   wtc hears nothing of one that isn't listed. `--check` lists what an Alert leaves out.

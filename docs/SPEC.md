@@ -166,10 +166,11 @@ rules:                                   # ordered; see §3
 
 env_order: [dev, staging, prod]          # optional promotion order for the portal; the last one is where changes head
 
+preview_envs: ["pr-*", "mr-*", "preview-*", "review-*", "review/*"]   # environments of pull requests (default); see setup/previews.md
+
 retention:
   keep: 180d
-  ephemeral_env_pattern: "pr-*"
-  ephemeral_keep: 30d
+  preview_keep: 30d                      # shorter for previews (default = keep)
 
 digest:                                  # optional serve-side Slack digest
   interval: 24h                          # 0/unset disables
@@ -181,10 +182,11 @@ Env expansion `${VAR}` at load. `WTC_SERVER_LISTEN`-style overrides win over fil
 
 ## 3. Normalization rules engine
 
-Runs after each source-specific parser produces a partially-filled Event plus a **fact map** (repo, branch, event, paths[], cluster, object_kind, object_name, namespace, actor, reason…; argocd adds project, dest_server, source_path, env_label — templates render them as `.Project`/`.DestServer`/`.SourcePath`/`.EnvLabel`). `match` keys: source, repo, branch, event, workflow, cluster, object_kind, object_name, namespace, paths.
+Runs after each source-specific parser produces a partially-filled Event plus a **fact map** (repo, branch, event, paths[], cluster, object_kind, object_name, namespace, actor, reason…; argocd adds project, dest_server, source_path, env_label — templates render them as `.Project`/`.DestServer`/`.SourcePath`/`.EnvLabel`). `match` keys: source, repo, branch, event, workflow, cluster, object_kind, object_name, namespace, change_request, paths.
 
 - Rules evaluate **in order**. A rule matches when every `match` key matches its fact (globs `*`/`**` allowed on strings and path lists; `paths` matches if ANY changed path matches ANY pattern).
 - A matching rule sets only fields **not yet set** (first-writer-wins per field). Evaluation continues through all rules (no short-circuit) so later rules can fill remaining fields.
+- A preview says which pull request it is made of (`change_request`; Flux: the annotation `event.toolkit.fluxcd.io/change_request`). The rules that match `change_request` go first for it, and without an env from them it gets `pr-<number>`: it runs in the cluster of an env that lasts, whose rule would take it for one of its deploys.
 - `set` values support minimal Go templates over the fact map: `trimPrefix`, `trimSuffix`, `lower`, `regexReplace`.
 - Truncated path lists (GitHub cap) ⇒ path-based matches are skipped for that event, not treated as non-matching; event lands with `env=""` and is counted by `doctor`.
 - After rules: redaction pass over `title` and `payload`.
@@ -250,7 +252,7 @@ v1 (they bootstrap auth; the RBAC non-goal stands).
 
 ```
 wtc init                        # scaffold wtc.yaml, print wiring checklists
-wtc init flux --cluster C [--address URL] [--check]   # Flux Provider + Alert for all namespaces in `kubectl get ks,hr -A -o json` on stdin
+wtc init flux --cluster C [--address URL] [--skip-namespace G] [--check]   # Flux Provider + Alert for all namespaces in `kubectl get ks,hr -A -o json` on stdin
 wtc serve [--config wtc.yaml]
 wtc log [--env E] [--cluster C] [--service S] [--repo R] [--owner O] [--actor A] [--source S] [--kind K] [--status S]
         [--since 2h] [--until T] [-q text] [--json]
@@ -286,9 +288,9 @@ Composed picture of a change's journey:
 
 1. **BUILD** — events kind=build with `ref = sha` or sha-prefix match, or `artifact/artifacts[]` containing `<ref>`. Image tags resolve to shas through `tag_patterns` (§2), then through what is built in, so `where` accepts either form. Built in is a sha that is a part of the tag by itself, between `-`, `_` or `.`: `sha-abc1234`, `abc1234`, `1.4.2-abc1234`, `102-abc1234`, `main-abc1234-1700000000`, `1.4.2-14-gabc1234`. The last one counts, those with a letter before those without; dates, timestamps and run ids don't.
 2. **INTENT** — merge/push events whose payload references the sha or the image tag produced by step 1 (tag set comes from build-event `artifacts[]`; enrichment in §7 makes this reliable).
-3. **APPLIED** — deploy events per env whose `ref` equals the manifest-repo revision(s) from step 2, or whose `artifact` matches a step-1 tag.
+3. **APPLIED** — deploy events per env whose `ref` equals the manifest-repo revision(s) from step 2, or whose `artifact` matches a step-1 tag. `removed` is the `removal` that ended them, once none of the objects and clusters has the change any more.
 
-Output: staged tree grouped BUILD → per-env (INTENT ts, APPLIED ts/status), with explicit `unknown` markers and intent→applied lag. Accepts an image tag as input (skips step 1). Envs with only a `reconcile` of the commit itself are listed as `unchanged`, or their objects as `still_failing`.
+Output: staged tree grouped BUILD → per-env (INTENT ts, APPLIED ts/status), with explicit `unknown` markers and intent→applied lag. A preview needs no INTENT, since it is deployed before its pull request is merged. Accepts an image tag as input (skips step 1). Envs with only a `reconcile` of the commit itself are listed as `unchanged`, or their objects as `still_failing`.
 
 ### `wtc show <event-id>`
 One event. If it is failed or degraded: the reason, which is `message` in its payload (Flux, Argo CD, `wtc record --reason`, or `details.message` on `/ingest/generic`), else the exit code from `wtc wrap`. For a Flux Kustomization, the objects it changed. For a deploy or rollback with an env and a service, also the newest succeeded one before it (same cluster, if it has one), the changes between the two versions as in `wtc pending`, and for a broken one the first that succeeded after it. API: `GET /api/events/{id}`.
@@ -308,7 +310,7 @@ Computed per request, never stored as events. Four checks over the last 30 days:
 Digest: deploys per env (count, failures list), infra_changes, rollbacks, removals, unmapped-event count (as in `wtc doctor`), top actors, first-seen services, alerts. Markdown to stdout (pipeable to Slack later).
 
 ### `wtc doctor`
-Per source: last event age and 24h counts, including sources that are set up and have sent nothing yet; pollers that fail, since when and why; deliveries refused or incomplete in the last day (wrong key or token, source not configured, unreadable body, outdated Argo CD template) with the latest reason, kept in memory; Flux objects that a Kustomization changed over an hour ago and that never reported (`unheard`: the Alert leaves out their namespace, unless `scope` does); unmapped (`env=""`) counts with 3 sample titles (builds, merges and pushes normally have no env and don't count), events dated more than 10 minutes in the future with the sources that sent them, db size, retention stats. Exit non-zero if any source silent > threshold.
+Per source: last event age and 24h counts, including sources that are set up and have sent nothing yet; pollers that fail, since when and why; deliveries refused or incomplete in the last day (wrong key or token, source not configured, unreadable body, outdated Argo CD template) with the latest reason, kept in memory; Flux objects that a Kustomization changed over an hour ago and that never reported (`unheard`: the Alert leaves out their namespace, unless `scope` does); services that Flux deploys in several namespaces to one env (`conflicts`); unmapped (`env=""`) counts with 3 sample titles (builds, merges and pushes normally have no env and don't count), events dated more than 10 minutes in the future with the sources that sent them, db size, retention stats. Exit non-zero if any source silent > threshold.
 
 ## 7. GitHub API integration (requires `api_token`)
 
@@ -324,7 +326,7 @@ Parity with the GitHub poller on the SCM/CI axis. Every `poll_interval`, for eac
 
 ## 8. Retention
 
-Daily job: delete events older than `keep` (`ephemeral_keep` for envs matching `ephemeral_env_pattern`), then `PRAGMA incremental_vacuum`.
+Daily job: delete events older than `keep` (`preview_keep` for envs matching `preview_envs`), then `PRAGMA incremental_vacuum`.
 
 ## 9. Wiring artifacts to ship in docs/setup/
 

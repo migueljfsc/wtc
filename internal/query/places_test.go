@@ -40,7 +40,7 @@ func (o overlays) applyTo(sha string, hours float64, places ...string) {
 
 func (o overlays) running(t *testing.T) map[string]string {
 	t.Helper()
-	r, err := VersionMatrix(t.Context(), o.st, []string{"staging", "prod"}, time.Time{}, store.AggScope{}, "pr-*")
+	r, err := VersionMatrix(t.Context(), o.st, []string{"staging", "prod"}, time.Time{}, store.AggScope{}, model.Previews{"pr-*"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -121,7 +121,7 @@ func TestWhereOnePullRequestSeveralPlaces(t *testing.T) {
 	o := onePullRequest(t)
 	o.applyTo("aaa1111", 8, "api/staging", "api/prod", "web/staging", "web/prod")
 	for ref, want := range map[string]string{"abc1234": "staging api", "def5678": "prod web"} {
-		r, err := Where(t.Context(), o.st, resolver(t), ref)
+		r, err := Where(t.Context(), o.st, resolver(t), ref, model.DefaultPreviews)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -139,7 +139,7 @@ func TestWhereOnePullRequestSeveralPlaces(t *testing.T) {
 	o.commit("bbb2222", 8.5)
 	o.applyTo("aaa1111", 8.9, "api/staging")
 	o.applyTo("bbb2222", 8, "api/prod")
-	r, err := Where(t.Context(), o.st, resolver(t), "abc1234")
+	r, err := Where(t.Context(), o.st, resolver(t), "abc1234", model.DefaultPreviews)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -221,7 +221,7 @@ func TestWhereTwoTagsInOnePlace(t *testing.T) {
 	o.bump("aaa1111", "shop", "prod", 9, "api/prod/k.yaml=x>sha-abc1234", "web/prod/k.yaml=x>sha-def5678")
 	o.applyTo("aaa1111", 8, "api/prod")
 	for _, ref := range []string{"abc1234", "def5678"} {
-		r, err := Where(t.Context(), o.st, resolver(t), ref)
+		r, err := Where(t.Context(), o.st, resolver(t), ref, model.DefaultPreviews)
 		if err != nil {
 			t.Fatal(err)
 		}

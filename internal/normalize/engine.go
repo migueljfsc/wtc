@@ -26,6 +26,8 @@ type Facts struct {
 	ObjectName string `json:"object_name,omitempty"`
 	Namespace  string `json:"namespace,omitempty"`
 	Reason     string `json:"reason,omitempty"`
+	// ChangeRequest is the number of the pull request that a preview is made of.
+	ChangeRequest string `json:"change_request,omitempty"`
 	// ArgoCD facts. Argo can't emit its own destination cluster identity (its
 	// "cluster" is a server URL, never an env), so cluster above is "" unless an
 	// Argo-per-env install sets a static label in its notification template.
@@ -55,16 +57,18 @@ type EventFacts struct {
 // RuleMatch selects events. Empty fields are unconstrained; strings support
 // * and ** globs; Paths matches when ANY changed path matches ANY pattern.
 type RuleMatch struct {
-	Source     string   `yaml:"source" json:"source,omitempty"`
-	Repo       string   `yaml:"repo" json:"repo,omitempty"`
-	Branch     string   `yaml:"branch" json:"branch,omitempty"`
-	Event      string   `yaml:"event" json:"event,omitempty"`
-	Workflow   string   `yaml:"workflow" json:"workflow,omitempty"`
-	Cluster    string   `yaml:"cluster" json:"cluster,omitempty"`
-	ObjectKind string   `yaml:"object_kind" json:"object_kind,omitempty"`
-	ObjectName string   `yaml:"object_name" json:"object_name,omitempty"`
-	Namespace  string   `yaml:"namespace" json:"namespace,omitempty"`
-	Paths      []string `yaml:"paths" json:"paths,omitempty"`
+	Source     string `yaml:"source" json:"source,omitempty"`
+	Repo       string `yaml:"repo" json:"repo,omitempty"`
+	Branch     string `yaml:"branch" json:"branch,omitempty"`
+	Event      string `yaml:"event" json:"event,omitempty"`
+	Workflow   string `yaml:"workflow" json:"workflow,omitempty"`
+	Cluster    string `yaml:"cluster" json:"cluster,omitempty"`
+	ObjectKind string `yaml:"object_kind" json:"object_kind,omitempty"`
+	ObjectName string `yaml:"object_name" json:"object_name,omitempty"`
+	Namespace  string `yaml:"namespace" json:"namespace,omitempty"`
+	// ChangeRequest makes it a rule for previews, which goes before the others.
+	ChangeRequest string   `yaml:"change_request" json:"change_request,omitempty"`
+	Paths         []string `yaml:"paths" json:"paths,omitempty"`
 }
 
 // RuleSet holds the fields a rule may set. Values are Go templates over the
@@ -88,7 +92,7 @@ type compiledRule struct {
 	match RuleMatch
 	globs struct {
 		source, repo, branch, event, workflow, cluster *regexp.Regexp
-		objectKind, objectName, namespace              *regexp.Regexp
+		objectKind, objectName, namespace, preview     *regexp.Regexp
 		paths                                          []*regexp.Regexp
 	}
 	set map[string]*template.Template // field name → value template
@@ -165,6 +169,7 @@ func NewEngine(rules []Rule, opts ...EngineOption) (*Engine, error) {
 		compile(&c.globs.objectKind, r.Match.ObjectKind)
 		compile(&c.globs.objectName, r.Match.ObjectName)
 		compile(&c.globs.namespace, r.Match.Namespace)
+		compile(&c.globs.preview, r.Match.ChangeRequest)
 		for _, p := range r.Match.Paths {
 			if err != nil {
 				break
@@ -294,9 +299,34 @@ func (e *Engine) setPlaces(ev *model.Event, before model.Event, f Facts) error {
 
 // Infer only runs the rules over ev, filling unset fields.
 func (e *Engine) Infer(ev *model.Event, f Facts) error {
+	return e.infer(ev, f, func(string, int) {})
+}
+
+// byChangeRequest stands for the index of a rule when none set the field.
+const byChangeRequest = -1
+
+// infer reports which rule filled which field.
+//
+// A preview runs in the cluster of an environment that lasts, or even in one of its
+// namespaces, and the rule for that would take it for one of its deploys. So it gets an
+// environment of its own, unless a rule for previews names another.
+func (e *Engine) infer(ev *model.Event, f Facts, filled func(field string, rule int)) error {
+	if f.ChangeRequest != "" {
+		if err := e.run(ev, f, filled, true); err != nil {
+			return err
+		}
+		if ev.Env == "" {
+			ev.Env = "pr-" + f.ChangeRequest
+			filled("env", byChangeRequest)
+		}
+	}
+	return e.run(ev, f, filled, false)
+}
+
+func (e *Engine) run(ev *model.Event, f Facts, filled func(field string, rule int), previewsOnly bool) error {
 	for i := range e.rules {
 		r := &e.rules[i]
-		if !r.matches(f) {
+		if previewsOnly && r.globs.preview == nil || !r.matches(f) {
 			continue
 		}
 		for field, tmpl := range r.set {
@@ -308,6 +338,9 @@ func (e *Engine) Infer(ev *model.Event, f Facts) error {
 				return fmt.Errorf("rule %d set %s: %w", i, field, err)
 			}
 			setField(ev, field, b.String())
+			if b.Len() > 0 {
+				filled(field, i)
+			}
 		}
 	}
 	return nil
@@ -321,6 +354,9 @@ func (r *compiledRule) matches(f Facts) bool {
 		!check(r.globs.cluster, f.Cluster) || !check(r.globs.objectKind, f.ObjectKind) ||
 		!check(r.globs.objectName, f.ObjectName) || !check(r.globs.namespace, f.Namespace) {
 		return false
+	}
+	if r.globs.preview != nil && (f.ChangeRequest == "" || !r.globs.preview.MatchString(f.ChangeRequest)) {
+		return false // "*" is any preview, not anything
 	}
 	if len(r.globs.paths) > 0 {
 		if f.PathsTruncated {

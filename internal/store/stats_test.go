@@ -2,6 +2,7 @@ package store
 
 import (
 	"context"
+	"fmt"
 	"reflect"
 	"testing"
 	"time"
@@ -104,7 +105,7 @@ func TestFacets(t *testing.T) {
 		}
 	}
 
-	f, err := s.Facets(ctx)
+	f, err := s.Facets(ctx, nil)
 	if err != nil {
 		t.Fatalf("Facets: %v", err)
 	}
@@ -233,7 +234,7 @@ func TestFacetLinks(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	f, err := s.Facets(ctx)
+	f, err := s.Facets(ctx, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -245,5 +246,24 @@ func TestFacetLinks(t *testing.T) {
 	}
 	if !reflect.DeepEqual(f.Links, want) {
 		t.Errorf("links = %+v, want %+v", f.Links, want)
+	}
+}
+
+// There can be more previews than the list has room for.
+func TestFacetsKeepEnvsThatLast(t *testing.T) {
+	s := openTestStore(t)
+	events := make([]*model.Event, 0, MaxFacetValues+2)
+	for i := range MaxFacetValues + 1 {
+		events = append(events, testEvent(fmt.Sprint(i), time.Now(), func(e *model.Event) { e.Env = fmt.Sprintf("feat-%d", i) }))
+	}
+	events = append(events, testEvent("prod", time.Now(), func(e *model.Event) { e.Env = "prod" }))
+	for _, e := range events {
+		if _, _, err := s.Ingest(t.Context(), e); err != nil {
+			t.Fatal(err)
+		}
+	}
+	f, err := s.Facets(t.Context(), model.Previews{"feat-*"})
+	if err != nil || len(f.Envs) != MaxFacetValues || f.Envs[0] != "prod" || f.Envs[1] != "feat-0" {
+		t.Errorf("%d envs, %v…, %v", len(f.Envs), f.Envs[:2], err)
 	}
 }

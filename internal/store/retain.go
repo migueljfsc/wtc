@@ -2,9 +2,8 @@ package store
 
 import (
 	"context"
-	"database/sql"
 	"fmt"
-	"regexp"
+	"slices"
 	"strings"
 	"time"
 
@@ -13,8 +12,8 @@ import (
 
 // RetentionResult reports what a single Retain pass deleted.
 type RetentionResult struct {
-	DeletedNormal    int64 `json:"deleted_normal"`
-	DeletedEphemeral int64 `json:"deleted_ephemeral"`
+	DeletedNormal   int64 `json:"deleted_normal"`
+	DeletedPreviews int64 `json:"deleted_previews"`
 }
 
 // reconcileKeep is how long a reconcile stays, unless the rest is kept for less. There
@@ -23,9 +22,8 @@ const reconcileKeep = 30 * 24 * time.Hour
 
 // Retain deletes events past their retention cutoff, then reclaims freed pages
 // via incremental_vacuum (auto_vacuum=INCREMENTAL is set at Open). Rows whose
-// env matches ephemeralPattern (a SQLite GLOB such as "pr-*") use ephemeralKeep;
-// everything else — including unmapped env="" rows — uses keep. A zero
-// ephemeralKeep falls back to keep; an empty pattern disables the ephemeral arm.
+// env is a preview use previewKeep; everything else — including unmapped env=""
+// rows — uses keep. A zero previewKeep falls back to keep.
 //
 // On sqlite the FTS index stays consistent automatically: the events_fts_ad
 // AFTER DELETE trigger removes each deleted row from the index. (Postgres has
@@ -34,45 +32,38 @@ const reconcileKeep = 30 * 24 * time.Hour
 // Runs on writeDB, which is capped at one connection (SetMaxOpenConns(1)), so
 // it serializes with the single writer goroutine — no two statements ever hit
 // the database concurrently and there is no SQLITE_BUSY to fight.
-func (s *Store) Retain(ctx context.Context, now time.Time, keep, ephemeralKeep time.Duration, ephemeralPattern string) (RetentionResult, error) {
+func (s *Store) Retain(ctx context.Context, now time.Time, keep, previewKeep time.Duration, previews model.Previews) (RetentionResult, error) {
 	var res RetentionResult
 	if keep <= 0 {
 		return res, fmt.Errorf("retain: keep must be positive, got %s", keep)
 	}
 
-	normalCutoff := model.FormatTS(now.Add(-keep))
-
-	globCond, globArg := s.envGlob(ephemeralPattern)
-
-	// Ephemeral arm first: prune pr-* rows past their (shorter) cutoff. The
-	// normal arm below explicitly excludes the pattern, so an ephemeral row can
-	// never be kept longer than ephemeralKeep just because keep is larger.
-	if ephemeralPattern != "" {
-		ek := ephemeralKeep
-		if ek <= 0 {
-			ek = keep
+	envs, err := s.envs(ctx, time.Time{})
+	if err != nil {
+		return res, err
+	}
+	envs = slices.DeleteFunc(envs, func(env string) bool { return !previews.Match(env) })
+	var in string // the previews
+	args := make([]any, len(envs), len(envs)+1)
+	if len(envs) > 0 {
+		in = ` AND env%s IN (?` + strings.Repeat(",?", len(envs)-1) + `)`
+		for i, env := range envs {
+			args[i] = env
 		}
-		ephCutoff := model.FormatTS(now.Add(-ek))
-		r, err := s.writeDB.ExecContext(ctx,
-			`DELETE FROM events WHERE `+globCond+` AND ts < ?`, globArg, ephCutoff)
+		if previewKeep <= 0 {
+			previewKeep = keep
+		}
+		r, err := s.writeDB.ExecContext(ctx, `DELETE FROM events WHERE ts < ?`+fmt.Sprintf(in, ""),
+			append([]any{model.FormatTS(now.Add(-previewKeep))}, args...)...)
 		if err != nil {
-			return res, fmt.Errorf("retain: ephemeral delete: %w", err)
+			return res, fmt.Errorf("retain: previews: %w", err)
 		}
-		res.DeletedEphemeral, _ = r.RowsAffected()
+		res.DeletedPreviews, _ = r.RowsAffected()
+		in = fmt.Sprintf(in, " NOT")
 	}
 
-	// Normal arm: everything the ephemeral pattern does not match.
-	var (
-		r   sql.Result
-		err error
-	)
-	if ephemeralPattern != "" {
-		r, err = s.writeDB.ExecContext(ctx,
-			`DELETE FROM events WHERE NOT (`+globCond+`) AND ts < ?`, globArg, normalCutoff)
-	} else {
-		r, err = s.writeDB.ExecContext(ctx,
-			`DELETE FROM events WHERE ts < ?`, normalCutoff)
-	}
+	r, err := s.writeDB.ExecContext(ctx, `DELETE FROM events WHERE ts < ?`+in,
+		append([]any{model.FormatTS(now.Add(-keep))}, args...)...)
 	if err != nil {
 		return res, fmt.Errorf("retain: delete: %w", err)
 	}
@@ -94,36 +85,4 @@ func (s *Store) Retain(ctx context.Context, now time.Time, keep, ephemeralKeep t
 		}
 	}
 	return res, nil
-}
-
-// envGlob returns the condition that env matches a glob, and its argument. The
-// pattern is a SQLite GLOB; on postgres it becomes an anchored regex matched with
-// ~ (case-sensitive, like GLOB).
-func (s *Store) envGlob(pattern string) (cond, arg string) {
-	if s.dialect == dialectPostgres {
-		return "env ~ ?", globToRegex(pattern)
-	}
-	return "env GLOB ?", pattern
-}
-
-// globToRegex translates a SQLite GLOB pattern (* any run, ? one char) into an
-// anchored regex for postgres's ~ operator. Character classes ([...]) are not
-// supported — the retention docs advertise * and ? only.
-func globToRegex(pattern string) string {
-	var b strings.Builder
-	b.WriteString("^")
-	for i := 0; i < len(pattern); i++ {
-		switch pattern[i] {
-		case '*':
-			b.WriteString(".*")
-		case '?':
-			b.WriteString(".")
-		default:
-			// Slice, never string(pattern[i]): that converts the BYTE to a rune
-			// and re-encodes it, mangling every multi-byte UTF-8 sequence.
-			b.WriteString(regexp.QuoteMeta(pattern[i : i+1]))
-		}
-	}
-	b.WriteString("$")
-	return b.String()
 }

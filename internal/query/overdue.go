@@ -56,13 +56,13 @@ const (
 
 // OverdueInput is what the ledger doesn't know.
 type OverdueInput struct {
-	Now       time.Time
-	EnvOrder  []string // promotion order; empty = well-known names
-	Ephemeral string   // glob of the preview environments
-	Ignore    *OverdueIgnores
-	Heard     map[Stream]time.Time // latest delivery per source, stored or not
-	Polled    []PollHealth         // sources that a poller reads
-	Scope     store.AggScope       // services and owners
+	Now      time.Time
+	EnvOrder []string // promotion order; empty = well-known names
+	Previews model.Previews
+	Ignore   *OverdueIgnores
+	Heard    map[Stream]time.Time // latest delivery per source, stored or not
+	Polled   []PollHealth         // sources that a poller reads
+	Scope    store.AggScope       // services and owners
 }
 
 // Stream is one source in one cluster, which can go quiet by itself.
@@ -179,12 +179,8 @@ func Overdue(ctx context.Context, st *store.Store, tags *normalize.TagResolver, 
 	if err != nil {
 		return nil, err
 	}
-	preview, err := normalize.CompileGlob(in.Ephemeral)
-	if err != nil {
-		return nil, fmt.Errorf("ephemeral environments: %w", err)
-	}
 	o := overdue{
-		in: in, tags: tags, events: events, preview: preview,
+		in: in, tags: tags, events: events,
 		deploys: map[place][]model.Event{}, removed: map[place]time.Time{}, brings: map[string][]promotion{}, made: map[string]time.Time{},
 		quiet: map[Stream]bool{}, coming: map[place]bool{},
 	}
@@ -226,10 +222,9 @@ func Overdue(ctx context.Context, st *store.Store, tags *normalize.TagResolver, 
 type place struct{ service, env string }
 
 type overdue struct {
-	in      OverdueInput
-	tags    *normalize.TagResolver
-	events  []model.Event // of the window, oldest first
-	preview *regexp.Regexp
+	in     OverdueInput
+	tags   *normalize.TagResolver
+	events []model.Event // of the window, oldest first
 
 	deploys map[place][]model.Event // oldest first, whatever their outcome
 	removed map[place]time.Time     // services that no longer run there
@@ -276,7 +271,7 @@ func (o *overdue) stillThere(ctx context.Context, st *store.Store) error {
 	return err
 }
 
-func (o *overdue) lasting(env string) bool { return env != "" && !o.preview.MatchString(env) }
+func (o *overdue) lasting(env string) bool { return env != "" && !o.in.Previews.Match(env) }
 
 // brought is the app commit that the event's manifests revision brings to its env.
 func (o *overdue) brought(e model.Event) string {

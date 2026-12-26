@@ -5,6 +5,7 @@ import (
 	"log/slog"
 	"time"
 
+	"github.com/migueljfsc/wtc/internal/model"
 	"github.com/migueljfsc/wtc/internal/notify"
 	"github.com/migueljfsc/wtc/internal/query"
 	"github.com/migueljfsc/wtc/internal/store"
@@ -18,12 +19,13 @@ type DigestScheduler struct {
 	webhook  string
 	interval time.Duration
 	window   time.Duration
+	previews model.Previews
 	log      *slog.Logger
 }
 
 // NewDigestScheduler returns nil (disabled) unless both webhook and a
 // positive interval are configured.
-func NewDigestScheduler(st *store.Store, webhook string, interval, window time.Duration, log *slog.Logger) *DigestScheduler {
+func NewDigestScheduler(st *store.Store, webhook string, interval, window time.Duration, previews model.Previews, log *slog.Logger) *DigestScheduler {
 	if webhook == "" || interval <= 0 {
 		return nil
 	}
@@ -33,7 +35,7 @@ func NewDigestScheduler(st *store.Store, webhook string, interval, window time.D
 	if log == nil {
 		log = slog.Default()
 	}
-	return &DigestScheduler{store: st, webhook: webhook, interval: interval, window: window, log: log}
+	return &DigestScheduler{store: st, webhook: webhook, interval: interval, window: window, previews: previews, log: log}
 }
 
 // Run posts a digest every interval until ctx is cancelled. It does NOT fire
@@ -54,7 +56,7 @@ func (d *DigestScheduler) Run(ctx context.Context) {
 }
 
 func (d *DigestScheduler) post(ctx context.Context) {
-	report, err := query.Handoff(ctx, d.store, time.Now().Add(-d.window))
+	report, err := query.Handoff(ctx, d.store, time.Now().Add(-d.window), d.previews)
 	if err != nil {
 		d.log.Error("digest: build report", "error", err)
 		return

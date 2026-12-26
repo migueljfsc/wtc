@@ -29,7 +29,7 @@ func TestMatrix(t *testing.T) {
 		testEvent("m:5", base.Add(2*time.Hour), dep, ok, env("dev"), service("web"), artifact("web:v9")),
 		// a failed prod deploy must NOT become the current cell.
 		testEvent("m:6", base.Add(6*time.Hour), dep, status(model.StatusFailed), env("prod"), service("api"), artifact("api:v3")),
-		// ephemeral env excluded from the default column set.
+		// preview env excluded from the default column set.
 		testEvent("m:7", base.Add(1*time.Hour), dep, ok, env("pr-7"), service("api"), artifact("api:pr")),
 	}
 	for _, e := range seed {
@@ -38,7 +38,7 @@ func TestMatrix(t *testing.T) {
 		}
 	}
 
-	m, err := s.Matrix(ctx, []string{"dev", "staging", "prod"}, time.Time{}, AggScope{}, "pr-*")
+	m, err := s.Matrix(ctx, []string{"dev", "staging", "prod"}, time.Time{}, AggScope{}, model.Previews{"pr-*"})
 	if err != nil {
 		t.Fatalf("Matrix: %v", err)
 	}
@@ -61,14 +61,14 @@ func TestMatrix(t *testing.T) {
 		t.Error("web is only in dev; prod cell should be absent (not-yet-promoted)")
 	}
 
-	// Default envs exclude ephemeral pr-*.
-	def, err := s.Matrix(ctx, nil, time.Time{}, AggScope{}, "pr-*")
+	// Default envs exclude previews.
+	def, err := s.Matrix(ctx, nil, time.Time{}, AggScope{}, model.Previews{"pr-*"})
 	if err != nil {
 		t.Fatal(err)
 	}
 	for _, e := range def.Envs {
 		if e == "pr-7" {
-			t.Errorf("default matrix envs must exclude ephemeral: %v", def.Envs)
+			t.Errorf("default matrix envs must exclude previews: %v", def.Envs)
 		}
 	}
 }
@@ -83,24 +83,27 @@ func matrixArtifact(m *Matrix, svc, env string) string {
 }
 
 // Which envs are short-lived is a setting, not always pr-*.
-func TestMatrixEphemeralPattern(t *testing.T) {
+func TestMatrixLeavesOutPreviews(t *testing.T) {
 	s := openTestStore(t)
 	for i, env := range []string{"pr-7", "preview-7", "prod"} {
 		if _, _, err := s.Ingest(context.Background(), testEvent(fmt.Sprint(i), time.Now(), func(e *model.Event) { e.Env = env })); err != nil {
 			t.Fatal(err)
 		}
 	}
-	for pattern, want := range map[string][]string{
-		"preview-*": {"pr-7", "prod"},
-		"p?-*":      {"preview-7", "prod"},
-		"":          {"pr-7", "preview-7", "prod"},
+	for _, tt := range []struct {
+		globs model.Previews
+		want  []string
+	}{
+		{model.Previews{"preview-*"}, []string{"pr-7", "prod"}},
+		{model.Previews{"preview-*", "pr-*"}, []string{"prod"}},
+		{nil, []string{"pr-7", "preview-7", "prod"}},
 	} {
-		m, err := s.Matrix(context.Background(), nil, time.Time{}, AggScope{}, pattern)
+		m, err := s.Matrix(context.Background(), nil, time.Time{}, AggScope{}, tt.globs)
 		if err != nil {
 			t.Fatal(err)
 		}
-		if !slices.Equal(m.Envs, want) {
-			t.Errorf("pattern %q: envs = %v, want %v", pattern, m.Envs, want)
+		if !slices.Equal(m.Envs, tt.want) {
+			t.Errorf("%v: envs = %v, want %v", tt.globs, m.Envs, tt.want)
 		}
 	}
 }
@@ -125,7 +128,7 @@ func TestMatrixAsOf(t *testing.T) {
 	}
 
 	// As of +3h prod is still on v1 — v2 is not deployed until +5h.
-	m, err := s.Matrix(ctx, []string{"prod"}, base.Add(3*time.Hour), AggScope{}, "pr-*")
+	m, err := s.Matrix(ctx, []string{"prod"}, base.Add(3*time.Hour), AggScope{}, model.Previews{"pr-*"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -133,7 +136,7 @@ func TestMatrixAsOf(t *testing.T) {
 		t.Errorf("prod api as-of +3h = %q, want api:v1", got)
 	}
 	// As of +6h prod has advanced to v2.
-	m2, err := s.Matrix(ctx, []string{"prod"}, base.Add(6*time.Hour), AggScope{}, "pr-*")
+	m2, err := s.Matrix(ctx, []string{"prod"}, base.Add(6*time.Hour), AggScope{}, model.Previews{"pr-*"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -141,7 +144,7 @@ func TestMatrixAsOf(t *testing.T) {
 		t.Errorf("prod api as-of +6h = %q, want api:v2", got)
 	}
 	// As of +30m nothing has deployed yet.
-	m0, err := s.Matrix(ctx, []string{"prod"}, base.Add(30*time.Minute), AggScope{}, "pr-*")
+	m0, err := s.Matrix(ctx, []string{"prod"}, base.Add(30*time.Minute), AggScope{}, model.Previews{"pr-*"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -154,7 +157,7 @@ func TestMatrixAsOf(t *testing.T) {
 	if _, err := s.LatestSucceededDeploys(ctx, nil, base.Add(3*time.Hour), AggScope{}); err != nil {
 		t.Errorf("LatestSucceededDeploys with no envs must not error: %v", err)
 	}
-	early, err := s.Matrix(ctx, nil, base.Add(-time.Hour), AggScope{}, "pr-*")
+	early, err := s.Matrix(ctx, nil, base.Add(-time.Hour), AggScope{}, model.Previews{"pr-*"})
 	if err != nil {
 		t.Fatalf("Matrix as-of before any data must not error: %v", err)
 	}
@@ -163,7 +166,7 @@ func TestMatrixAsOf(t *testing.T) {
 	}
 	// Default env discovery is point-in-time too: staging is first seen at +8h,
 	// so an as-of +3h default grid must not invent it as a column.
-	def, err := s.Matrix(ctx, nil, base.Add(3*time.Hour), AggScope{}, "pr-*")
+	def, err := s.Matrix(ctx, nil, base.Add(3*time.Hour), AggScope{}, model.Previews{"pr-*"})
 	if err != nil {
 		t.Fatal(err)
 	}

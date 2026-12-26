@@ -34,6 +34,8 @@ rules:
     set:   { service: "{{ .ObjectName }}" }
 ```
 
+Pull requests with an environment of their own have a page: [previews.md](previews.md).
+
 ### A certificate from your own CA
 
 If wtc's address has a certificate that isn't publicly trusted, give Flux the CA:
@@ -80,6 +82,8 @@ New namespaces have to be added, too:
   the Alert leaves out, and exits with an error if there are any.
 - `wtc doctor` and the portal's Configuration page name the objects that a Kustomization
   changed more than an hour ago, but that never reported anything.
+
+`--skip-namespace 'feat-*'` leaves out namespaces that come and go.
 
 If something generates the namespaces, such as a Crossplane composition, a `ResourceSet`
 of the Flux Operator or a chart, let it create an Alert as well. An Alert per namespace
@@ -270,6 +274,8 @@ in the template. It works with a `scope` that leaves the Kustomizations out, too
 - A rollback gets the commit of the version that it goes back to.
 - When a second commit arrives before the upgrade for the first is over, that upgrade has
   no commit, because it could be either. The next one has it again.
+- An annotation `event.toolkit.fluxcd.io/commit` on the release comes first. It is taken for
+  the application's commit, so put none of the manifests there.
 - `wtc diff` and `pending` compare the images, and the chart's version as well.
 - A commit that changes a HelmRelease without a need for an upgrade, such as its
   interval, doesn't count as a second one when the Kustomization has `wait: true`.

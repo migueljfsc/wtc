@@ -18,6 +18,7 @@ func newInitFluxCmd() *cobra.Command {
 	var (
 		o     flux.AlertOptions
 		check bool
+		skip  []string
 	)
 	cmd := &cobra.Command{
 		Use:   "flux --cluster <name>",
@@ -51,6 +52,9 @@ It runs on this machine only: nothing of the input is sent anywhere.`,
 			if err != nil {
 				return err
 			}
+			if err := found.Skip(skip); err != nil {
+				return err
+			}
 			if check {
 				return checkFluxAlert(cmd.OutOrStdout(), found, o.Name)
 			}
@@ -63,6 +67,7 @@ It runs on this machine only: nothing of the input is sent anywhere.`,
 	cmd.Flags().StringVar(&o.Address, "address", "http://wtc.wtc.svc.cluster.local:8484", "URL of wtc, as the cluster reaches it")
 	cmd.Flags().StringVar(&o.Name, "name", "wtc", "name of the Provider and the Alert")
 	cmd.Flags().StringVar(&o.Namespace, "namespace", "flux-system", "namespace of the Provider and the Alert")
+	cmd.Flags().StringArrayVar(&skip, "skip-namespace", nil, "glob of namespaces to leave out, such as those of previews (repeatable)")
 	cmd.Flags().BoolVar(&check, "check", false, "list the objects that the Alerts in the input leave out")
 	return cmd
 }

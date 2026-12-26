@@ -380,7 +380,7 @@
         "parameters": [
           { "name": "service", "in": "query", "description": "Scope facet OR-set (comma-separated).", "schema": { "type": "string" } },
           { "name": "owner", "in": "query", "description": "Scope facet OR-set (comma-separated).", "schema": { "type": "string" } },
-          { "name": "envs", "in": "query", "description": "Ordered comma-separated column list. Omitted => distinct non-ephemeral envs.", "schema": { "type": "string" } },
+          { "name": "envs", "in": "query", "description": "Ordered comma-separated column list. Omitted => all that are no previews.", "schema": { "type": "string" } },
           { "name": "at", "in": "query", "description": "Point-in-time: reconstruct the grid as of this RFC3339 instant. Omitted => current state.", "schema": { "type": "string", "format": "date-time" } }
         ],
         "responses": {
@@ -601,7 +601,7 @@
         "properties": {
           "field": { "type": "string", "description": "env | cluster | namespace | service | kind | actor." },
           "value": { "type": "string" },
-          "origin": { "type": "string", "enum": ["rule", "file", "normalizer", "unmatched"], "description": "rule: a rules-engine entry set it. file: a changed file names it, found by an image pattern. normalizer: the source parser pre-filled it. unmatched: nothing set it." },
+          "origin": { "type": "string", "enum": ["rule", "file", "change_request", "normalizer", "unmatched"], "description": "rule: a rules-engine entry set it. file: a changed file names it, found by an image pattern. change_request: it is the env of a preview, by the number of its pull request. normalizer: the source parser pre-filled it. unmatched: nothing set it." },
           "rule_index": { "type": "integer", "description": "Zero-based index into the effective rules list; present when origin=rule." },
           "rule_match": { "type": "string", "description": "Compact match spec of the winning rule, e.g. 'source=flux namespace=prod-*'." }
         }
@@ -650,6 +650,7 @@
           "env": { "type": "string" },
           "intent": { "allOf": [{ "$ref": "#/components/schemas/Event" }], "nullable": true, "description": "Merge/push that targeted this env." },
           "applied": { "allOf": [{ "$ref": "#/components/schemas/Event" }], "nullable": true, "description": "Latest deploy carrying the change." },
+          "removed": { "allOf": [{ "$ref": "#/components/schemas/Event" }], "nullable": true, "description": "The removal that ended the change there. Absent while one cluster or object still has it." },
           "lag_ms": { "type": "integer", "format": "int64", "nullable": true, "description": "applied.ts - intent.ts." },
           "unknown": { "type": "array", "items": { "type": "string" }, "description": "Explicit gaps, never guessed." }
         }
@@ -816,10 +817,11 @@
       },
       "HandoffReport": {
         "type": "object",
-        "required": ["since", "deploys_by_env", "infra_changes", "rollbacks", "removals", "unmapped"],
+        "required": ["since", "deploys_by_env", "previews", "infra_changes", "rollbacks", "removals", "unmapped"],
         "properties": {
           "since": { "type": "string", "format": "date-time" },
           "deploys_by_env": { "type": "object", "additionalProperties": { "$ref": "#/components/schemas/EnvStats" } },
+          "previews": { "allOf": [{ "$ref": "#/components/schemas/EnvStats" }], "description": "Deploys to all previews together. They count nowhere else in this report." },
           "failures": { "type": "array", "items": { "$ref": "#/components/schemas/Event" }, "description": "Failed deploys in window." },
           "infra_changes": { "type": "integer" },
           "rollbacks": { "type": "integer" },
@@ -862,6 +864,7 @@
           "refused": { "type": "array", "items": { "$ref": "#/components/schemas/SourceError" }, "description": "Deliveries turned away in the last day, with the reason of the latest. Counted since the server started." },
           "incomplete": { "type": "array", "items": { "$ref": "#/components/schemas/SourceError" }, "description": "Deliveries of the last day that were stored although their sender leaves something out, such as an outdated Argo CD template." },
           "unheard": { "type": "array", "items": { "$ref": "#/components/schemas/Unheard" }, "description": "Flux objects that a Kustomization changed more than an hour ago, but that never reported anything themselves: the Alert leaves out their namespace." },
+          "conflicts": { "type": "array", "items": { "$ref": "#/components/schemas/Conflict" }, "description": "Services that Flux deploys in several namespaces under one name and to one env. Whichever changed last counts as what the service runs." },
           "unmapped_24h": { "type": "integer", "description": "Events of the last 24h that should have an env and don't. Builds, merges and pushes don't count." },
           "unmapped_samples": { "type": "array", "items": { "type": "string" }, "description": "The latest of them per source and cluster, with the names of both." },
           "unowned_services": { "type": "array", "items": { "type": "string" }, "description": "Services absent from the catalog; only when a catalog is in use." },
@@ -870,6 +873,16 @@
           "poll": { "type": "array", "items": { "$ref": "#/components/schemas/PollState" } },
           "webhook_churn": { "type": "array", "items": { "$ref": "#/components/schemas/WebhookChurn" }, "description": "Mapping-webhook sources with a probable unstable dedup_key." },
           "webhook_mapping_errors": { "type": "array", "items": { "$ref": "#/components/schemas/SourceError" }, "description": "Recent per-source mapping-template eval failures." }
+        }
+      },
+      "Conflict": {
+        "type": "object",
+        "required": ["env", "cluster", "service", "objects"],
+        "properties": {
+          "env": { "type": "string" },
+          "cluster": { "type": "string" },
+          "service": { "type": "string" },
+          "objects": { "type": "array", "items": { "type": "string" }, "description": "Such as HelmRelease shop/web." }
         }
       },
       "Unheard": {
@@ -1129,6 +1142,9 @@
           "workflow": { "type": "string" },
           "cluster": { "type": "string" },
           "object_kind": { "type": "string" },
+          "object_name": { "type": "string" },
+          "namespace": { "type": "string" },
+          "change_request": { "type": "string", "description": "Number of a preview's pull request; * is any. Rules with it go before the others." },
           "paths": { "type": "array", "items": { "type": "string" } }
         }
       },
@@ -1227,7 +1243,8 @@
           "object_name": { "type": "string", "description": "Flux involvedObject.name / Argo app name." },
           "object_kind": { "type": "string" },
           "cluster": { "type": "string", "description": "Flux only." },
-          "project": { "type": "string", "description": "ArgoCD only." }
+          "project": { "type": "string", "description": "ArgoCD only." },
+          "change_request": { "type": "string", "description": "Flux only. Number of a preview's pull request; * is any." }
         }
       },
       "ConfigScope": {
@@ -1308,8 +1325,7 @@
         "properties": {
           "enabled": { "type": "boolean" },
           "keep": { "type": "string" },
-          "ephemeral_env_pattern": { "type": "string", "description": "Glob (* and ?) of the short-lived envs. Always set, whether or not retention is enabled." },
-          "ephemeral_keep": { "type": "string" },
+          "preview_keep": { "type": "string", "description": "How long previews are kept." },
           "interval": { "type": "string" }
         }
       },
@@ -1323,7 +1339,7 @@
       "ConfigResponse": {
         "type": "object",
         "description": "Effective config: live-editable normalization (rules, tag_patterns, image_patterns) plus the redacted static snapshot of server/storage/auth/sources/jobs. Secrets are constant \"********\" masks — values never leave the server.",
-        "required": ["server", "storage", "auth", "sources", "digest", "retention", "metrics", "env_order", "overdue", "rules", "tag_patterns", "image_patterns", "rules_overridden", "tag_patterns_overridden", "image_patterns_overridden"],
+        "required": ["server", "storage", "auth", "sources", "digest", "retention", "metrics", "env_order", "preview_envs", "overdue", "rules", "tag_patterns", "image_patterns", "rules_overridden", "tag_patterns_overridden", "image_patterns_overridden"],
         "properties": {
           "server": { "$ref": "#/components/schemas/ConfigServer" },
           "storage": { "$ref": "#/components/schemas/ConfigStorage" },
@@ -1332,6 +1348,7 @@
           "digest": { "$ref": "#/components/schemas/ConfigDigest" },
           "retention": { "$ref": "#/components/schemas/ConfigRetention" },
           "metrics": { "$ref": "#/components/schemas/ConfigMetrics" },
+          "preview_envs": { "type": "array", "items": { "type": "string" }, "description": "Globs (* and ?) of the environments made for a pull request. The matrix, DORA, handoff and overdue leave them out." },
           "env_order": { "type": "array", "items": { "type": "string" }, "description": "Promotion order, first env to last. Empty: clients go by well-known names." },
           "overdue": { "type": "object", "required": ["ignore"], "properties": { "ignore": { "type": "array", "items": { "type": "object", "additionalProperties": { "type": "string" } }, "description": "Items that match all fields of an entry are left out of /overdue." } } },
           "rules": { "type": "array", "items": { "$ref": "#/components/schemas/Rule" } },
