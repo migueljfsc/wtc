@@ -4,6 +4,7 @@ import {
   type Cell,
   diffTitle,
   fullVersion,
+  sameDeploy,
   isUnsure,
   nameLabel,
   pendingTitle,
@@ -190,6 +191,18 @@ test("a tag with a digest", () => {
   assert.equal(envs(cell("1.4.0@sha256:0a1b2c3d4e5f"), full("ghcr.io/acme/api:1.4.0")), 1);
   assert.equal(envs(cell("main@sha256:0a1b2c3d4e5f"), full(`ghcr.io/acme/api:main@sha256:0a1b2c3d4e5f${"0".repeat(52)}`)), 1);
   assert.equal(envs(cell("sha256:0a1b2c3d4e5f"), cell("1.4.0")), 2);
+});
+
+test("manifests from an OCI registry whose commit isn't known", () => {
+  const [x, y] = ["a".repeat(64), "b".repeat(64)];
+  const cell = (artifact: string): Cell => ({ artifact, basis: "manifests", ts: at });
+  const envs = (a: string, b: string) => versionSegments(["staging", "prod"], { staging: cell(a), prod: cell(b) }).length;
+  assert.equal(envs(`api@latest@sha256:${x}`, `api@latest@sha256:${y}`), 2);
+  assert.equal(envs(`api@staging@sha256:${x}`, `api@production@sha256:${x}`), 1);
+  assert.equal(envs(`api-staging@sha256:${x}`, `api@production@sha256:${x}`), 1);
+  assert.equal(sameDeploy(cell(`api@latest@sha256:${x}`), cell(`api@latest@sha256:${y}`)), false);
+  assert.equal(versionLabel(cell(`api@latest@sha256:${x}`)), "api@latest@sha256:aaaaaaa");
+  assert.equal(fullVersion([cell(`api@latest@sha256:${x}`)]), `Manifests api@latest@sha256:${x}. Its images aren’t known.`);
 });
 
 test("a Helm chart with its image tag", () => {

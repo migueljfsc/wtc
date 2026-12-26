@@ -35,14 +35,22 @@ export function versionId(cell: Cell): string {
 
 /** Whether two deploys brought the same: a chart can come with the values of another commit. */
 export function sameDeploy(a: Cell, b: Cell): boolean {
-  return versionId(a) === versionId(b) && !(chart(a) && a.ref && b.ref && a.ref !== b.ref);
+  return sameVersion(a, b) && !(chart(a) && a.ref && b.ref && a.ref !== b.ref);
+}
+
+/**
+ * The digest in "api@latest@sha256:…", which is how Flux reports manifests from an OCI
+ * registry. Environments can follow different tags of one artifact.
+ */
+const manifestsDigest = (cell: Cell) => /^[^/:@]+(?:@[^/:@]+)?@(sha\d+:[0-9a-f]+)$/.exec(cell.artifact ?? "")?.[1];
+
+function sameVersion(a: Cell, b: Cell): boolean {
+  const [x, y] = [manifestsDigest(a), manifestsDigest(b)];
+  return x && y ? x === y : versionId(a) === versionId(b);
 }
 
 /** The chart's version in "api@2.0.0", which is how a HelmRelease is reported. */
-function chart(cell: Cell): string {
-  const version = cell.artifact?.split("@")[1] ?? "";
-  return version.startsWith("sha256:") ? "" : version;
-}
+const chart = (cell: Cell) => (manifestsDigest(cell) ? "" : (/@(?!sha256:)([^@]*)/.exec(cell.artifact ?? "")?.[1] ?? ""));
 
 /** What names the version best, written like an artifact. */
 const artifactOf = (cell: Cell) => (cell.tag ? `:${cell.tag}` : (cell.artifact ?? ""));
@@ -68,7 +76,7 @@ function sameImage(a: string, b: string): boolean {
 function same(a: Cell, b: Cell): boolean {
   const charts = !!chart(a) && !!chart(b);
   if (charts && chart(a) !== chart(b)) return false;
-  if (!a.tag && !b.tag) return charts || versionId(a) === versionId(b);
+  if (!a.tag && !b.tag) return charts || sameVersion(a, b);
   if (image(a) && image(b)) return sameImage(image(a), image(b));
   return !!a.ref && a.ref === b.ref;
 }
@@ -120,7 +128,7 @@ export function fullVersion(cells: Cell[]): string {
     return parts.filter(Boolean).join("");
   }
   if (!vague(first)) return id;
-  const name = first.basis === "manifests" ? `Commit ${id}` : `${id}${commit ? `, applied from commit ${commit}` : ""}`;
+  const name = first.basis === "manifests" ? `${first.artifact ? "Manifests" : "Commit"} ${id}` : `${id}${commit ? `, applied from commit ${commit}` : ""}`;
   return `${name}. Its images aren’t known${cells.length > 1 ? ", so they can differ" : ""}.`;
 }
 
