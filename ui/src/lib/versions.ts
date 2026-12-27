@@ -237,11 +237,24 @@ export function diffTitle(envs: string[], rows: { cells: Cells }[]): string {
 }
 
 /** "Promoting staging to prod ships 4 changes". */
-export function pendingTitle(r: { from: string; to: string; services: { total: number; complete: boolean; back: boolean }[]; same_commit?: string[]; same_chart?: string[] }): string {
+export function pendingTitle(r: { from: string; to: string; services: { total: number; complete: boolean; back: boolean; with_migrations?: number }[]; same_commit?: string[]; same_chart?: string[] }): string {
   const step = `Promoting ${r.from} to ${r.to}`;
   if (r.services.length === 0) return `${step} ships nothing ${r.same_commit?.length || r.same_chart?.length ? "that wtc knows of" : "new"}`;
   const n = r.services.reduce((sum, s) => sum + s.total, 0);
   if (n === 0 && r.services.some((s) => !s.complete)) return `${step} ships changes that aren’t known`;
   const least = r.services.some((s) => !s.complete) ? "at least " : "";
-  return `${step} ${r.services.every((s) => s.back) ? "undoes" : "ships"} ${least}${n} ${n === 1 ? "change" : "changes"}`;
+  const having = r.services.reduce((sum, s) => sum + (s.with_migrations ?? 0), 0);
+  const migrations = having === 0 ? "" : `, ${having} with ${having === 1 ? "a migration" : "migrations"}`;
+  return `${step} ${r.services.every((s) => s.back) ? "undoes" : "ships"} ${least}${n} ${n === 1 ? "change" : "changes"}${migrations}`;
+}
+
+/** The database migrations of a change: "Migration 0042_orders". */
+export function migrationLabel(names: string[]): string {
+  return names.length === 1 ? `Migration ${names[0]}` : `${names.length} migrations, ${names[0]} to ${names[names.length - 1]}`;
+}
+
+/** Says that some changes may bring migrations without being marked, or "". */
+export function unchecked(services: { files_unknown?: number }[]): string {
+  const n = services.reduce((sum, s) => sum + (s.files_unknown ?? 0), 0);
+  return n === 0 ? "" : `The files of ${n} ${n === 1 ? "change" : "changes"} aren’t known, so migrations in them aren’t marked.`;
 }

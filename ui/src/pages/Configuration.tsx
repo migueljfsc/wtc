@@ -217,6 +217,7 @@ function StorageServer({ cfg }: { cfg: ConfigResponse }) {
           <KV k="cors origins" v={cfg.server.cors_origins.join(", ")} />
           {cfg.server.portal_url && <KV k="portal url" v={cfg.server.portal_url} />}
           <KV k="previews" v={cfg.preview_envs?.join(", ") || "None"} mono={!!cfg.preview_envs?.length} />
+          {cfg.migration_files?.length > 0 && <KV k="migration files" v={cfg.migration_files.join(", ")} />}
           <KV k="promotion order" v={cfg.env_order?.join(", ") || "By name: dev, staging, prod and similar"} mono={false} />
           <KV k="api tokens" v={`${cfg.auth.api_tokens.length} configured`} mono={false} />
           {/* servers up to v0.40.0 send none */}

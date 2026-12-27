@@ -1,4 +1,5 @@
 import type { components } from "@/api/schema";
+import { Migrations } from "@/components/Migrations";
 import { attempts, isBroken, sinceThen, whyTitle } from "@/lib/failure";
 import { useEvent } from "@/lib/queries";
 
@@ -84,6 +85,7 @@ export function WhatHappened({ event, named }: { event: Event; named?: boolean }
                   {c.title}
                   {c.actor && <span className="text-muted-foreground"> by {c.actor}</span>}
                   {c.unsure && <span className="text-muted-foreground"> (may not affect {step!.service})</span>}
+                  <Migrations names={c.migrations} />
                 </span>
               </li>
             ))}

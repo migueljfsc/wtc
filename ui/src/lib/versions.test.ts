@@ -7,9 +7,11 @@ import {
   sameDeploy,
   isUnsure,
   nameLabel,
+  migrationLabel,
   pendingTitle,
   splitRows,
   traceable,
+  unchecked,
   versionLabel,
   versionSegments,
   whereRef,
@@ -127,6 +129,22 @@ test("says what a promotion ships", () => {
   assert.equal(title([2, true, false], [3, false, true]), "Promoting staging to prod ships at least 5 changes");
   assert.equal(title([0, false, false]), "Promoting staging to prod ships changes that aren’t known");
   assert.equal(title([2, true, true]), "Promoting staging to prod undoes 2 changes");
+  const having = (...n: (number | undefined)[]) =>
+    pendingTitle({ from: "staging", to: "prod", services: n.map((with_migrations) => ({ total: 2, complete: true, back: false, with_migrations })) });
+  assert.equal(having(undefined), "Promoting staging to prod ships 2 changes");
+  assert.equal(having(1, 0), "Promoting staging to prod ships 4 changes, 1 with a migration");
+  assert.equal(having(1, 2), "Promoting staging to prod ships 4 changes, 3 with migrations");
+});
+
+test("migrations are named, or the first and last of several", () => {
+  assert.equal(migrationLabel(["0042_orders"]), "Migration 0042_orders");
+  assert.equal(migrationLabel(["0042_orders", "0043_users", "0044_index"]), "3 migrations, 0042_orders to 0044_index");
+});
+
+test("says when migrations can't be told", () => {
+  assert.equal(unchecked([{ files_unknown: 0 }, {}]), "");
+  assert.equal(unchecked([{ files_unknown: 1 }]), "The files of 1 change aren’t known, so migrations in them aren’t marked.");
+  assert.equal(unchecked([{ files_unknown: 1 }, { files_unknown: 2 }]), "The files of 3 changes aren’t known, so migrations in them aren’t marked.");
 });
 
 const at = "2026-12-23T10:00:00Z";

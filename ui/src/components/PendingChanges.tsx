@@ -1,13 +1,14 @@
 import { useState } from "react";
 import { Link } from "react-router-dom";
 import type { components } from "@/api/schema";
+import { Migrations } from "@/components/Migrations";
 import { Notice, SectionTitle } from "@/components/Page";
 import { Button } from "@/components/ui/button";
 import { copyText } from "@/lib/clipboard";
 import { duration, relativeTime } from "@/lib/format";
 import { usePending, type AggScope } from "@/lib/queries";
 import { investigate, useScopedLink } from "@/lib/useScopedLink";
-import { nameLabel, pendingTitle } from "@/lib/versions";
+import { nameLabel, pendingTitle, unchecked } from "@/lib/versions";
 
 type Service = components["schemas"]["PendingService"];
 
@@ -60,6 +61,7 @@ export function PendingChanges({ from, to, at, scope }: { from: string; to: stri
           On the same chart version in both, with images wtc doesn’t know: {sameChart.join(", ")}
         </p>
       )}
+      {unchecked(report.services) && <p className="mt-3 text-[13px] text-muted-foreground">{unchecked(report.services)}</p>}
     </section>
   );
 }
@@ -83,7 +85,7 @@ function Step({ step: s, from, to, now }: { step: Service; from: string; to: str
       </div>
 
       {s.back && (
-        <p className="mt-1.5 font-medium">{from} runs an older version than {to}, so this would undo these changes.</p>
+        <p className="mt-1.5 font-medium">{from} runs an older version than {to}, so this would undo these changes{s.with_migrations > 0 && ", but not the migrations that have run"}.</p>
       )}
       <ul className="mt-2">
         {s.changes.map((c) => (
@@ -96,6 +98,7 @@ function Step({ step: s, from, to, now }: { step: Service; from: string; to: str
             <span className="min-w-0 break-words">
               <Link to={link("/", { change: c.ref })} className="underline-offset-4 hover:underline">{c.title}</Link>
               {c.unsure && <span className="text-muted-foreground"> (may not affect {s.service})</span>}
+              <Migrations names={c.migrations} />
             </span>
             <span className="col-start-2 text-[13px] text-muted-foreground sm:col-start-3">{c.actor}</span>
           </li>

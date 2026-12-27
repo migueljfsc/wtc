@@ -833,6 +833,10 @@ export interface components {
             changes: components["schemas"]["PendingChange"][];
             /** @description How many changes there are in all. */
             total: number;
+            /** @description How many of all changes bring database migrations. */
+            with_migrations: number;
+            /** @description How many changes might bring migrations, because it isn't known which files they touched. */
+            files_unknown: number;
             /** @description Commits pushed in between that aren't known to belong to one of the changes. */
             other_commits: number;
             /** @description False when there may be more changes than these; notes say why. */
@@ -862,6 +866,8 @@ export interface components {
             url?: string;
             /** @description The repo holds several services and the change names none, so it may not affect this one. */
             unsure?: boolean;
+            /** @description Names of the database migrations it brings, sorted. Left out when there are none, or when its files aren't known. */
+            migrations?: string[];
         };
         EnvStats: {
             total: number;
@@ -1382,6 +1388,8 @@ export interface components {
             metrics: components["schemas"]["ConfigMetrics"];
             /** @description Globs (* and ?) of the environments made for a pull request. The matrix, DORA, handoff and overdue leave them out. */
             preview_envs: string[];
+            /** @description Globs of files that hold database migrations, on top of those of the usual tools. A ! in front takes some out. */
+            migration_files: string[];
             /** @description Promotion order, first env to last. Empty: clients go by well-known names. */
             env_order: string[];
             overdue: {
