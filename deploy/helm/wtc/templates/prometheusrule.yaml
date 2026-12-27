@@ -1,0 +1,28 @@
+{{- with .Values.metrics.prometheusRule }}
+{{- if .enabled }}
+{{- $job := printf "job=%q, namespace=%q" $.Release.Name $.Release.Namespace }}
+{{- $rules := $.Files.Get "files/alerts.yaml" | replace `"prod|production|prd|live"` (quote .environments) | replace `job="wtc"` $job | fromYaml }}
+apiVersion: monitoring.coreos.com/v1
+kind: PrometheusRule
+metadata:
+  name: {{ $.Release.Name }}
+  labels:
+    app.kubernetes.io/name: {{ $.Chart.Name }}
+    app.kubernetes.io/instance: {{ $.Release.Name }}
+    {{- with .labels }}
+{{ toYaml . | indent 4 }}
+    {{- end }}
+spec:
+  groups:
+    {{- range $group := $rules.groups }}
+    - name: {{ $group.name }}
+      rules:
+        {{- range $rule := $group.rules }}
+        {{- if not (has $rule.alert $.Values.metrics.prometheusRule.disabled) }}
+        -
+{{ toYaml $rule | indent 10 }}
+        {{- end }}
+        {{- end }}
+    {{- end }}
+{{- end }}
+{{- end }}

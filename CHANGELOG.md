@@ -77,6 +77,10 @@ Notable changes to wtc. Format loosely follows [Keep a Changelog](https://keepac
   whether the latest deploy failed, what waits to be promoted and since when, what is
   overdue, the four DORA metrics per environment, and a counter of all changes with their
   outcome and duration. See `docs/setup/metrics.md`, which has queries and alerts.
+- **Two Grafana dashboards and 14 alert rules** come with the Helm chart
+  (`metrics.dashboards` and `metrics.prometheusRule`), and as files for everybody else.
+  wtc doesn't record these alerts when Alertmanager sends them back, since they would count
+  as incidents in DORA.
 - **More metrics about wtc itself**: refused deliveries, repos that a poller can't read,
   what `wtc doctor` finds, how long writes to the database take and how many wait or
   fail, its connections, the notification queue, and the prune job.

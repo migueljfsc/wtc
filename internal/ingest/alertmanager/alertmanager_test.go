@@ -57,6 +57,22 @@ func TestGoldenFiring(t *testing.T) {
 	}
 }
 
+// An alert from the rules in deploy/helm/wtc/files/alerts.yaml says what wtc knows, and
+// would count as an incident of the service that it names.
+func TestOwnAlertsAreNoIncidents(t *testing.T) {
+	own := strings.Replace(string(fixture(t)), `"alertname"`, `"origin": "wtc", "alertname"`, 1)
+	if own == string(fixture(t)) {
+		t.Fatal("fixture edit failed")
+	}
+	pairs, err := Normalize([]byte(own), testNow)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(pairs) != 0 {
+		t.Errorf("recorded %q", pairs[0].Event.Title)
+	}
+}
+
 func TestResolvedClosesTheEpisode(t *testing.T) {
 	// Resolved delivery: same fingerprint/startsAt, endsAt set. Built from
 	// the captured fixture by flipping the documented status field.

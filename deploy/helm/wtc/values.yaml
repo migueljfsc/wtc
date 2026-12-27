@@ -153,6 +153,24 @@ metrics:
     tokenKey: WTC_API_TOKEN
     # Extra labels for Prometheus discovery, e.g. {release: kube-prometheus-stack}.
     labels: {}
+  # Alert rules for the Prometheus Operator, from files/alerts.yaml: failed and missing
+  # deploys, and what goes wrong with wtc itself. Prometheus has to scrape wtc.
+  prometheusRule:
+    enabled: false
+    # Extra labels for Prometheus discovery, e.g. {release: kube-prometheus-stack}.
+    labels: {}
+    # The environments to tell about when a deploy fails (a regular expression).
+    environments: prod|production|prd|live
+    # Names of alerts to leave out, e.g. [ChangeFailureRateHigh].
+    disabled: []
+  # Two Grafana dashboards, from files/dashboards, as a ConfigMap that the sidecar of the
+  # Grafana chart (and of kube-prometheus-stack) loads.
+  dashboards:
+    enabled: false
+    labels:
+      grafana_dashboard: "1"
+    # e.g. {grafana_folder: wtc}, if the sidecar's folderAnnotation is set to that.
+    annotations: {}
   # prometheus.io/* pod annotations for annotation-based discovery instead of
   # a ServiceMonitor. Only rendered when metrics.port is set — annotation
   # scrapes cannot carry bearer auth.

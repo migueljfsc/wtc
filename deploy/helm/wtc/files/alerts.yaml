@@ -1,0 +1,121 @@
+# Alert rules for the metrics of wtc. The Helm chart installs them if
+# metrics.prometheusRule.enabled is set; elsewhere, list this file under rule_files in the
+# config of Prometheus. See docs/setup/metrics.md.
+#
+# The label origin: wtc keeps these alerts out of the ledger when Alertmanager sends them
+# to wtc. They would count there as incidents of the service that they name.
+groups:
+  - name: wtc-platform
+    rules:
+      - alert: DeployFailed
+        expr: max by (env, service) (wtc_deployment_failed{env=~"prod|production|prd|live"}) == 1
+        for: 15m # time for a retry or a rollback
+        keep_firing_for: 5m # wtc may restart meanwhile
+        labels: {severity: warning, origin: wtc}
+        annotations:
+          summary: "The latest deploy of {{ $labels.service }} to {{ $labels.env }} failed, and none has worked since."
+          description: "wtc log --env {{ $labels.env }} --service {{ $labels.service }} lists what happened."
+
+      - alert: DeployMissing
+        expr: max by (env, service) (wtc_overdue{check="not_deployed"}) > 0
+        keep_firing_for: 5m
+        labels: {severity: warning, origin: wtc}
+        annotations:
+          summary: "A new version of {{ $labels.service }} for {{ $labels.env }} was merged, but not deployed in the usual time."
+          description: "wtc overdue names the pull request."
+
+      - alert: RunNeverFinished
+        expr: max by (env, service) (wtc_overdue{check="not_finished"}) > 0
+        keep_firing_for: 5m
+        labels: {severity: warning, origin: wtc}
+        annotations:
+          summary: "A build or deploy of {{ $labels.service }}{{ with $labels.env }} to {{ . }}{{ end }} takes much longer than usual."
+          description: "wtc overdue names it."
+
+      - alert: PromotionOverdue
+        expr: max by (env, service) (wtc_overdue{check="waiting"}) > 0
+        keep_firing_for: 5m
+        labels: {severity: info, origin: wtc}
+        annotations:
+          summary: "The newest version of {{ $labels.service }} waits in {{ $labels.env }} for longer than usual."
+          description: "wtc overdue says for how long, and wtc pending what is in it."
+
+      - alert: ChangeFailureRateHigh
+        expr: |
+          max by (env) (wtc_dora_change_failure_ratio{env=~"prod|production|prd|live"}) > 0.3
+            and max by (env) (wtc_dora_deployments) >= 10
+        for: 1h
+        labels: {severity: info, origin: wtc}
+        annotations:
+          summary: "{{ $value | humanizePercentage }} of the deploys to {{ $labels.env }} in the last 30 days went wrong."
+          description: "wtc dora --since 30d has the numbers for each service."
+
+  - name: wtc
+    rules:
+      - alert: WtcDown
+        expr: absent(up{job="wtc"} == 1)
+        for: 5m
+        labels: {severity: warning, origin: wtc}
+        annotations:
+          summary: "Prometheus can't reach wtc."
+
+      - alert: WtcSourceQuiet
+        expr: max by (source, env) (wtc_overdue{check="quiet"}) > 0
+        keep_firing_for: 5m
+        labels: {severity: warning, origin: wtc}
+        annotations:
+          summary: "Nothing came from {{ $labels.source }}{{ with $labels.env }} in {{ . }}{{ end }} for much longer than usual."
+          description: "Either nothing happens there, or its messages don't arrive. wtc overdue says since when."
+
+      - alert: WtcPollFails
+        expr: max by (source) (wtc_poll_failing_repos) > 0
+        for: 30m
+        labels: {severity: warning, origin: wtc}
+        annotations:
+          summary: "wtc can't read some repos from {{ $labels.source }} ({{ $value }})."
+          description: "wtc doctor says which ones and why."
+
+      - alert: WtcPollQuotaLow
+        expr: min by (source) (wtc_poll_requests_remaining{source="github"}) < 500
+        for: 5m
+        labels: {severity: info, origin: wtc}
+        annotations:
+          summary: "wtc has {{ $value }} requests to GitHub left in this hour, then it waits."
+          description: "A longer sources.github.poll_interval uses fewer."
+
+      - alert: WtcRefusesDeliveries
+        expr: |
+          sum by (source) (increase(wtc_refused_total[15m])) > 0
+            or sum by (source) (increase(wtc_mapping_errors_total[15m])) > 0
+        labels: {severity: warning, origin: wtc}
+        annotations:
+          summary: "wtc turns away deliveries from {{ $labels.source }}, so their events are missing."
+          description: "Mostly it is a wrong key or token. wtc doctor has the reason."
+
+      - alert: WtcDoctorFindings
+        expr: max by (check) (wtc_doctor_findings{check!~"poll_failures|refused|webhook_mapping_errors"}) > 0
+        for: 1h
+        labels: {severity: info, origin: wtc}
+        annotations:
+          summary: "wtc doctor finds something wrong with the setup ({{ $labels.check }}: {{ $value }})."
+
+      - alert: WtcLosesEvents
+        expr: sum(increase(wtc_write_errors_total[15m])) > 0
+        labels: {severity: warning, origin: wtc}
+        annotations:
+          summary: "The database didn't take events from wtc."
+          description: "The log of wtc has the error. Pollers and most senders try again."
+
+      - alert: WtcLosesNotifications
+        expr: sum by (notification, reason) (increase(wtc_notify_dropped_total[15m])) > 0
+        labels: {severity: warning, origin: wtc}
+        annotations:
+          summary: "wtc gave up on messages of the notification {{ $labels.notification }} ({{ $labels.reason }})."
+
+      - alert: WtcReportFails
+        expr: min by (report) (wtc_report_success) == 0
+        for: 15m
+        labels: {severity: warning, origin: wtc}
+        annotations:
+          summary: "wtc can't read the numbers for {{ $labels.report }} from its ledger, so these metrics are missing."
+          description: "The log of wtc has the error."

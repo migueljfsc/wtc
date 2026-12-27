@@ -170,6 +170,22 @@ func TestDeploymentMetrics(t *testing.T) {
 	)
 }
 
+func TestEnvironmentOrder(t *testing.T) {
+	l := newMetricsLab(t)
+	for _, env := range []string{"tools", "live", "ci", "test", "acc", "pr-7"} {
+		l.put(model.KindDeploy, env, "api", time.Hour, image("1"))
+	}
+	s := l.server(Options{Previews: model.DefaultPreviews})
+	s.configView.EnvOrder = []string{"test", "acc", "live"}
+	expectLines(t, scrape(t, s, "wtc_environment_order"),
+		`wtc_environment_order{env="test"} 1`,
+		`wtc_environment_order{env="acc"} 2`,
+		`wtc_environment_order{env="live"} 3`,
+		`wtc_environment_order{env="ci"} 4`, // have no place in the order
+		`wtc_environment_order{env="tools"} 5`,
+	)
+}
+
 func TestPendingMetrics(t *testing.T) {
 	l := newMetricsLab(t)
 	sha := func(n int) string { return strings.Repeat(fmt.Sprintf("%x", n), 40) }
@@ -319,13 +335,17 @@ func TestCountChanges(t *testing.T) {
 	l.put(model.KindDeploy, "prod", "counted", 40*time.Hour)
 	l.put(model.KindDeploy, "prod", "counted-old", flowsWindow+time.Hour)
 	l.put(model.KindMerge, "", "counted", 40*time.Hour)
+	l.put(model.KindConfigChange, "prod", "counted", 40*time.Hour)
 	l.put(model.KindAlert, "prod", "counted", 40*time.Hour)
 	s := l.server(Options{Previews: model.DefaultPreviews})
 
 	// The series are there before anything happens.
-	expectLines(t, scrape(t, s, `wtc_changes_total{env="prod",kind="deploy",service="counted`, `wtc_changes_total{env="",kind="merge",service="counted`),
+	expectLines(t, scrape(t, s, `wtc_changes_total{env="prod",kind="deploy",service="counted`, `wtc_changes_total{env="",kind="merge",service="counted`, `wtc_changes_total{env="prod",kind="config`),
 		`wtc_changes_total{env="prod",kind="deploy",service="counted",status="succeeded"} 0`,
 		`wtc_changes_total{env="prod",kind="deploy",service="counted",status="failed"} 0`,
+		`wtc_changes_total{env="prod",kind="deploy",service="counted",status="degraded"} 0`,
+		`wtc_changes_total{env="prod",kind="config_change",service="counted",status="succeeded"} 0`,
+		`wtc_changes_total{env="prod",kind="config_change",service="counted",status="failed"} 0`,
 		`wtc_changes_total{env="",kind="merge",service="counted",status="succeeded"} 0`,
 	)
 
@@ -348,11 +368,13 @@ func TestCountChanges(t *testing.T) {
 	l.put(model.KindDeploy, "pr-2", "counted", time.Minute)
 
 	got := slices.DeleteFunc(scrape(t, s, "wtc_changes_total", "wtc_change_duration"), func(line string) bool {
-		return !strings.Contains(line, `service="counted"`) || strings.Contains(line, `kind="merge"`)
+		return !strings.Contains(line, `service="counted"`) || strings.Contains(line, `kind="merge"`) || strings.Contains(line, `kind="config_change"`)
 	})
 	expectLines(t, got,
 		`wtc_changes_total{env="prod",kind="deploy",service="counted",status="succeeded"} 1`,
 		`wtc_changes_total{env="prod",kind="deploy",service="counted",status="failed"} 1`,
+		`wtc_changes_total{env="prod",kind="deploy",service="counted",status="degraded"} 0`,
+		`wtc_changes_total{env="preview",kind="deploy",service="counted",status="degraded"} 0`,
 		`wtc_changes_total{env="preview",kind="deploy",service="counted",status="succeeded"} 2`,
 		`wtc_changes_total{env="preview",kind="deploy",service="counted",status="failed"} 0`,
 		`wtc_change_duration_seconds_sum{env="prod",kind="deploy",service="counted"} 42`,
@@ -361,11 +383,23 @@ func TestCountChanges(t *testing.T) {
 }
 
 func TestCountersBeginAtZero(t *testing.T) {
-	s := newMetricsLab(t).server(Options{Mappers: map[string]*mapping.Mapper{"never-heard": nil}})
-	expectLines(t, scrape(t, s, `wtc_refused_total{source="never-heard`, `wtc_mapping_errors_total{source="never-heard`),
-		`wtc_refused_total{source="never-heard"} 0`,
-		`wtc_mapping_errors_total{source="never-heard"} 0`,
-	)
+	for _, c := range []*prometheus.CounterVec{metrics.Ingested, metrics.Refused, metrics.MappingErrors, metrics.Suppressed, metrics.Filtered} {
+		c.Reset() // other tests have used them
+	}
+	s := newMetricsLab(t).server(Options{Mappers: map[string]*mapping.Mapper{"jenkins": nil}})
+	var want []string
+	for name, sources := range map[string]string{
+		"wtc_ingested_total":       "github gitlab flux argocd helm terraform manual generic alertmanager jenkins",
+		"wtc_refused_total":        "github gitlab flux argocd generic alertmanager jenkins",
+		"wtc_suppressed_total":     "flux argocd",
+		"wtc_filtered_total":       "flux argocd",
+		"wtc_mapping_errors_total": "jenkins",
+	} {
+		for _, source := range strings.Fields(sources) {
+			want = append(want, fmt.Sprintf(`%s{source=%q} 0`, name, source))
+		}
+	}
+	expectLines(t, scrape(t, s, "wtc_ingested", "wtc_refused", "wtc_suppressed", "wtc_filtered", "wtc_mapping_errors"), want...)
 }
 
 func TestCountRefused(t *testing.T) {

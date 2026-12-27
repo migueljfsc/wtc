@@ -206,7 +206,7 @@ POST /ingest/argocd     Static shared secret X-WTC-Token (sources.argocd.webhook
 POST /ingest/generic    Bearer token; body = Event JSON subset (kind, title, env?, service?, cluster?, namespace?, actor?, ts?, ref?, artifact?, artifacts?, status?, duration_ms?, url?, source?, dedup_key?)
                         source restricted to generic|manual|helm|terraform; dedup_key prefixes gh:/flux:/argocd:/am: rejected (reserved for dedicated ingest paths).
                         Omitting dedup_key ⇒ server generates a random key: the delivery is NOT idempotent — clients needing retry-safety must send a stable key.
-POST /ingest/alertmanager   Bearer token
+POST /ingest/alertmanager   Bearer token. Alerts with the label origin=wtc are accepted and not stored: they come from the rules about wtc's own metrics
 GET  /healthz
 GET  /metrics               # Prometheus; Bearer (read token is enough). Without a token on a port of its own, if metrics.listen is set
 GET  /api/openapi.json      # OpenAPI 3.0 spec of the query API (public; the portal generates its typed client from it)

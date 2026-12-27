@@ -79,6 +79,9 @@ or just send everything that pages (`severity =~ "warning|critical"`) and let
 retention handle volume — over-sending is harmless (rows, not pages);
 under-sending costs you the anchor exactly when you need it.
 
+You don't have to leave out the [alerts about wtc's own metrics](metrics.md#alerts): wtc
+doesn't record what has the label `origin: wtc`.
+
 One duplication note: if the Flux (or Argo CD) notification source is wired,
 reconcile failures already land as first-class `deploy/failed` events —
 Prometheus alerts *about* Flux objects (`HelmReleaseNotReady`-style) add a

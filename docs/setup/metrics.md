@@ -25,6 +25,7 @@ Prometheus asks, at most once a minute, and less often if that takes more than 3
 | `wtc_deployment_info` | `env`, `service`, `version` | Always 1: the version that runs there. Two series when the clusters of an environment differ |
 | `wtc_deployment_timestamp_seconds` | `env`, `service` | When the latest deploy that worked was |
 | `wtc_deployment_failed` | `env`, `service` | 1 when the latest deploy failed or broke afterwards, until one works; else 0 |
+| `wtc_environment_order` | `env` | Place in the promotion order, from 1. To sort by; environments without a place come last |
 | `wtc_pending_changes` | `from`, `to`, `service` | Changes in one environment that the next one lacks, as in `wtc pending`. Missing when wtc doesn't know the commits, or the service was never deployed to the next one |
 | `wtc_pending_oldest_timestamp_seconds` | `from`, `to`, `service` | When the oldest of them was merged |
 | `wtc_overdue` | `check`, `env`, `service`, `source` | What should have happened by now, as in [`wtc overdue`](overdue.md): `not_deployed`, `not_finished`, `waiting`, `quiet` |
@@ -147,6 +148,10 @@ metrics:
     enabled: false
     interval: 30s
     labels: {}                 # e.g. {release: kube-prometheus-stack} for Prometheus discovery
+  prometheusRule:
+    enabled: false             # see Alerts below
+  dashboards:
+    enabled: false             # see Dashboards below
   scrapeAnnotations: false     # prometheus.io/* pod annotations (only with metrics.port set)
 ```
 
@@ -166,72 +171,75 @@ Two scrape models:
 The ServiceMonitor selector matches only the API Service; the portal `-ui`
 Service carries a different name label and is never scraped.
 
-## Example alerts
+## Dashboards
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="../assets/grafana-dark.webp">
+  <img src="../assets/grafana-light.webp" alt="The Deployments dashboard in Grafana: failed and overdue deploys, the version of each service in dev, staging and prod, deploys over a week by outcome, DORA metrics, and changes that wait to be promoted">
+</picture>
+
+Two dashboards for Grafana are in [`deploy/helm/wtc/files/dashboards`](../../deploy/helm/wtc/files/dashboards):
+
+- **wtc / Deployments**: failed deploys and what is overdue, the version of each service
+  in each environment, deploys over time, what waits to be promoted, the DORA metrics, and
+  the slowest builds. For all environments and services, or those you pick.
+- **wtc / Health**: sources and what is wrong with them, `wtc doctor`'s findings, events
+  over time, the database, notifications, slow requests, memory and CPU.
+
+With the Helm chart, let the sidecar of Grafana load them. The one in kube-prometheus-stack
+does without further settings:
 
 ```yaml
-groups:
-  - name: platform
-    rules:
-      - alert: DeployFailed
-        expr: wtc_deployment_failed{env="prod"} == 1
-        for: 15m # time for a retry or a rollback
-        annotations:
-          summary: "The latest deploy of {{ $labels.service }} to {{ $labels.env }} failed, and none has worked since"
-
-      - alert: DeployOverdue
-        expr: sum by (check, env, service) (wtc_overdue{check=~"not_deployed|not_finished"}) > 0
-        annotations:
-          summary: "{{ $labels.service }} in {{ $labels.env }}: {{ $labels.check }}; wtc overdue says more"
-
-      - alert: ChangesWaitTooLong
-        expr: time() - wtc_pending_oldest_timestamp_seconds{to="prod"} > 14 * 86400
-        annotations:
-          summary: "{{ $labels.service }} has changes in {{ $labels.from }} that were merged {{ $value | humanizeDuration }} ago"
-
-      - alert: ChangeFailureRateHigh
-        expr: wtc_dora_change_failure_ratio{env="prod"} > 0.3 and wtc_dora_deployments{env="prod"} >= 10
-        annotations:
-          summary: "{{ $value | humanizePercentage }} of the deploys to {{ $labels.env }} went wrong in the last 30 days"
-
-  - name: wtc
-    rules:
-      - alert: WtcDown
-        expr: up{job="wtc"} == 0
-        for: 5m
-
-      - alert: WtcPollFails
-        expr: wtc_poll_failing_repos > 0
-        for: 30m
-        annotations:
-          summary: "wtc can't read {{ $value }} repos from {{ $labels.source }}; wtc doctor says why"
-
-      # The token's limit is nearly used up; at 0 the poller waits until it is reset.
-      - alert: WtcPollQuotaLow
-        expr: wtc_poll_requests_remaining{source="github"} < 500
-        for: 5m
-
-      # A wrong secret on either side: these events are lost.
-      - alert: WtcRefusesDeliveries
-        expr: increase(wtc_refused_total[15m]) > 0 or increase(wtc_mapping_errors_total[15m]) > 0
-
-      # For a source that reports every day. wtc_overdue{check="quiet"} goes by what is usual.
-      - alert: WtcSourceSilent
-        expr: time() - wtc_last_event_timestamp_seconds{source="flux"} > 86400
-
-      - alert: WtcEventsWithoutEnvironment
-        expr: wtc_doctor_findings{check="unmapped"} > 0
-        for: 1h
-        annotations:
-          summary: "{{ $value }} events of the last day have no environment; wtc doctor names them"
-
-      - alert: WtcLosesNotifications
-        expr: increase(wtc_notify_dropped_total[15m]) > 0
-
-      - alert: WtcReportFails
-        expr: wtc_report_success == 0
-        for: 10m
-        annotations:
-          summary: "wtc can't read {{ $labels.report }} from the ledger, so these metrics are missing"
+metrics:
+  dashboards:
+    enabled: true
 ```
 
-wtc can send some of this itself, without Prometheus: see [notifications](notifications.md).
+Elsewhere, use **Dashboards → New → Import** in Grafana and upload the files. Pick your
+Prometheus at the top of the dashboard.
+
+## Alerts
+
+[`deploy/helm/wtc/files/alerts.yaml`](../../deploy/helm/wtc/files/alerts.yaml) has rules
+for both kinds of metrics:
+
+| Alert | Fires when |
+|---|---|
+| `DeployFailed` | the latest deploy to production failed 15 minutes ago, and none has worked since |
+| `DeployMissing` | a version was merged for an environment and not deployed in the usual time |
+| `RunNeverFinished` | a build or deploy takes much longer than usual |
+| `PromotionOverdue` (info) | the newest version waits for the next environment for longer than usual |
+| `ChangeFailureRateHigh` (info) | over 30 % of at least 10 production deploys in 30 days went wrong |
+| `WtcDown` | Prometheus can't reach wtc |
+| `WtcSourceQuiet` | nothing came from a source for much longer than usual |
+| `WtcPollFails` | a poller can't read some repos |
+| `WtcPollQuotaLow` (info) | the hourly limit of GitHub's API is nearly used up |
+| `WtcRefusesDeliveries` | deliveries come with a wrong key or token, or a mapping fails |
+| `WtcDoctorFindings` (info) | `wtc doctor` finds something else |
+| `WtcLosesEvents`, `WtcLosesNotifications` | the database didn't take events, or wtc gave up on a notification |
+| `WtcReportFails` | wtc can't read some of its numbers from the ledger |
+
+What is usual comes from the last 30 days, see [overdue.md](overdue.md). With the Helm chart
+and the Prometheus Operator:
+
+```yaml
+metrics:
+  serviceMonitor:
+    enabled: true
+    labels: {release: kube-prometheus-stack}
+  prometheusRule:
+    enabled: true
+    labels: {release: kube-prometheus-stack}
+    environments: prod|production|prd|live   # whose failed deploys matter
+    disabled: []                             # e.g. [ChangeFailureRateHigh]
+```
+
+Elsewhere, list the file under `rule_files` in the config of Prometheus. `WtcDown` expects
+the scrape job to be called `wtc`.
+
+All of them have the label `origin: wtc`. When Alertmanager sends such an alert back to wtc
+([alertmanager.md](alertmanager.md)), it isn't recorded: it only says what the ledger knows,
+and would count as an incident of the service it names. Keep the label if you write your
+own rules with these metrics.
+
+wtc can tell some of this itself, without Prometheus: see [notifications](notifications.md).

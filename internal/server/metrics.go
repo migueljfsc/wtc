@@ -49,13 +49,22 @@ func (s *Server) instrument() http.Handler {
 	own.MustRegister(build, pollers{s}, &reports{of: s.reports(), log: s.logReport, running: s.running})
 	own.MustRegister(s.store.Metrics()...)
 
-	for _, source := range []model.Source{model.SourceGitHub, model.SourceGitLab, model.SourceFlux, model.SourceArgoCD,
-		model.SourceGeneric, model.SourceAlertmanager} {
-		metrics.Refused.WithLabelValues(string(source))
+	begin := func(c *prometheus.CounterVec, sources ...model.Source) {
+		for _, source := range sources {
+			c.WithLabelValues(string(source))
+		}
 	}
+	engines := []model.Source{model.SourceFlux, model.SourceArgoCD}
+	senders := []model.Source{model.SourceFlux, model.SourceArgoCD, model.SourceGitHub, model.SourceGitLab, model.SourceGeneric, model.SourceAlertmanager}
+	begin(metrics.Suppressed, engines...)
+	begin(metrics.Filtered, engines...)
+	begin(metrics.Refused, senders...)
+	begin(metrics.Ingested, senders...)
+	begin(metrics.Ingested, model.SourceHelm, model.SourceTerraform, model.SourceManual) // through /ingest/generic
 	for name := range s.mappers {
-		metrics.Refused.WithLabelValues(name)
-		metrics.MappingErrors.WithLabelValues(name)
+		for _, c := range []*prometheus.CounterVec{metrics.Refused, metrics.Ingested, metrics.MappingErrors} {
+			begin(c, model.Source(name))
+		}
 	}
 	flows, err := s.store.Flows(s.running, time.Now().Add(-flowsWindow))
 	if err != nil {
@@ -85,6 +94,8 @@ func (s *Server) foresee(f store.Flow) (labels []string, ok bool) {
 		return nil, false
 	case model.KindMerge, model.KindPush:
 		outcomes = outcomes[:1]
+	case model.KindDeploy:
+		outcomes = append(outcomes, model.StatusDegraded)
 	}
 	env := f.Env
 	if s.previews.Match(env) {
@@ -252,6 +263,16 @@ func (s *Server) deploymentMetrics(ctx context.Context, _ time.Time) ([]promethe
 	info := gauge("wtc_deployment_info", "Always 1, with the version of a service that runs in an environment. More than one series when its clusters differ.", "env", "service", "version")
 	at := gauge("wtc_deployment_timestamp_seconds", "Unix time of the latest deploy that worked.", "env", "service")
 	failed := gauge("wtc_deployment_failed", "1 when the latest deploy failed or broke afterwards, on any cluster, else 0.", "env", "service")
+	order := gauge("wtc_environment_order", "Place of an environment in the promotion order, from 1. Those without a place come last.", "env")
+	envs := query.Stages(matrix.Envs, s.configView.EnvOrder)
+	for _, env := range slices.Sorted(slices.Values(matrix.Envs)) {
+		if !slices.Contains(envs, env) {
+			envs = append(envs, env)
+		}
+	}
+	for i, env := range envs {
+		add(order, float64(i+1), env)
+	}
 	for _, row := range matrix.Services {
 		for env, cell := range row.Cells {
 			for _, v := range cell.Versions {
@@ -274,7 +295,7 @@ func (s *Server) deploymentMetrics(ctx context.Context, _ time.Time) ([]promethe
 			g.Set(1)
 		}
 	}
-	return []prometheus.Collector{info, at, failed}, nil
+	return []prometheus.Collector{info, at, failed, order}, nil
 }
 
 // pendingMetrics tells what each environment has that the next one lacks.

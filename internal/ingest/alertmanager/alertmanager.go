@@ -45,6 +45,9 @@ func Normalize(raw []byte, now time.Time) ([]normalize.EventFacts, error) {
 		if a.Fingerprint == "" {
 			return nil, fmt.Errorf("alert missing fingerprint (payload version?)")
 		}
+		if a.Labels["origin"] == "wtc" {
+			continue // one of our own rules: it says what the ledger knows, and is no incident
+		}
 		status := model.StatusStarted
 		ts := a.StartsAt
 		var durationMS *int64
