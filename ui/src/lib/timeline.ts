@@ -31,6 +31,9 @@ const DEPLOYS = ["deploy", "rollback"];
 /** What the lines are drawn from; builds and merges have no environment. */
 export const LINE_KINDS = [...DEPLOYS, "removal", "config_change", "infra_change", "schema_change", "manual"];
 
+/** What ran when wtc first heard of a Flux object: that is no deploy, and nobody knows since when. */
+const wasThere = (e: TimelineEvent) => e.source === "flux" && e.title.endsWith(": already running");
+
 const time = (e: { ts: string }) => Date.parse(e.ts);
 
 // ── Titles ──────────────────────────────────────────────────────────────────
@@ -167,10 +170,11 @@ export function serviceRows<E extends TimelineEvent>({ events, alerts, before, e
 
   const rows = [...groups].map(([service, g]): ServiceRow<E> => {
     const inOrder = [...g.events].sort((a, b) => time(a) - time(b));
-    const deploys = inOrder.filter((e) => DEPLOYS.includes(e.kind));
+    const versions = inOrder.filter((e) => DEPLOYS.includes(e.kind));
+    const deploys = versions.filter((e) => !wasThere(e));
     const removals = inOrder.filter((e) => e.kind === "removal");
     const stays = (d: Cell & { cluster?: string }) => !removals.some((r) => removes(r, d));
-    const landed = deploys.filter((e) => e.status === "succeeded" && stays(e));
+    const landed = versions.filter((e) => e.status === "succeeded" && stays(e));
     const running = landed[landed.length - 1] ?? (g.before && stays(g.before) ? g.before : undefined);
     const perCluster = new Map(landed.map((e) => [e.cluster ?? "", e]));
     return {
@@ -178,7 +182,7 @@ export function serviceRows<E extends TimelineEvent>({ events, alerts, before, e
       deploys: deploysOf(deploys),
       others: inOrder.filter((e) => !DEPLOYS.includes(e.kind)),
       alerts: g.alerts.sort((a, b) => a.start - b.start),
-      before: g.before,
+      before: g.before ?? versions.find(wasThere),
       running,
       removed: !running && removals.some((r) => r.status === "succeeded"),
       clusters: [...new Set(deploys.map((e) => e.cluster).filter((c): c is string => !!c))].sort(),
@@ -271,7 +275,7 @@ export function timelineTitle(rows: ServiceRow[], env: string, more = false): st
 
 /** "api and web deployed to prod", for the events of one day. */
 export function daySummary(events: TimelineEvent[], env: string): string {
-  const landed = events.filter((e) => DEPLOYS.includes(e.kind) && e.env === env && e.status === "succeeded" && e.service);
+  const landed = events.filter((e) => DEPLOYS.includes(e.kind) && !wasThere(e) && e.env === env && e.status === "succeeded" && e.service);
   const services = [...new Set(landed.map((e) => e.service!))];
   const gone = events.filter((e) => e.kind === "removal" && e.env === env && e.status === "succeeded" && e.service);
   const removed = listed([...new Set(gone.map((e) => e.service!))]);
@@ -297,7 +301,8 @@ const PHRASES: Record<string, [string, string, string]> = {
 export function whatHappened(e: TimelineEvent): string {
   const [done, failed, underway] = PHRASES[e.kind] ?? ["Done@", "Failed@", "In progress@"];
   const text =
-    e.kind === "alert" ? (e.status === "succeeded" ? done : failed)
+    wasThere(e) ? "Already running@"
+    : e.kind === "alert" ? (e.status === "succeeded" ? done : failed)
     : e.status === "degraded" ? "Degraded@"
     : e.status === "failed" ? failed
     : e.status === "started" ? underway

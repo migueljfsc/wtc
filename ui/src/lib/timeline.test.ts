@@ -47,6 +47,20 @@ test("a rollout to several clusters is one dot, a second deploy of it is another
   assert.deepEqual(row.deploys.map((d) => d.events.length), [2, 1]);
 });
 
+test("what ran before wtc heard of it is no deploy", () => {
+  const found = ev({ h: 1, source: "flux", title: "Kustomization apps/api: already running", ref: "a".repeat(40) });
+  const [row] = rowsOf([found]);
+  assert.deepEqual([row.deploys.length, row.before?.ref, row.running?.ref], [0, found.ref, found.ref]);
+  assert.equal(timelineTitle([row], "prod"), "Nothing deployed to prod");
+  assert.equal(daySummary([found], "prod"), "Nothing new in prod");
+  assert.equal(whatHappened(found), "Already running in prod");
+
+  const [next] = rowsOf([found, ev({ h: 2, source: "flux", title: "Kustomization apps/api: Deployment api configured", ref: "b".repeat(40) })]);
+  assert.deepEqual([next.deploys.length, next.before?.ref, next.running?.ref], [1, found.ref, "b".repeat(40)]);
+  const known = { service: "api", cells: { prod: { ts: at(-9), ref: "c".repeat(40) } } };
+  assert.equal(rowsOf([found], { before: [known] })[0].before?.ref, "c".repeat(40));
+});
+
 test("what was removed no longer runs", () => {
   const removal = (h: number, o: Partial<TimelineEvent> = {}) => ev({ h, kind: "removal", title: "HelmRelease apps/api: UninstallSucceeded", ...o });
   const chart = { title: "HelmRelease apps/api: UpgradeSucceeded", artifact: "api@2.0.0" };

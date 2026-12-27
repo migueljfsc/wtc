@@ -887,7 +887,7 @@ export interface components {
             previews: components["schemas"]["EnvStats"];
             /** @description Failed deploys in window. */
             failures?: components["schemas"]["Event"][];
-            /** @description Deploys that failed before the window and that Flux tried again in it, unless something else was deployed there since. */
+            /** @description Deploys and database migrations that failed before the window and were tried again in it, unless another one followed there since. */
             still_failing?: components["schemas"]["Event"][];
             infra_changes: number;
             /** @description Runs of a migration tool that changed a database. */
