@@ -270,11 +270,18 @@ func (s *Server) handleBlast(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) handleDoctor(w http.ResponseWriter, r *http.Request) {
-	now := time.Now()
-	report, err := s.store.Doctor(r.Context(), now)
+	report, err := s.doctor(r.Context(), time.Now())
 	if err != nil {
 		s.queryFailed(w, "doctor", err)
 		return
+	}
+	s.writeJSON(w, http.StatusOK, report)
+}
+
+func (s *Server) doctor(ctx context.Context, now time.Time) (*store.DoctorReport, error) {
+	report, err := s.store.Doctor(ctx, now)
+	if err != nil {
+		return nil, err
 	}
 	// What never became rows is only known here, not to the store.
 	report.WebhookMappingErrors = s.mapErrs.snapshot(now)
@@ -292,23 +299,17 @@ func (s *Server) handleDoctor(w http.ResponseWriter, r *http.Request) {
 			report.Waiting = append(report.Waiting, name)
 		}
 	}
-	if report.WaitingClusters, err = s.waitingClusters(r.Context(), report.Sources); err != nil {
-		s.queryFailed(w, "doctor", err)
-		return
+	if report.WaitingClusters, err = s.waitingClusters(ctx, report.Sources); err != nil {
+		return nil, err
 	}
-	if report.Unheard, err = s.unheard(r.Context(), now); err != nil {
-		s.queryFailed(w, "doctor", err)
-		return
+	if report.Unheard, err = s.unheard(ctx, now); err != nil {
+		return nil, err
 	}
-	if report.Conflicts, err = s.store.Conflicts(r.Context(), now.Add(-unheardWindow)); err != nil {
-		s.queryFailed(w, "doctor", err)
-		return
+	if report.Conflicts, err = s.store.Conflicts(ctx, now.Add(-unheardWindow)); err != nil {
+		return nil, err
 	}
-	if report.Aliases, err = query.Aliases(r.Context(), s.store, s.tags.Load(), s.previews); err != nil {
-		s.queryFailed(w, "doctor", err)
-		return
-	}
-	s.writeJSON(w, http.StatusOK, report)
+	report.Aliases, err = query.Aliases(ctx, s.store, s.tags.Load(), s.previews)
+	return report, err
 }
 
 // waitingClusters lists the clusters that rules name and nothing has come from, for

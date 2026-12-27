@@ -122,8 +122,26 @@ type DoctorReport struct {
 	WebhookMappingErrors []SourceError  `json:"webhook_mapping_errors,omitempty"` // recent template eval failures
 }
 
+// Findings counts what there is to look at, by the report's name for it.
+func (r *DoctorReport) Findings() map[string]int {
+	return map[string]int{
+		"waiting":                len(r.Waiting) + len(r.WaitingClusters),
+		"poll_failures":          len(r.PollFailures),
+		"refused":                len(r.Refused),
+		"incomplete":             len(r.Incomplete),
+		"unheard":                len(r.Unheard),
+		"conflicts":              len(r.Conflicts),
+		"aliases":                len(r.Aliases),
+		"unmapped":               r.Unmapped24h,
+		"unowned_services":       len(r.UnownedServices),
+		"clock_skew":             r.ClockSkew24h,
+		"webhook_churn":          len(r.WebhookChurn),
+		"webhook_mapping_errors": len(r.WebhookMappingErrors),
+	}
+}
+
 // SizeBytes returns the database size in bytes (per-dialect query). Shared by
-// the doctor report and the wtc_db_size_bytes metric collector.
+// the doctor report and the wtc_db_size_bytes metric.
 func (s *Store) SizeBytes(ctx context.Context) (int64, error) {
 	sizeSQL := map[dialect]string{
 		dialectSQLite:   `SELECT page_count * page_size FROM pragma_page_count(), pragma_page_size()`,

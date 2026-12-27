@@ -6,10 +6,7 @@
 package metrics
 
 import (
-	"context"
 	"net/http"
-	"sync"
-	"time"
 
 	"github.com/prometheus/client_golang/prometheus"
 	"github.com/prometheus/client_golang/prometheus/collectors"
@@ -109,6 +106,63 @@ var (
 		Buckets: prometheus.DefBuckets,
 	}, []string{"path", "method", "status"})
 
+	// Refused counts deliveries turned away before anything was read from them, mostly
+	// for a wrong signature or token.
+	Refused = factory.NewCounterVec(prometheus.CounterOpts{
+		Name: "wtc_refused_total",
+		Help: "Deliveries turned away, for example for a wrong signature or token, by source.",
+	}, []string{"source"})
+
+	// Changes counts what came to an end. Rates of it are only right if a series exists
+	// before its first event, so the server creates those it can foresee.
+	Changes = factory.NewCounterVec(prometheus.CounterOpts{
+		Name: "wtc_changes_total",
+		Help: "Changes that came to an end, by kind, environment, service and outcome. All previews count as env \"preview\".",
+	}, []string{"kind", "env", "service", "status"})
+
+	// ChangeDuration has no quantiles: the average per service is enough to see a build
+	// get slower, and a histogram would take a dozen series for each.
+	ChangeDuration = factory.NewSummaryVec(prometheus.SummaryOpts{
+		Name: "wtc_change_duration_seconds",
+		Help: "How long changes took that succeeded, where the source says so.",
+	}, []string{"kind", "env", "service"})
+
+	// WritesWaiting are events on their way to the only writer.
+	WritesWaiting = factory.NewGauge(prometheus.GaugeOpts{
+		Name: "wtc_writes_waiting",
+		Help: "Events waiting to be written to the database.",
+	})
+
+	// WriteDuration observes one event each.
+	WriteDuration = factory.NewHistogram(prometheus.HistogramOpts{
+		Name:    "wtc_write_duration_seconds",
+		Help:    "How long the database took to store an event.",
+		Buckets: []float64{.0005, .001, .0025, .005, .01, .025, .05, .1, .25, 1, 5},
+	})
+
+	// WriteErrors counts events that the database didn't take.
+	WriteErrors = factory.NewCounter(prometheus.CounterOpts{
+		Name: "wtc_write_errors_total",
+		Help: "Events that could not be written to the database.",
+	})
+
+	// NotifyWaiting are deliveries in the queue of the dispatcher, which drops them when
+	// it is full.
+	NotifyWaiting = factory.NewGauge(prometheus.GaugeOpts{
+		Name: "wtc_notify_waiting",
+		Help: "Notification deliveries waiting for the ones before them.",
+	})
+
+	// RetentionDeleted and RetentionLastSuccess tell about the prune job.
+	RetentionDeleted = factory.NewCounter(prometheus.CounterOpts{
+		Name: "wtc_retention_deleted_total",
+		Help: "Events deleted because of their age.",
+	})
+	RetentionLastSuccess = factory.NewGauge(prometheus.GaugeOpts{
+		Name: "wtc_retention_last_success_timestamp_seconds",
+		Help: "Unix time of the last successful prune, 0 when there was none since the start.",
+	})
+
 	// SSEConnections tracks currently open /stream connections.
 	SSEConnections = factory.NewGauge(prometheus.GaugeOpts{
 		Name: "wtc_sse_connections",
@@ -120,56 +174,11 @@ func init() {
 	registry.MustRegister(
 		collectors.NewGoCollector(),
 		collectors.NewProcessCollector(collectors.ProcessCollectorOpts{}),
-		dbSizeCollector{desc: prometheus.NewDesc(
-			"wtc_db_size_bytes",
-			"Database size in bytes (per-backend query, sampled at scrape time).",
-			[]string{"backend"}, nil,
-		)},
 	)
 }
 
-// Handler serves the registry in the Prometheus exposition format.
-func Handler() http.Handler {
-	return promhttp.HandlerFor(registry, promhttp.HandlerOpts{})
-}
-
-// dbSize holds the store-provided size callback. A settable callback behind a
-// permanently-registered collector (instead of registering per store) keeps
-// registration idempotent — tests open many stores per process.
-var dbSize struct {
-	mu      sync.Mutex
-	backend string
-	size    func(context.Context) (int64, error)
-}
-
-// SetDBSize wires the wtc_db_size_bytes gauge to a store. The last caller
-// wins; a nil size func detaches the gauge (it stops being exported).
-func SetDBSize(backend string, size func(context.Context) (int64, error)) {
-	dbSize.mu.Lock()
-	defer dbSize.mu.Unlock()
-	dbSize.backend = backend
-	dbSize.size = size
-}
-
-// dbSizeCollector samples the database size on every scrape. On error (or
-// before SetDBSize) it emits nothing — a missing series is honest, a zero is a
-// lie.
-type dbSizeCollector struct{ desc *prometheus.Desc }
-
-func (c dbSizeCollector) Describe(ch chan<- *prometheus.Desc) { ch <- c.desc }
-
-func (c dbSizeCollector) Collect(ch chan<- prometheus.Metric) {
-	dbSize.mu.Lock()
-	backend, size := dbSize.backend, dbSize.size
-	dbSize.mu.Unlock()
-	if size == nil {
-		return
-	}
-	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
-	defer cancel()
-	n, err := size(ctx)
-	if err != nil {
-		return
-	}
-	ch <- prometheus.MustNewConstMetric(c.desc, prometheus.GaugeValue, float64(n), backend)
+// Handler serves the instruments above together with those of one server. A metric that
+// can't be collected doesn't take the others with it.
+func Handler(server prometheus.Gatherer) http.Handler {
+	return promhttp.HandlerFor(prometheus.Gatherers{registry, server}, promhttp.HandlerOpts{ErrorHandling: promhttp.ContinueOnError})
 }

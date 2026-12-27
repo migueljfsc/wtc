@@ -173,11 +173,11 @@ type Sources struct {
 }
 
 // Metrics configures the Prometheus exposition surface. /metrics on the
-// main listener is always on and bearer-authed with api_tokens. Listen
+// main listener is always on and bearer-authed. Listen
 // optionally opens a SECOND, UNAUTHENTICATED listener serving only /metrics —
-// for in-cluster scrapes where handing Prometheus an api_token (which also
-// grants /api/* including config writes) would be over-privileged. Never
-// expose that listener publicly; it is meant to stay behind a NetworkPolicy.
+// for in-cluster scrapes without a token. Never expose that listener publicly:
+// the metrics name services, versions and repos. It is meant to stay behind a
+// NetworkPolicy.
 type Metrics struct {
 	Listen string `yaml:"listen"` // e.g. ":9091"; empty disables the extra listener
 }

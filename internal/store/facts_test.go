@@ -62,7 +62,7 @@ func TestRepeatFillsWhatIsMissing(t *testing.T) {
 	st := openTestStore(t)
 	t.Helper()
 	transitions := 0
-	st.SetNotifyFunc(func(_ model.Event, transitioned bool) {
+	st.OnChange(func(_ model.Event, transitioned bool) {
 		if transitioned {
 			transitions++
 		}

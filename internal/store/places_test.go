@@ -110,7 +110,7 @@ func TestPlacesKept(t *testing.T) {
 	st := openTestStore(t)
 	t.Helper()
 	var heard []model.Event
-	st.SetNotifyFunc(func(e model.Event, _ bool) { heard = append(heard, e) })
+	st.OnChange(func(e model.Event, _ bool) { heard = append(heard, e) })
 	both := []model.Place{{Env: "staging", Service: "api"}, {Env: "prod", Service: "api"}}
 	put := func(status model.Status, mut func(*model.Event)) *model.Event {
 		t.Helper()

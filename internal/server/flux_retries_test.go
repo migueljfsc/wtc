@@ -108,7 +108,7 @@ func TestRetriesDontNotifyAgain(t *testing.T) {
 	s := newFluxStory(t, 10*time.Minute)
 	var mu sync.Mutex
 	var sent []string
-	s.st.SetNotifyFunc(func(e model.Event, _ bool) {
+	s.st.OnChange(func(e model.Event, _ bool) {
 		mu.Lock()
 		defer mu.Unlock()
 		if e.Status == model.StatusFailed {

@@ -52,7 +52,7 @@ func TestNotifyE2E(t *testing.T) {
 	if err != nil {
 		t.Fatalf("open store: %v", err)
 	}
-	st.SetNotifyFunc(d.Enqueue) // same wiring as serve.go
+	st.OnChange(d.Enqueue) // same wiring as serve.go
 	srv := New(st, Options{Tokens: []string{testToken}}, slog.New(slog.DiscardHandler))
 	ts := httptest.NewServer(srv.Handler())
 	t.Cleanup(func() {

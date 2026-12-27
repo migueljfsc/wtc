@@ -81,7 +81,7 @@ func TestBroadcastStatusChange(t *testing.T) {
 func TestNotifyAfterCallerLeft(t *testing.T) {
 	s := openTestStore(t)
 	var notified atomic.Int32
-	s.SetNotifyFunc(func(model.Event, bool) { notified.Add(1) })
+	s.OnChange(func(model.Event, bool) { notified.Add(1) })
 
 	gone, cancel := context.WithCancel(context.Background())
 	cancel()

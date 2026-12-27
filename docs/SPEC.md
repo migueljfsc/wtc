@@ -208,6 +208,7 @@ POST /ingest/generic    Bearer token; body = Event JSON subset (kind, title, env
                         Omitting dedup_key ⇒ server generates a random key: the delivery is NOT idempotent — clients needing retry-safety must send a stable key.
 POST /ingest/alertmanager   Bearer token
 GET  /healthz
+GET  /metrics               # Prometheus; Bearer (read token is enough). Without a token on a port of its own, if metrics.listen is set
 GET  /api/openapi.json      # OpenAPI 3.0 spec of the query API (public; the portal generates its typed client from it)
 ```
 
@@ -320,6 +321,10 @@ Digest: deploys per env (count, failures list), infra_changes, schema_changes, r
 
 ### `wtc doctor`
 Per source: last event age and 24h counts, including sources that are set up and have sent nothing yet; pollers that fail, since when and why; deliveries refused or incomplete in the last day (wrong key or token, source not configured, unreadable body, outdated Argo CD template) with the latest reason, kept in memory; Flux objects that a Kustomization changed over an hour ago and that never reported (`unheard`: the Alert leaves out their namespace, unless `scope` does); services that Flux deploys in several namespaces to one env (`conflicts`); services whose repo has another name for them (`aliases`: the commits of the current deploys, of manifests and image, lead to a repo that nothing else is deployed from, and whose latest builds and merges the current rules all give one other name; not if that name is deployed too, if another repo builds the service, or if the deployed name only adds the env), with the rule that joins them; unmapped (`env=""`) counts with 3 sample titles (builds, merges and pushes normally have no env and don't count), events dated more than 10 minutes in the future with the sources that sent them, db size, retention stats. Exit non-zero if any source silent > threshold.
+
+### Metrics
+
+`/metrics` has the state of the ledger (versions, failed deploys, pending, overdue, DORA over 30 days, doctor's findings) and of wtc. The state comes from the same queries as the CLI. It is read when somebody scrapes, at most once a minute, and at most 1/20 of the time; a scrape waits 5 seconds for it, then takes the previous numbers. If one part fails, its metrics are missing and `wtc_report_success` is 0. Previews are left out of the state and are one env, `preview`, in counters, which bounds the number of series. `wtc_changes_total` counts a change once it ends, unless its `ts` is more than a day ago (backfill). Its series exist from the start for what happened in the last 90 days, since `increase()` can't see a series that begins at 1. The list is in docs/setup/metrics.md.
 
 ## 7. GitHub API integration (requires `api_token`)
 

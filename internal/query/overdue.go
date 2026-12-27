@@ -496,7 +496,7 @@ func (o *overdue) waiting(ctx context.Context, st *store.Store) ([]OverdueItem, 
 	for p := range o.deploys {
 		envs.add(p.env)
 	}
-	order := stages(envs.sorted(), o.in.EnvOrder)
+	order := Stages(envs.sorted(), o.in.EnvOrder)
 	if len(order) < 2 {
 		return nil, nil
 	}
@@ -720,8 +720,9 @@ var wellKnownStages = []string{
 	"prod", "production", "prd", "live",
 }
 
-// stages sorts the environments that have a place in the promotion order.
-func stages(envs, order []string) []string {
+// Stages sorts the environments that have a place in the promotion order, and leaves out
+// the others.
+func Stages(envs, order []string) []string {
 	envs = slices.DeleteFunc(slices.Clone(envs), func(env string) bool { return stageOfEnv(env, order) < 0 })
 	slices.SortFunc(envs, byStage(order))
 	return envs

@@ -126,7 +126,7 @@ func TestAmend(t *testing.T) {
 		t.Errorf("or counted: %+v, %v", seen, err)
 	}
 	var notified []model.Event
-	s.SetNotifyFunc(func(e model.Event, _ bool) { notified = append(notified, e) })
+	s.OnChange(func(e model.Event, _ bool) { notified = append(notified, e) })
 	heard := s.Subscribe()
 	defer s.Unsubscribe(heard)
 	if _, _, err := s.Ingest(t.Context(), testEvent("flux:y", time.Now(), func(e *model.Event) { e.Kind = model.KindReconcile })); err != nil || len(heard)+len(notified) > 0 {

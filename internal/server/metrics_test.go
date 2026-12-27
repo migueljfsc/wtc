@@ -12,7 +12,7 @@ import (
 	"github.com/migueljfsc/wtc/internal/store/testdb"
 )
 
-// TestMetricsRequiresAuth: /metrics leaks source names and activity levels, so
+// TestMetricsRequiresAuth: /metrics names services, versions and repos, so
 // it must be bearer-authed on the main listener (public-reachable posture).
 func TestMetricsRequiresAuth(t *testing.T) {
 	ts := newTestServer(t)
@@ -89,6 +89,10 @@ func TestMetricsExposition(t *testing.T) {
 		`path="/api/v1/events"`,
 		`path="/ingest/generic"`,
 		`wtc_sse_connections 0`,
+		`wtc_writes_waiting 0`,
+		`wtc_write_duration_seconds_count`,
+		`go_sql_open_connections{db_name="read"}`,
+		`go_sql_open_connections{db_name="write"}`,
 		// Runtime collectors registered alongside our instruments.
 		"go_goroutines",
 	} {

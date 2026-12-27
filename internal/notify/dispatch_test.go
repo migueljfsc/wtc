@@ -192,6 +192,22 @@ func TestDispatcherRetriesThenDrops(t *testing.T) {
 	}
 }
 
+func TestDispatcherCountersBeginAtZero(t *testing.T) {
+	c, err := Compile([]Subscription{{Name: "never-sent", Sink: Sink{Type: SinkWebhook, URL: "http://127.0.0.1:0"}}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	metrics.NotifySent.Reset()
+	metrics.NotifyDropped.Reset()
+	NewDispatcher(c, nil)
+	if n := testutil.CollectAndCount(metrics.NotifySent); n != 1 {
+		t.Errorf("%d series for sent, want 1", n)
+	}
+	if n := testutil.CollectAndCount(metrics.NotifyDropped); n != 2 {
+		t.Errorf("%d series for dropped, want one for each reason", n)
+	}
+}
+
 func TestDispatcherQueueFullDrops(t *testing.T) {
 	droppedBefore := testutil.ToFloat64(metrics.NotifyDropped.WithLabelValues("test-sub", "webhook", "queue_full"))
 
@@ -199,6 +215,9 @@ func TestDispatcherQueueFullDrops(t *testing.T) {
 	// No Run(): the queue only fills. queueSize sends fit, one more drops.
 	for i := 0; i < queueSize+3; i++ {
 		d.Enqueue(notifyEvent(), false)
+	}
+	if got := testutil.ToFloat64(metrics.NotifyWaiting); got != queueSize {
+		t.Errorf("%v waiting, want %d", got, queueSize)
 	}
 	if got := testutil.ToFloat64(metrics.NotifyDropped.WithLabelValues("test-sub", "webhook", "queue_full")) - droppedBefore; got != 3 {
 		t.Fatalf("queue_full drops = %v, want 3", got)

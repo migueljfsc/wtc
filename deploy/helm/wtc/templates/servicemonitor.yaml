@@ -20,12 +20,14 @@ spec:
     # Separate unauthenticated metrics listener (metrics.port) — no credentials.
     - port: metrics
       path: /metrics
+      honorLabels: true # else the operator's own "service" label replaces wtc's
       interval: {{ .Values.metrics.serviceMonitor.interval }}
     {{- else }}
     # Main port: /metrics is bearer-authed; the scrape reuses a token from the
     # operator Secret.
     - port: http
       path: /metrics
+      honorLabels: true # else the operator's own "service" label replaces wtc's
       interval: {{ .Values.metrics.serviceMonitor.interval }}
       authorization:
         type: Bearer

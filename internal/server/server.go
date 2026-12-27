@@ -16,7 +16,6 @@ import (
 	"github.com/migueljfsc/wtc/internal/ingest/flux"
 	"github.com/migueljfsc/wtc/internal/ingest/mapping"
 	"github.com/migueljfsc/wtc/internal/ingest/poll"
-	"github.com/migueljfsc/wtc/internal/metrics"
 	"github.com/migueljfsc/wtc/internal/model"
 	"github.com/migueljfsc/wtc/internal/normalize"
 	"github.com/migueljfsc/wtc/internal/query"
@@ -160,6 +159,7 @@ type Server struct {
 	overdueIgnore *query.OverdueIgnores
 	polls         *poll.Status
 	heard         heard
+	metrics       http.Handler
 	reconciling   sync.Mutex // held from asking the ledger about a Flux object to storing the answer
 }
 
@@ -224,6 +224,7 @@ func New(st *store.Store, opts Options, log *slog.Logger) *Server {
 	// engine/resolver holders before ingest starts. Failures fall back to the
 	// YAML baseline (already installed) and are logged.
 	s.loadConfigOverrides()
+	s.metrics = s.instrument()
 
 	// Embedded UI at the root. Registered routes below win over this
 	// catch-all (Go 1.22 mux precedence), so the API is never shadowed.
@@ -239,11 +240,10 @@ func New(st *store.Store, opts Options, log *slog.Logger) *Server {
 	// healthz — it describes the (bearer-authed) API but leaks no data.
 	s.mux.HandleFunc("GET /api/openapi.json", s.handleOpenAPI)
 	// Prometheus exposition. Bearer-authed: wtc may be publicly reachable
-	// and /metrics leaks source names and activity levels. For
+	// and /metrics names services, versions and repos. For
 	// in-cluster scrapes without an api_token, serve config offers a separate
 	// unauthenticated metrics listener instead.
-	s.mux.Handle("GET /metrics", s.requireAccess(readAccess, metrics.Handler()))
-	metrics.SetDBSize(st.Backend(), st.SizeBytes)
+	s.mux.Handle("GET /metrics", s.requireAccess(readAccess, s.metrics))
 	s.mux.Handle("POST /ingest/generic", s.requireAccess(fullAccess, http.HandlerFunc(s.handleIngestGeneric)))
 	s.mux.Handle("POST /ingest/alertmanager", s.requireAccess(fullAccess, http.HandlerFunc(s.handleIngestAlertmanager)))
 	s.mux.HandleFunc("POST /ingest/github", s.handleIngestGitHub) // HMAC-verified inside

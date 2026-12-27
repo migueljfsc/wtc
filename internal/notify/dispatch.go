@@ -21,6 +21,12 @@ const queueSize = 256
 // enhancement.
 var defaultBackoff = []time.Duration{time.Second, 4 * time.Second, 16 * time.Second}
 
+// Why a delivery is dropped, as the metrics have it.
+const (
+	queueFull        = "queue_full"
+	retriesExhausted = "retries_exhausted"
+)
+
 type delivery struct {
 	sub          *compiledSub
 	ev           model.Event
@@ -59,6 +65,13 @@ func NewDispatcher(c *Compiled, log *slog.Logger) *Dispatcher {
 	if log == nil {
 		log = slog.Default()
 	}
+	for _, sub := range c.subs { // else Prometheus can't see the first of them
+		metrics.NotifySent.WithLabelValues(sub.name, sub.sink.Type)
+		metrics.NotifyFailed.WithLabelValues(sub.name, sub.sink.Type)
+		for _, reason := range []string{queueFull, retriesExhausted} {
+			metrics.NotifyDropped.WithLabelValues(sub.name, sub.sink.Type, reason)
+		}
+	}
 	return &Dispatcher{
 		subs:    c,
 		queue:   make(chan delivery, queueSize),
@@ -71,7 +84,7 @@ func NewDispatcher(c *Compiled, log *slog.Logger) *Dispatcher {
 // Enqueue matches ev against every subscription and queues one delivery per
 // match. Non-blocking: a full queue drops the delivery and moves the counter.
 // Safe for concurrent use; the caller is the single-writer ingest funnel via
-// store.SetNotifyFunc.
+// store.OnChange.
 func (d *Dispatcher) Enqueue(ev model.Event, transitioned bool) {
 	for i := range d.subs.subs {
 		if sub := &d.subs.subs[i]; !sub.overdue && sub.matches(ev) {
@@ -83,8 +96,9 @@ func (d *Dispatcher) Enqueue(ev model.Event, transitioned bool) {
 func (d *Dispatcher) queueUp(dl delivery) {
 	select {
 	case d.queue <- dl:
+		metrics.NotifyWaiting.Set(float64(len(d.queue)))
 	default:
-		metrics.NotifyDropped.WithLabelValues(dl.sub.name, dl.sub.sink.Type, "queue_full").Inc()
+		metrics.NotifyDropped.WithLabelValues(dl.sub.name, dl.sub.sink.Type, queueFull).Inc()
 		d.log.Warn("notify: queue full, delivery dropped",
 			"notification", dl.sub.name, "sink", dl.sub.sink.Type, "about", dl.about())
 	}
@@ -107,6 +121,7 @@ func (d *Dispatcher) Run(ctx context.Context) {
 		case <-ctx.Done():
 			return
 		case dl := <-d.queue:
+			metrics.NotifyWaiting.Set(float64(len(d.queue)))
 			d.deliver(ctx, dl)
 		}
 	}
@@ -128,7 +143,7 @@ func (d *Dispatcher) deliver(ctx context.Context, dl delivery) {
 		}
 		metrics.NotifyFailed.WithLabelValues(dl.sub.name, dl.sub.sink.Type).Inc()
 		if attempt >= len(d.backoff) {
-			metrics.NotifyDropped.WithLabelValues(dl.sub.name, dl.sub.sink.Type, "retries_exhausted").Inc()
+			metrics.NotifyDropped.WithLabelValues(dl.sub.name, dl.sub.sink.Type, retriesExhausted).Inc()
 			d.log.Error("notify: delivery dropped after retries",
 				"notification", dl.sub.name, "sink", dl.sub.sink.Type, "about", dl.about(), "error", err)
 			return

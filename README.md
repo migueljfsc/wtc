@@ -141,7 +141,7 @@ work. It can only look, never change anything ([set it up](docs/setup/mcp.md)).
 It sends changes on, too: to Slack, webhooks and Grafana annotations
 ([notifications](docs/setup/notifications.md)), a
 [Slack digest](docs/setup/slack-digest.md), an Atom feed and
-[Prometheus metrics](docs/setup/metrics.md).
+[Prometheus metrics](docs/setup/metrics.md) about your deploys and wtc itself.
 
 ## Why wtc
 

@@ -550,7 +550,7 @@ func TestInterruptedMigration(t *testing.T) {
 func TestTurnsOutToBeNothing(t *testing.T) {
 	s := openTestStore(t)
 	notified := 0
-	s.SetNotifyFunc(func(model.Event, bool) { notified++ })
+	s.OnChange(func(model.Event, bool) { notified++ })
 	sub := s.Subscribe()
 	defer s.Unsubscribe(sub)
 
@@ -598,7 +598,7 @@ func TestNotifyFuncTransitions(t *testing.T) {
 		transitioned bool
 	}
 	var calls []call
-	s.SetNotifyFunc(func(ev model.Event, transitioned bool) {
+	s.OnChange(func(ev model.Event, transitioned bool) {
 		calls = append(calls, call{ev: ev, transitioned: transitioned})
 	})
 

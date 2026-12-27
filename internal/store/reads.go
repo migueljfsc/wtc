@@ -218,15 +218,16 @@ func (s *Store) latestSucceeded(ctx context.Context, perCluster bool, envs []str
 		where += ` AND ` + own
 		args = append(args, cargs...)
 	}
+	const deploys = `kind = 'deploy' AND `
 	per := "env, service"
 	if perCluster {
 		per += ", cluster"
 	}
-	latest, err := s.latestPer(ctx, per, model.KindDeploy, where, args)
+	latest, err := s.latestPer(ctx, per, deploys+where, args)
 	if err != nil {
 		return nil, err
 	}
-	removals, err := s.latestPer(ctx, s.perObject(), model.KindRemoval, where, args)
+	removals, err := s.latestPer(ctx, s.perObject(), `kind = 'removal' AND `+where, args)
 	if err != nil || len(removals) == 0 {
 		return latest, err
 	}
@@ -242,7 +243,7 @@ func (s *Store) latestSucceeded(ctx context.Context, perCluster bool, envs []str
 			args = append(args, r.Service)
 		}
 	}
-	objects, err := s.latestPer(ctx, s.perObject(), model.KindDeploy, where+` AND service IN (`+in[1:]+`)`, args)
+	objects, err := s.latestPer(ctx, s.perObject(), deploys+where+` AND service IN (`+in[1:]+`)`, args)
 	if err != nil {
 		return nil, err
 	}
@@ -264,13 +265,20 @@ func (s *Store) latestSucceeded(ctx context.Context, perCluster bool, envs []str
 	return out, nil
 }
 
-// latestPer returns the newest event of a kind for each group, newest first.
-func (s *Store) latestPer(ctx context.Context, group string, kind model.Kind, where string, args []any) ([]model.Event, error) {
+// LatestOutcomes returns the last thing that came to an end about each service, per
+// environment and cluster: a deploy, a rollback or a removal.
+func (s *Store) LatestOutcomes(ctx context.Context) ([]model.Event, error) {
+	return s.latestPer(ctx, "env, service, cluster",
+		`kind IN ('deploy', 'rollback', 'removal') AND status IN ('succeeded', 'failed', 'degraded') AND env != '' AND service != ''`, nil)
+}
+
+// latestPer returns the newest matching event of each group, newest first.
+func (s *Store) latestPer(ctx context.Context, group, where string, args []any) ([]model.Event, error) {
 	return s.queryEvents(ctx,
 		`SELECT `+eventColumns+` FROM events WHERE id IN (
 			SELECT id FROM (
 				SELECT id, ROW_NUMBER() OVER (PARTITION BY `+group+` ORDER BY ts DESC, id DESC) AS n
-				FROM events WHERE kind = '`+string(kind)+`' AND `+where+`
+				FROM events WHERE `+where+`
 			) AS ranked WHERE n = 1
 		 ) ORDER BY ts DESC, id DESC`, args...)
 }

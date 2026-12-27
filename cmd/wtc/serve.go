@@ -21,7 +21,6 @@ import (
 	"github.com/migueljfsc/wtc/internal/ingest/gitlab"
 	"github.com/migueljfsc/wtc/internal/ingest/mapping"
 	"github.com/migueljfsc/wtc/internal/ingest/poll"
-	"github.com/migueljfsc/wtc/internal/metrics"
 	"github.com/migueljfsc/wtc/internal/model"
 	"github.com/migueljfsc/wtc/internal/normalize"
 	"github.com/migueljfsc/wtc/internal/notify"
@@ -131,7 +130,7 @@ func serve(cfg *config.Config, st *store.Store, log *slog.Logger) error {
 			return query.AlertCause(ctx, st, alert)
 		}, cfg.Server.PortalURL)
 		d.ExplainFailures(api.AboutEvent)
-		st.SetNotifyFunc(d.Enqueue)
+		st.OnChange(d.Enqueue)
 		go d.Run(ctx)
 		if subs.WantOverdue() {
 			go api.WatchOverdue(ctx, d.EnqueueOverdue)
@@ -152,7 +151,7 @@ func serve(cfg *config.Config, st *store.Store, log *slog.Logger) error {
 	// where an api_token would be over-privileged.
 	if cfg.Metrics.Listen != "" {
 		mux := http.NewServeMux()
-		mux.Handle("GET /metrics", metrics.Handler())
+		mux.Handle("GET /metrics", api.Metrics())
 		servers = append(servers, newHTTPServer(cfg.Metrics.Listen, mux))
 		log.Info("metrics listener (unauthenticated — keep in-cluster)", "addr", cfg.Metrics.Listen)
 	}

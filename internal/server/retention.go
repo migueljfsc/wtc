@@ -5,6 +5,7 @@ import (
 	"log/slog"
 	"time"
 
+	"github.com/migueljfsc/wtc/internal/metrics"
 	"github.com/migueljfsc/wtc/internal/model"
 	"github.com/migueljfsc/wtc/internal/store"
 )
@@ -66,6 +67,8 @@ func (r *RetentionScheduler) prune(ctx context.Context) {
 		r.log.Error("retention: prune", "error", err)
 		return
 	}
+	metrics.RetentionDeleted.Add(float64(res.DeletedNormal + res.DeletedPreviews))
+	metrics.RetentionLastSuccess.SetToCurrentTime()
 	if res.DeletedNormal > 0 || res.DeletedPreviews > 0 {
 		r.log.Info("retention: pruned",
 			"normal", res.DeletedNormal, "previews", res.DeletedPreviews)

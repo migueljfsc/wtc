@@ -7,6 +7,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/migueljfsc/wtc/internal/metrics"
 	"github.com/migueljfsc/wtc/internal/store"
 )
 
@@ -56,5 +57,6 @@ func (t *sourceErrors) snapshot(now time.Time) []store.SourceError {
 // refuse turns a delivery away and remembers it for doctor.
 func (s *Server) refuse(w http.ResponseWriter, source string, code int, reason string) {
 	s.refused.record(source, reason, time.Now())
+	metrics.Refused.WithLabelValues(source).Inc()
 	s.writeError(w, code, reason)
 }

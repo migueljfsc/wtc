@@ -20,6 +20,8 @@ type PendingInput struct {
 	At       time.Time // as of this moment; zero means now
 	Now      time.Time
 	Scope    store.AggScope // services and owners
+
+	ChangesOnly bool // leaves out how the next versions have done so far
 }
 
 // PendingReport is what would go out if everything running in From were promoted.
@@ -46,6 +48,7 @@ type PendingService struct {
 	Back    bool   `json:"back"`              // Next is the older one: the changes would be undone
 
 	Changes      []PendingChange `json:"changes"`       // newest first
+	Oldest       time.Time       `json:"-"`             // when the first of them was merged
 	Total        int             `json:"total"`         // changes is cut at 100
 	OtherCommits int             `json:"other_commits"` // pushed in between, not known to belong to a change
 	Complete     bool            `json:"complete"`      // false: there may be more changes than these
@@ -154,8 +157,10 @@ func Pending(ctx context.Context, st *store.Store, tags *normalize.TagResolver, 
 		if err != nil {
 			return nil, err
 		}
-		if err := p.signals(&s, n); err != nil {
-			return nil, err
+		if !in.ChangesOnly {
+			if err := p.signals(&s, n); err != nil {
+				return nil, err
+			}
 		}
 		r.Services = append(r.Services, s)
 	}
@@ -439,7 +444,9 @@ func (p *pending) changes(s *PendingService, from, to commit) error {
 	default:
 		add(builds)
 	}
-	s.Total = len(s.Changes)
+	if s.Total = len(s.Changes); s.Total > 0 {
+		s.Oldest = slices.MinFunc(s.Changes, func(a, b PendingChange) int { return a.TS.Compare(b.TS) }).TS
+	}
 	s.Changes = s.Changes[:min(s.Total, pendingMaxChanges)]
 	return nil
 }

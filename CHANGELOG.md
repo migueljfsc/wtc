@@ -45,6 +45,8 @@ Notable changes to wtc. Format loosely follows [Keep a Changelog](https://keepac
 
 ### Fixed
 
+- The Helm chart's ServiceMonitor keeps the `service` label of wtc's metrics. The Prometheus
+  Operator replaced it with the name of the Kubernetes Service.
 - **Secrets are redacted even if a rule fails.** A rule whose template failed for an event,
   such as one with an invalid pattern in `regexReplace`, made wtc store the payload as it
   arrived.
@@ -71,6 +73,13 @@ Notable changes to wtc. Format loosely follows [Keep a Changelog](https://keepac
 
 ### Added
 
+- **Prometheus learns about your platform**, not only about wtc: which version runs where,
+  whether the latest deploy failed, what waits to be promoted and since when, what is
+  overdue, the four DORA metrics per environment, and a counter of all changes with their
+  outcome and duration. See `docs/setup/metrics.md`, which has queries and alerts.
+- **More metrics about wtc itself**: refused deliveries, repos that a poller can't read,
+  what `wtc doctor` finds, how long writes to the database take and how many wait or
+  fail, its connections, the notification queue, and the prune job.
 - **Database migrations are in the log.** `wtc wrap -- flyway migrate` records a
   `schema_change` that names the migrations. wtc knows 16 tools, among them Liquibase,
   goose, Alembic, Django, Rails, Prisma and Entity Framework. A run with nothing to do stays

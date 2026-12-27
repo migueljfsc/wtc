@@ -56,13 +56,13 @@ type Store struct {
 
 	broadcast *broadcaster // fans new and changed events out to SSE subscribers
 
-	// notifyFn, when set, is called from the writer for every stored
+	// onChange are called from the writer for every stored
 	// NEW row and every status-changing upsert — never for a
 	// rank-suppressed redelivery, which is what makes notifications naturally
-	// idempotent on (event id, status). It receives the post-merge row
-	// (payload/facts omitted) and must not block: the dispatcher behind it
-	// owns a bounded queue. Set via SetNotifyFunc before serving starts.
-	notifyFn func(ev model.Event, transitioned bool)
+	// idempotent on (event id, status). They receive the post-merge row
+	// (payload/facts omitted) and must not block. Set via OnChange before
+	// serving starts.
+	onChange []func(ev model.Event, transitioned bool)
 }
 
 type writeReq struct {
@@ -299,11 +299,17 @@ func (s *Store) Close() error {
 	return nil
 }
 
-// SetNotifyFunc installs the notification hook. Call before any Ingest
-// runs (serve.go wires it ahead of the HTTP listener and pollers); fn must be
-// non-blocking. A nil fn disables notifications.
-func (s *Store) SetNotifyFunc(fn func(ev model.Event, transitioned bool)) {
-	s.notifyFn = fn
+// OnChange has fn called for new events and those whose status changes, except for
+// reconciles. Call it before any Ingest runs (serve.go wires it ahead of the HTTP
+// listener and pollers); fn must be non-blocking.
+func (s *Store) OnChange(fn func(ev model.Event, transitioned bool)) {
+	s.onChange = append(s.onChange, fn)
+}
+
+func (s *Store) changed(ev model.Event, transitioned bool) {
+	for _, fn := range s.onChange {
+		fn(ev, transitioned)
+	}
 }
 
 // optimize refreshes the statistics SQLite picks an index by, for tables that
@@ -321,12 +327,17 @@ func (s *Store) writer() {
 	defer s.wg.Done()
 	writes := 0
 	for req := range s.writeCh {
+		metrics.WritesWaiting.Dec()
+		start := time.Now()
 		r := s.upsert(req.ev)
+		metrics.WriteDuration.Observe(time.Since(start).Seconds())
 		if writes++; writes%optimizeEvery == 0 {
 			optimize(s.writeDB)
 		}
 		if r.err == nil {
 			s.announce(req.ev.Source, r)
+		} else {
+			metrics.WriteErrors.Inc()
 		}
 		req.resp <- r
 	}
@@ -351,8 +362,8 @@ func (s *Store) announce(source model.Source, r writeResp) {
 		return
 	}
 	s.broadcast.publish(r.merged) // of a reconcile, too: it may have been something else until now
-	if !reconcile && s.notifyFn != nil {
-		s.notifyFn(r.merged, r.transitioned)
+	if !reconcile {
+		s.changed(r.merged, r.transitioned)
 	}
 }
 
@@ -370,11 +381,13 @@ func (s *Store) Ingest(ctx context.Context, ev *model.Event) (id string, deduped
 		s.mu.RUnlock()
 		return "", false, ErrStoreClosed
 	}
+	metrics.WritesWaiting.Inc()
 	select {
 	case s.writeCh <- req:
 		s.mu.RUnlock()
 	case <-ctx.Done():
 		s.mu.RUnlock()
+		metrics.WritesWaiting.Dec()
 		return "", false, fmt.Errorf("ingest enqueue: %w", ctx.Err())
 	}
 

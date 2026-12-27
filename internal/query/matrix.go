@@ -27,6 +27,7 @@ type MatrixCell struct {
 	Chart    string           `json:"chart,omitempty"`    // version of the Helm chart, from a Flux HelmRelease
 	Basis    string           `json:"basis"`              // what identifies the version
 	Clusters []ClusterVersion `json:"clusters,omitempty"` // when they don't all run the same
+	Versions []string         `json:"-"`                  // what the clusters run, each version once
 }
 
 // VersionMatrix returns what every service runs in each environment.
@@ -50,7 +51,13 @@ func VersionMatrix(ctx context.Context, st *store.Store, envs []string, asOf tim
 		cells := make(map[string]MatrixCell, len(row.Cells))
 		for env, c := range row.Cells {
 			_, basis := img.version(c.Deploys[0])
-			cells[env] = MatrixCell{MatrixCell: c, Tag: img.tag(c.Deploys[0]), Chart: chart(c.Deploys[0]), Basis: basis, Clusters: img.clusters(c.Deploys)}
+			clusters, versions := img.clusters(c.Deploys), set{}
+			for i, d := range c.Deploys {
+				if i == 0 || clusters != nil && d.Cluster != "" {
+					versions.add(img.label(d))
+				}
+			}
+			cells[env] = MatrixCell{MatrixCell: c, Tag: img.tag(c.Deploys[0]), Chart: chart(c.Deploys[0]), Basis: basis, Clusters: clusters, Versions: versions.sorted()}
 		}
 		out.Services[n] = MatrixRow{Service: row.Service, Cells: cells}
 	}

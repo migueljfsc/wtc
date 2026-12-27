@@ -15,7 +15,7 @@ func TestRelabel(t *testing.T) {
 	st := openTestStore(t)
 	t.Helper()
 	told := 0
-	st.SetNotifyFunc(func(model.Event, bool) { told++ })
+	st.OnChange(func(model.Event, bool) { told++ })
 	const total = 2*relabelPage + 3
 	for i := range total {
 		ev := testEvent(fmt.Sprintf("r:%d", i), placesT0.Add(time.Duration(i)*time.Second), func(e *model.Event) {

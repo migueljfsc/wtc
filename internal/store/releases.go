@@ -108,8 +108,8 @@ func (s *Store) Amend(ctx context.Context, e *model.Event) error {
 		return err
 	}
 	after, err := s.correct(ctx, e.ID, `UPDATE events SET kind = ?, title = ?, payload = ? WHERE id = ?`, string(e.Kind), e.Title, e.Payload)
-	if err == nil && after != nil && before.Kind == model.KindReconcile && after.Kind != before.Kind && s.notifyFn != nil {
-		s.notifyFn(*after, false)
+	if err == nil && after != nil && before.Kind == model.KindReconcile && after.Kind != before.Kind {
+		s.changed(*after, false)
 	}
 	return err
 }
