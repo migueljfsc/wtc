@@ -191,6 +191,9 @@ func rank(ctx context.Context, st *store.Store, in BlastInput) (*BlastReport, er
 		if in.Anchor != nil && ev.ID == in.Anchor.ID {
 			continue // the anchor is never its own suspect
 		}
+		if ev.WasThere() {
+			continue
+		}
 		began := ev.Began()
 		if r.Direction == DirectionEffects && (began.Before(in.TS) || began.After(f.Until)) {
 			continue // it was already firing, or began after the window

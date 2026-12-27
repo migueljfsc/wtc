@@ -165,6 +165,7 @@ type Server struct {
 	heard         heard
 	metrics       http.Handler
 	reconciling   sync.Mutex // held from asking the ledger about a Flux object to storing the answer
+	retrying      sync.Mutex // the same for a migration
 }
 
 // New builds the HTTP surface.

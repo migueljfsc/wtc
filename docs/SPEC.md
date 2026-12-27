@@ -286,9 +286,10 @@ Client resolution: `--server`/`WTC_SERVER` + `WTC_API_TOKEN`; default `http://lo
 2. Arg sniffers prefill fields when flags are absent:
    - `helm upgrade|install <release> <chart>` → kind=deploy, service=release, namespace from `-n`, artifact=chart, plus `--set image.tag=...` if present.
    - `helm uninstall <release>` → kind=removal, service=release, namespace from `-n`. Two releases at once name no service, and a dry run is no removal.
-   - `terraform apply|destroy` → kind=infra_change; if stdout is the `-json` stream, count add/change/destroy into the title; **never** store plan/resource bodies.
+   - `terraform apply|destroy` → kind=infra_change; the resources added, changed and destroyed are counted into the title, from the last line of the output or, when it failed, from those that were done by then; **never** store plan/resource bodies. An apply that changed no resource or was cancelled ends as a `reconcile`.
    - Migration tools (`flyway migrate`, `goose up`, …), also behind `npx`, `docker run` and the like → kind=schema_change. The title is the command without its arguments, plus the migrations that the tool's output names; they are in `changes` of the payload, too, at most 100. If the output says there was nothing to do, the row ends as a `reconcile`. A failed run names the migration that failed, never those before it, which may have been undone. Output that wtc doesn't know leaves a schema_change without names.
    - `--kind` and `--title` override all of it.
+   - The payload has `run`, the title without the outcome. A `schema_change` that fails like the last run of the same command in the same place, and began at most 15 minutes after it, is counted on that row (`attempts`, `last_attempt`, title `…, 3 times`), and its own `started` row is removed.
 3. If the server is unreachable: print a warning, still run the command, exit with the command's code. wtc must never block operations.
 
 ## 6. Query semantics

@@ -268,3 +268,21 @@ func TestHandoffSumsUpPreviews(t *testing.T) {
 		}
 	}
 }
+
+// Nobody knows how long that took to get there, so it is no lead time.
+func TestLeadTimeLeavesOutWhatWasThere(t *testing.T) {
+	st := doraStore(t)
+	base := time.Date(2026, 6, 1, 12, 0, 0, 0, time.UTC)
+	sha := "abc1234" + strings.Repeat("0", 33)
+	ingestEv(t, st, &model.Event{DedupKey: "b", Source: model.SourceGitHub, Kind: model.KindBuild, Repo: "acme/api", Ref: sha, TS: base})
+	for i, title := range []string{"Kustomization shop/api: already running", "Kustomization shop/api: Deployment api configured"} {
+		ingestEv(t, st, &model.Event{DedupKey: title, Source: model.SourceFlux, Kind: model.KindDeploy, Env: []string{"dev", "prod"}[i], Service: "api", Artifact: "ghcr.io/acme/api:sha-abc1234", Title: title, TS: base.Add(time.Hour)})
+	}
+	r, err := DORA(t.Context(), st, resolver(t), base.Add(-time.Hour), base.Add(2*time.Hour), 0, store.AggScope{}, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(r.LeadTime) != 1 || r.LeadTime[0].Env != "prod" || r.Overall.Deploys != 1 {
+		t.Errorf("%+v", r)
+	}
+}

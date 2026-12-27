@@ -439,6 +439,7 @@ func (o *overdue) notFinished() []OverdueItem {
 		workflow                    string
 	}
 	open, took := map[run]model.Event{}, map[run][]time.Duration{}
+	tried := map[run]time.Time{} // of what failed again and again, the last time
 	for _, e := range o.events {
 		switch e.Kind {
 		case model.KindBuild, model.KindDeploy, model.KindInfraChange, model.KindSchemaChange:
@@ -457,6 +458,9 @@ func (o *overdue) notFinished() []OverdueItem {
 			continue
 		}
 		delete(open, r) // a later run of the same thing ended
+		if last := e.Attempts().Last; last.After(tried[r]) {
+			tried[r] = last
+		}
 		if e.DurationMS != nil {
 			took[r] = append(took[r], time.Duration(*e.DurationMS)*time.Millisecond)
 		}
@@ -465,7 +469,7 @@ func (o *overdue) notFinished() []OverdueItem {
 	var out []OverdueItem
 	for r, e := range open {
 		after, usual := late(took[r], lateFloor, lateUnknown)
-		if o.in.Now.Sub(e.TS) <= after {
+		if o.in.Now.Sub(e.TS) <= after || tried[r].After(e.TS) {
 			continue
 		}
 		i := o.item(CheckNotFinished, e, e.TS, after)

@@ -5,6 +5,7 @@ package model
 import (
 	"fmt"
 	"slices"
+	"strings"
 	"sync"
 	"time"
 	"unicode/utf8"
@@ -184,6 +185,15 @@ type Event struct {
 	Payload    string    `json:"payload,omitempty"` // redacted raw JSON
 	Facts      string    `json:"facts,omitempty"`   // redacted ingest-time rule facts + pre-rules snapshot (for `wtc explain`); "" = not recorded
 	Places     []Place   `json:"places,omitempty"`  // every place it changes, when Env, Cluster, Service and Owner can't name them all
+}
+
+// AlreadyRunning is what the title of a deploy ends with that WasThere.
+const AlreadyRunning = "already running"
+
+// WasThere reports whether a deploy only says what ran when wtc first heard of a Flux
+// object. That tells what runs where, but nobody knows when it was deployed.
+func (e *Event) WasThere() bool {
+	return e.Source == SourceFlux && strings.HasSuffix(e.Title, ": "+AlreadyRunning)
 }
 
 // Began is when the event started to matter for correlation. A resolved alert's

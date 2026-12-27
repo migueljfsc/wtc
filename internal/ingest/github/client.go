@@ -7,10 +7,12 @@ import (
 	"cmp"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net/http"
 	"net/url"
 	"strconv"
+	"strings"
 	"time"
 
 	"github.com/migueljfsc/wtc/internal/ingest/enrich"
@@ -70,7 +72,12 @@ func (c *Client) ListClosedPRs(ctx context.Context, repo string, page int, etag 
 func (c *Client) ListCommits(ctx context.Context, repo string, since time.Time, page int, etag string) (poll.Answer, error) {
 	params := pageParams(page)
 	params.Set("since", since.UTC().Format(time.RFC3339))
-	return c.api.Get(ctx, "/repos/"+repo+"/commits", params, poll.IfChanged(etag))
+	a, err := c.api.Get(ctx, "/repos/"+repo+"/commits", params, poll.IfChanged(etag))
+	var e *poll.StatusError
+	if errors.As(err, &e) && e.Code == http.StatusConflict && strings.Contains(e.Error(), "Repository is empty") {
+		return poll.Answer{Body: []byte("[]")}, nil // nobody has pushed to it yet
+	}
+	return a, err
 }
 
 // prFile is one item of GET /repos/{repo}/pulls/{n}/files — shape verified

@@ -1,12 +1,12 @@
 package flux
 
 import (
-	"fmt"
 	"regexp"
 	"strings"
 	"time"
 
 	"github.com/migueljfsc/wtc/internal/model"
+	"github.com/migueljfsc/wtc/internal/normalize"
 )
 
 // Flux tries an install or upgrade that failed again and again, and with remediation it
@@ -108,28 +108,13 @@ func (r Report) Repeats(ev *model.Event, entries []model.Event) *model.Event {
 	return e
 }
 
-// AddAttempt counts an attempt on the entry of the first. That one's reason stays: what
-// follows can be a consequence.
+// AddAttempt counts an attempt on the entry of the first.
 func AddAttempt(e, attempt *model.Event) {
-	before := e.Attempts()
-	times := max(before.Times, 1) + 1
-	e.Title = fmt.Sprintf("%s, %d times", firstTitle(e), times)
-	edit(e, func(set map[string]any) {
-		set["attempts"] = times
-		if attempt.TS.Before(before.Last) {
-			return // it was reported late
-		}
-		set["last_attempt"] = attempt.TS.UTC().Format(time.RFC3339)
-		delete(set, "last_message")
-		if attempt.Status == model.StatusFailed && !sameFailure(attempt, e) {
-			set["last_message"] = said(*attempt).Message
-		}
-	})
-}
-
-func firstTitle(e *model.Event) string {
-	title, _, _ := strings.Cut(e.Title, ", ")
-	return title
+	message := ""
+	if attempt.Status == model.StatusFailed && !sameFailure(attempt, e) {
+		message = normalize.Redact(said(*attempt).Message)
+	}
+	e.CountAttempt(attempt.TS, message)
 }
 
 // Overtook finds out whether the last attempt was about this commit, and only reported
@@ -149,21 +134,14 @@ func (a *Applied) Overtook(r *model.Release, entries []model.Event, now time.Tim
 	n := *e
 	n.ID, n.TS, n.IngestedAt, n.Ref = model.NewID(), last.Last, now.UTC(), a.Ref
 	n.DedupKey = strings.TrimSuffix(e.DedupKey, e.TS.UTC().Format(time.RFC3339)) + last.Last.UTC().Format(time.RFC3339)
-	n.Title = firstTitle(e)
-	e.Title = n.Title
-	once := func(set map[string]any) {
-		delete(set, "attempts")
-		delete(set, "last_attempt")
-		delete(set, "last_message")
-	}
+	n.ForgetAttempts()
+	e.ForgetAttempts()
 	edit(&n, func(set map[string]any) {
-		once(set)
 		delete(set, "manifests_commit")
 		if last.LastMessage != "" {
 			set["message"] = last.LastMessage
 		}
 	})
-	edit(e, once)
 	r.Waiting, r.Last = 0, a.Ref
 	return e, &n
 }

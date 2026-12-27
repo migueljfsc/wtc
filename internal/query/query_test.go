@@ -354,6 +354,11 @@ func TestHandoffNamesWhatStillFails(t *testing.T) {
 	h.deploy("eu", "prod", "aaaaaa2", 1, in("prod-us"))
 	h.deploy("cart", "prod", "ccccccc", 2, retried("cart, 9 times", "2026-07-20T11:58:00Z"))
 	h.deploy("api", "pr-7", "ddddddd", 30, retried("preview, 9 times", "2026-07-20T11:58:00Z"))
+	migration := func(e *model.Event) { e.Source, e.Kind, e.Artifact = model.SourceGeneric, model.KindSchemaChange, "" }
+	h.deploy("books", "prod", "1000001", 30, retried("goose up, 9 times", "2026-07-20T11:58:00Z", migration))
+	h.deploy("books", "prod", "1000002", 0.01) // no migration
+	h.deploy("films", "prod", "1000003", 30, retried("dbmate up, 9 times", "2026-07-20T10:00:00Z", migration))
+	h.deploy("films", "prod", "1000004", 1, migration)
 	r, err := Handoff(t.Context(), h.st, pnow.Add(-8*time.Hour), model.Previews{"pr-*"})
 	if err != nil {
 		t.Fatal(err)
@@ -365,10 +370,10 @@ func TestHandoffNamesWhatStillFails(t *testing.T) {
 		slices.Sort(out)
 		return out
 	}
-	if got := titles(r.Failures); !slices.Equal(got, []string{"cart, 9 times", "jobs, 5 times"}) || r.DeploysByEnv["prod"].Total != 5 {
+	if got := titles(r.Failures); !slices.Equal(got, []string{"cart, 9 times", "jobs, 5 times"}) || r.DeploysByEnv["prod"].Total != 6 {
 		t.Errorf("in the window: %q, %+v", got, r.DeploysByEnv)
 	}
-	if got := titles(r.StillFailing); !slices.Equal(got, []string{"api, 9 times", "eu, 9 times", "orders, 9 times", "shop, 9 times", "unknown, 9 times"}) || r.StillFailing[0].Payload != "" {
+	if got := titles(r.StillFailing); !slices.Equal(got, []string{"api, 9 times", "eu, 9 times", "goose up, 9 times", "orders, 9 times", "shop, 9 times", "unknown, 9 times"}) || r.StillFailing[0].Payload != "" {
 		t.Errorf("from before: %q, %+v", got, r.StillFailing)
 	}
 	if md, slack := r.Markdown(), r.SlackText(); !strings.Contains(md, "### Still failing\n\n- [prod] ") || !strings.Contains(md, " times (since ") || !strings.Contains(slack, "*Still failing*\n• [prod] ") {

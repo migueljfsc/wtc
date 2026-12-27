@@ -30,7 +30,7 @@ func newRecordCmd(flags *clientFlags) *cobra.Command {
 			// creates a NEW event. Pass --dedup-key for idempotent retries
 			// or to update a previously recorded change.
 			if req.DedupKey == "" {
-				req.DedupKey = "local:" + model.NewID()
+				req.DedupKey = generic.LocalKey + model.NewID()
 			}
 			if reason != "" {
 				req.Details = map[string]any{"message": reason}

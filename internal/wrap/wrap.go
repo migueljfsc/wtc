@@ -7,7 +7,6 @@ package wrap
 import (
 	"cmp"
 	"context"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
@@ -52,7 +51,7 @@ type Sniffed struct {
 	Namespace string
 	Artifact  string
 	ImageTag  string // helm --set image.tag=... when present
-	Terraform bool   // enables -json change-summary scanning
+	Terraform bool   // its output says how much it changed
 
 	tool *migrator // for a schema_change
 }
@@ -179,14 +178,6 @@ func flagValues(args []string, name string) []string {
 	return out
 }
 
-// tfSummary counts resources from terraform's -json change_summary line.
-type tfSummary struct {
-	Add    int
-	Change int
-	Remove int
-	seen   bool
-}
-
 // Run executes the wrapped command and reports its lifecycle. Returns the
 // command's exit code — wrap is transparent to scripts.
 func Run(ctx context.Context, c *client.Client, opts Options, args []string, stdout, stderr io.Writer) int {
@@ -198,7 +189,7 @@ func Run(ctx context.Context, c *client.Client, opts Options, args []string, std
 
 	title := cmp.Or(opts.Title, sniffed.Title, truncate(strings.Join(args, " "), maxTitleRunes))
 
-	dedupKey := "local:" + model.NewID()
+	dedupKey := generic.LocalKey + model.NewID()
 	req := generic.Request{
 		Source:    sniffed.Source,
 		Kind:      cmp.Or(opts.Kind, sniffed.Kind),
@@ -222,7 +213,7 @@ func Run(ctx context.Context, c *client.Client, opts Options, args []string, std
 	cmd.WaitDelay = outputDelay
 	// The output still goes to where it would, and is read on the way. Of a plan only the
 	// counts are kept, and of migrations the names.
-	var summary tfSummary
+	var tf *tfLog
 	var log *migrationLog
 	var readers []*lineWriter
 	reading := func(to io.Writer, line func(string)) io.Writer {
@@ -231,8 +222,9 @@ func Run(ctx context.Context, c *client.Client, opts Options, args []string, std
 		return io.MultiWriter(to, r)
 	}
 	switch {
-	case sniffed.Terraform && hasJSONFlag(args):
-		cmd.Stdout = reading(stdout, summary.read)
+	case sniffed.Terraform:
+		tf = &tfLog{}
+		cmd.Stdout = reading(stdout, tf.read)
 	case sniffed.tool != nil && sniffed.tool.readable(args):
 		log = &migrationLog{tool: sniffed.tool, args: args}
 		cmd.Stdout = reading(stdout, func(line string) { log.read(line, true) })
@@ -253,18 +245,20 @@ func Run(ctx context.Context, c *client.Client, opts Options, args []string, std
 		exitCode = exitCodeOf(err)
 	}
 
-	if summary.seen {
-		req.Title = fmt.Sprintf("%s (+%d ~%d -%d)", title, summary.Add, summary.Change, summary.Remove)
-	}
 	req.Status = string(status)
 	req.DurationMS = &durationMS
-	req.Details = map[string]any{"exit_code": exitCode}
+	req.Details = map[string]any{"exit_code": exitCode, "run": title}
 	if sniffed.ImageTag != "" {
 		req.Details["image_tag"] = sniffed.ImageTag
 	}
-	if summary.seen {
-		req.Details["tf_add"], req.Details["tf_change"], req.Details["tf_remove"] =
-			summary.Add, summary.Change, summary.Remove
+	if tf != nil {
+		switch counts, nothing := tf.result(); {
+		case nothing != "":
+			req.Title, req.Kind = title+": "+nothing, string(model.KindReconcile)
+		case counts != nil:
+			req.Title = title + " " + counts.String()
+			req.Details["tf_add"], req.Details["tf_change"], req.Details["tf_remove"] = counts.add, counts.change, counts.remove
+		}
 	}
 	if log != nil {
 		did := log.result(status == model.StatusSucceeded)
@@ -342,29 +336,4 @@ func truncate(s string, limit int) string {
 		return s
 	}
 	return string(r[:limit-3]) + "..."
-}
-
-func hasJSONFlag(args []string) bool {
-	for _, a := range args {
-		if a == "-json" || a == "--json" {
-			return true
-		}
-	}
-	return false
-}
-
-// read picks the change_summary line out of terraform's -json output.
-func (s *tfSummary) read(raw string) {
-	var line struct {
-		Type    string `json:"type"`
-		Changes struct {
-			Add    int `json:"add"`
-			Change int `json:"change"`
-			Remove int `json:"remove"`
-		} `json:"changes"`
-	}
-	if json.Unmarshal([]byte(raw), &line) == nil && line.Type == "change_summary" {
-		s.Add, s.Change, s.Remove = line.Changes.Add, line.Changes.Change, line.Changes.Remove
-		s.seen = true
-	}
 }

@@ -380,3 +380,27 @@ func TestOddOutput(t *testing.T) {
 		t.Errorf("%d names, the last is %q", len(got), got[len(got)-1])
 	}
 }
+
+// A container that is started again and again, each with a wtc wrap of its own.
+func TestRunFailsAgain(t *testing.T) {
+	c, st := newTestBackend(t)
+	dir := t.TempDir()
+	goose := filepath.Join(dir, "goose")
+	run := func(script string) {
+		t.Helper()
+		if err := os.WriteFile(goose, []byte("#!/bin/sh\n"+script+"\n"), 0o755); err != nil { //nolint:gosec // must be executable
+			t.Fatal(err)
+		}
+		Run(t.Context(), c, Options{Env: "prod", Service: "orders"}, []string{goose, "up"}, io.Discard, io.Discard)
+	}
+	for range 3 {
+		run("exit 1")
+	}
+	if e := onlyEvent(t, st); e.Title != "goose up, 3 times" || e.Status != model.StatusFailed || !strings.Contains(e.Payload, `"run":"goose up"`) {
+		t.Errorf("%+v", e)
+	}
+	run("exit 0")
+	if events, _, err := st.ListEvents(t.Context(), store.Filter{}); err != nil || len(events) != 2 || events[0].Status != model.StatusSucceeded {
+		t.Errorf("%+v, %v", events, err)
+	}
+}

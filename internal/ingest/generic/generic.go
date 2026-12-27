@@ -25,6 +25,9 @@ var allowedSources = map[model.Source]bool{
 // (SPEC §1). Generic clients may not collide with them.
 var reservedDedupPrefixes = []string{"gh:", "flux:", "argocd:", "am:"}
 
+// LocalKey begins the dedup keys that wtc wrap and wtc record make up.
+const LocalKey = "local:"
+
 // Request is the JSON body accepted by POST /ingest/generic — an Event
 // subset; the server fills id, ingested_at, and defaults.
 type Request struct {

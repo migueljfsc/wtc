@@ -300,7 +300,7 @@ func (s *Store) Close() error {
 }
 
 // OnChange has fn called for new events and those whose status changes, except for
-// reconciles. Call it before any Ingest runs (serve.go wires it ahead of the HTTP
+// reconciles and what ran before wtc heard of it. Call it before any Ingest runs (serve.go wires it ahead of the HTTP
 // listener and pollers); fn must be non-blocking.
 func (s *Store) OnChange(fn func(ev model.Event, transitioned bool)) {
 	s.onChange = append(s.onChange, fn)
@@ -362,7 +362,7 @@ func (s *Store) announce(source model.Source, r writeResp) {
 		return
 	}
 	s.broadcast.publish(r.merged) // of a reconcile, too: it may have been something else until now
-	if !reconcile {
+	if !reconcile && !r.merged.WasThere() {
 		s.changed(r.merged, r.transitioned)
 	}
 }

@@ -1,0 +1,48 @@
+[0m[1mterraform_data.a: Refreshing state... [id=9369acab-56e7-6400-7fbb-ba74842e018e][0m
+[0m[1mterraform_data.d: Refreshing state... [id=fa6b5a8d-1b35-08b7-3a45-d91aa5dc6857][0m
+[0m[1mterraform_data.c: Refreshing state... [id=99567fd6-7814-4442-7b30-7a982bd531a7][0m
+
+OpenTofu used the selected providers to generate the following execution
+plan. Resource actions are indicated with the following symbols:
+  [31m-[0m destroy[0m
+  [31m.[0m forget[0m
+
+OpenTofu will perform the following actions:
+
+[1m  # terraform_data.a[0m will be removed from the OpenTofu state [1m[31mbut will not be destroyed[0m
+[0m  [31m.[0m[0m resource "terraform_data" "a" {
+    id     = "9369acab-56e7-6400-7fbb-ba74842e018e"
+    input  = "two"
+    output = "two"
+}
+
+[1m  # terraform_data.c[0m will be [1m[31mdestroyed[0m
+  # (because terraform_data.c is not in configuration)
+[0m  [31m-[0m[0m resource "terraform_data" "c" {
+      [31m-[0m[0m id     = "99567fd6-7814-4442-7b30-7a982bd531a7" [90m-> null[0m[0m
+      [31m-[0m[0m input  = "c" [90m-> null[0m[0m
+      [31m-[0m[0m output = "c" [90m-> null[0m[0m
+    }
+
+[1m  # terraform_data.d[0m will be [1m[31mdestroyed[0m
+  # (because terraform_data.d is not in configuration)
+[0m  [31m-[0m[0m resource "terraform_data" "d" {
+      [31m-[0m[0m id = "fa6b5a8d-1b35-08b7-3a45-d91aa5dc6857" [90m-> null[0m[0m
+    }
+
+[1mPlan:[0m 0 to add, 0 to change, 2 to destroy, 1 to forget.
+[0m[0m[1mterraform_data.d: Destroying... [id=fa6b5a8d-1b35-08b7-3a45-d91aa5dc6857][0m[0m
+[0m[1mterraform_data.d: Destruction complete after 0s[0m
+[0m[1mterraform_data.c: Destroying... [id=99567fd6-7814-4442-7b30-7a982bd531a7][0m[0m
+[0m[1mterraform_data.c: Destruction complete after 0s[0m
+[33m╷[0m[0m
+[33m│[0m [0m[1m[33mWarning: [0m[0m[1mResource will be removed from the state[0m
+[33m│[0m [0m
+[33m│[0m [0m[0mAfter this plan is applied, the resource terraform_data.a will not be
+[33m│[0m [0mmanaged anymore by OpenTofu.
+[33m│[0m [0m
+[33m│[0m [0mIn case you want to manage the resource again, you will have to import it.
+[33m╵[0m[0m
+[0m[1m[32m
+Apply complete! Resources: 0 added, 0 changed, 2 destroyed, 1 forgotten.
+[0m

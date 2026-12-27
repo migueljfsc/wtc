@@ -176,6 +176,10 @@ func TestOverdueNeverFinished(t *testing.T) {
 	build(h, "Tests #5 success (main)", "ddd2222", 4)
 	h.put("terraform apply", 6, model.KindInfraChange, started)
 	h.put("goose up", 7, model.KindSchemaChange, started)
+	h.put("dbmate up", 6, model.KindSchemaChange, func(e *model.Event) { e.Status, e.Service = model.StatusStarted, "films" }) // killed
+	h.put("dbmate up, 9 times", 8, model.KindSchemaChange, func(e *model.Event) {
+		e.Status, e.Service, e.Payload = model.StatusFailed, "films", `{"attempts":9,"last_attempt":"2026-07-20T11:00:00Z"}`
+	})
 	items := h.overdue()
 	expect(t, items, "not_finished acme/api", "not_finished acme/api", "not_finished acme/api", "not_finished api")
 	if items[0].What != "goose up" {

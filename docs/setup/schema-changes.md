@@ -99,8 +99,18 @@ spec:
               valueFrom: {secretKeyRef: {name: wtc-client, key: token}}
 ```
 
-Every try is an entry of its own. Kubernetes restarts a failing init container again and
-again, so a broken migration there fills the log; a Job with a low `backoffLimit` doesn't.
+Kubernetes runs a failed migration again until it works. As long as it fails at the same
+place, that is one entry, with the time of the first try:
+
+```
+TIME              ENV   KIND           STATUS  SERVICE  TITLE
+2026-07-14 09:12  prod  schema_change  failed  orders   flyway migrate: 43 - drop column, 7 times
+```
+
+`wtc show` says when the last try was, and notifications go out for the first one only.
+A try that begins more than 15 minutes after the last one is an entry of its own, and so
+is the one that works in the end. If one service runs the same command for several
+databases, give each its own `--service`; otherwise their failures are counted together.
 
 ## Migrations that the application runs itself
 

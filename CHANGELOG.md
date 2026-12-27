@@ -29,6 +29,15 @@ Notable changes to wtc. Format loosely follows [Keep a Changelog](https://keepac
   one every few minutes. The entry says how often it was tried, `wtc show` and the portal
   when it was last and whether the reason changed, and `wtc handoff` names what broke
   before its period and still fails. See `docs/setup/flux.md`.
+- **A database migration that Kubernetes keeps restarting is one failed change**, too. Each
+  try used to be an entry and a notification. `wtc handoff` names the ones that still fail.
+  See `docs/setup/schema-changes.md`.
+- **A `terraform apply` that changed nothing stays out of the log**, and so does one that
+  was cancelled. The numbers in the title no longer need `-json`, and those of a failed
+  apply are what it had really changed; they used to be what the plan said.
+- **What ran before wtc was connected to Flux doesn't count as a deploy** in DORA, deploy
+  statistics, `wtc handoff`, metrics and notifications, and `wtc blast` doesn't blame it for
+  an alert. On the first day, that was one deploy for every Kustomization.
 - The board calls a change that has no pull request by its commit message, not by its build
   or deploy.
 - New commits in a GitRepository or another Flux source are no deploys.
@@ -45,6 +54,8 @@ Notable changes to wtc. Format loosely follows [Keep a Changelog](https://keepac
 
 ### Fixed
 
+- **A GitHub repo without any commits is no longer reported as failing.** GitHub answers with
+  an error when asked for its commits.
 - The Helm chart's ServiceMonitor keeps the `service` label of wtc's metrics. The Prometheus
   Operator replaced it with the name of the Kubernetes Service.
 - **Secrets are redacted even if a rule fails.** A rule whose template failed for an event,

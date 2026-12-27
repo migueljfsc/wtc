@@ -118,13 +118,13 @@ WHERE source = ? AND ts >= ? AND payload LIKE '%"changes":[%'
 ORDER BY ts, id`, string(model.SourceFlux), model.FormatTS(since))
 }
 
-// RetriedSince returns the deploys that failed before a moment and were tried again after
-// it, newest first.
+// RetriedSince returns the deploys and migrations that failed before a moment and were
+// tried again after it, newest first.
 func (s *Store) RetriedSince(ctx context.Context, since time.Time) ([]model.Event, error) {
 	found, err := s.queryEvents(ctx, `
 SELECT `+eventColumns+` FROM events
-WHERE kind = ? AND ts < ? AND status = ? AND payload LIKE '%"last_attempt":"%'
-ORDER BY ts DESC, id DESC`, string(model.KindDeploy), model.FormatTS(since), string(model.StatusFailed))
+WHERE kind IN (?, ?) AND ts < ? AND status = ? AND payload LIKE '%"last_attempt":"%'
+ORDER BY ts DESC, id DESC`, string(model.KindDeploy), string(model.KindSchemaChange), model.FormatTS(since), string(model.StatusFailed))
 	return slices.DeleteFunc(found, func(e model.Event) bool { return e.Attempts().Last.Before(since) }), err
 }
 

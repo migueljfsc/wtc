@@ -115,8 +115,15 @@ headers (`raw/` is gitignored). Fixtures here are curated copies:
   Sequelize, TypeORM, Rails, Laravel, sqlx and Entity Framework 9. `-applied` ran two
   migrations, `-nothing` is the same run again, `-failed` has a good and a broken one, and
   `-down` goes back. An empty file is a tool that says nothing when there is nothing to do.
+- `terraform/` — what `apply` and `destroy` of Terraform 1.16 and OpenTofu 1.13 wrote to
+  stdout, with and without `-json`, December 2026. All resources are `terraform_data`, so
+  no provider or account is involved. In `-failed` a provisioner fails after other
+  resources were done.
 
 ## Gaps (deliberate)
+
+- **Terraform actions** (`Actions: 1 invoked.`) need a provider that has some. The tests
+  use the line as Terraform's source builds it.
 
 - **`flyway undo`** needs a paid edition. wtc records it without knowing what ran.
 
@@ -130,4 +137,4 @@ headers (`raw/` is gitignored). Fixtures here are curated copies:
 Golden tests live next to their normalizers
 (`internal/ingest/github/normalize_test.go`, `internal/ingest/flux/flux_test.go`,
 `internal/ingest/argocd/argocd_test.go`,
-`internal/wrap/migrations_test.go`).
+`internal/wrap/migrations_test.go`, `internal/wrap/terraform_test.go`).

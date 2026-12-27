@@ -1,0 +1,12 @@
+[0m[1mterraform_data.a: Refreshing state... [id=5f1ab09c-4a30-72ab-cc59-4fa4df166cfd][0m
+
+[0m[1m[32mNo changes.[0m[1m Your infrastructure matches the configuration.[0m
+
+[0mTerraform has compared your real infrastructure against your configuration
+and found no differences, so no changes are needed.
+[0m[1m[32m
+Apply complete! Resources: 0 added, 0 changed, 0 destroyed.[0m
+[0m[1m[32m
+Outputs:
+
+[0mo = "x"

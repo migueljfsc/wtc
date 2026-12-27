@@ -62,6 +62,20 @@ func (s *Server) handleIngestGeneric(w http.ResponseWriter, r *http.Request) {
 	// Redaction before storage — hard rule, every ingest path.
 	normalize.RedactEvent(ev)
 
+	if ev.Kind == model.KindSchemaChange {
+		// Two replicas that fail at the same time must not both find the ledger unaware.
+		s.retrying.Lock()
+		defer s.retrying.Unlock()
+	}
+	switch id, err := s.countRetry(r.Context(), ev); {
+	case err != nil:
+		s.log.Error("ingest", "source", ev.Source, "error", err)
+		s.writeError(w, http.StatusInternalServerError, "storage error")
+		return
+	case id != "":
+		s.writeStored(w, id, true)
+		return
+	}
 	if id, deduped, ok := s.storeEvent(w, r, string(ev.Source), ev); ok {
 		s.writeStored(w, id, deduped)
 	}

@@ -166,7 +166,7 @@ func (r Report) Settle(ev, last *model.Event) bool {
 	}
 	if last == nil || last.Kind == model.KindRemoval {
 		if r.kustomization && ok {
-			ev.Title = r.prefix + "already running"
+			ev.Title = r.prefix + model.AlreadyRunning
 		}
 		return true
 	}

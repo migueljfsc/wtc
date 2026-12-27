@@ -29,8 +29,8 @@ const eventColumns = `id, ts, ingested_at, source, kind, status, env, cluster,
 
 // aggColumns is eventColumns for queries that read a whole window: facts are left
 // out, and the payload is kept only where the image bumps live, or the commit that a
-// Flux object is annotated with or has its chart from. The raw bodies are most of a row, and aggregations
-// never look at them.
+// Flux object is annotated with or has its chart from, or how often something was tried.
+// The raw bodies are most of a row, and aggregations never look at them.
 const aggColumns = withoutBodies + `, NULL, places`
 
 // commitColumns is aggColumns with the facts of commits, which name the files.
@@ -41,7 +41,8 @@ const withoutBodies = `id, ts, ingested_at, source, kind, status, env, cluster,
 	namespace, service, repo, owner, actor, ref, artifact, title, url,
 	duration_ms, dedup_key,
 	CASE WHEN kind IN ('merge', 'push', 'rollback')
-		OR source = 'flux' AND payload LIKE '%commit":"%' THEN payload END`
+		OR source = 'flux' AND payload LIKE '%commit":"%'
+		OR title LIKE '%, % times' THEN payload END`
 
 // Filter selects events for ListEvents. Zero values mean "no constraint".
 type Filter struct {

@@ -12,6 +12,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/migueljfsc/wtc/internal/ingest/poll"
 	"github.com/migueljfsc/wtc/internal/model"
 	"github.com/migueljfsc/wtc/internal/normalize"
 	"github.com/migueljfsc/wtc/internal/store"
@@ -29,7 +30,8 @@ type pagedGitHub struct {
 	calls   map[string]int
 	count   *counted
 
-	filesFail int // status that a PR's files are refused with
+	filesFail int  // status that a PR's files are refused with
+	empty     bool // nobody has pushed to the repo yet
 }
 
 func (g *pagedGitHub) start(t *testing.T) *httptest.Server {
@@ -82,7 +84,14 @@ func (g *pagedGitHub) start(t *testing.T) *httptest.Server {
 		}
 		reply(w, []any{})
 	})
-	mux.HandleFunc("GET /repos/"+pagedRepo+"/commits", func(w http.ResponseWriter, r *http.Request) { reply(w, page(r, g.commits)) })
+	mux.HandleFunc("GET /repos/"+pagedRepo+"/commits", func(w http.ResponseWriter, r *http.Request) {
+		if g.empty {
+			w.WriteHeader(http.StatusConflict)
+			_, _ = w.Write([]byte(`{"message":"Git Repository is empty.","documentation_url":"https://docs.github.com/rest/commits/commits#list-commits","status":"409"}`))
+			return
+		}
+		reply(w, page(r, g.commits))
+	})
 	g.count = &counted{next: mux}
 	srv := httptest.NewServer(g.count)
 	t.Cleanup(srv.Close)
@@ -162,6 +171,22 @@ func TestPollerStopsAtOldPRs(t *testing.T) {
 	}
 	if got := countKind(t, st, model.KindMerge); got != 0 {
 		t.Errorf("stored %d PRs from before the window", got)
+	}
+}
+
+// GitHub answers with an error when a repo has no commits. There is nothing wrong with it.
+func TestPollerReadsEmptyRepos(t *testing.T) {
+	g := &pagedGitHub{empty: true}
+	p, st := g.poller(t)
+	p.Status = poll.NewStatus()
+	p.Sweep(t.Context())
+	if h := p.Status.Health(); len(h) != 1 || len(h[0].Repos) != 0 {
+		t.Errorf("an empty repo fails: %+v", h)
+	}
+	g.empty, g.commits = false, []map[string]any{commit(1, time.Now().Add(-time.Minute))}
+	p.Sweep(t.Context())
+	if got := countKind(t, st, model.KindPush); got != 1 {
+		t.Errorf("stored %d commits, want the first one", got)
 	}
 }
 

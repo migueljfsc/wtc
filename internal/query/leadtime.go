@@ -44,7 +44,7 @@ func leadTime(evs []model.Event, tags *normalize.TagResolver, img *images, scope
 		g := groups[key]
 		if e.Kind == model.KindDeploy {
 			// A sha that never entered the pipeline in-window can't be timed.
-			if g == nil || e.Status != model.StatusSucceeded {
+			if g == nil || e.Status != model.StatusSucceeded || e.WasThere() {
 				return
 			}
 			if cur, ok := g.deployTS[e.Env]; !ok || e.TS.Before(cur) {

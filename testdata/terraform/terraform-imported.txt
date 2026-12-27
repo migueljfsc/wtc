@@ -1,0 +1,15 @@
+[0m[1mterraform_data.a: Preparing import... [id=5f1ab09c-4a30-72ab-cc59-4fa4df166cfd][0m
+[0m[1mterraform_data.a: Refreshing state... [id=5f1ab09c-4a30-72ab-cc59-4fa4df166cfd][0m
+
+Terraform will perform the following actions:
+
+[1m  # terraform_data.a[0m will be imported
+[0m    resource "terraform_data" "a" {
+        id = "5f1ab09c-4a30-72ab-cc59-4fa4df166cfd"
+    }
+
+[1mPlan:[0m [0m1 to import, 0 to add, 0 to change, 0 to destroy.
+[0m[1mterraform_data.a: Importing... [id=5f1ab09c-4a30-72ab-cc59-4fa4df166cfd][0m
+[0m[1mterraform_data.a: Import complete [id=5f1ab09c-4a30-72ab-cc59-4fa4df166cfd][0m
+[0m[1m[32m
+Apply complete! Resources: 1 imported, 0 added, 0 changed, 0 destroyed.[0m

@@ -168,53 +168,6 @@ func TestRunServerDownStillRuns(t *testing.T) {
 	}
 }
 
-func TestRunTerraformJSONSummary(t *testing.T) {
-	c, st := newTestBackend(t)
-	var out, errBuf bytes.Buffer
-
-	// Fake terraform emitting a -json stream with a change_summary line.
-	script := `echo '{"type":"planned_change","hook":{}}'
-echo '{"type":"change_summary","changes":{"add":3,"change":1,"remove":2}}'`
-	code := Run(context.Background(), c, Options{Env: "prod"},
-		[]string{"sh", "-c", "exec 2>/dev/null; " + script}, &out, &errBuf)
-	_ = code
-
-	// The sniffer keyed on argv[0] "sh" → generic; run again simulating the
-	// real shape by invoking through a terraform-named shim.
-	dir := t.TempDir()
-	shim := filepath.Join(dir, "terraform")
-	if err := writeShim(shim, script); err != nil {
-		t.Fatal(err)
-	}
-	code = Run(context.Background(), c, Options{Env: "prod"},
-		[]string{shim, "apply", "-auto-approve", "-json"}, &out, &errBuf)
-	if code != 0 {
-		t.Fatalf("exit = %d, stderr %s", code, errBuf.String())
-	}
-
-	events, _, err := st.ListEvents(context.Background(), store.Filter{Kinds: []string{"infra_change"}})
-	if err != nil {
-		t.Fatal(err)
-	}
-	if len(events) != 1 {
-		t.Fatalf("infra_change rows = %d, want 1", len(events))
-	}
-	ev := events[0]
-	if !strings.Contains(ev.Title, "(+3 ~1 -2)") {
-		t.Errorf("title = %q, want change counts", ev.Title)
-	}
-	if strings.Contains(ev.Payload, "planned_change") {
-		t.Errorf("payload must never contain plan bodies: %q", ev.Payload)
-	}
-	if ev.Source != model.SourceTerraform {
-		t.Errorf("source = %s", ev.Source)
-	}
-}
-
-func writeShim(path, body string) error {
-	return os.WriteFile(path, []byte("#!/bin/sh\n"+body+"\n"), 0o755) //nolint:gosec // test shim must be executable
-}
-
 // fakeTerraform puts a script named terraform on disk, so Run sniffs it as one.
 func fakeTerraform(t *testing.T, script string) string {
 	t.Helper()
@@ -262,7 +215,8 @@ func TestRunTerraformPlainLinesDoNotBlock(t *testing.T) {
 sleep 0.1
 echo 'still not json'
 sleep 0.1
-echo '{"type":"change_summary","changes":{"add":2,"change":1,"remove":0}}'
+echo '{"@message":"Plan: 9 to add, 0 to change, 0 to destroy.","type":"change_summary"}'
+echo '{"@message":"Apply complete! Resources: 2 added, 1 changed, 0 destroyed.","type":"change_summary"}'
 `)
 	if code := runWithin(t, 5*time.Second, c, []string{tf, "apply", "-json"}); code != 0 {
 		t.Fatalf("exit code = %d, want 0", code)

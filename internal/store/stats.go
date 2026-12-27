@@ -178,7 +178,7 @@ func (s *Store) DeployStats(ctx context.Context, since, until time.Time, scope A
 		args = append(args, cargs...)
 	}
 	rows, err := s.readDB.QueryContext(ctx,
-		`SELECT env, status, ts, service FROM events WHERE `+where+` ORDER BY ts DESC`, args...)
+		`SELECT env, status, ts, service, source, title FROM events WHERE `+where+` ORDER BY ts DESC`, args...)
 	if err != nil {
 		return nil, fmt.Errorf("deploy stats: %w", err)
 	}
@@ -191,8 +191,12 @@ func (s *Store) DeployStats(ctx context.Context, since, until time.Time, scope A
 	byEnv := map[string]*acc{}
 	for rows.Next() {
 		var env, status, tsStr, service string
-		if err := rows.Scan(&env, &status, &tsStr, &service); err != nil {
+		var e model.Event
+		if err := rows.Scan(&env, &status, &tsStr, &service, &e.Source, &e.Title); err != nil {
 			return nil, fmt.Errorf("deploy stats scan: %w", err)
+		}
+		if e.WasThere() {
+			continue
 		}
 		a := byEnv[env]
 		if a == nil {

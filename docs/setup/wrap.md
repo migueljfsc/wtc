@@ -13,8 +13,8 @@ wtc wrap --env pr-123 -- helm upgrade pr-123 ./chart -n pr-123 --set image.tag=s
 # and its end
 wtc wrap --env pr-123 -- helm uninstall pr-123 -n pr-123
 
-# terraform in CI (kind=infra_change; -json stream counted, plans never stored)
-wtc wrap --env prod -- terraform apply -auto-approve -json
+# terraform in CI (kind=infra_change; changes counted, plans never stored)
+wtc wrap --env prod -- terraform apply -auto-approve
 
 # database migrations (kind=schema_change; runs with nothing to do stay out of the log)
 wtc wrap --env prod --service orders -- flyway migrate
@@ -32,9 +32,14 @@ as secrets/vars on the job.
 |---|---|---|---|---|---|
 | `helm upgrade\|install <release> <chart>` | deploy | release | `-n`/`--namespace` | chart | `--set image.tag=` → payload + artifacts |
 | `helm uninstall <release>` | removal | release | `-n`/`--namespace` | — | the service no longer counts as running |
-| `terraform\|tofu apply\|destroy` | infra_change | — | — | — | with `-json`: `(+a ~c -d)` counts in title |
+| `terraform\|tofu apply\|destroy` | infra_change | — | — | — | `(+a ~c -d)` in the title: resources added, changed and destroyed |
 | `flyway migrate`, `goose up` and [others](schema-changes.md) | schema_change | — | — | — | names of the migrations; the arguments aren't stored |
 | anything else | manual | — | — | — | — |
+
+An apply that changed no resource, or that somebody cancelled, stays out of the log like a
+migration with nothing to do: it is a `reconcile`, which `wtc log --kind reconcile` lists.
+New values of outputs alone count as no change. When an apply fails halfway, the numbers
+are those of the resources that were done by then.
 
 `--service`, `--env`, `--kind`, `--title` override anything sniffed. Titles and
 payloads pass the server-side redaction deny-list, so a `--set password=...`

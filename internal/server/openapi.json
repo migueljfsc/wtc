@@ -860,7 +860,7 @@
           "deploys_by_env": { "type": "object", "additionalProperties": { "$ref": "#/components/schemas/EnvStats" } },
           "previews": { "allOf": [{ "$ref": "#/components/schemas/EnvStats" }], "description": "Deploys to all previews together. They count nowhere else in this report." },
           "failures": { "type": "array", "items": { "$ref": "#/components/schemas/Event" }, "description": "Failed deploys in window." },
-          "still_failing": { "type": "array", "items": { "$ref": "#/components/schemas/Event" }, "description": "Deploys that failed before the window and that Flux tried again in it, unless something else was deployed there since." },
+          "still_failing": { "type": "array", "items": { "$ref": "#/components/schemas/Event" }, "description": "Deploys and database migrations that failed before the window and were tried again in it, unless another one followed there since." },
           "infra_changes": { "type": "integer" },
           "schema_changes": { "type": "integer", "description": "Runs of a migration tool that changed a database." },
           "rollbacks": { "type": "integer" },

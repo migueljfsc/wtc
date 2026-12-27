@@ -19,7 +19,7 @@ type HandoffReport struct {
 	DeploysByEnv  map[string]EnvStats `json:"deploys_by_env"`
 	Previews      EnvStats            `json:"previews"`                // deploys to all previews, which count nowhere else
 	Failures      []model.Event       `json:"failures,omitempty"`      // failed deploys in window
-	StillFailing  []model.Event       `json:"still_failing,omitempty"` // failed before it, were tried again in it, and nothing followed
+	StillFailing  []model.Event       `json:"still_failing,omitempty"` // deploys and migrations that failed before it, were tried again in it, and nothing followed
 	InfraChanges  int                 `json:"infra_changes"`
 	SchemaChanges int                 `json:"schema_changes"`
 	Rollbacks     int                 `json:"rollbacks"`
@@ -66,6 +66,9 @@ func Handoff(ctx context.Context, st *store.Store, since time.Time, previews mod
 		}
 		if ev.Env == "" && !slices.Contains(model.NoEnvKinds, ev.Kind) {
 			r.Unmapped++
+		}
+		if ev.WasThere() {
+			continue
 		}
 		if previews.Match(ev.Env) {
 			if ev.Kind == model.KindDeploy {
@@ -126,7 +129,7 @@ func Handoff(ctx context.Context, st *store.Store, since time.Time, previews mod
 }
 
 // deployedSince reports whether anything happened to a deploy's service in its place after
-// a moment.
+// a moment. After a migration, that is another one.
 func deployedSince(ctx context.Context, st *store.Store, deploy model.Event, last time.Time) (bool, error) {
 	if deploy.Env == "" || deploy.Service == "" {
 		return false, nil
@@ -135,6 +138,9 @@ func deployedSince(ctx context.Context, st *store.Store, deploy model.Event, las
 		Kinds: []string{string(model.KindDeploy), string(model.KindRollback), string(model.KindRemoval)},
 		Envs:  []string{deploy.Env}, Services: []string{deploy.Service},
 		Since: last.Add(time.Millisecond), Limit: 1,
+	}
+	if deploy.Kind == model.KindSchemaChange {
+		f.Kinds = []string{string(deploy.Kind)}
 	}
 	if deploy.Cluster != "" {
 		f.Clusters = []string{deploy.Cluster}

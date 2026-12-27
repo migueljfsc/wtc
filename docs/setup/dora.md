@@ -15,7 +15,8 @@ wtc dora --since 90d --window 2h --json
 they apply, even one that changes nothing for the app, and report again when an app
 recovers. Those only count when they bring a version the environment didn't have: another
 image tag, or another commit where wtc
-[can't tell the image](flux.md#which-image-an-environment-runs). The rest is shown as
+[can't tell the image](flux.md#which-image-an-environment-runs). What was running when you
+connected Flux doesn't count, either. The rest is shown as
 "not counted" (`unchanged` in the API). A change to configuration alone, such as replicas,
 is therefore not a deploy here, even if it fails. Going back to an earlier version is one.
 A HelmRelease counts with every install and upgrade.

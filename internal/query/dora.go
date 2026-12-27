@@ -67,7 +67,7 @@ func (a *doraAccum) metrics() DORAMetrics {
 // DORA computes change-failure rate and MTTR over [since, until]. A deployment is a
 // deploy that succeeded or failed and, when a GitOps engine reports it, brings a
 // version that wasn't there: another image, or another commit when the image isn't
-// known. It counts as a failure if it failed or broke within window, or if an alert or
+// known. What ran before wtc heard of it is none. It counts as a failure if it failed or broke within window, or if an alert or
 // rollback followed it in the same env within window; an alert counts from when
 // it began, not from when it resolved. MTTR averages the
 // firing→resolved duration of resolved alerts. window <= 0 uses the default. Previews
@@ -238,7 +238,7 @@ type run struct {
 // is a deployment.
 func (v *versions) isNew(d model.Event, window time.Duration) bool {
 	if !manifestsOnly(d) && !ownCommit(d) {
-		return true
+		return !d.WasThere()
 	}
 	key := target{d.Env, d.Cluster, d.Service}
 	r := v.now[key]
@@ -252,7 +252,7 @@ func (v *versions) isNew(d model.Event, window time.Duration) bool {
 		v.now[key] = r
 	}
 	if d.Status == model.StatusSucceeded {
-		again := r.worked // else it is new, or was slow to come up
+		again := r.worked || d.WasThere() // else it is new, or was slow to come up
 		r.worked = true
 		return !again
 	}

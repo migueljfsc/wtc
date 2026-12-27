@@ -114,6 +114,15 @@ func (s *Store) Amend(ctx context.Context, e *model.Event) error {
 	return err
 }
 
+// Absorb amends an entry that counts another attempt, and removes the one that this
+// attempt had while it ran.
+func (s *Store) Absorb(ctx context.Context, e *model.Event, key string) error {
+	if _, err := s.writeDB.ExecContext(ctx, `DELETE FROM events WHERE dedup_key = ? AND id <> ?`, key, e.ID); err != nil {
+		return fmt.Errorf("absorb %s: %w", key, err)
+	}
+	return s.Amend(ctx, e)
+}
+
 func (s *Store) correct(ctx context.Context, id, update string, args ...any) (*model.Event, error) {
 	if _, err := s.writeDB.ExecContext(ctx, update, append(args, id)...); err != nil {
 		return nil, fmt.Errorf("correct %s: %w", id, err)
