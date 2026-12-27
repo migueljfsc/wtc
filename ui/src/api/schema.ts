@@ -263,7 +263,7 @@ export interface paths {
         };
         /**
          * Stream a consistent snapshot of the sqlite ledger.
-         * @description A point-in-time VACUUM INTO snapshot taken while serving (WAL-safe, compacted), streamed as a sqlite database file. The postgres backend answers 501 — back it up with pg_dump instead (docs/setup/backup.md).
+         * @description A point-in-time VACUUM INTO snapshot taken while serving (WAL-safe, compacted), streamed as a sqlite database file. A database server answers 501 — back it up with its own tools instead (docs/setup/backup.md).
          */
         get: operations["backup"];
         put?: never;
@@ -1240,10 +1240,10 @@ export interface components {
             /** @description Where people open the portal; notifications about alerts link to it. Absent when not set. */
             portal_url?: string;
         };
-        /** @description Storage backend; for postgres the DSN's location parts with credentials stripped (absent when the DSN does not parse). */
+        /** @description Storage backend; for a database server the DSN's location parts with credentials stripped (absent when the DSN does not parse). */
         ConfigStorage: {
             /** @enum {string} */
-            backend: "sqlite" | "postgres";
+            backend: "sqlite" | "postgres" | "mysql";
             dsn: components["schemas"]["MaskedSecret"];
             host?: string;
             port?: number;
@@ -1907,7 +1907,7 @@ export interface operations {
             };
             401: components["responses"]["Unauthorized"];
             403: components["responses"]["Forbidden"];
-            /** @description Not supported by the postgres backend. */
+            /** @description Only the sqlite backend supports it. */
             501: {
                 headers: {
                     [name: string]: unknown;

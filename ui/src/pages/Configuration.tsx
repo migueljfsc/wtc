@@ -194,7 +194,8 @@ function Sources({ cfg }: { cfg: ConfigResponse }) {
 
 function StorageServer({ cfg }: { cfg: ConfigResponse }) {
   const s = cfg.storage;
-  const location = s.host ? `${s.host}:${s.port}/${s.database}` : "";
+  // a socket has no port
+  const location = s.host ? `${s.host}${s.port ? `:${s.port}` : ""}/${s.database}` : "";
   return (
     <div className="grid gap-1.5 lg:grid-cols-2">
       <Card>
