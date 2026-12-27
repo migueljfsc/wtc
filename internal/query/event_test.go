@@ -48,7 +48,7 @@ func (h history) about(name string) *EventReport {
 	if err != nil {
 		h.t.Fatal(err)
 	}
-	r, err := AboutEvent(h.t.Context(), h.st, resolver(h.t), *ev)
+	r, err := AboutEvent(h.t.Context(), h.st, resolver(h.t), nil, *ev)
 	if err != nil {
 		h.t.Fatal(err)
 	}

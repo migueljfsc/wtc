@@ -95,6 +95,9 @@ type Options struct {
 	// raw secrets it doesn't already need. Static: sources config cannot
 	// change without a restart.
 	ConfigView config.View
+	// MigrationFiles marks the changes that bring database migrations; nil knows those of
+	// the usual tools.
+	MigrationFiles *normalize.MigrationFiles
 	// OverdueIgnore hides items from the overdue report; nil hides none.
 	OverdueIgnore *query.OverdueIgnores
 	// Polls says how the API pollers are doing; nil when there are none.
@@ -157,6 +160,7 @@ type Server struct {
 	version    string
 
 	overdueIgnore *query.OverdueIgnores
+	migrations    *normalize.MigrationFiles
 	polls         *poll.Status
 	heard         heard
 	metrics       http.Handler
@@ -210,6 +214,7 @@ func New(st *store.Store, opts Options, log *slog.Logger) *Server {
 		configView:         opts.ConfigView,
 		version:            opts.Version,
 		overdueIgnore:      opts.OverdueIgnore,
+		migrations:         opts.MigrationFiles,
 		polls:              opts.Polls,
 		log:                log,
 		mux:                http.NewServeMux(),

@@ -42,6 +42,12 @@ var commits = map[string][]string{
 	"checkout": {"feat: add express checkout"},
 }
 
+// migrations are the files of the changes that bring one.
+var migrations = map[string]string{
+	"feat: rate limit by API key":  "migrations/00042_add_api_key_limits.sql",
+	"fix: round tax per line item": "migrations/00043_add_line_item_tax.sql",
+}
+
 func commit(svc string, n int) string {
 	list := commits[svc]
 	if n < len(list) {
@@ -195,9 +201,9 @@ func Events(now time.Time, days int, run string) ([]generic.Request, string) {
 			Status:     string(model.StatusSucceeded),
 			Env:        "prod",
 			Service:    "api",
-			Title:      "goose up: 00042_add_order_status.sql",
+			Title:      "goose up: 00042_add_api_key_limits.sql",
 			DurationMS: &took,
-			Details:    map[string]any{"exit_code": 0, "changes": []string{"00042_add_order_status.sql"}},
+			Details:    map[string]any{"exit_code": 0, "changes": []string{"00042_add_api_key_limits.sql"}},
 		}))
 	}
 
@@ -261,6 +267,10 @@ func deploy(run, svc, env, sha, short, artifact string, ts time.Time, actor stri
 
 // merge builds the merged pull request a release came from.
 func merge(run, svc, sha, title string, number int, ts time.Time, author string) generic.Request {
+	files := []string{"src/" + svc + "/main.go"}
+	if m := migrations[title]; m != "" {
+		files = append(files, m)
+	}
 	return request(run, "merge", svc, ts, generic.Request{
 		Source:  string(model.SourceGeneric),
 		Kind:    string(model.KindMerge),
@@ -269,6 +279,7 @@ func merge(run, svc, sha, title string, number int, ts time.Time, author string)
 		Repo:    repoOf(svc),
 		Actor:   author,
 		Ref:     sha,
+		Files:   files,
 		Title:   fmt.Sprintf("PR #%d merged: %s", number, title),
 		URL:     fmt.Sprintf("https://github.com/%s/pull/%d", repoOf(svc), number),
 	})
@@ -342,6 +353,7 @@ func monorepoEvents(now time.Time, run string) []generic.Request {
 			Repo:   repo,
 			Actor:  "carol",
 			Ref:    fakeSHA(run, "sf-48", 48),
+			Files:  []string{"ui/button.tsx"},
 			Title:  "PR #48 merged: feat(ui): restyle shared button component",
 			URL:    "https://github.com/acme/storefront/pull/48",
 		}),
@@ -353,6 +365,7 @@ func monorepoEvents(now time.Time, run string) []generic.Request {
 			Service: "checkout",
 			Actor:   "alice",
 			Ref:     fakeSHA(run, "sf-45", 45),
+			Files:   []string{"checkout/express.tsx"},
 			Title:   "PR #45 merged: feat(checkout): add express checkout",
 			URL:     "https://github.com/acme/storefront/pull/45",
 		}),

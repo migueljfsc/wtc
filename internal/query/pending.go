@@ -3,6 +3,7 @@ package query
 import (
 	"cmp"
 	"context"
+	"encoding/json"
 	"fmt"
 	"regexp"
 	"slices"
@@ -20,6 +21,8 @@ type PendingInput struct {
 	At       time.Time // as of this moment; zero means now
 	Now      time.Time
 	Scope    store.AggScope // services and owners
+
+	Migrations *normalize.MigrationFiles // nil knows the usual ones
 
 	ChangesOnly bool // leaves out how the next versions have done so far
 }
@@ -47,12 +50,16 @@ type PendingService struct {
 	Next    string `json:"next"`              // version in From
 	Back    bool   `json:"back"`              // Next is the older one: the changes would be undone
 
-	Changes      []PendingChange `json:"changes"`       // newest first
-	Oldest       time.Time       `json:"-"`             // when the first of them was merged
-	Total        int             `json:"total"`         // changes is cut at 100
-	OtherCommits int             `json:"other_commits"` // pushed in between, not known to belong to a change
-	Complete     bool            `json:"complete"`      // false: there may be more changes than these
-	CompareURL   string          `json:"compare_url,omitempty"`
+	Changes []PendingChange `json:"changes"` // newest first
+	Oldest  time.Time       `json:"-"`       // when the first of them was merged
+	Total   int             `json:"total"`   // changes is cut at 100
+	// How many of all changes bring database migrations, and how many might, because it
+	// isn't known which files they touched.
+	WithMigrations int    `json:"with_migrations"`
+	FilesUnknown   int    `json:"files_unknown"`
+	OtherCommits   int    `json:"other_commits"` // pushed in between, not known to belong to a change
+	Complete       bool   `json:"complete"`      // false: there may be more changes than these
+	CompareURL     string `json:"compare_url,omitempty"`
 
 	Since        *time.Time    `json:"since,omitempty"`         // when Next reached From
 	Alerts       []model.Event `json:"alerts"`                  // on the service in From since then
@@ -70,6 +77,24 @@ type PendingChange struct {
 	Ref    string    `json:"ref"`
 	URL    string    `json:"url,omitempty"`
 	Unsure bool      `json:"unsure,omitempty"` // it's in a repo with several services and names none
+
+	Migrations []string `json:"migrations,omitempty"` // their names, sorted
+}
+
+// Aside is what to know about a change of a service beyond its title, or "".
+func (c PendingChange) Aside(service string) string {
+	var out []string
+	switch n := len(c.Migrations); n {
+	case 0:
+	case 1:
+		out = append(out, "migration "+c.Migrations[0])
+	default:
+		out = append(out, fmt.Sprintf("%d migrations, %s to %s", n, c.Migrations[0], c.Migrations[n-1]))
+	}
+	if c.Unsure {
+		out = append(out, "may not affect "+service)
+	}
+	return strings.Join(out, ", ")
 }
 
 const pendingMaxChanges = 100
@@ -422,23 +447,42 @@ func (p *pending) changes(s *PendingService, from, to commit) error {
 		}
 	}
 
-	seen := set{}
+	files := filesOf(slices.Concat(merges, pushes))
+	seen, brought := set{}, set{}
 	add := func(events []model.Event) {
 		for _, e := range events {
-			if key := short(e.Ref); !seen[key] {
-				seen.add(key)
-				s.Changes = append(s.Changes, changeFrom(e, shared))
+			key := short(e.Ref)
+			if seen[key] {
+				continue
 			}
+			seen.add(key)
+			c := changeFrom(e, shared)
+			c.Migrations = p.in.Migrations.In(files[key].paths)
+			for _, m := range c.Migrations {
+				brought.add(m)
+			}
+			switch {
+			case len(c.Migrations) > 0:
+				s.WithMigrations++
+			case !files[key].all:
+				s.FilesUnknown++
+			}
+			s.Changes = append(s.Changes, c)
 		}
 	}
 	switch {
 	case len(merges) > 0:
 		add(merges)
 		for _, e := range pushes {
-			if !seen[short(e.Ref)] {
+			switch key := short(e.Ref); {
+			case seen[key]:
+			case slices.ContainsFunc(p.in.Migrations.In(files[key].paths), func(m string) bool { return !brought[m] }):
+				add([]model.Event{e}) // no pull request has it
+			default:
 				s.OtherCommits++
 			}
 		}
+		slices.SortStableFunc(s.Changes, func(a, b PendingChange) int { return b.TS.Compare(a.TS) })
 	case len(pushes) > 0:
 		add(pushes)
 	default:
@@ -449,6 +493,41 @@ func (p *pending) changes(s *PendingService, from, to commit) error {
 	}
 	s.Changes = s.Changes[:min(s.Total, pendingMaxChanges)]
 	return nil
+}
+
+// touched are the files that a commit is known to have changed.
+type touched struct {
+	paths []string
+	all   bool
+}
+
+// filesOf goes by short shas, because a pull request and the push of its merge are one
+// commit and can know different things about it.
+func filesOf(commits []model.Event) map[string]touched {
+	out := map[string]touched{}
+	for _, e := range commits {
+		paths, all := changedFiles(e)
+		if len(paths) == 0 {
+			continue
+		}
+		t := out[short(e.Ref)]
+		t.paths, t.all = append(t.paths, paths...), t.all || all
+		out[short(e.Ref)] = t
+	}
+	return out
+}
+
+// changedFiles are those that a source named. all is false when there are more.
+func changedFiles(e model.Event) (paths []string, all bool) {
+	if e.Facts == "" { // came through /ingest/generic
+		var said struct {
+			Files []string `json:"files"`
+		}
+		_ = json.Unmarshal([]byte(e.Payload), &said) // others may use the word for something else
+		return said.Files, true
+	}
+	facts, _, err := normalize.DecodeFactsRecord(e.Facts)
+	return facts.Paths, err == nil && !facts.PathsTruncated
 }
 
 func changeFrom(e model.Event, shared bool) PendingChange {
@@ -600,7 +679,31 @@ func (r *PendingReport) Headline() string {
 	if atLeast {
 		least = "at least "
 	}
-	return fmt.Sprintf("%s to %s: %s%s in %s", r.From, r.To, least, count(n, "change"), count(len(r.Services), "service"))
+	with := 0
+	for _, s := range r.Services {
+		with += s.WithMigrations
+	}
+	migrations := ""
+	switch with {
+	case 0:
+	case 1:
+		migrations = ", 1 with a migration"
+	default:
+		migrations = fmt.Sprintf(", %d with migrations", with)
+	}
+	return fmt.Sprintf("%s to %s: %s%s in %s%s", r.From, r.To, least, count(n, "change"), count(len(r.Services), "service"), migrations)
+}
+
+// Unchecked says that some changes may bring migrations without being marked, or "".
+func (r *PendingReport) Unchecked() string {
+	n := 0
+	for _, s := range r.Services {
+		n += s.FilesUnknown
+	}
+	if n == 0 {
+		return ""
+	}
+	return fmt.Sprintf("The files of %s aren't known, so migrations in them aren't marked", count(n, "change"))
 }
 
 func count(n int, noun string) string {
@@ -621,7 +724,11 @@ func (r *PendingReport) Remarks(s PendingService) []string {
 		out = append(out, count(s.OtherCommits, "other commit")+" in between, which may belong to these")
 	}
 	if s.Back {
-		out = append(out, fmt.Sprintf("Goes back: %s runs an older version than %s, so this would undo these changes", r.From, r.To))
+		but := ""
+		if s.WithMigrations > 0 {
+			but = ", but not the migrations that have run"
+		}
+		out = append(out, fmt.Sprintf("Goes back: %s runs an older version than %s, so this would undo these changes%s", r.From, r.To, but))
 	}
 	for _, a := range s.Alerts {
 		state := "still firing"
@@ -680,8 +787,12 @@ func (r *PendingReport) Markdown() string {
 			if c.Actor != "" {
 				fmt.Fprintf(&b, " (%s)", markdownText.Replace(c.Actor))
 			}
-			if c.Unsure {
-				fmt.Fprintf(&b, ", may not affect %s", markdownText.Replace(s.Service))
+			aside := markdownText.Replace(c.Aside(s.Service))
+			switch {
+			case len(c.Migrations) > 0:
+				fmt.Fprintf(&b, ", **%s**", aside)
+			case aside != "":
+				b.WriteString(", " + aside)
 			}
 			b.WriteString("\n")
 		}
@@ -700,6 +811,9 @@ func (r *PendingReport) Markdown() string {
 	}
 	if len(r.OnlyInTo) > 0 {
 		fmt.Fprintf(&b, "\nNot in %s: %s.\n", r.From, markdownText.Replace(strings.Join(r.OnlyInTo, ", ")))
+	}
+	if unchecked := r.Unchecked(); unchecked != "" {
+		fmt.Fprintf(&b, "\n%s.\n", unchecked)
 	}
 	return b.String()
 }

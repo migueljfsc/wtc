@@ -25,6 +25,9 @@ and notifications about an alert take schema changes into account like deploys.
 - **Neither the arguments nor the output are stored**, only the command (`goose up`) and the
   names of the migrations. Many tools take the password as an argument.
 
+Before they run, `wtc pending` marks the pull requests that
+[bring a migration](pending.md#database-migrations).
+
 ## Tools that wtc knows
 
 | tool | commands |

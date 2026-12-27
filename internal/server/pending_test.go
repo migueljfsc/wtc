@@ -2,9 +2,13 @@ package server
 
 import (
 	"encoding/json"
+	"fmt"
 	"net/http"
 	"strings"
 	"testing"
+
+	"github.com/migueljfsc/wtc/internal/normalize"
+	"github.com/migueljfsc/wtc/internal/query"
 )
 
 func TestPendingEndpoint(t *testing.T) {
@@ -30,6 +34,54 @@ func TestPendingEndpoint(t *testing.T) {
 		// Nothing deployed: lists are still lists.
 		if string(body["services"]) != "[]" || string(body["same"]) != "[]" || !strings.Contains(string(body["markdown"]), "nothing to promote") {
 			t.Errorf("%s: %s", path, rec.Body)
+		}
+	}
+}
+
+// What a source without rules says about files counts, and so does migration_files, both
+// for what is waiting and for what a deploy brought.
+func TestMigrationFilesSetting(t *testing.T) {
+	srv, h := newAccessServer(t)
+	var err error
+	if srv.migrations, err = normalize.NewMigrationFiles([]string{"schema/**"}); err != nil {
+		t.Fatal(err)
+	}
+	post := func(body string) (id string) {
+		t.Helper()
+		rec := ask(h, http.MethodPost, "/ingest/generic", testToken, body)
+		if rec.Code != http.StatusCreated {
+			t.Fatalf("%d: %s", rec.Code, rec.Body)
+		}
+		var stored struct{ ID string }
+		if err := json.Unmarshal(rec.Body.Bytes(), &stored); err != nil {
+			t.Fatal(err)
+		}
+		return stored.ID
+	}
+	const merge = `{"kind":"merge","status":"succeeded","repo":"acme/api","title":"%s","ref":"%s","ts":"2026-07-0%dT10:00:00Z","files":["%s"]}`
+	deploy := func(env, tag string, day int) string {
+		return post(fmt.Sprintf(`{"kind":"deploy","status":"succeeded","service":"api","repo":"acme/api","title":"d","env":"%s","artifact":"api:sha-%s","ts":"2026-07-0%dT12:00:00Z"}`, env, tag, day))
+	}
+	post(fmt.Sprintf(merge, "one", "aaaa111", 1, "main.go"))
+	post(fmt.Sprintf(merge, "two", "bbbb222", 2, "schema/orders.sql"))
+	deploy("prod", "aaaa111", 1)
+	deploy("staging", "aaaa111", 1)
+	id := deploy("staging", "bbbb222", 2)
+
+	var waiting query.PendingReport
+	if err := json.Unmarshal(ask(h, http.MethodGet, "/api/v1/pending?from=staging&to=prod", readToken, "").Body.Bytes(), &waiting); err != nil {
+		t.Fatal(err)
+	}
+	var about query.EventReport
+	if err := json.Unmarshal(ask(h, http.MethodGet, "/api/v1/events/"+id, readToken, "").Body.Bytes(), &about); err != nil {
+		t.Fatal(err)
+	}
+	if len(waiting.Services) != 1 || about.Brought == nil {
+		t.Fatalf("%+v\n%+v", waiting, about)
+	}
+	for _, s := range []query.PendingService{waiting.Services[0], *about.Brought} {
+		if s.WithMigrations != 1 || len(s.Changes) != 1 || strings.Join(s.Changes[0].Migrations, " ") != "orders" {
+			t.Errorf("%+v", s)
 		}
 	}
 }

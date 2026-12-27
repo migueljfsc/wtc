@@ -116,8 +116,8 @@ func printEvent(out io.Writer, r *query.EventReport) error {
 	w := tabwriter.NewWriter(out, 2, 4, 2, ' ', 0)
 	for _, c := range b.Changes {
 		title := c.Title
-		if c.Unsure {
-			title += " (may not affect " + b.Service + ")"
+		if aside := c.Aside(b.Service); aside != "" {
+			title += " (" + aside + ")"
 		}
 		_, _ = fmt.Fprintf(w, "  %s\t%s\t%s\n", c.Number, title, cmp.Or(c.Actor, "-"))
 	}

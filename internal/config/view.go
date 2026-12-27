@@ -27,17 +27,18 @@ const Mask = "********"
 // exposed (fail safe). The sentinel test in view_test.go proves no secret
 // value survives into the JSON; extend it when adding any secret field.
 type View struct {
-	Server        ServerView         `json:"server"`
-	Storage       StorageView        `json:"storage"`
-	Auth          AuthView           `json:"auth"`
-	Sources       SourcesView        `json:"sources"`
-	Digest        DigestView         `json:"digest"`
-	Retention     RetentionView      `json:"retention"`
-	Metrics       MetricsView        `json:"metrics"`
-	EnvOrder      []string           `json:"env_order"`
-	PreviewEnvs   model.Previews     `json:"preview_envs"`
-	Notifications []NotificationView `json:"notifications"`
-	Overdue       OverdueView        `json:"overdue"`
+	Server         ServerView         `json:"server"`
+	Storage        StorageView        `json:"storage"`
+	Auth           AuthView           `json:"auth"`
+	Sources        SourcesView        `json:"sources"`
+	Digest         DigestView         `json:"digest"`
+	Retention      RetentionView      `json:"retention"`
+	Metrics        MetricsView        `json:"metrics"`
+	EnvOrder       []string           `json:"env_order"`
+	PreviewEnvs    model.Previews     `json:"preview_envs"`
+	MigrationFiles []string           `json:"migration_files"`
+	Notifications  []NotificationView `json:"notifications"`
+	Overdue        OverdueView        `json:"overdue"`
 }
 
 // OverdueView mirrors config.Overdue: patterns, nothing secret.
@@ -313,13 +314,14 @@ func NewView(cfg *Config) View {
 			},
 			Webhooks: make([]WebhookView, 0, len(cfg.Sources.Webhooks)),
 		},
-		Digest:        digestView(cfg.Digest),
-		Retention:     retentionView(cfg.Retention),
-		Metrics:       MetricsView{Listen: cfg.Metrics.Listen},
-		EnvOrder:      copyList(cfg.EnvOrder),
-		PreviewEnvs:   copyList(cfg.PreviewEnvs),
-		Overdue:       OverdueView{Ignore: append([]query.OverdueIgnore{}, cfg.Overdue.Ignore...)},
-		Notifications: make([]NotificationView, 0, len(cfg.Notifications)),
+		Digest:         digestView(cfg.Digest),
+		Retention:      retentionView(cfg.Retention),
+		Metrics:        MetricsView{Listen: cfg.Metrics.Listen},
+		EnvOrder:       copyList(cfg.EnvOrder),
+		PreviewEnvs:    copyList(cfg.PreviewEnvs),
+		MigrationFiles: copyList(cfg.MigrationFiles),
+		Overdue:        OverdueView{Ignore: append([]query.OverdueIgnore{}, cfg.Overdue.Ignore...)},
+		Notifications:  make([]NotificationView, 0, len(cfg.Notifications)),
 	}
 
 	for i, n := range cfg.Notifications {

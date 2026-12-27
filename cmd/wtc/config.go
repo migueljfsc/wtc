@@ -82,6 +82,9 @@ func newConfigCmd(flags *clientFlags) *cobra.Command {
 			if len(r.PreviewEnvs) > 0 {
 				_, _ = fmt.Fprintf(out, "previews       %s\n", strings.Join(r.PreviewEnvs, ", "))
 			}
+			if len(r.MigrationFiles) > 0 {
+				_, _ = fmt.Fprintf(out, "migrations     the usual files and %s\n", strings.Join(r.MigrationFiles, ", "))
+			}
 			if r.Digest.Enabled {
 				_, _ = fmt.Fprintf(out, "digest         every %s (window %s) → slack %s\n",
 					r.Digest.Interval, r.Digest.Window, r.Digest.SlackWebhook)

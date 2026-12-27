@@ -309,7 +309,7 @@ func (s *Server) pendingMetrics(ctx context.Context, now time.Time) ([]prometheu
 	envs := query.Stages(matrix.Envs, s.configView.EnvOrder)
 	for i := 1; i < len(envs); i++ {
 		from, to := envs[i-1], envs[i]
-		r, err := query.Pending(ctx, s.store, s.tags.Load(), query.PendingInput{From: from, To: to, Now: now, ChangesOnly: true})
+		r, err := query.Pending(ctx, s.store, s.tags.Load(), query.PendingInput{From: from, To: to, Now: now, ChangesOnly: true, Migrations: s.migrations})
 		if err != nil {
 			return nil, err
 		}

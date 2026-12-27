@@ -64,7 +64,7 @@ internal/ingest/
     github/           REST payload structs, normalizers, API poller, PR enrichment
     flux/             eventv1 payload, dedup/suppression, normalizer
     generic/          /ingest/generic + `wtc record`/`wrap` schema
-internal/normalize/   rules engine (env/service/cluster inference), redaction, tag_patterns
+internal/normalize/   rules engine (env/service/cluster inference), redaction, tag_patterns, migration files
 internal/query/       where, diff, handoff logic
 internal/client/      thin HTTP client for all non-serve subcommands
 internal/mcpserver/   `wtc mcp`: read-only tools for AI assistants, over internal/client

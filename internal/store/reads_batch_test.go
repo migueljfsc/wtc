@@ -23,7 +23,7 @@ func seedCommits(t *testing.T, s *Store) time.Time {
 		{strings.Repeat("c", 40), "acme/api", model.KindMerge},
 	} {
 		e := testEvent("commit:"+string(rune('0'+i)), at.Add(time.Duration(i)*time.Hour), func(e *model.Event) {
-			e.Ref, e.Repo, e.Kind = c.ref, c.repo, c.kind
+			e.Ref, e.Repo, e.Kind, e.Facts = c.ref, c.repo, c.kind, `{"facts":{"paths":["main.go"]}}`
 		})
 		if _, _, err := s.Ingest(t.Context(), e); err != nil {
 			t.Fatal(err)
@@ -72,5 +72,8 @@ func TestRepoEventsInWindow(t *testing.T) {
 	}
 	if want := "a:build c:merge"; refs(got) != want {
 		t.Errorf("got %q, want %q", refs(got), want)
+	}
+	if got[0].Facts != "" || got[1].Facts == "" {
+		t.Errorf("facts %q of the build and %q of the merge, want only the latter", got[0].Facts, got[1].Facts)
 	}
 }

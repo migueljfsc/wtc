@@ -53,7 +53,7 @@ func New(wtc *client.Client, version string) *mcp.Server {
 	add(s, "changes", "Changes on their way",
 		"List commits with how far each has got through the environments. Set not_yet_in to see what waits for an environment.", t.changes)
 	add(s, "about_to_ship", "About to ship",
-		"What promoting one environment to another would ship: per service, the merged changes and authors, and alerts or failures of the new version so far.", t.aboutToShip)
+		"What promoting one environment to another would ship: per service, the merged changes, authors and database migrations, and alerts or failures of the new version so far.", t.aboutToShip)
 	add(s, "overdue", "Overdue",
 		"What should have happened by now and didn't: promotions merged but never deployed, runs that never finished, versions waiting longer than usual, sources gone quiet. wtc may also just not have heard.", t.overdue)
 	add(s, "delivery_metrics", "Delivery metrics",

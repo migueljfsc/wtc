@@ -433,6 +433,19 @@ func TestPreviewEnvs(t *testing.T) {
 	}
 }
 
+func TestMigrationFiles(t *testing.T) {
+	cfg, err := Load(writeFile(t, "migration_files: ['schema/**', '!legacy/**']"), false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := strings.Join(NewView(cfg).MigrationFiles, " "); got != "schema/** !legacy/**" {
+		t.Errorf("shows %q", got)
+	}
+	if _, err := Load(writeFile(t, "migration_files: ['schema/**', '!']"), false); err == nil || !strings.Contains(err.Error(), "migration_files[1]") {
+		t.Errorf("an entry without files: %v", err)
+	}
+}
+
 // Only the rules matter, so nothing else has to be right, such as a secret's variable.
 func TestReadRules(t *testing.T) {
 	read := func(text string) ([]normalize.Rule, error) {

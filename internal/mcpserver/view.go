@@ -106,6 +106,7 @@ type promotion struct {
 	Same     []string   `json:"same_in_both"`
 	Unknown  []string   `json:"same_manifests_commit_but_images_unknown,omitempty"`
 	OnlyInTo []string   `json:"nothing_to_promote,omitempty"`
+	Note     string     `json:"note,omitempty"` // migrations that can't be told
 }
 
 type shipment struct {
@@ -124,6 +125,8 @@ type shipped struct {
 	Actor  string `json:"actor,omitempty"`
 	URL    string `json:"url,omitempty"`
 	Unsure bool   `json:"may_not_affect_service,omitempty"`
+
+	Migrations []string `json:"database_migrations,omitempty"`
 }
 
 type overdueList struct {
@@ -260,14 +263,14 @@ func viewOverdue(r *query.OverdueReport) overdueList {
 }
 
 func viewPromotion(r *query.PendingReport) promotion {
-	out := promotion{Summary: r.Headline(), Services: []shipment{}, Same: r.Same, Unknown: slices.Concat(r.SameCommit, r.SameChart), OnlyInTo: r.OnlyInTo}
+	out := promotion{Summary: r.Headline(), Services: []shipment{}, Same: r.Same, Unknown: slices.Concat(r.SameCommit, r.SameChart), OnlyInTo: r.OnlyInTo, Note: r.Unchecked()}
 	for _, s := range r.Services {
 		v := shipment{
 			Service: s.Service, Current: s.Current, Next: s.Next, Age: r.Age(s),
 			Changes: []shipped{}, Remarks: r.Remarks(s), Compare: s.CompareURL,
 		}
 		for _, c := range s.Changes {
-			v.Changes = append(v.Changes, shipped{c.Number, shorten(c.Title), c.Actor, c.URL, c.Unsure})
+			v.Changes = append(v.Changes, shipped{c.Number, shorten(c.Title), c.Actor, c.URL, c.Unsure, c.Migrations})
 		}
 		out.Services = append(out.Services, v)
 	}

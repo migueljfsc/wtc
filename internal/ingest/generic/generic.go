@@ -40,6 +40,7 @@ type Request struct {
 	Ref        string   `json:"ref,omitempty"`
 	Artifact   string   `json:"artifact,omitempty"`
 	Artifacts  []string `json:"artifacts,omitempty"` // stored in payload
+	Files      []string `json:"files,omitempty"`     // that a merge or push changed; stored in payload
 	Title      string   `json:"title"`
 	URL        string   `json:"url,omitempty"`
 	TS         string   `json:"ts,omitempty"` // RFC3339; default now
@@ -104,13 +105,16 @@ func (r *Request) ToEvent(now time.Time) (*model.Event, error) {
 		ev.TS = ts
 	}
 
-	if len(r.Artifacts) > 0 || len(r.Details) > 0 {
+	if len(r.Artifacts)+len(r.Files)+len(r.Details) > 0 {
 		body := map[string]any{}
 		for k, v := range r.Details {
 			body[k] = v
 		}
 		if len(r.Artifacts) > 0 {
 			body["artifacts"] = r.Artifacts
+		}
+		if len(r.Files) > 0 {
+			body["files"] = r.Files
 		}
 		payload, err := json.Marshal(body)
 		if err != nil {

@@ -343,7 +343,7 @@ func TestPendingRemarksOnAlerts(t *testing.T) {
 func TestPendingMarkdown(t *testing.T) {
 	h := newHistory(t)
 	h.pr("2", "in prod", "alice", "aaa1111", 80)
-	h.pr("3", "feat: *stars* for @everyone [x](http://evil)", "bob", "bbb2222", 30)
+	h.pr("3", "feat: *stars* for @everyone [x](http://evil)", "bob", "bbb2222", 30, files("main.go"))
 	h.deploy("api", "prod", "aaa1111", 70)
 	h.deploy("api", "staging", "bbb2222", 5)
 	h.deploy("web", "prod", "ccc3333", 5)

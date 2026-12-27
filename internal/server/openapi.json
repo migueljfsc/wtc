@@ -801,7 +801,7 @@
       },
       "PendingService": {
         "type": "object",
-        "required": ["service", "next", "back", "changes", "total", "other_commits", "complete", "alerts", "failed_builds"],
+        "required": ["service", "next", "back", "changes", "total", "with_migrations", "files_unknown", "other_commits", "complete", "alerts", "failed_builds"],
         "properties": {
           "service": { "type": "string" },
           "repo": { "type": "string" },
@@ -810,6 +810,8 @@
           "back": { "type": "boolean", "description": "The next version is the older one, so the changes would be undone." },
           "changes": { "type": "array", "items": { "$ref": "#/components/schemas/PendingChange" }, "description": "Newest first, 100 at most. Ordered by merge time, so a version built from another branch can mislead it." },
           "total": { "type": "integer", "description": "How many changes there are in all." },
+          "with_migrations": { "type": "integer", "description": "How many of all changes bring database migrations." },
+          "files_unknown": { "type": "integer", "description": "How many changes might bring migrations, because it isn't known which files they touched." },
           "other_commits": { "type": "integer", "description": "Commits pushed in between that aren't known to belong to one of the changes." },
           "complete": { "type": "boolean", "description": "False when there may be more changes than these; notes say why." },
           "compare_url": { "type": "string", "description": "The code host's own comparison." },
@@ -830,7 +832,8 @@
           "ts": { "type": "string", "format": "date-time" },
           "ref": { "type": "string" },
           "url": { "type": "string" },
-          "unsure": { "type": "boolean", "description": "The repo holds several services and the change names none, so it may not affect this one." }
+          "unsure": { "type": "boolean", "description": "The repo holds several services and the change names none, so it may not affect this one." },
+          "migrations": { "type": "array", "items": { "type": "string" }, "description": "Names of the database migrations it brings, sorted. Left out when there are none, or when its files aren't known." }
         }
       },
       "EnvStats": {
@@ -1408,7 +1411,7 @@
       "ConfigResponse": {
         "type": "object",
         "description": "Effective config: live-editable normalization (rules, tag_patterns, image_patterns) plus the redacted static snapshot of server/storage/auth/sources/jobs. Secrets are constant \"********\" masks — values never leave the server.",
-        "required": ["server", "storage", "auth", "sources", "digest", "retention", "metrics", "env_order", "preview_envs", "overdue", "rules", "tag_patterns", "image_patterns", "rules_overridden", "tag_patterns_overridden", "image_patterns_overridden", "relabelling"],
+        "required": ["server", "storage", "auth", "sources", "digest", "retention", "metrics", "env_order", "preview_envs", "migration_files", "overdue", "rules", "tag_patterns", "image_patterns", "rules_overridden", "tag_patterns_overridden", "image_patterns_overridden", "relabelling"],
         "properties": {
           "server": { "$ref": "#/components/schemas/ConfigServer" },
           "storage": { "$ref": "#/components/schemas/ConfigStorage" },
@@ -1418,6 +1421,7 @@
           "retention": { "$ref": "#/components/schemas/ConfigRetention" },
           "metrics": { "$ref": "#/components/schemas/ConfigMetrics" },
           "preview_envs": { "type": "array", "items": { "type": "string" }, "description": "Globs (* and ?) of the environments made for a pull request. The matrix, DORA, handoff and overdue leave them out." },
+          "migration_files": { "type": "array", "items": { "type": "string" }, "description": "Globs of files that hold database migrations, on top of those of the usual tools. A ! in front takes some out." },
           "env_order": { "type": "array", "items": { "type": "string" }, "description": "Promotion order, first env to last. Empty: clients go by well-known names." },
           "overdue": { "type": "object", "required": ["ignore"], "properties": { "ignore": { "type": "array", "items": { "type": "object", "additionalProperties": { "type": "string" } }, "description": "Items that match all fields of an entry are left out of /overdue." } } },
           "rules": { "type": "array", "items": { "$ref": "#/components/schemas/Rule" } },

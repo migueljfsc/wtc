@@ -223,6 +223,11 @@ func serverOptions(cfg *config.Config, log *slog.Logger) (server.Options, error)
 		return none, err
 	}
 
+	migrations, err := normalize.NewMigrationFiles(cfg.MigrationFiles)
+	if err != nil {
+		return none, err
+	}
+
 	// Each mapping webhook is registered as a first-class source, so it appears
 	// under its own name in log, facets and doctor.
 	mappers, err := mapping.Compile(cfg.Sources.Webhooks)
@@ -271,6 +276,7 @@ func serverOptions(cfg *config.Config, log *slog.Logger) (server.Options, error)
 		TagPatterns:        cfg.TagPatterns,
 		Images:             enrich.NewPatternsHolder(images),
 		ImagePatterns:      cfg.ImagePatterns,
+		MigrationFiles:     migrations,
 		Previews:           cfg.PreviewEnvs,
 		CaptureDir:         cfg.Server.CaptureDir,
 		CORSAllowedOrigins: cfg.Server.CORS.AllowedOrigins,

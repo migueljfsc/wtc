@@ -25,7 +25,7 @@ func (s *Server) handlePending(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	report, err := query.Pending(r.Context(), s.store, s.tags.Load(), query.PendingInput{
-		From: from, To: to, At: at, Now: time.Now().UTC(), Scope: scopeSvcOwner(r),
+		From: from, To: to, At: at, Now: time.Now().UTC(), Scope: scopeSvcOwner(r), Migrations: s.migrations,
 	})
 	if err != nil {
 		s.queryFailed(w, "pending", err)

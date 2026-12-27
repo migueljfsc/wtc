@@ -71,7 +71,7 @@ func changedObjects(e model.Event) []string {
 }
 
 // AboutEvent reports on one event.
-func AboutEvent(ctx context.Context, st *store.Store, tags *normalize.TagResolver, e model.Event) (*EventReport, error) {
+func AboutEvent(ctx context.Context, st *store.Store, tags *normalize.TagResolver, migrations *normalize.MigrationFiles, e model.Event) (*EventReport, error) {
 	r := &EventReport{Event: e, Reason: Reason(e), Changed: changedObjects(e)}
 	if a := e.Attempts(); a.Times > 1 {
 		r.Attempts, r.LastAttempt, r.LastReason = a.Times, &a.Last, strings.TrimSpace(a.LastMessage)
@@ -92,7 +92,7 @@ func AboutEvent(ctx context.Context, st *store.Store, tags *normalize.TagResolve
 			r.Later = withoutBody(*later)
 		}
 	}
-	r.Brought, err = broughtBy(ctx, st, tags, e, r.Previous)
+	r.Brought, err = broughtBy(ctx, st, tags, migrations, e, r.Previous)
 	if r.Previous != nil {
 		r.Previous = withoutBody(*r.Previous) // not sooner: it can hold the commits
 	}
@@ -123,8 +123,8 @@ func previousSuccess(ctx context.Context, st *store.Store, e model.Event) (*mode
 }
 
 // broughtBy lists what a deploy changed compared with the one before it.
-func broughtBy(ctx context.Context, st *store.Store, tags *normalize.TagResolver, e model.Event, previous *model.Event) (*PendingService, error) {
-	p := pending{ctx: ctx, st: st, tags: tags, in: PendingInput{From: e.Env, To: e.Env}, deployed: set{}}
+func broughtBy(ctx context.Context, st *store.Store, tags *normalize.TagResolver, migrations *normalize.MigrationFiles, e model.Event, previous *model.Event) (*PendingService, error) {
+	p := pending{ctx: ctx, st: st, tags: tags, in: PendingInput{From: e.Env, To: e.Env, Migrations: migrations}, deployed: set{}}
 	// Unscoped, because telling services of one repo apart needs all of them.
 	neighbours, err := st.LatestSucceededDeploys(ctx, []string{e.Env}, e.TS, store.AggScope{})
 	if err != nil {

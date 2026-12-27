@@ -160,7 +160,7 @@ func (s *Server) handleEvent(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	report, err := query.AboutEvent(r.Context(), s.store, s.tags.Load(), *ev)
+	report, err := query.AboutEvent(r.Context(), s.store, s.tags.Load(), s.migrations, *ev)
 	if err != nil {
 		s.queryFailed(w, "event", err)
 		return
@@ -174,7 +174,7 @@ func (s *Server) AboutEvent(ctx context.Context, id string) (*query.EventReport,
 	if err != nil {
 		return nil, err
 	}
-	return query.AboutEvent(ctx, s.store, s.tags.Load(), *ev)
+	return query.AboutEvent(ctx, s.store, s.tags.Load(), s.migrations, *ev)
 }
 
 // eventByID loads one event, answering 404 when there is none.

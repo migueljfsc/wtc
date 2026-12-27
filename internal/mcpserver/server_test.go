@@ -172,10 +172,17 @@ func TestAboutToShip(t *testing.T) {
 	if len(got.Services) == 0 || len(got.Same) == 0 || got.Summary == "" {
 		t.Fatalf("%+v", got)
 	}
+	migrations := []string{}
 	for _, svc := range got.Services {
 		if len(svc.Changes) == 0 || svc.Changes[0].Actor == "" || svc.Compare == "" || svc.Current == svc.Next {
 			t.Errorf("%+v", svc)
 		}
+		for _, c := range svc.Changes {
+			migrations = append(migrations, c.Migrations...)
+		}
+	}
+	if len(migrations) != 1 || got.Note != "" {
+		t.Errorf("migrations %q and note %q; the demo brings one and names all files", migrations, got.Note)
 	}
 	if text, failed := call(t, s, "about_to_ship", map[string]any{"from": "prod", "to": "prod"}); !failed || !strings.Contains(text, "distinct") {
 		t.Errorf("one environment twice: %q", text)

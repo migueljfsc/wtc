@@ -23,7 +23,7 @@ func newPendingCmd(flags *clientFlags) *cobra.Command {
 		Short: "What promoting one environment to another would ship",
 		Long: `Lists, per service, the pull requests merged between the version running in <to>
 and the one running in <from>, who made them, and how the newer version has done
-so far. It changes nothing.
+so far. Those that bring database migrations are marked. It changes nothing.
 
 Pull requests that only bump an image tag are left out. Changes are found by merge
 time, so a version built from another branch can mislead the list; the compare link
@@ -78,8 +78,8 @@ func printPending(out io.Writer, r *query.PendingReport) error {
 		w := tabwriter.NewWriter(out, 2, 4, 2, ' ', 0)
 		for _, c := range s.Changes {
 			title := c.Title
-			if c.Unsure {
-				title += " (may not affect " + s.Service + ")"
+			if aside := c.Aside(s.Service); aside != "" {
+				title += " (" + aside + ")"
 			}
 			_, _ = fmt.Fprintf(w, "  %s\t%s\t%s\n", c.Number, title, cmp.Or(c.Actor, "-"))
 		}
@@ -104,6 +104,9 @@ func printPending(out io.Writer, r *query.PendingReport) error {
 	}
 	if len(r.OnlyInTo) > 0 {
 		_, _ = fmt.Fprintf(out, "\nNot in %s: %s\n", r.From, strings.Join(r.OnlyInTo, ", "))
+	}
+	if unchecked := r.Unchecked(); unchecked != "" {
+		_, _ = fmt.Fprintf(out, "\n%s.\n", unchecked)
 	}
 	return nil
 }

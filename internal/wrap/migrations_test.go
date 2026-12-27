@@ -287,7 +287,7 @@ func TestRunMigrations(t *testing.T) {
 			if e.Title != tt.title || strings.Contains(e.Title+e.Payload+e.Facts, "hunter2") {
 				t.Errorf("title %q, payload %s", e.Title, e.Payload)
 			}
-			r, err := query.AboutEvent(t.Context(), st, nil, e)
+			r, err := query.AboutEvent(t.Context(), st, nil, nil, e)
 			if err != nil {
 				t.Fatal(err)
 			}

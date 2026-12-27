@@ -230,10 +230,13 @@ type Config struct {
 	TagPatterns []string         `yaml:"tag_patterns"` // more ways to find the commit in an image tag (SPEC §2)
 	// ImagePatterns are more ways to write an image version in a pull request.
 	ImagePatterns []enrich.ImagePattern `yaml:"image_patterns"`
-	Catalog       Catalog               `yaml:"catalog"`   // optional service→owner lookup
-	Digest        Digest                `yaml:"digest"`    // optional scheduled Slack digest
-	Retention     Retention             `yaml:"retention"` // optional prune job (SPEC §8)
-	Metrics       Metrics               `yaml:"metrics"`   // Prometheus exposition
+	// MigrationFiles are globs of the files that hold database migrations, on top of
+	// those that the usual tools have; a "!" in front takes some out.
+	MigrationFiles []string  `yaml:"migration_files"`
+	Catalog        Catalog   `yaml:"catalog"`   // optional service→owner lookup
+	Digest         Digest    `yaml:"digest"`    // optional scheduled Slack digest
+	Retention      Retention `yaml:"retention"` // optional prune job (SPEC §8)
+	Metrics        Metrics   `yaml:"metrics"`   // Prometheus exposition
 	// EnvOrder is the order changes are promoted in, first env to last. The
 	// portal sorts by it, and the last env is where changes are heading. Empty =
 	// the portal goes by well-known names (dev, staging, prod, ...).
@@ -415,6 +418,9 @@ func Load(path string, optional bool) (*Config, error) {
 			return nil, fmt.Errorf("config %s: env_order[%d] %q is empty or listed twice", path, i, env)
 		}
 		seen[key] = true
+	}
+	if _, err := normalize.NewMigrationFiles(cfg.MigrationFiles); err != nil {
+		return nil, fmt.Errorf("config %s: %w", path, err)
 	}
 	if slices.Contains(cfg.PreviewEnvs, "") || slices.Contains(cfg.PreviewEnvs, "*") {
 		return nil, fmt.Errorf("config %s: preview_envs must name previews; an empty entry or \"*\" doesn't", path)

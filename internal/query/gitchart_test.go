@@ -248,7 +248,7 @@ func TestDeploysOfAChartFromGit(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	e, err := AboutEvent(t.Context(), o.st, resolver(t), events[0])
+	e, err := AboutEvent(t.Context(), o.st, resolver(t), nil, events[0])
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -270,7 +270,7 @@ func TestWhatAChartFromGitBrought(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		e, err := AboutEvent(t.Context(), o.st, resolver(t), events[0])
+		e, err := AboutEvent(t.Context(), o.st, resolver(t), nil, events[0])
 		if err != nil {
 			t.Fatal(err)
 		}

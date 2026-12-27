@@ -81,6 +81,12 @@ Notable changes to wtc. Format loosely follows [Keep a Changelog](https://keepac
   (`metrics.dashboards` and `metrics.prometheusRule`), and as files for everybody else.
   wtc doesn't record these alerts when Alertmanager sends them back, since they would count
   as incidents in DORA.
+- **`wtc pending` marks the changes that bring a database migration**, with its name, and so
+  do `wtc show`, the Markdown for the promotion PR, the portal and the `about_to_ship` tool.
+  It knows the folders and file names of about 20 tools, `migration_files` adds others, and
+  it works for changes that were recorded before. Going back to an older version says that
+  migrations stay. See `docs/setup/pending.md`.
+- `/ingest/generic` takes the `files` that a merge or push changed.
 - **More metrics about wtc itself**: refused deliveries, repos that a poller can't read,
   what `wtc doctor` finds, how long writes to the database take and how many wait or
   fail, its connections, the notification queue, and the prune job.

@@ -327,15 +327,16 @@ func Removed(r, d model.Event) bool {
 // all but reconciles, which change nothing; a zero until means no end. Events come without facts, and only
 // merges, pushes and rollbacks (a merged revert is one) carry their payload.
 func (s *Store) EventsInWindow(ctx context.Context, since, until time.Time, kinds []model.Kind) ([]model.Event, error) {
-	return s.eventsInWindow(ctx, `ts >= ?`, []any{model.FormatTS(since)}, until, kinds)
+	return s.eventsInWindow(ctx, aggColumns, `ts >= ?`, []any{model.FormatTS(since)}, until, kinds)
 }
 
-// RepoEventsInWindow is EventsInWindow for the events of one repo.
+// RepoEventsInWindow is EventsInWindow for the events of one repo, with the facts of
+// its commits.
 func (s *Store) RepoEventsInWindow(ctx context.Context, repo string, since, until time.Time, kinds []model.Kind) ([]model.Event, error) {
-	return s.eventsInWindow(ctx, `repo = ? AND ts >= ?`, []any{repo, model.FormatTS(since)}, until, kinds)
+	return s.eventsInWindow(ctx, commitColumns, `repo = ? AND ts >= ?`, []any{repo, model.FormatTS(since)}, until, kinds)
 }
 
-func (s *Store) eventsInWindow(ctx context.Context, where string, args []any, until time.Time, kinds []model.Kind) ([]model.Event, error) {
+func (s *Store) eventsInWindow(ctx context.Context, columns, where string, args []any, until time.Time, kinds []model.Kind) ([]model.Event, error) {
 	if !until.IsZero() {
 		where += ` AND ts <= ?`
 		args = append(args, model.FormatTS(until))
@@ -347,7 +348,7 @@ func (s *Store) eventsInWindow(ctx context.Context, where string, args []any, un
 	} else {
 		where += ` AND kind <> '` + string(model.KindReconcile) + `'`
 	}
-	return s.queryEvents(ctx, `SELECT `+aggColumns+` FROM events WHERE `+where+` ORDER BY ts ASC, id ASC`, args...)
+	return s.queryEvents(ctx, `SELECT `+columns+` FROM events WHERE `+where+` ORDER BY ts ASC, id ASC`, args...)
 }
 
 func escapeLike(s string) string {

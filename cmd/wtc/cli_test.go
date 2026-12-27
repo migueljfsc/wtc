@@ -223,13 +223,33 @@ func TestShowSaysWhyADeployFailed(t *testing.T) {
 	}
 }
 
+func TestPendingMarksMigrations(t *testing.T) {
+	r := &query.PendingReport{From: "staging", To: "prod", Services: []query.PendingService{{
+		Service: "api", Current: "v1", Next: "v2", Total: 2, WithMigrations: 1, FilesUnknown: 1, Complete: true,
+		Changes: []query.PendingChange{{Number: "#12", Title: "orders", Actor: "bob", Migrations: []string{"0002_orders"}}, {Number: "#9", Title: "users"}},
+	}}}
+	var out strings.Builder
+	if err := printPending(&out, r); err != nil {
+		t.Fatal(err)
+	}
+	for _, want := range []string{
+		"2 changes in 1 service, 1 with a migration\n",
+		"  #12  orders (migration 0002_orders)  bob\n  #9   users                           -\n",
+		"\n\nThe files of 1 change aren't known, so migrations in them aren't marked.\n",
+	} {
+		if !strings.Contains(out.String(), want) {
+			t.Errorf("no %q in\n%s", want, out.String())
+		}
+	}
+}
+
 func TestShowListsWhatADeployBrought(t *testing.T) {
 	r := &query.EventReport{
 		Event:    model.Event{Title: "deploy", Kind: model.KindDeploy, Status: model.StatusSucceeded, Env: "prod", Service: "api"},
 		Previous: &model.Event{},
 		Brought: &query.PendingService{
 			Service: "api", Current: "v1", Next: "v3", Total: 5, CompareURL: "https://git.acme.dev/compare",
-			Changes: []query.PendingChange{{Number: "#12", Title: "add retries", Actor: "bob"}, {Number: "#9", Title: "shared code", Unsure: true}},
+			Changes: []query.PendingChange{{Number: "#12", Title: "add retries", Actor: "bob", Migrations: []string{"3_a", "4_b"}}, {Number: "#9", Title: "shared code", Unsure: true}},
 			Notes:   []string{"some note"},
 		},
 	}
@@ -240,7 +260,7 @@ func TestShowListsWhatADeployBrought(t *testing.T) {
 		}
 		return out.String()
 	}
-	want := "\nNew in it\n  #12  add retries                       bob\n  #9   shared code (may not affect api)  -\n  and 3 more\n  https://git.acme.dev/compare\n\nSome note.\n"
+	want := "\nNew in it\n  #12  add retries (2 migrations, 3_a to 4_b)  bob\n  #9   shared code (may not affect api)        -\n  and 3 more\n  https://git.acme.dev/compare\n\nSome note.\n"
 	if out := show(); !strings.HasSuffix(out, want) {
 		t.Errorf("got\n%s", out)
 	}

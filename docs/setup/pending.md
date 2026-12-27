@@ -1,15 +1,16 @@
 # Before you promote
 
 `wtc pending staging prod` lists what would go out if you promoted everything
-running in staging: the merged pull requests per service, who made them, and how
-the new version has done so far. It only looks and never promotes anything.
+running in staging: the merged pull requests per service, who made them, which of them
+bring a database migration, and how the new version has done so far. It only looks and
+never promotes anything.
 
 ```console
 $ wtc pending staging prod
-staging to prod: 3 changes in 2 services
+staging to prod: 3 changes in 2 services, 1 with a migration
 
 api  sha-bbe143e → sha-b13318e · in staging for 3 h
-  #219  fix: round tax per line item  alice
+  #219  fix: round tax per line item (migration 00043_add_line_item_tax)  alice
   Alert in staging since: HighErrorRate resolved on api, lasted 12 min
   https://github.com/acme/api/compare/bbe143e...b13318e
 
@@ -42,6 +43,34 @@ The same in both: catalog, checkout
 
 Everything comes from what wtc has recorded. It doesn't call GitHub or GitLab.
 
+## Database migrations
+
+A change that brings a migration is marked with its name, because it can lock a table, and
+because going back to the old version doesn't undo it. `wtc show` and the portal mark them
+in what a deploy brought, too. A migration that somebody pushed without a pull request is
+listed as a change of its own.
+
+wtc goes by the names of the changed files, which it records with every pull request, so
+this works for older ones as well. It knows where these tools keep migrations: Flyway,
+Liquibase, golang-migrate, goose, dbmate, Atlas, Alembic, Django, Rails, Prisma, Drizzle,
+Knex, Sequelize, TypeORM, MikroORM, Laravel, Doctrine, Entity Framework, Ecto, Diesel, sqlx
+and SeaORM. In general, that is a file or folder that begins with a number, somewhere below
+`migrations/`, `migration/` or `migrate/`. Those of tests don't count.
+
+Other places go into `migration_files`, as globs. One with a `!` in front takes files out:
+
+```yaml
+migration_files:
+  - "schema/**/*.sql"
+  - "!legacy/**"        # the quotes are needed
+```
+
+Marked means that the change contains a migration, not that it hasn't run yet. What has run
+is in the log if you [wrap the command](schema-changes.md).
+
+A merge from another code host, sent to `/ingest/generic`, can say in `files` which ones it
+changed: `"files": ["migrations/0042_orders.sql"]`.
+
 ## When to doubt it
 
 wtc orders changes by when they were merged and doesn't read the git history, so a
@@ -54,6 +83,7 @@ exactly what the code host knows. The output says so when:
 | "goes back" | staging runs an older version than prod, so promoting would undo the changes listed |
 | "may not affect api" | the repo holds several services and the change names none ([rules](onboarding.md) can set one) |
 | "other commits in between" | commits were pushed that wtc can't tie to a pull request |
+| "the files of 2 changes aren't known" | the source named none or not all of them, as with commits pushed without a pull request that the poller reads, or with very large pull requests |
 | "the versions don't lead to commits" | the image tag holds no commit, or in a way that needs a [`tag_patterns`](../SPEC.md) entry |
 
 Services that run from the same manifests commit in both, without wtc knowing their

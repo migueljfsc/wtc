@@ -56,7 +56,7 @@ func TestRemovalFixesNothing(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if r, err := AboutEvent(t.Context(), h.st, resolver(t), *e); err != nil || r.Later != nil {
+	if r, err := AboutEvent(t.Context(), h.st, resolver(t), nil, *e); err != nil || r.Later != nil {
 		t.Errorf("worked later: %+v, %v", r, err)
 	}
 
