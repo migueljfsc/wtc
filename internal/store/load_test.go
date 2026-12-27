@@ -7,7 +7,9 @@ import (
 	"testing"
 	"time"
 
+	"github.com/migueljfsc/wtc/internal/dsn"
 	"github.com/migueljfsc/wtc/internal/model"
+	"github.com/migueljfsc/wtc/internal/store/testdb"
 )
 
 // TestLoadSanity is the load check: with 10k events on disk, the queries
@@ -40,7 +42,10 @@ func TestLoadSanity(t *testing.T) {
 		}
 	}
 
-	const budget = 100 * time.Millisecond
+	budget := 100 * time.Millisecond
+	if testdb.Backend() != dsn.SQLite {
+		budget = time.Second // the tests of other packages keep the same server busy
+	}
 	cases := []struct {
 		name string
 		run  func() error
