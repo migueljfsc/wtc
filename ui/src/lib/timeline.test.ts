@@ -236,6 +236,8 @@ test("each event says what happened and where", () => {
   assert.equal(say({ kind: "rollback" }), "Rolled back in prod");
   assert.equal(say({ kind: "config_change" }), "Config changed in prod");
   assert.equal(say({ kind: "infra_change", status: "failed" }), "Infra change in prod failed");
+  assert.equal(say({ kind: "schema_change" }), "Database schema changed in prod");
+  assert.equal(say({ kind: "schema_change", status: "started" }), "Changing database schema in prod");
   assert.equal(say({ kind: "alert", status: "started" }), "Firing in prod");
   assert.equal(say({ kind: "alert" }), "Resolved in prod");
   const places = [{ env: "staging", service: "api" }, { env: "prod", service: "web" }];

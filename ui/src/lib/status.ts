@@ -23,6 +23,7 @@ export const TONE_TEXT: Record<EventTone, string> = {
 const KIND_LABELS: Record<string, string> = {
   config_change: "Config",
   infra_change: "Infra",
+  schema_change: "Schema",
 };
 
 export function kindLabel(kind: string): string {

@@ -8,6 +8,7 @@ import { spread, whatHappened, type AlertSpan, type Deploy, type ServiceRow } fr
 import { useHeat } from "@/lib/useHeat";
 import { useWidth } from "@/lib/useWidth";
 import { versionLabel, type Cell } from "@/lib/versions";
+import { isBroken } from "@/lib/failure";
 import { cn } from "@/lib/utils";
 
 type Event = components["schemas"]["Event"];
@@ -204,16 +205,16 @@ function Key() {
   return (
     <div aria-hidden className="flex flex-wrap gap-x-5 gap-y-1 text-[13px] text-muted-foreground">
       <span className={item}><span className="size-2.5 rounded-full bg-wait" />Deploy</span>
-      <span className={item}><FailedDot />Failed deploy</span>
+      <span className={item}><FailedDot />Failed</span>
       <span className={item}><span className="size-2.5 rounded-[3px] bg-muted-foreground" />Other change</span>
       <span className={item}><span className="size-2 rotate-45 rounded-[1px] bg-alert" />Alert</span>
     </div>
   );
 }
 
-function FailedDot() {
+function FailedDot({ square = false }: { square?: boolean }) {
   return (
-    <span className="grid size-4 place-items-center rounded-full bg-failed text-background">
+    <span className={cn("grid size-4 place-items-center bg-failed text-background", square ? "rounded-[5px]" : "rounded-full")}>
       <X className="size-3" strokeWidth={3.5} />
     </span>
   );
@@ -306,18 +307,24 @@ function Line({ row, width, plain = false, from, to, titleOf, ranks, matches, ho
       {others.map((g) => {
         const { e } = g[0];
         const rank = ranks.get(e.id);
+        const failed = g.filter((m) => isBroken(m.e.status)).length;
+        const grow = g.some((m) => m.e.id === hovered) && "scale-135";
         return (
           <Mark
             key={e.id}
             x={g[0].x}
-            text={g.length > 1 ? `${g.length} other changes` : `${e.title}, ${dateTime(e.ts)}`}
+            text={g.length > 1
+              ? `${g.length} other changes${failed ? `, ${failed} failed` : ""}`
+              : `${e.title}${failed ? ", failed" : ""}, ${dateTime(e.ts)}`}
             events={g.map((m) => m.e)}
             faded={faded(g.map((m) => m.e))}
             onHover={onHover}
             onClick={() => (g.length > 1 ? onZoom(...around(g.map((m) => Date.parse(m.e.ts)))) : onSelect(e))}
           >
-            {rank ? <Rank n={rank} /> : (
-              <span className={cn("size-2.5 rounded-[3px] bg-muted-foreground transition-transform group-hover/dot:scale-135", RING, g.some((m) => m.e.id === hovered) && "scale-135")} />
+            {rank ? <Rank n={rank} failed={failed > 0} /> : failed ? (
+              <span className={cn("rounded-[5px] transition-transform group-hover/dot:scale-135", RING, grow)}><FailedDot square /></span>
+            ) : (
+              <span className={cn("size-2.5 rounded-[3px] bg-muted-foreground transition-transform group-hover/dot:scale-135", RING, grow)} />
             )}
           </Mark>
         );

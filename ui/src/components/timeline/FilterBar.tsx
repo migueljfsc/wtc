@@ -8,7 +8,7 @@ type Facets = components["schemas"]["Facets"];
 
 const KINDS = [
   "build", "merge", "push", "deploy", "config_change",
-  "infra_change", "rollback", "removal", "reconcile", "alert", "manual",
+  "infra_change", "schema_change", "rollback", "removal", "reconcile", "alert", "manual",
 ];
 const STATUSES = ["started", "succeeded", "failed", "degraded", "unknown"];
 

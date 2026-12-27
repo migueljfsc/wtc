@@ -524,10 +524,10 @@ export interface components {
             /** @enum {string} */
             source: "github" | "flux" | "argocd" | "helm" | "terraform" | "manual" | "generic" | "alertmanager";
             /**
-             * @description removal: what a deploy brought was taken away again; ref and artifact say what ran until then. reconcile: a GitOps engine applied a commit that changed nothing there, or only objects that report themselves.
+             * @description removal: what a deploy brought was taken away again; ref and artifact say what ran until then. reconcile: a GitOps engine applied a commit that changed nothing there, or only objects that report themselves; or a migration tool had nothing to do. schema_change: migrations of a database.
              * @enum {string}
              */
-            kind: "build" | "merge" | "push" | "deploy" | "config_change" | "infra_change" | "rollback" | "removal" | "reconcile" | "alert" | "manual";
+            kind: "build" | "merge" | "push" | "deploy" | "config_change" | "infra_change" | "schema_change" | "rollback" | "removal" | "reconcile" | "alert" | "manual";
             /** @enum {string} */
             status: "started" | "succeeded" | "failed" | "degraded" | "unknown";
             /** @description Empty string means unmapped (surfaced by doctor). */
@@ -884,6 +884,8 @@ export interface components {
             /** @description Deploys that failed before the window and that Flux tried again in it, unless something else was deployed there since. */
             still_failing?: components["schemas"]["Event"][];
             infra_changes: number;
+            /** @description Runs of a migration tool that changed a database. */
+            schema_changes: number;
             rollbacks: number;
             removals: number;
             /** @description Events that should have an env and don't. Builds, merges and pushes don't count. */

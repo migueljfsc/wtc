@@ -29,7 +29,7 @@ export interface TimelineEvent {
 
 const DEPLOYS = ["deploy", "rollback"];
 /** What the lines are drawn from; builds and merges have no environment. */
-export const LINE_KINDS = [...DEPLOYS, "removal", "config_change", "infra_change", "manual"];
+export const LINE_KINDS = [...DEPLOYS, "removal", "config_change", "infra_change", "schema_change", "manual"];
 
 const time = (e: { ts: string }) => Date.parse(e.ts);
 
@@ -289,6 +289,7 @@ const PHRASES: Record<string, [string, string, string]> = {
   removal: ["Removed<", "Removal< failed", "Removing<"],
   config_change: ["Config changed@", "Config change@ failed", "Changing config@"],
   infra_change: ["Infra changed@", "Infra change@ failed", "Changing infra@"],
+  schema_change: ["Database schema changed@", "Database schema change@ failed", "Changing database schema@"],
   manual: ["Changed by hand@", "Manual change@ failed", "Manual change@ under way"],
   alert: ["Resolved@", "Firing@", "Firing@"],
 };
