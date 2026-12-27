@@ -12,6 +12,7 @@ import (
 
 	"github.com/migueljfsc/wtc/internal/normalize"
 	"github.com/migueljfsc/wtc/internal/store"
+	"github.com/migueljfsc/wtc/internal/store/testdb"
 )
 
 const testGitLabToken = "gitlab-token"
@@ -20,7 +21,7 @@ const testGitLabToken = "gitlab-token"
 // exercises env inference on the ingested events.
 func newGitLabTestServer(t *testing.T, token string) (*httptest.Server, *store.Store) {
 	t.Helper()
-	st, err := store.Open(filepath.Join(t.TempDir(), "wtc.db"))
+	st, err := store.Connect(testdb.New(t))
 	if err != nil {
 		t.Fatal(err)
 	}

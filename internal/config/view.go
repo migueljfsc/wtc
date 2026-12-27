@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"time"
 
+	"github.com/migueljfsc/wtc/internal/dsn"
 	"github.com/migueljfsc/wtc/internal/ingest/mapping"
 	"github.com/migueljfsc/wtc/internal/model"
 	"github.com/migueljfsc/wtc/internal/normalize"
@@ -342,11 +343,9 @@ func NewView(cfg *Config) View {
 		})
 	}
 
-	// Postgres DSN location parts, credentials stripped by the real parser —
+	// DSN location parts, credentials stripped by the real parser —
 	// never string surgery. Parse failure exposes nothing beyond the mask.
-	if cfg.Storage.Backend == BackendPostgres && cfg.Storage.DSN != "" {
-		v.Storage.Host, v.Storage.Port, v.Storage.Database = postgresLocation(cfg.Storage.DSN)
-	}
+	v.Storage.Host, v.Storage.Port, v.Storage.Database = dsn.Location(cfg.Storage.Backend, cfg.Storage.DSN)
 
 	// Presets applied first so the view shows the EFFECTIVE templates a
 	// delivery runs through, not the operator's shorthand.

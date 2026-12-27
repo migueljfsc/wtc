@@ -5,7 +5,6 @@ import (
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
-	"path/filepath"
 	"reflect"
 	"strings"
 	"testing"
@@ -15,12 +14,13 @@ import (
 	"github.com/migueljfsc/wtc/internal/normalize"
 	"github.com/migueljfsc/wtc/internal/query"
 	"github.com/migueljfsc/wtc/internal/store"
+	"github.com/migueljfsc/wtc/internal/store/testdb"
 )
 
 // A Kustomization that has another name than its repo: doctor says which rule brings
 // them together, and with it a comparison goes by the image.
 func TestDoctorNamesServicesWithTwoNames(t *testing.T) {
-	st, err := store.Open(filepath.Join(t.TempDir(), "wtc.db"))
+	st, err := store.Connect(testdb.New(t))
 	if err != nil {
 		t.Fatal(err)
 	}

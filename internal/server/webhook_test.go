@@ -19,13 +19,14 @@ import (
 	"github.com/migueljfsc/wtc/internal/ingest/mapping"
 	"github.com/migueljfsc/wtc/internal/model"
 	"github.com/migueljfsc/wtc/internal/store"
+	"github.com/migueljfsc/wtc/internal/store/testdb"
 )
 
 // webhookTestServer builds a server wired with the given mapping webhooks and
 // returns the httptest server plus the store (for post-ingest assertions).
 func webhookTestServer(t *testing.T, webhooks []mapping.Webhook) (*httptest.Server, *store.Store) {
 	t.Helper()
-	st, err := store.Open(filepath.Join(t.TempDir(), "wtc.db"))
+	st, err := store.Connect(testdb.New(t))
 	if err != nil {
 		t.Fatalf("open store: %v", err)
 	}

@@ -113,10 +113,9 @@ func keys(m map[string]bool) []string {
 }
 
 // Reconciles only say that a commit changed nothing, which few ask for after a while.
-func TestRetainReconciles(t *testing.T)   { testRetainReconciles(t, openTestStore(t)) }
-func TestPGRetainReconciles(t *testing.T) { testRetainReconciles(t, openTestPG(t)) }
 
-func testRetainReconciles(t *testing.T, s *Store) {
+func TestRetainReconciles(t *testing.T) {
+	s := openTestStore(t)
 	now := time.Now()
 	for key, days := range map[string]int{"new": 29, "old": 31} {
 		for _, kind := range []model.Kind{model.KindReconcile, model.KindDeploy} {

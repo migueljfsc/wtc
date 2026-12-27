@@ -148,7 +148,7 @@ It sends changes on, too: to Slack, webhooks and Grafana annotations
   platforms. wtc stands on its own and works with whatever tools you use.
 - **Private.** It can run with no public endpoint: the pollers only make outbound
   calls. Tokens and passwords are redacted before anything is stored.
-- **Small.** One static Go binary with SQLite inside. Postgres is optional.
+- **Small.** One static Go binary with SQLite inside. Postgres, MySQL and MariaDB are optional.
 - **Honest.** An event whose environment can't be worked out is flagged by
   `wtc doctor`, never guessed. `wtc explain` shows which rule set each field.
 - **Repeatable.** Every event has a stable key, so lost webhooks, re-reads and
@@ -224,7 +224,7 @@ flowchart LR
   B --> N
   C --> N
   D --> N
-  N["Normalize<br/>environment, service and owner rules,<br/>redaction"] --> S[("One events table<br/>SQLite or Postgres")]
+  N["Normalize<br/>environment, service and owner rules,<br/>redaction"] --> S[("One events table<br/>SQLite, Postgres or MySQL")]
   S --> API["JSON API"]
   API --> CLI["CLI"]
   API --> UI["Portal"]
@@ -243,7 +243,7 @@ server opens the database. The schema and the API are described in
 | [Onboarding](docs/setup/onboarding.md) | [Changesets](docs/setup/changesets.md) | [Deploying](docs/setup/deploy.md) |
 | [Portal](docs/setup/portal.md) | [DORA metrics](docs/setup/dora.md) | [Retention](docs/setup/retention.md) |
 | [Many clusters](docs/setup/multi-cluster.md) | [Ownership](docs/setup/ownership.md) | [Backups](docs/setup/backup.md), [export](docs/setup/export.md) |
-| [Build reports from CI](docs/setup/gha-report-step.md), [previews](docs/setup/previews.md) | [Schema and API](docs/SPEC.md) | [Postgres](docs/setup/postgres.md) |
+| [Build reports from CI](docs/setup/gha-report-step.md), [previews](docs/setup/previews.md) | [Schema and API](docs/SPEC.md) | [Postgres, MySQL, MariaDB](docs/setup/databases.md) |
 | [AI assistants](docs/setup/mcp.md) | [Before you promote](docs/setup/pending.md) | [What didn't happen](docs/setup/overdue.md) |
 
 Working on wtc itself: the [engine](internal/README.md), the

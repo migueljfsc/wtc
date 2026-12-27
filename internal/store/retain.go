@@ -26,8 +26,8 @@ const reconcileKeep = 30 * 24 * time.Hour
 // rows — uses keep. A zero previewKeep falls back to keep.
 //
 // On sqlite the FTS index stays consistent automatically: the events_fts_ad
-// AFTER DELETE trigger removes each deleted row from the index. (Postgres has
-// no FTS index — search is ILIKE.)
+// AFTER DELETE trigger removes each deleted row from the index. (Servers have
+// no such index.)
 //
 // Runs on writeDB, which is capped at one connection (SetMaxOpenConns(1)), so
 // it serializes with the single writer goroutine — no two statements ever hit
@@ -77,8 +77,8 @@ func (s *Store) Retain(ctx context.Context, now time.Time, keep, previewKeep tim
 	reconciles, _ := r.RowsAffected()
 	res.DeletedNormal += reconciles
 
-	// Reclaim pages freed by the deletes above (sqlite only — postgres
-	// autovacuum handles reclamation). A no-op when nothing was freed.
+	// Reclaim pages freed by the deletes above (sqlite only — servers do so by
+	// themselves). A no-op when nothing was freed.
 	if s.dialect == dialectSQLite {
 		if _, err := s.writeDB.ExecContext(ctx, `PRAGMA incremental_vacuum`); err != nil {
 			return res, fmt.Errorf("retain: incremental_vacuum: %w", err)

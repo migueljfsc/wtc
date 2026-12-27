@@ -8,7 +8,7 @@
 # The overlay sets WTC_STORAGE_* env overrides, so wtc.yaml needs no storage
 # section. To migrate an existing sqlite ledger first, run (wtc stopped):
 #
-#   wtc migrate --from /data/wtc.db --to "$DSN"       # see docs/setup/postgres.md
+#   wtc migrate --from /data/wtc.db --to "$DSN"       # see docs/setup/databases.md
 services:
   wtc:
     environment:

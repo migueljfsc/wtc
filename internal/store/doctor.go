@@ -125,10 +125,12 @@ type DoctorReport struct {
 // SizeBytes returns the database size in bytes (per-dialect query). Shared by
 // the doctor report and the wtc_db_size_bytes metric collector.
 func (s *Store) SizeBytes(ctx context.Context) (int64, error) {
-	sizeSQL := `SELECT page_count * page_size FROM pragma_page_count(), pragma_page_size()`
-	if s.dialect == dialectPostgres {
-		sizeSQL = `SELECT pg_database_size(current_database())`
-	}
+	sizeSQL := map[dialect]string{
+		dialectSQLite:   `SELECT page_count * page_size FROM pragma_page_count(), pragma_page_size()`,
+		dialectPostgres: `SELECT pg_database_size(current_database())`,
+		dialectMySQL: `SELECT CAST(coalesce(SUM(data_length + index_length), 0) AS SIGNED)
+			FROM information_schema.tables WHERE table_schema = DATABASE()`,
+	}[s.dialect]
 	var n int64
 	if err := s.readDB.QueryRowContext(ctx, sizeSQL).Scan(&n); err != nil {
 		return 0, fmt.Errorf("db size: %w", err)
@@ -136,14 +138,9 @@ func (s *Store) SizeBytes(ctx context.Context) (int64, error) {
 	return n, nil
 }
 
-// Backend returns the storage backend name ("sqlite" or "postgres") — metric
+// Backend returns the storage backend name, as in the config — metric
 // label and diagnostics only.
-func (s *Store) Backend() string {
-	if s.dialect == dialectPostgres {
-		return "postgres"
-	}
-	return "sqlite"
-}
+func (s *Store) Backend() string { return string(s.dialect) }
 
 // Doctor gathers source health from the read pool (poll state from writeDB,
 // where that table lives — a single cheap row scan).
@@ -342,6 +339,8 @@ WHERE latest = 1 ORDER BY source`, model.FormatTS(now.Add(maxClockSkew)))
 const (
 	churnMinRows = 5
 	churnWindow  = 5 * time.Minute
+
+	churnMaxGroups = 10 // to report
 )
 
 // webhookChurn detects likely-unstable mapping-webhook dedup keys. It groups
@@ -351,42 +350,35 @@ const (
 // signal is meaningful for any parser), but the footgun it targets is the
 // operator-authored mapping-webhook dedup_key template.
 func (s *Store) webhookChurn(ctx context.Context, r *DoctorReport, dayAgo string) error {
-	churnSQL := `
-SELECT source, title, COUNT(DISTINCT dedup_key) AS keys,
-       CAST((julianday(MAX(ts)) - julianday(MIN(ts))) * 86400 AS INTEGER) AS span_s
-FROM events
-WHERE ts >= ?
-GROUP BY source, title, kind, status
-HAVING keys >= ? AND (julianday(MAX(ts)) - julianday(MIN(ts))) <= ?
-ORDER BY keys DESC
-LIMIT 10`
-	var windowArg any = churnWindow.Minutes() / 1440.0 // julianday units: days
-	if s.dialect == dialectPostgres {
-		// Postgres can't reference a select alias in HAVING — repeat the
-		// aggregates; the window compares in seconds via EXTRACT(EPOCH).
-		churnSQL = `
-SELECT source, title, COUNT(DISTINCT dedup_key) AS keys,
-       EXTRACT(EPOCH FROM (MAX(ts)::timestamptz - MIN(ts)::timestamptz))::int AS span_s
+	rows, err := s.readDB.QueryContext(ctx, `
+SELECT source, title, COUNT(DISTINCT dedup_key) AS deliveries, MIN(ts), MAX(ts)
 FROM events
 WHERE ts >= ?
 GROUP BY source, title, kind, status
 HAVING COUNT(DISTINCT dedup_key) >= ?
-   AND EXTRACT(EPOCH FROM (MAX(ts)::timestamptz - MIN(ts)::timestamptz)) <= ?
-ORDER BY keys DESC
-LIMIT 10`
-		windowArg = churnWindow.Seconds()
-	}
-	rows, err := s.readDB.QueryContext(ctx, churnSQL, dayAgo, churnMinRows, windowArg)
+ORDER BY deliveries DESC`, dayAgo, churnMinRows)
 	if err != nil {
 		return fmt.Errorf("doctor: webhook churn: %w", err)
 	}
 	defer func() { _ = rows.Close() }()
-	for rows.Next() {
+	for rows.Next() && len(r.WebhookChurn) < churnMaxGroups {
 		var c WebhookChurn
-		if err := rows.Scan(&c.Source, &c.Title, &c.Rows, &c.WindowS); err != nil {
+		var first, last string
+		if err := rows.Scan(&c.Source, &c.Title, &c.Rows, &first, &last); err != nil {
 			return fmt.Errorf("doctor: scan churn: %w", err)
 		}
-		r.WebhookChurn = append(r.WebhookChurn, c)
+		from, err := model.ParseTS(first)
+		if err != nil {
+			return err
+		}
+		to, err := model.ParseTS(last)
+		if err != nil {
+			return err
+		}
+		if span := to.Sub(from); span <= churnWindow {
+			c.WindowS = int(span.Seconds())
+			r.WebhookChurn = append(r.WebhookChurn, c)
+		}
 	}
 	if err := rows.Err(); err != nil {
 		return fmt.Errorf("doctor: webhook churn: %w", err)

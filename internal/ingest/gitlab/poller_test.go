@@ -6,7 +6,6 @@ import (
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
-	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -15,6 +14,7 @@ import (
 	"github.com/migueljfsc/wtc/internal/model"
 	"github.com/migueljfsc/wtc/internal/normalize"
 	"github.com/migueljfsc/wtc/internal/store"
+	"github.com/migueljfsc/wtc/internal/store/testdb"
 )
 
 // fakeGitLab serves the frozen fixtures as the poller's REST endpoints:
@@ -66,7 +66,7 @@ func newEngine(t *testing.T) *normalize.EngineHolder {
 // dedup key: the poller is the idempotent webhook-loss sweeper.
 func TestPollerTwiceIsIdempotent(t *testing.T) {
 	gl := fakeGitLab(t)
-	st, err := store.Open(filepath.Join(t.TempDir(), "wtc.db"))
+	st, err := store.Connect(testdb.New(t))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -97,7 +97,7 @@ func TestPollerTwiceIsIdempotent(t *testing.T) {
 // changes API — the tag↔revision link survives the full poller path.
 func TestPollerEnrichesMR(t *testing.T) {
 	gl := fakeGitLab(t)
-	st, err := store.Open(filepath.Join(t.TempDir(), "wtc.db"))
+	st, err := store.Connect(testdb.New(t))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -138,7 +138,7 @@ func TestPollerReadsFilesWithAPath(t *testing.T) {
 			"  - ../../base\nimages:\n  - name: registry.gitlab.com/migueljfsc/wtc-demo-gitlab\n    newTag: sha-190b65d7\n"))
 	}))
 	t.Cleanup(srv.Close)
-	st, err := store.Open(filepath.Join(t.TempDir(), "wtc.db"))
+	st, err := store.Connect(testdb.New(t))
 	if err != nil {
 		t.Fatal(err)
 	}

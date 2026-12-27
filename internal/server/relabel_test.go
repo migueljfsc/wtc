@@ -5,7 +5,6 @@ import (
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
-	"path/filepath"
 	"slices"
 	"testing"
 	"time"
@@ -13,6 +12,7 @@ import (
 	"github.com/migueljfsc/wtc/internal/model"
 	"github.com/migueljfsc/wtc/internal/normalize"
 	"github.com/migueljfsc/wtc/internal/store"
+	"github.com/migueljfsc/wtc/internal/store/testdb"
 )
 
 type relabelServer struct {
@@ -29,7 +29,7 @@ func clusterRule(cluster, env string) normalize.Rule {
 // newRelabelServer has a build, and a deploy in each of two clusters.
 func newRelabelServer(t *testing.T, rules ...normalize.Rule) *relabelServer {
 	t.Helper()
-	st, err := store.Open(filepath.Join(t.TempDir(), "wtc.db"))
+	st, err := store.Connect(testdb.New(t))
 	if err != nil {
 		t.Fatal(err)
 	}

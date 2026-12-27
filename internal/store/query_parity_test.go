@@ -11,11 +11,16 @@ import (
 	"github.com/migueljfsc/wtc/internal/normalize"
 	"github.com/migueljfsc/wtc/internal/query"
 	"github.com/migueljfsc/wtc/internal/store"
+	"github.com/migueljfsc/wtc/internal/store/testdb"
 )
 
-// TestPGPendingAndOverdue expects both reports to say the same on both backends.
-func TestPGPendingAndOverdue(t *testing.T) {
-	pg := store.OpenTestPG(t)
+// Both reports say the same on every backend.
+func TestPendingAndOverdue(t *testing.T) {
+	st, err := store.Connect(testdb.New(t))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = st.Close() })
 	lite, err := store.Open(filepath.Join(t.TempDir(), "wtc.db"))
 	if err != nil {
 		t.Fatal(err)
@@ -71,7 +76,7 @@ func TestPGPendingAndOverdue(t *testing.T) {
 		}
 		return string(out)
 	}
-	if a, b := reports(lite), reports(pg); a != b {
-		t.Errorf("sqlite says\n%s\npostgres says\n%s", a, b)
+	if a, b := reports(lite), reports(st); a != b {
+		t.Errorf("sqlite says\n%s\n%s says\n%s", a, st.Backend(), b)
 	}
 }

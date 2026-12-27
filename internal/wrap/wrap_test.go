@@ -16,6 +16,7 @@ import (
 	"github.com/migueljfsc/wtc/internal/model"
 	"github.com/migueljfsc/wtc/internal/server"
 	"github.com/migueljfsc/wtc/internal/store"
+	"github.com/migueljfsc/wtc/internal/store/testdb"
 )
 
 func TestSniff(t *testing.T) {
@@ -91,7 +92,7 @@ func TestSniff(t *testing.T) {
 
 func newTestBackend(t *testing.T) (*client.Client, *store.Store) {
 	t.Helper()
-	st, err := store.Open(filepath.Join(t.TempDir(), "wtc.db"))
+	st, err := store.Connect(testdb.New(t))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -298,7 +299,7 @@ func TestRunForwardsTerm(t *testing.T) {
 
 // The server can come back while a long command runs.
 func TestRunReportsWhenServerRecovers(t *testing.T) {
-	st, err := store.Open(filepath.Join(t.TempDir(), "wtc.db"))
+	st, err := store.Connect(testdb.New(t))
 	if err != nil {
 		t.Fatal(err)
 	}

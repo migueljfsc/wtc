@@ -1,5 +1,5 @@
 {{- /*
-When storage.backend=postgres the chart injects the storage section here
+With a database server the chart injects the storage section here
 rather than via env, so the DSN can carry a ${WTC_PG_PASSWORD} reference that
 wtc's own config loader expands at startup (unset variable = fatal). Bundled
 postgres → assembled DSN pointing at the StatefulSet; external → the operator's
@@ -8,14 +8,14 @@ whole DSN comes from the existingSecret as WTC_STORAGE_DSN (env override).
 Do not hand-write a storage: section under .Values.config — this wins.
 */ -}}
 {{- $config := deepCopy .Values.config }}
-{{- if eq .Values.storage.backend "postgres" }}
+{{- if ne .Values.storage.backend "sqlite" }}
   {{- $dsn := "" }}
   {{- if .Values.postgresql.enabled }}
     {{- $dsn = printf "postgres://%s:${WTC_PG_PASSWORD}@%s-postgresql:5432/%s?sslmode=disable" .Values.postgresql.auth.username .Release.Name .Values.postgresql.auth.database }}
   {{- else if .Values.storage.externalDatabase.url }}
     {{- $dsn = .Values.storage.externalDatabase.url }}
   {{- end }}
-  {{- $storage := dict "backend" "postgres" }}
+  {{- $storage := dict "backend" .Values.storage.backend }}
   {{- if $dsn }}{{- $_ := set $storage "dsn" $dsn }}{{- end }}
   {{- $_ := set $config "storage" $storage }}
 {{- end }}

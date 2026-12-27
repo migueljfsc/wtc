@@ -18,6 +18,7 @@ import (
 	"gopkg.in/yaml.v3"
 
 	"github.com/migueljfsc/wtc/internal/catalog"
+	"github.com/migueljfsc/wtc/internal/dsn"
 	"github.com/migueljfsc/wtc/internal/ingest/enrich"
 	"github.com/migueljfsc/wtc/internal/ingest/mapping"
 	"github.com/migueljfsc/wtc/internal/model"
@@ -92,17 +93,18 @@ type Auth struct {
 
 // Storage backends.
 const (
-	BackendSQLite   = "sqlite"
-	BackendPostgres = "postgres"
+	BackendSQLite   = dsn.SQLite
+	BackendPostgres = dsn.Postgres
+	BackendMySQL    = dsn.MySQL
 )
 
 // Storage selects the storage backend. Default sqlite keeps using
-// server.db as the file path — the single-binary story. backend=postgres
-// requires DSN and makes the serve pod stateless; DSN carries credentials, so
+// server.db as the file path — the single-binary story. The others
+// require DSN and make the serve pod stateless; DSN carries credentials, so
 // inject it via ${VAR}/secretRef, never a plain value in a committed file.
 type Storage struct {
-	Backend string `yaml:"backend"` // "sqlite" (default) | "postgres"
-	DSN     string `yaml:"dsn"`     // postgres connection string; required when backend=postgres
+	Backend string `yaml:"backend"` // "sqlite" (default) | "postgres" | "mysql", which is for MariaDB, too
+	DSN     string `yaml:"dsn"`     // address of the database; required unless backend=sqlite
 }
 
 // GitHub configures the GitHub ingest paths (SPEC §2). The poller is the
@@ -388,18 +390,20 @@ func Load(path string, optional bool) (*Config, error) {
 	if cfg.Server.DB == "" {
 		return nil, fmt.Errorf("config %s: server.db must not be empty", path)
 	}
-	// Storage backend: fail fast on a typo'd backend or a postgres
-	// selection without a DSN — a silently-wrong storage config must never
-	// reach Open.
+	// Storage backend: fail fast on a typo'd backend or one without its
+	// DSN — a silently-wrong storage config must never reach Open.
 	switch cfg.Storage.Backend {
 	case "", BackendSQLite:
 		cfg.Storage.Backend = BackendSQLite
-	case BackendPostgres:
+	case BackendPostgres, BackendMySQL:
 		if cfg.Storage.DSN == "" {
-			return nil, fmt.Errorf("config %s: storage.backend=postgres requires storage.dsn", path)
+			return nil, fmt.Errorf("config %s: storage.backend=%s requires storage.dsn", path, cfg.Storage.Backend)
+		}
+		if kind := dsn.Backend(cfg.Storage.DSN); kind != cfg.Storage.Backend {
+			return nil, fmt.Errorf("config %s: storage.backend is %s, but storage.dsn is the address of a %s database", path, cfg.Storage.Backend, kind)
 		}
 	default:
-		return nil, fmt.Errorf("config %s: storage.backend must be sqlite or postgres, got %q", path, cfg.Storage.Backend)
+		return nil, fmt.Errorf("config %s: storage.backend must be sqlite, postgres or mysql (which is for MariaDB, too), got %q", path, cfg.Storage.Backend)
 	}
 
 	// An env listed twice has no single place in the order. The portal ignores

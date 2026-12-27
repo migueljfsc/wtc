@@ -3,7 +3,6 @@ package query
 import (
 	"context"
 	"fmt"
-	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -11,12 +10,13 @@ import (
 	"github.com/migueljfsc/wtc/internal/model"
 	"github.com/migueljfsc/wtc/internal/normalize"
 	"github.com/migueljfsc/wtc/internal/store"
+	"github.com/migueljfsc/wtc/internal/store/testdb"
 )
 
 // BenchmarkWindowQueries runs the queries that read a whole window over 20k
 // events carrying payloads of a realistic size.
 func BenchmarkWindowQueries(b *testing.B) {
-	st, err := store.Open(filepath.Join(b.TempDir(), "wtc.db"))
+	st, err := store.Connect(testdb.New(b))
 	if err != nil {
 		b.Fatal(err)
 	}

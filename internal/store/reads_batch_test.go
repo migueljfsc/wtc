@@ -40,7 +40,8 @@ func refs(events []model.Event) string {
 	return strings.Join(out, " ")
 }
 
-func testEventsByShortRefs(t *testing.T, s *Store) {
+func TestEventsByShortRefs(t *testing.T) {
+	s := openTestStore(t)
 	seedCommits(t, s)
 	kinds := []model.Kind{model.KindMerge, model.KindBuild}
 	// More refs than fit in one statement, with the wanted ones in different ones.
@@ -61,7 +62,8 @@ func testEventsByShortRefs(t *testing.T, s *Store) {
 	}
 }
 
-func testRepoEventsInWindow(t *testing.T, s *Store) {
+func TestRepoEventsInWindow(t *testing.T) {
+	s := openTestStore(t)
 	at := seedCommits(t, s)
 	got, err := s.RepoEventsInWindow(t.Context(), "acme/api", at.Add(time.Hour), at.Add(4*time.Hour),
 		[]model.Kind{model.KindMerge, model.KindBuild})
@@ -72,8 +74,3 @@ func testRepoEventsInWindow(t *testing.T, s *Store) {
 		t.Errorf("got %q, want %q", refs(got), want)
 	}
 }
-
-func TestEventsByShortRefs(t *testing.T)    { testEventsByShortRefs(t, openTestStore(t)) }
-func TestPGEventsByShortRefs(t *testing.T)  { testEventsByShortRefs(t, openTestPG(t)) }
-func TestRepoEventsInWindow(t *testing.T)   { testRepoEventsInWindow(t, openTestStore(t)) }
-func TestPGRepoEventsInWindow(t *testing.T) { testRepoEventsInWindow(t, openTestPG(t)) }

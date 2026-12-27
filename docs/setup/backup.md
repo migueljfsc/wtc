@@ -61,23 +61,24 @@ Litestream needs the same filesystem as the DB (sidecar container sharing the
 PVC, or the same VM) — it complements, not replaces, `wtc backup` for
 off-cluster copies.
 
-## Postgres backend
+## Database servers
 
-`wtc backup` answers **501** on postgres — the database is not wtc's to
-snapshot. Use the ecosystem:
+`wtc backup` answers **501** on postgres, mysql and mariadb — the database is not
+wtc's to snapshot. Use their own tools:
 
 ```bash
-pg_dump --format=custom --file=wtc-$(date +%F).dump "$WTC_PG_DSN"
+pg_dump --format=custom --file=wtc-$(date +%F).dump "$WTC_STORAGE_DSN"
+mysqldump --single-transaction --host=db --user=wtc -p wtc > wtc-$(date +%F).sql   # mariadb-dump on MariaDB
 ```
 
 or your managed provider's automated backups/PITR (RDS, Cloud SQL, neon —
 all cover this better than wtc could). `wtc migrate` remains the path for
-moving a sqlite ledger *into* postgres, not a backup tool.
+moving a sqlite ledger *into* a server, not a backup tool.
 
 ## What a restore looks like
 
 1. Stop `wtc serve` (single writer — never point two at one file).
-2. Put the snapshot at `server.db`'s path (or restore the pg dump).
+2. Put the snapshot at `server.db`'s path (or restore the dump).
 3. Start serve. Pollers resume from their stored watermarks; anything the
    snapshot missed inside the backfill window is re-ingested idempotently
    (stable dedup keys). Webhook-only events lost between snapshot and crash
@@ -87,4 +88,4 @@ moving a sqlite ledger *into* postgres, not a backup tool.
 
 - [export.md](export.md) — take the *data* with you (CSV/NDJSON), as opposed
   to the database file
-- [postgres.md](postgres.md) · [retention.md](retention.md)
+- [databases.md](databases.md) · [retention.md](retention.md)

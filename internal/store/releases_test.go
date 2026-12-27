@@ -8,10 +8,8 @@ import (
 	"github.com/migueljfsc/wtc/internal/model"
 )
 
-func TestReleases(t *testing.T)   { testReleases(t, openTestStore(t)) }
-func TestPGReleases(t *testing.T) { testReleases(t, openTestPG(t)) }
-
-func testReleases(t *testing.T, s *Store) {
+func TestReleases(t *testing.T) {
+	s := openTestStore(t)
 	ctx := t.Context()
 	at := time.Date(2026, 12, 26, 13, 0, 0, 0, time.UTC)
 	api := model.Release{
@@ -44,10 +42,8 @@ func testReleases(t *testing.T, s *Store) {
 	}
 }
 
-func TestRecentByKey(t *testing.T)   { testRecentByKey(t, openTestStore(t)) }
-func TestPGRecentByKey(t *testing.T) { testRecentByKey(t, openTestPG(t)) }
-
-func testRecentByKey(t *testing.T, s *Store) {
+func TestRecentByKey(t *testing.T) {
+	s := openTestStore(t)
 	at := time.Date(2026, 12, 26, 13, 0, 0, 0, time.UTC)
 	for i, key := range []string{"flux:shop/api:a", "flux:shop/api:b", "flux:shop/api:c", "flux:shop/api-cache:a", "flux:shop/api:late"} {
 		if _, _, err := s.Ingest(t.Context(), testEvent(key, at.Add(time.Duration(i)*time.Minute))); err != nil {
@@ -60,10 +56,8 @@ func testRecentByKey(t *testing.T, s *Store) {
 	}
 }
 
-func TestRetriedSince(t *testing.T)   { testRetriedSince(t, openTestStore(t)) }
-func TestPGRetriedSince(t *testing.T) { testRetriedSince(t, openTestPG(t)) }
-
-func testRetriedSince(t *testing.T, s *Store) {
+func TestRetriedSince(t *testing.T) {
+	s := openTestStore(t)
 	since := time.Date(2026, 12, 26, 13, 0, 0, 0, time.UTC)
 	for key, e := range map[string]struct {
 		began, last time.Duration
@@ -91,11 +85,9 @@ func testRetriedSince(t *testing.T, s *Store) {
 	}
 }
 
-func TestSetRef(t *testing.T)   { testSetRef(t, openTestStore(t)) }
-func TestPGSetRef(t *testing.T) { testSetRef(t, openTestPG(t)) }
-
 // An open page has to hear of the commit, too.
-func testSetRef(t *testing.T, s *Store) {
+func TestSetRef(t *testing.T) {
+	s := openTestStore(t)
 	id, _, err := s.Ingest(t.Context(), testEvent("flux:x", time.Now(), func(e *model.Event) { e.Ref = "old" }))
 	if err != nil {
 		t.Fatal(err)
@@ -121,10 +113,8 @@ func testSetRef(t *testing.T, s *Store) {
 	}
 }
 
-func TestAmend(t *testing.T)   { testAmend(t, openTestStore(t)) }
-func TestPGAmend(t *testing.T) { testAmend(t, openTestPG(t)) }
-
-func testAmend(t *testing.T, s *Store) {
+func TestAmend(t *testing.T) {
+	s := openTestStore(t)
 	id, _, err := s.Ingest(t.Context(), testEvent("flux:x", time.Now(), func(e *model.Event) { e.Kind, e.Title = model.KindReconcile, "nothing changed" }))
 	if err != nil {
 		t.Fatal(err)
@@ -157,11 +147,9 @@ func testAmend(t *testing.T, s *Store) {
 	}
 }
 
-func TestEventsByCommit(t *testing.T)   { testEventsByCommit(t, openTestStore(t)) }
-func TestPGEventsByCommit(t *testing.T) { testEventsByCommit(t, openTestPG(t)) }
-
 // Commits are stored as the source writes them: Flux shortens those of charts.
-func testEventsByCommit(t *testing.T, s *Store) {
+func TestEventsByCommit(t *testing.T) {
+	s := openTestStore(t)
 	full := "448665d2d977540d702fe68d4cf27076e891c6fc"
 	for _, ref := range []string{full, full[:12], full[:7], full[:6], "448665d2d978", "main", ""} {
 		ev := testEvent("deploy:"+ref, placesT0, func(e *model.Event) { e.Kind, e.Ref = model.KindDeploy, ref })

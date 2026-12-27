@@ -9,7 +9,7 @@ import (
 )
 
 // ErrBackupUnsupported marks a snapshot request against a non-sqlite backend.
-// Postgres deployments back up with pg_dump / managed snapshots — out of
+// Database servers have their own tools and managed snapshots — out of
 // wtc's hands (docs/setup/backup.md).
 var ErrBackupUnsupported = errors.New("backup: only the sqlite backend supports snapshots")
 

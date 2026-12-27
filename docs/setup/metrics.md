@@ -17,7 +17,7 @@ unauthenticated listener** instead (below).
 | `wtc_mapping_errors_total` | counter | `source` | Mapping-webhook template failures (delivery rejected, sender can retry) |
 | `wtc_poll_last_success_timestamp_seconds` | gauge | `source`, `repo`, `resource` | Unix time of the last successful poll; lag = `time() - <gauge>` |
 | `wtc_poll_requests_remaining` | gauge | `source` | Requests left until GitHub (per hour) or GitLab (per minute) refuses more, as of the latest answer |
-| `wtc_db_size_bytes` | gauge | `backend` | DB size, sampled per scrape (`pragma` on sqlite, `pg_database_size` on postgres) |
+| `wtc_db_size_bytes` | gauge | `backend` | DB size, sampled per scrape. MySQL updates its own figure once a day |
 | `wtc_http_request_duration_seconds` | histogram | `path`, `method`, `status` | Request latency; `path` is the **route pattern** (`/api/v1/where/{ref}`), never the raw URL |
 | `wtc_sse_connections` | gauge | — | Open `/api/stream` SSE connections |
 

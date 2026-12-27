@@ -9,9 +9,8 @@ import (
 	"github.com/migueljfsc/wtc/internal/model"
 )
 
-func TestLatestWithoutRemoved(t *testing.T) { testLatestWithoutRemoved(t, openTestStore(t)) }
-
-func testLatestWithoutRemoved(t *testing.T, s *Store) {
+func TestLatestWithoutRemoved(t *testing.T) {
+	s := openTestStore(t)
 	t.Helper()
 	base := time.Date(2026, 6, 1, 0, 0, 0, 0, time.UTC)
 	of := func(kind, namespace, name string) func(*model.Event) {

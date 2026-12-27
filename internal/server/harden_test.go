@@ -9,8 +9,10 @@ import (
 	"testing"
 	"time"
 
+	"github.com/migueljfsc/wtc/internal/dsn"
 	"github.com/migueljfsc/wtc/internal/model"
 	"github.com/migueljfsc/wtc/internal/store"
+	"github.com/migueljfsc/wtc/internal/store/testdb"
 )
 
 // TestExplainE2E: a flux fixture ingested through the real webhook path (rules
@@ -163,9 +165,21 @@ func TestExportE2E(t *testing.T) {
 	}
 }
 
+// A database server has backups of its own.
+func TestBackupOfAServer(t *testing.T) {
+	if testdb.Backend() == dsn.SQLite {
+		t.Skip("only for database servers")
+	}
+	ts := newTestServer(t)
+	if resp, data := doRequest(t, http.MethodGet, ts.URL+"/api/v1/backup", testToken, nil); resp.StatusCode != http.StatusNotImplemented {
+		t.Errorf("backup = %d %s, want 501", resp.StatusCode, data)
+	}
+}
+
 // TestBackupE2E: the streamed snapshot must open as a valid sqlite ledger
 // with identical events while the source server keeps serving.
 func TestBackupE2E(t *testing.T) {
+	testdb.NeedsSQLite(t)
 	ts := newTestServer(t)
 	seedExport(t, ts.URL)
 

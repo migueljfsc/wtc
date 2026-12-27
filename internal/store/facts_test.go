@@ -2,18 +2,18 @@ package store
 
 import (
 	"context"
-	"path/filepath"
 	"testing"
 	"time"
 
 	"github.com/migueljfsc/wtc/internal/model"
+	"github.com/migueljfsc/wtc/internal/store/testdb"
 )
 
 // TestFactsPersistAcrossUpsert: the facts column survives ingest, and a
 // status-advancing re-ingest WITHOUT facts (e.g. an older-format replay)
 // never blanks what was recorded.
 func TestFactsPersistAcrossUpsert(t *testing.T) {
-	st, err := Open(filepath.Join(t.TempDir(), "wtc.db"))
+	st, err := Connect(testdb.New(t))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -57,10 +57,9 @@ func TestFactsPersistAcrossUpsert(t *testing.T) {
 }
 
 // A webhook tells of a merge before the poller has read its files.
-func TestRepeatFillsWhatIsMissing(t *testing.T)   { testRepeatFills(t, openTestStore(t)) }
-func TestPGRepeatFillsWhatIsMissing(t *testing.T) { testRepeatFills(t, openTestPG(t)) }
 
-func testRepeatFills(t *testing.T, st *Store) {
+func TestRepeatFillsWhatIsMissing(t *testing.T) {
+	st := openTestStore(t)
 	t.Helper()
 	transitions := 0
 	st.SetNotifyFunc(func(_ model.Event, transitioned bool) {

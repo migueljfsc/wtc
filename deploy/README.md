@@ -13,7 +13,7 @@ Full guide: [../docs/setup/deploy.md](../docs/setup/deploy.md). Image:
 Two properties are contracts, not defaults to tune:
 
 - **`replicas: 1` + `Recreate` + RWO PVC** — SQLite has a single writer
-  (with the postgres backend the pod is stateless and rolls instead).
+  (with a database server the pod is stateless and rolls instead).
   Scaling horizontally corrupts nothing but gains nothing; the second pod
   fails to start (by design).
 - **`${VAR}` in config resolves at startup and an unset var is fatal** —

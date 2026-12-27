@@ -17,6 +17,7 @@ import (
 	"github.com/migueljfsc/wtc/internal/query"
 	"github.com/migueljfsc/wtc/internal/server"
 	"github.com/migueljfsc/wtc/internal/store"
+	"github.com/migueljfsc/wtc/internal/store/testdb"
 )
 
 // cli runs wtc commands against a server of its own.
@@ -29,7 +30,7 @@ func cli(t *testing.T) func(args ...string) (string, error) {
 // cliWithStore also gives the server's store, for events no command can record.
 func cliWithStore(t *testing.T) (func(args ...string) (string, error), *store.Store) {
 	t.Helper()
-	st, err := store.Open(filepath.Join(t.TempDir(), "wtc.db"))
+	st, err := store.Connect(testdb.New(t))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -110,19 +111,24 @@ func TestReadCommands(t *testing.T) {
 	}
 }
 
-func TestExportAndBackupFiles(t *testing.T) {
+func TestExportFile(t *testing.T) {
 	run := cli(t)
 	if out, err := run("record", "--kind", "manual", "--title", "hello"); err != nil {
 		t.Fatalf("record: %v\n%s", err, out)
 	}
-	dir := t.TempDir()
-	csv, db := filepath.Join(dir, "out.csv"), filepath.Join(dir, "out.db")
+	csv := filepath.Join(t.TempDir(), "out.csv")
 	if out, err := run("export", "--out", csv); err != nil {
 		t.Fatalf("export: %v\n%s", err, out)
 	}
 	if data, err := os.ReadFile(csv); err != nil || strings.Count(string(data), "\n") != 2 { //nolint:gosec // test path
 		t.Errorf("export = %q (%v), want a header and one row", data, err)
 	}
+}
+
+func TestBackupFile(t *testing.T) {
+	testdb.NeedsSQLite(t)
+	run := cli(t)
+	db := filepath.Join(t.TempDir(), "out.db")
 	if out, err := run("backup", db); err != nil {
 		t.Fatalf("backup: %v\n%s", err, out)
 	}

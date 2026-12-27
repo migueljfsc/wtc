@@ -99,8 +99,8 @@ func runServe(configPath string, configOptional bool, captureDir string) error {
 
 func openStore(cfg *config.Config, log *slog.Logger) (*store.Store, error) {
 	log.Info("storage backend", "backend", cfg.Storage.Backend)
-	if cfg.Storage.Backend == config.BackendPostgres {
-		return store.OpenPostgres(cfg.Storage.DSN) // the serve pod is stateless
+	if cfg.Storage.Backend != config.BackendSQLite {
+		return store.Connect(cfg.Storage.Backend, cfg.Storage.DSN) // the serve pod is stateless
 	}
 	if err := os.MkdirAll(filepath.Dir(cfg.Server.DB), 0o750); err != nil {
 		return nil, fmt.Errorf("create db directory: %w", err)

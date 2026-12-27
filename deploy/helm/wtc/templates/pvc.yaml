@@ -1,4 +1,4 @@
-{{- if and .Values.persistence.enabled (ne .Values.storage.backend "postgres") }}
+{{- if and .Values.persistence.enabled (eq .Values.storage.backend "sqlite") }}
 apiVersion: v1
 kind: PersistentVolumeClaim
 metadata:

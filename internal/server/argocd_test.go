@@ -19,6 +19,7 @@ import (
 	"github.com/migueljfsc/wtc/internal/normalize"
 	"github.com/migueljfsc/wtc/internal/query"
 	"github.com/migueljfsc/wtc/internal/store"
+	"github.com/migueljfsc/wtc/internal/store/testdb"
 )
 
 const testArgoCDToken = "argocd-token"
@@ -28,7 +29,7 @@ const testArgoCDToken = "argocd-token"
 // exercise the shipped configuration, not a synthetic one.
 func newArgoCDTestServer(t *testing.T, captureDir string, suppression time.Duration) (*httptest.Server, *store.Store) {
 	t.Helper()
-	st, err := store.Open(filepath.Join(t.TempDir(), "wtc.db"))
+	st, err := store.Connect(testdb.New(t))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -120,7 +121,7 @@ func TestArgoCDToken(t *testing.T) {
 }
 
 func TestArgoCDScopeDropsUnlisted(t *testing.T) {
-	st, err := store.Open(filepath.Join(t.TempDir(), "wtc.db"))
+	st, err := store.Connect(testdb.New(t))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -166,7 +167,7 @@ func TestArgoCDScopeDropsUnlisted(t *testing.T) {
 
 func TestArgoCDWebhookNotConfiguredFailsClosed(t *testing.T) {
 	// Server without a webhook secret must reject even a token-bearing request.
-	st, err := store.Open(filepath.Join(t.TempDir(), "wtc.db"))
+	st, err := store.Connect(testdb.New(t))
 	if err != nil {
 		t.Fatal(err)
 	}

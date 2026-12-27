@@ -32,7 +32,7 @@ Consequence: the two highest-value ingest paths are the **GitHub API poller** an
 ## Hard decisions — do not relitigate without operator approval
 
 - **Language:** Go >= 1.22. Single static binary. **No CGO** — use `modernc.org/sqlite`.
-- **Storage:** SQLite, WAL mode, single writer (the serve process). Migrations are embedded sequential SQL files via `go:embed`, append-only, never edited after being applied. Amendment (operator-approved 2026-07-17, P15): an **opt-in Postgres backend** (`storage.backend: postgres`, `jackc/pgx/v5`) for stateless-pod deployments — SQLite remains the default and the single-binary story; per-dialect migration dirs, same append-only rule; still one replica. See docs/PLAN.md "Storage & operations track".
+- **Storage:** SQLite, WAL mode, single writer (the serve process). Migrations are embedded sequential SQL files via `go:embed`, append-only, never edited after being applied. Amendment (operator-approved 2026-07-17, P15): an **opt-in Postgres backend** (`storage.backend: postgres`, `jackc/pgx/v5`) for stateless-pod deployments — SQLite remains the default and the single-binary story; per-dialect migration dirs, same append-only rule; still one replica. Amendment (operator-approved 2026-12-26): **MySQL and MariaDB** as well (`storage.backend: mysql` for both, `go-sql-driver/mysql`), on the same terms. No MongoDB: it has no SQL, so every query would need a second implementation. See docs/PLAN.md "Storage & operations track".
 - **Process model:** one binary, subcommands. `wtc serve` is the daemon (ingest HTTP + query API + retention job). Every other subcommand is a thin HTTP client of the serve API. **The CLI never opens the DB file directly.**
 - **CLI framework:** `spf13/cobra`. Config: single YAML file + `WTC_*` env overrides. No viper; use koanf or hand-rolled loading.
 - **IDs:** ULID. **Time:** stored UTC RFC3339; `ts` = source event time, `ingested_at` = ours; timelines sort by `ts`; CLI renders local time.
@@ -56,7 +56,9 @@ Moved into scope for the post-v1 UI Platform track (docs/PLAN.md P7–P10, opera
 cmd/wtc/              main.go + cobra command definitions
 internal/model/       Event struct, kind/status enums, validation
 internal/config/      wtc.yaml loader, ${VAR} expansion (unset = fatal), WTC_* overrides
-internal/store/       db open (sqlite default / postgres opt-in), per-dialect migrations/, write queue, queries, watermarks
+internal/store/       db open (sqlite default / postgres, mysql opt-in), per-dialect migrations/, write queue, queries, watermarks
+internal/store/testdb/ a ledger per test: sqlite, or the server in WTC_TEST_DSN
+internal/dsn/         addresses of database servers
 internal/server/      http server, routing, middleware (hmac, bearer), capture mode
 internal/ingest/
     github/           REST payload structs, normalizers, API poller, PR enrichment
@@ -88,6 +90,7 @@ docs/                 SPEC.md, PLAN.md, setup/ wiring guides
 - No panics on server paths; wrap errors with `%w` and context.
 - Every query subcommand supports `--json`.
 - Minimal dependencies; justify each new module in its commit message. Conventional commits.
+- Tests open a store with `store.Connect(testdb.New(t))`, so that CI can run them on every database. A query that needs to differ asks for `s.dialect`; try it on MySQL 8.0 and MariaDB, too, which refuse or misread what the others take.
 - Single write goroutine consumes an ingest channel; SQLite opened with `_journal_mode=WAL`, `_busy_timeout=5000`; separate read-only pool for queries.
 
 ## Known traps — respect these while implementing

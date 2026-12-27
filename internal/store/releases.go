@@ -71,21 +71,9 @@ func (s *Store) SaveRelease(ctx context.Context, r model.Release) error {
 	}
 	_, err := s.writeDB.ExecContext(ctx, `
 INSERT INTO flux_releases (`+releaseColumns+`)
-VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-ON CONFLICT(cluster, namespace, name) DO UPDATE SET
-  kustomization = excluded.kustomization,
-  applied       = excluded.applied,
-  value_ref     = excluded.value_ref,
-  applied_at    = excluded.applied_at,
-  prior_ref     = excluded.prior_ref,
-  prior_at      = excluded.prior_at,
-  waiting       = excluded.waiting,
-  chart         = excluded.chart,
-  last_ref      = excluded.last_ref,
-  running_ref   = excluded.running_ref,
-  early_id      = excluded.early_id,
-  early_at      = excluded.early_at,
-  early_failed  = excluded.early_failed`,
+VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`+s.dialect.orUpdate("cluster, namespace, name", "", replace(
+		"kustomization", "applied", "value_ref", "applied_at", "prior_ref", "prior_at", "waiting", "chart",
+		"last_ref", "running_ref", "early_id", "early_at", "early_failed")),
 		r.Cluster, r.Namespace, r.Name, r.Kustomization, r.Applied, r.Values, model.FormatTS(r.AppliedAt),
 		r.Prior, model.FormatTS(r.PriorAt), r.Waiting, r.Chart, r.Last, r.Running, r.Early, model.FormatTS(r.EarlyAt), earlyFailed)
 	if err != nil {

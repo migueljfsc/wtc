@@ -1,4 +1,7 @@
 {{- if .Values.postgresql.enabled }}
+{{- if ne .Values.storage.backend "postgres" }}
+  {{- fail (printf "postgresql.enabled needs storage.backend=postgres, not %s" .Values.storage.backend) }}
+{{- end }}
 {{- $user := .Values.postgresql.auth.username }}
 {{- $db := .Values.postgresql.auth.database }}
 {{- $host := printf "%s-postgresql" .Release.Name }}

@@ -5,6 +5,8 @@ import (
 	"database/sql"
 	"fmt"
 	"strings"
+
+	"github.com/migueljfsc/wtc/internal/dsn"
 )
 
 // MigrateResult reports what a ledger migration copied.
@@ -15,17 +17,17 @@ type MigrateResult struct {
 	Overrides     int64 `json:"overrides"`
 }
 
-// MigrateLedger copies a sqlite ledger into a postgres database (a one-shot
+// MigrateLedger copies a sqlite ledger into the database of a server (a one-shot
 // switch-over): events, poller watermarks, and DB-backed config overrides.
-// The postgres schema is created (migrations run) if absent. Idempotent — all
-// inserts are ON CONFLICT DO NOTHING, so an interrupted run can simply be
-// re-run. The sqlite file is opened read-only; run with `wtc serve` stopped so
-// the copy is a consistent final snapshot.
+// The tables are created (migrations run) if absent. Idempotent — rows that are
+// there already stay, so an interrupted run can simply be re-run. The sqlite file is
+// opened read-only; run with `wtc serve` stopped so the copy is a consistent final
+// snapshot.
 //
 // This is the one deliberate exception to "the CLI never opens the DB file":
 // an offline admin operation on a stopped ledger, exactly like serve itself.
-func MigrateLedger(ctx context.Context, sqlitePath, pgDSN string) (*MigrateResult, error) {
-	src, err := sql.Open("sqlite", dsn(sqlitePath, true))
+func MigrateLedger(ctx context.Context, sqlitePath, address string) (*MigrateResult, error) {
+	src, err := dialectSQLite.connect(sqliteDSN(sqlitePath, true))
 	if err != nil {
 		return nil, fmt.Errorf("open sqlite %s: %w", sqlitePath, err)
 	}
@@ -36,7 +38,7 @@ func MigrateLedger(ctx context.Context, sqlitePath, pgDSN string) (*MigrateResul
 		return nil, fmt.Errorf("read sqlite events (is %s a wtc ledger?): %w", sqlitePath, err)
 	}
 
-	dst, err := OpenPostgres(pgDSN) // runs postgres migrations
+	dst, err := Connect(dsn.Backend(address), address) // runs its migrations
 	if err != nil {
 		return nil, err
 	}
@@ -57,7 +59,7 @@ func MigrateLedger(ctx context.Context, sqlitePath, pgDSN string) (*MigrateResul
 	if err := copyTable(ctx, src, dst.writeDB, "github_poll_state", "repo, resource, watermark, updated_at", &res.Watermarks); err != nil {
 		return nil, err
 	}
-	if err := copyTable(ctx, src, dst.writeDB, "config_overrides", "key, value, updated_at", &res.Overrides); err != nil {
+	if err := copyTable(ctx, src, dst.writeDB, "config_overrides", `"key", value, updated_at`, &res.Overrides); err != nil {
 		return nil, err
 	}
 	// A ledger that this version hasn't served yet doesn't have all of the table.
@@ -82,18 +84,13 @@ func copyEvents(ctx context.Context, src *sql.DB, dst *dbConn, res *MigrateResul
 
 	tx, err := dst.Begin()
 	if err != nil {
-		return fmt.Errorf("begin postgres tx: %w", err)
+		return fmt.Errorf("begin: %w", err)
 	}
 	defer func() { _ = tx.Rollback() }()
 
-	ins, err := tx.Prepare(dst.rebind(`
-INSERT INTO events (id, ts, ingested_at, source, kind, status, env, cluster,
-                    namespace, service, repo, owner, actor, ref, artifact, title, url,
-                    duration_ms, dedup_key, payload, facts, places)
-VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-ON CONFLICT DO NOTHING`))
+	ins, err := tx.Prepare(dst.rebind(insertSQL + dst.d.orSkip("id")))
 	if err != nil {
-		return fmt.Errorf("prepare postgres insert: %w", err)
+		return fmt.Errorf("prepare insert: %w", err)
 	}
 	defer func() { _ = ins.Close() }()
 
@@ -138,8 +135,9 @@ func copyTable(ctx context.Context, src *sql.DB, dst *dbConn, table, columns str
 	}
 	defer func() { _ = rows.Close() }()
 
+	first, _, _ := strings.Cut(columns, ",")
 	cols := strings.Count(columns, ",") + 1
-	insert := `INSERT INTO ` + table + ` (` + columns + `) VALUES (?` + strings.Repeat(", ?", cols-1) + `) ON CONFLICT DO NOTHING`
+	insert := `INSERT INTO ` + table + ` (` + columns + `) VALUES (?` + strings.Repeat(", ?", cols-1) + `)` + dst.d.orSkip(first)
 	vals, ptrs := make([]any, cols), make([]any, cols)
 	for i := range vals {
 		ptrs[i] = &vals[i]

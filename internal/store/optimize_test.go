@@ -7,10 +7,12 @@ import (
 	"time"
 
 	"github.com/migueljfsc/wtc/internal/model"
+	"github.com/migueljfsc/wtc/internal/store/testdb"
 )
 
 // Without statistics SQLite reads every deploy to find those of one service.
 func TestServiceQueriesUseTheServiceIndex(t *testing.T) {
+	testdb.NeedsSQLite(t)
 	s := openTestStore(t)
 	at := time.Date(2026, 7, 1, 0, 0, 0, 0, time.UTC)
 	for i := range optimizeEvery {

@@ -8,22 +8,13 @@ import (
 	"time"
 )
 
-//go:embed migrations/sqlite/*.sql migrations/postgres/*.sql
+//go:embed migrations
 var migrationsFS embed.FS
-
-// migrationsDir returns the embedded per-dialect migration directory. The two
-// dialects have independent sequences (postgres has no FTS migration); both
-// follow the same append-only rule.
-func migrationsDir(d dialect) string {
-	if d == dialectPostgres {
-		return "migrations/postgres"
-	}
-	return "migrations/sqlite"
-}
 
 // migrate applies embedded sequential migrations that have not run yet.
 // Files are named NNNN_description.sql and applied in numeric order, each in
-// its own transaction, recorded in schema_migrations.
+// its own transaction, recorded in schema_migrations. Every dialect has a sequence
+// of its own, in the directory of its name.
 func migrate(db *dbConn, d dialect) error {
 	if _, err := db.Exec(`CREATE TABLE IF NOT EXISTS schema_migrations (
 		version    INTEGER PRIMARY KEY,
@@ -38,7 +29,7 @@ func migrate(db *dbConn, d dialect) error {
 		return fmt.Errorf("read schema version: %w", err)
 	}
 
-	dir := migrationsDir(d)
+	dir := "migrations/" + string(d)
 	// fs.ReadDir guarantees entries sorted by filename, so NNNN_ prefixes
 	// already give numeric application order.
 	entries, err := migrationsFS.ReadDir(dir)
@@ -85,8 +76,14 @@ func applyMigration(db *dbConn, version int, name, body string) error {
 	}
 	defer func() { _ = tx.Rollback() }()
 
-	if _, err := tx.Exec(body); err != nil {
-		return err
+	statements := []string{body}
+	if db.d == dialectMySQL { // takes one at a time
+		statements = strings.Split(strings.TrimSpace(body), ";\n")
+	}
+	for _, statement := range statements {
+		if _, err := tx.Exec(statement); err != nil {
+			return err
+		}
 	}
 	// tx is a raw *sql.Tx — rebind the recording insert explicitly.
 	if _, err := tx.Exec(

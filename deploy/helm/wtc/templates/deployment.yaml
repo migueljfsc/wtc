@@ -5,11 +5,11 @@ metadata:
   labels:
     app.kubernetes.io/name: {{ .Chart.Name }}
     app.kubernetes.io/instance: {{ .Release.Name }}
-{{- $pg := eq .Values.storage.backend "postgres" }}
+{{- $stateless := ne .Values.storage.backend "sqlite" }}
 spec:
   replicas: 1                # single writer + per-pod pollers — never scale this
   strategy:
-    {{- if $pg }}
+    {{- if $stateless }}
     type: RollingUpdate      # stateless pod: no volume pins the rollout
     {{- else }}
     type: Recreate           # RWO volume + single writer: no rolling overlap
@@ -108,7 +108,7 @@ spec:
           volumeMounts:
             - name: config
               mountPath: /etc/wtc
-            {{- if not $pg }}
+            {{- if not $stateless }}
             - name: data
               mountPath: /data
             {{- end }}
@@ -116,7 +116,7 @@ spec:
         - name: config
           configMap:
             name: {{ .Release.Name }}-config
-        {{- if not $pg }}
+        {{- if not $stateless }}
         - name: data
           {{- if .Values.persistence.enabled }}
           persistentVolumeClaim:

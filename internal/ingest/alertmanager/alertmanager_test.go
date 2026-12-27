@@ -2,13 +2,13 @@ package alertmanager
 
 import (
 	"os"
-	"path/filepath"
 	"strings"
 	"testing"
 	"time"
 
 	"github.com/migueljfsc/wtc/internal/model"
 	"github.com/migueljfsc/wtc/internal/store"
+	"github.com/migueljfsc/wtc/internal/store/testdb"
 )
 
 func fixture(t *testing.T) []byte {
@@ -70,7 +70,7 @@ func TestResolvedClosesTheEpisode(t *testing.T) {
 	}
 	raw := fixture(t)
 
-	st, err := store.Open(filepath.Join(t.TempDir(), "wtc.db"))
+	st, err := store.Connect(testdb.New(t))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -111,7 +111,7 @@ func TestResolvedClosesTheEpisode(t *testing.T) {
 
 func TestCorrelation_AlertFindsPrecedingDeploy(t *testing.T) {
 	// Acceptance: the alert correlates to the deploy that preceded it.
-	st, err := store.Open(filepath.Join(t.TempDir(), "wtc.db"))
+	st, err := store.Connect(testdb.New(t))
 	if err != nil {
 		t.Fatal(err)
 	}

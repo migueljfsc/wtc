@@ -2,12 +2,12 @@ package query
 
 import (
 	"context"
-	"path/filepath"
 	"testing"
 	"time"
 
 	"github.com/migueljfsc/wtc/internal/model"
 	"github.com/migueljfsc/wtc/internal/store"
+	"github.com/migueljfsc/wtc/internal/store/testdb"
 )
 
 // change is one stored event, ago before the alert at bt0.
@@ -35,7 +35,7 @@ func (c change) with(mut func(*change)) change { mut(&c); return c }
 // ledger stores the changes and an alert on api in prod, firing at bt0.
 func ledger(t *testing.T, changes ...change) (*store.Store, model.Event) {
 	t.Helper()
-	st, err := store.Open(filepath.Join(t.TempDir(), "wtc.db"))
+	st, err := store.Connect(testdb.New(t))
 	if err != nil {
 		t.Fatal(err)
 	}

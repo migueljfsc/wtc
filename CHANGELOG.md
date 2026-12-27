@@ -69,6 +69,10 @@ Notable changes to wtc. Format loosely follows [Keep a Changelog](https://keepac
 
 ### Added
 
+- **The ledger can be in MySQL or MariaDB**, besides SQLite and Postgres: set
+  `storage.backend: mysql` for either and `storage.dsn` to the address of the database.
+  `wtc migrate` copies an existing SQLite ledger there, and the Helm chart takes a database
+  of your own. See `docs/setup/databases.md`.
 - **`wtc config check <file>` and *See what changes* in the portal** show what a set of rules
   would change about the stored events, before anything is saved.
 - **`wtc doctor` and the portal find services that have another name in their repo**, such
@@ -779,7 +783,7 @@ Notable changes to wtc. Format loosely follows [Keep a Changelog](https://keepac
   matrix, and the ledger migration against a real postgres 16; CI gains a
   postgres service container. Still **one replica** — HA/leader-election out
   of scope. New dependency: `jackc/pgx/v5` (pure Go; operator-approved).
-- **Docs:** `docs/setup/postgres.md` (config, both Helm modes, compose
+- **Docs:** `docs/setup/databases.md` (config, both Helm modes, compose
   overlay, ledger migration, behavioral differences).
 
 ### Added — Phase 14 (Mapping webhook — long-tail ingest)

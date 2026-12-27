@@ -9,6 +9,7 @@ import (
 	"github.com/prometheus/client_golang/prometheus/testutil"
 
 	"github.com/migueljfsc/wtc/internal/metrics"
+	"github.com/migueljfsc/wtc/internal/store/testdb"
 )
 
 // TestMetricsRequiresAuth: /metrics leaks source names and activity levels, so
@@ -83,7 +84,7 @@ func TestMetricsExposition(t *testing.T) {
 	for _, want := range []string{
 		`wtc_ingested_total{source="generic"}`,
 		// newTestServer wires a sqlite store; the gauge samples it at scrape.
-		`wtc_db_size_bytes{backend="sqlite"}`,
+		`wtc_db_size_bytes{backend="` + testdb.Backend() + `"}`,
 		// Route pattern, never the raw /api/v1/events?env=dev URL.
 		`path="/api/v1/events"`,
 		`path="/ingest/generic"`,

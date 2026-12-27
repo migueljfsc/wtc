@@ -17,6 +17,8 @@ import (
 // last as long as the page.
 func init() { sql.Register("sqlite", &jsDriver{ledgers: map[string]js.Value{}}) }
 
+func (d dialect) connect(address string) (*sql.DB, error) { return sql.Open(string(d), address) }
+
 type jsDriver struct{ ledgers map[string]js.Value }
 
 // Open gives every connection to a path the same SQLite handle: there is one

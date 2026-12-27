@@ -209,14 +209,14 @@ func (s *Server) handleExport(w http.ResponseWriter, r *http.Request) {
 
 // handleBackup streams a consistent point-in-time snapshot of the sqlite
 // ledger, taken while serving. The CLI never opens the DB and may be remote, so
-// the server takes it. Postgres deployments back up with pg_dump — see
+// the server takes it. Database servers have tools of their own — see
 // docs/setup/backup.md.
 func (s *Server) handleBackup(w http.ResponseWriter, r *http.Request) {
 	snapshot, err := s.store.Backup(r.Context())
 	if err != nil {
 		if errors.Is(err, store.ErrBackupUnsupported) {
 			s.writeError(w, http.StatusNotImplemented,
-				"backup is for the sqlite backend — back up postgres with pg_dump (docs/setup/backup.md)")
+				"backup is for the sqlite backend — back up the "+s.store.Backend()+" database with its own tools (docs/setup/backup.md)")
 			return
 		}
 		s.log.Error("backup", "error", err)

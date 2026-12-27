@@ -51,3 +51,47 @@ func TestPollWatermark(t *testing.T) {
 		t.Fatalf("prs watermark = %v, want %v", got, t1)
 	}
 }
+
+// Doctor tells when a poller last found something.
+func TestPollWatermarkUpdated(t *testing.T) {
+	s := openTestStore(t)
+	updated := func(watermark time.Time) time.Time {
+		t.Helper()
+		time.Sleep(2 * time.Millisecond) // as precise as it is stored
+		if err := s.SetPollWatermark(t.Context(), "org/app", "runs", watermark); err != nil {
+			t.Fatal(err)
+		}
+		r, err := s.Doctor(t.Context(), time.Now())
+		if err != nil || len(r.Poll) != 1 {
+			t.Fatalf("poll state = %+v (%v)", r, err)
+		}
+		return r.Poll[0].UpdatedAt
+	}
+	at := time.Date(2026, 7, 13, 10, 0, 0, 0, time.UTC)
+	first := updated(at)
+	news := updated(at.Add(time.Hour))
+	if !news.After(first) {
+		t.Errorf("updated at %s, before that at %s", news, first)
+	}
+	if none := updated(at); !none.Equal(news) {
+		t.Errorf("an older watermark counts as an update at %s", none)
+	}
+}
+
+func TestConfigOverride(t *testing.T) {
+	s := openTestStore(t)
+	for _, value := range []string{`[{"match":{}}]`, `[]`} {
+		if err := s.SetConfigOverride(t.Context(), "rules", value); err != nil {
+			t.Fatal(err)
+		}
+		if got, ok, err := s.GetConfigOverride(t.Context(), "rules"); err != nil || !ok || got != value {
+			t.Errorf("override = %q %v (%v), want %s", got, ok, err, value)
+		}
+	}
+	if err := s.DeleteConfigOverride(t.Context(), "rules"); err != nil {
+		t.Fatal(err)
+	}
+	if got, ok, err := s.GetConfigOverride(t.Context(), "rules"); err != nil || ok {
+		t.Errorf("deleted override = %q %v (%v)", got, ok, err)
+	}
+}

@@ -72,7 +72,8 @@ func newBackupCmd(flags *clientFlags) *cobra.Command {
 with VACUUM INTO while it keeps serving (WAL-safe, comes out compacted).
 The write is atomic: a temp file next to <path>, renamed on success.
 
-Postgres deployments: back up with pg_dump instead — see docs/setup/backup.md.`,
+A database server is backed up with pg_dump, mysqldump or mariadb-dump instead — see
+docs/setup/backup.md.`,
 		Example: `  wtc backup ./wtc-$(date +%F).db`,
 		Args:    needArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {

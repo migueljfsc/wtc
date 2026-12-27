@@ -103,26 +103,21 @@ func TestStorageConfig(t *testing.T) {
 		t.Errorf("default backend = %q, want sqlite", cfg.Storage.Backend)
 	}
 
-	// postgres requires a DSN.
-	path := writeFile(t, "server:\n  listen: \":8484\"\n  db: ./wtc.db\nstorage:\n  backend: postgres\n")
-	if _, err := Load(path, false); err == nil {
-		t.Error("postgres without dsn: want error")
-	}
-
-	// Unknown backend is fatal.
-	path = writeFile(t, "server:\n  listen: \":8484\"\n  db: ./wtc.db\nstorage:\n  backend: mysql\n")
-	if _, err := Load(path, false); err == nil {
-		t.Error("unknown backend: want error")
-	}
-
-	// Valid postgres config.
-	path = writeFile(t, "server:\n  listen: \":8484\"\n  db: ./wtc.db\nstorage:\n  backend: postgres\n  dsn: postgres://u:p@h:5432/wtc\n")
-	cfg, err = Load(path, false)
-	if err != nil {
-		t.Fatalf("Load postgres: %v", err)
-	}
-	if cfg.Storage.Backend != "postgres" || cfg.Storage.DSN == "" {
-		t.Errorf("storage = %+v", cfg.Storage)
+	for storage, want := range map[string]string{ // the error, "" = none
+		"{backend: postgres}":                                  "requires storage.dsn",
+		"{backend: mysql}":                                     "requires storage.dsn",
+		"{backend: mariadb, dsn: 'mysql://u:p@h/wtc'}":         "must be sqlite, postgres or mysql",
+		"{backend: mysql, dsn: 'postgres://u:p@h/wtc'}":        "is mysql, but storage.dsn is the address of a postgres database",
+		"{backend: postgres, dsn: 'mysql://u:p@h/wtc'}":        "is postgres, but storage.dsn is the address of a mysql database",
+		"{backend: postgres, dsn: 'postgres://u:p@h/wtc'}":     "",
+		"{backend: postgres, dsn: 'host=h user=u dbname=wtc'}": "",
+		"{backend: mysql, dsn: 'mysql://u:p@h:3306/wtc'}":      "",
+		"{backend: mysql, dsn: 'u:p@tcp(h:3306)/wtc'}":         "",
+	} {
+		_, err := Load(writeFile(t, "storage: "+storage+"\n"), false)
+		if want == "" && err != nil || want != "" && (err == nil || !strings.Contains(err.Error(), want)) {
+			t.Errorf("%s: %v, want %q", storage, err, want)
+		}
 	}
 }
 

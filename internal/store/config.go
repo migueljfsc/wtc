@@ -19,7 +19,7 @@ import (
 // override is set (the caller falls back to the YAML value).
 func (s *Store) GetConfigOverride(ctx context.Context, key string) (value string, ok bool, err error) {
 	err = s.readDB.QueryRowContext(ctx,
-		`SELECT value FROM config_overrides WHERE key = ?`, key).Scan(&value)
+		`SELECT value FROM config_overrides WHERE "key" = ?`, key).Scan(&value)
 	switch {
 	case errors.Is(err, sql.ErrNoRows):
 		return "", false, nil
@@ -32,8 +32,7 @@ func (s *Store) GetConfigOverride(ctx context.Context, key string) (value string
 // SetConfigOverride upserts the JSON value for key.
 func (s *Store) SetConfigOverride(ctx context.Context, key, value string) error {
 	_, err := s.writeDB.ExecContext(ctx, `
-INSERT INTO config_overrides (key, value, updated_at) VALUES (?, ?, ?)
-ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_at = excluded.updated_at`,
+INSERT INTO config_overrides ("key", value, updated_at) VALUES (?, ?, ?)`+s.dialect.orUpdate("key", "", replace("value", "updated_at")),
 		key, value, model.FormatTS(time.Now()))
 	if err != nil {
 		return fmt.Errorf("set config override %q: %w", key, err)
@@ -44,7 +43,7 @@ ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_at = excluded.upd
 // DeleteConfigOverride removes key's override, resetting it to the YAML value.
 func (s *Store) DeleteConfigOverride(ctx context.Context, key string) error {
 	if _, err := s.writeDB.ExecContext(ctx,
-		`DELETE FROM config_overrides WHERE key = ?`, key); err != nil {
+		`DELETE FROM config_overrides WHERE "key" = ?`, key); err != nil {
 		return fmt.Errorf("delete config override %q: %w", key, err)
 	}
 	return nil

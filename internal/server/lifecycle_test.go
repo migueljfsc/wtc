@@ -15,12 +15,13 @@ import (
 
 	"github.com/migueljfsc/wtc/internal/model"
 	"github.com/migueljfsc/wtc/internal/store"
+	"github.com/migueljfsc/wtc/internal/store/testdb"
 )
 
 // brokenStore is a server whose database is gone.
 func brokenStore(t *testing.T) *httptest.Server {
 	t.Helper()
-	st, err := store.Open(filepath.Join(t.TempDir(), "wtc.db"))
+	st, err := store.Connect(testdb.New(t))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -57,6 +58,7 @@ func TestMissingEventIsNotFound(t *testing.T) {
 
 // The container image has no temp directory.
 func TestBackupWithoutTempDir(t *testing.T) {
+	testdb.NeedsSQLite(t)
 	ts := newTestServer(t)
 	t.Setenv("TMPDIR", filepath.Join(t.TempDir(), "missing"))
 	if resp, body := doRequest(t, http.MethodGet, ts.URL+"/api/v1/backup", testToken, nil); resp.StatusCode != http.StatusOK {
@@ -66,7 +68,7 @@ func TestBackupWithoutTempDir(t *testing.T) {
 
 // Shutdown waits for open requests, and a live stream never ends by itself.
 func TestShutdownEndsStreams(t *testing.T) {
-	st, err := store.Open(filepath.Join(t.TempDir(), "wtc.db"))
+	st, err := store.Connect(testdb.New(t))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -137,7 +139,7 @@ func TestExportFailureIsVisible(t *testing.T) {
 		t.Errorf("export without a database = %d, want 500", resp.StatusCode)
 	}
 
-	st, err := store.Open(filepath.Join(t.TempDir(), "wtc.db"))
+	st, err := store.Connect(testdb.New(t))
 	if err != nil {
 		t.Fatal(err)
 	}

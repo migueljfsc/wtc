@@ -1,7 +1,8 @@
 // Package store owns database access: open/pragmas, embedded migrations, a
 // single-writer goroutine consuming an ingest channel, and a read pool for
 // queries. Backends: embedded SQLite (default — nothing outside `wtc serve`
-// opens the DB file) and opt-in Postgres (stateless-pod deployments).
+// opens the DB file) and, for a pod without a volume, a Postgres, MySQL or
+// MariaDB server.
 package store
 
 import (
@@ -28,6 +29,10 @@ const optimizeEvery = 1000
 // SQLite reads once per connection.
 const readConnLifetime = 10 * time.Minute
 
+// idleConnTime is less than what servers, and whatever is on the way to them, wait before
+// they drop a connection that nothing uses.
+const idleConnTime = time.Minute
+
 // ErrStoreClosed is returned by Ingest once Close has begun. Callers may
 // treat it as a retryable condition (the daemon is shutting down).
 var ErrStoreClosed = errors.New("store is closed")
@@ -35,7 +40,7 @@ var ErrStoreClosed = errors.New("store is closed")
 // Store is the single owner of the database.
 type Store struct {
 	dialect dialect
-	dir     string // of the sqlite file; "" on postgres
+	dir     string // of the sqlite file; "" for a server
 	writeDB *dbConn
 	readDB  *dbConn
 	writeCh chan writeReq
@@ -80,7 +85,7 @@ type writeResp struct {
 	err    error
 }
 
-func dsn(path string, readOnly bool) string {
+func sqliteDSN(path string, readOnly bool) string {
 	pragmas := url.Values{}
 	pragmas.Add("_pragma", fmt.Sprintf("busy_timeout(%d)", busyTimeoutMS))
 	pragmas.Add("_pragma", "journal_mode(WAL)")
@@ -96,42 +101,46 @@ func dsn(path string, readOnly bool) string {
 	return "file:" + path + "?" + pragmas.Encode()
 }
 
+// insertSQL has a place for every column.
+const insertSQL = `
+INSERT INTO events (` + eventColumns + `)
+VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+
+// mergedColumns are what subscribers hear about: all but payload and facts.
+const mergedColumns = `id, ts, ingested_at, source, kind, status, env, cluster, namespace,
+	service, repo, owner, actor, ref, artifact, title, url, duration_ms, dedup_key, places`
+
 // upsertSQL implements the SPEC §1 rule: one row per logical change, keyed by
 // dedup_key. An update applies only when the incoming status STRICTLY
-// outranks the stored one (bound as ?), so a replayed or stale event of equal
+// outranks the stored one, so a replayed or stale event of equal
 // rank never regresses status or moves ts backward. Identity fields, payload,
 // url, and duration_ms follow non-empty-wins merge semantics: a later event
 // enriches the row but can never blank out what an earlier event recorded.
 // kind and source are identity — the first event wins, never updated.
-// Stored-row columns are qualified as events.<col>: postgres rejects
-// unqualified names in DO UPDATE as ambiguous (42702); sqlite accepts the
-// qualified form, so one statement serves both dialects.
-const upsertSQL = `
-INSERT INTO events (id, ts, ingested_at, source, kind, status, env, cluster,
-                    namespace, service, repo, owner, actor, ref, artifact, title, url,
-                    duration_ms, dedup_key, payload, facts, places)
-VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-ON CONFLICT(dedup_key) DO UPDATE SET
-  status      = excluded.status,
-  ts          = excluded.ts,
-  title       = excluded.title,
-  duration_ms = coalesce(excluded.duration_ms, events.duration_ms),
-  payload     = coalesce(excluded.payload, events.payload),
-  facts       = coalesce(nullif(excluded.facts, ''), events.facts),
-  places      = coalesce(excluded.places, events.places),
-  url         = coalesce(nullif(excluded.url, ''), events.url),
-  env         = coalesce(nullif(excluded.env, ''), events.env),
-  cluster     = coalesce(nullif(excluded.cluster, ''), events.cluster),
-  namespace   = coalesce(nullif(excluded.namespace, ''), events.namespace),
-  service     = coalesce(nullif(excluded.service, ''), events.service),
-  repo        = coalesce(nullif(excluded.repo, ''), events.repo),
-  owner       = coalesce(nullif(excluded.owner, ''), events.owner),
-  actor       = coalesce(nullif(excluded.actor, ''), events.actor),
-  ref         = coalesce(nullif(excluded.ref, ''), events.ref),
-  artifact    = coalesce(nullif(excluded.artifact, ''), events.artifact)
-WHERE ? > (CASE events.status WHEN 'degraded' THEN 3 WHEN 'succeeded' THEN 2 WHEN 'failed' THEN 2 WHEN 'started' THEN 1 ELSE 0 END)
-RETURNING id, ts, ingested_at, source, kind, status, env, cluster, namespace,
-          service, repo, owner, actor, ref, artifact, title, url, duration_ms, dedup_key, places`
+func (d dialect) upsertSQL() string {
+	set := replace("ts", "title")
+	for _, c := range []string{"duration_ms", "payload", "places"} {
+		set = append(set, assignment{c, "coalesce(excluded." + c + ", events." + c + ")"})
+	}
+	for _, c := range []string{"facts", "url", "env", "cluster", "namespace", "service", "repo", "owner", "actor", "ref", "artifact"} {
+		set = append(set, assignment{c, "coalesce(nullif(excluded." + c + ", ''), events." + c + ")"})
+	}
+	set = append(set, replace("status")...)
+	upsert := insertSQL + d.orUpdate("dedup_key", rankSQL("excluded.status")+" > "+rankSQL("events.status"), set)
+	if d == dialectMySQL {
+		return upsert // has no RETURNING
+	}
+	return upsert + " RETURNING " + mergedColumns
+}
+
+// rankSQL is model.StatusRank of a column.
+func rankSQL(column string) string {
+	sql := "(CASE " + column
+	for _, s := range model.Statuses() {
+		sql += fmt.Sprintf(" WHEN '%s' THEN %d", s, model.StatusRank(model.Status(s)))
+	}
+	return sql + " ELSE 0 END)"
+}
 
 // fillSQL is for a repeated delivery that knows more of the changed files: a webhook
 // tells of a merge, and only the poller reads them. What the rules make of that goes
@@ -166,6 +175,22 @@ func knowsMore(facts string) string {
 	return "(" + strings.Join(lacks, " OR ") + ")"
 }
 
+// Connect opens the ledger of a backend: address is the path of an SQLite file, or that of
+// a database on a server.
+func Connect(backend, address string) (*Store, error) {
+	switch d := dialect(backend); d {
+	case dialectSQLite:
+		return Open(address)
+	case dialectPostgres, dialectMySQL:
+		if address == "" {
+			return nil, fmt.Errorf("store: the address of the %s database must not be empty", backend)
+		}
+		return open(d, address, address)
+	default:
+		return nil, fmt.Errorf("store: unknown backend %q", backend)
+	}
+}
+
 // Open opens (creating if needed) the SQLite database at path, applies
 // pragmas and migrations, prepares the hot-path statements, and starts the
 // writer. This is the default backend — the single-binary story.
@@ -175,7 +200,7 @@ func Open(path string) (*Store, error) {
 		// silently vanishes on close — never acceptable for a ledger.
 		return nil, fmt.Errorf("store: db path must not be empty")
 	}
-	s, err := open(dialectSQLite, "sqlite", dsn(path, false), dsn(path, true))
+	s, err := open(dialectSQLite, sqliteDSN(path, false), sqliteDSN(path, true))
 	if err != nil {
 		return nil, err
 	}
@@ -183,27 +208,21 @@ func Open(path string) (*Store, error) {
 	return s, nil
 }
 
-// OpenPostgres connects to the Postgres database at connString (the opt-in
-// backend), applies migrations, and starts the writer. The write pool stays
-// capped at one connection so ordering semantics are identical to sqlite.
-func OpenPostgres(connString string) (*Store, error) {
-	if connString == "" {
-		return nil, fmt.Errorf("store: postgres dsn must not be empty")
-	}
-	return open(dialectPostgres, "pgx", connString, connString)
-}
-
-func open(d dialect, driver, writeDSN, readDSN string) (*Store, error) {
-	rawWrite, err := sql.Open(driver, writeDSN)
+func open(d dialect, writeDSN, readDSN string) (*Store, error) {
+	rawWrite, err := d.connect(writeDSN)
 	if err != nil {
 		return nil, fmt.Errorf("open write db: %w", err)
 	}
 	// Single writer: one connection, one goroutine. On sqlite this is what
-	// prevents SQLITE_BUSY fights; on postgres it keeps write ordering
-	// identical so the two backends behave the same.
+	// prevents SQLITE_BUSY fights; on a server it keeps write ordering
+	// identical so that all backends behave the same.
 	rawWrite.SetMaxOpenConns(1)
 	writeDB := &dbConn{DB: rawWrite, d: d}
 
+	if err := writeDB.Ping(); err != nil {
+		_ = writeDB.Close()
+		return nil, fmt.Errorf("connect to the %s database: %w", d, err)
+	}
 	if err := migrate(writeDB, d); err != nil {
 		_ = writeDB.Close()
 		return nil, fmt.Errorf("migrate: %w", err)
@@ -211,7 +230,7 @@ func open(d dialect, driver, writeDSN, readDSN string) (*Store, error) {
 
 	optimize(writeDB)
 
-	upsertStmt, err := writeDB.Prepare(upsertSQL)
+	upsertStmt, err := writeDB.Prepare(d.upsertSQL())
 	if err != nil {
 		_ = writeDB.Close()
 		return nil, fmt.Errorf("prepare upsert: %w", err)
@@ -222,13 +241,17 @@ func open(d dialect, driver, writeDSN, readDSN string) (*Store, error) {
 		return nil, fmt.Errorf("prepare id lookup: %w", err)
 	}
 
-	rawRead, err := sql.Open(driver, readDSN)
+	rawRead, err := d.connect(readDSN)
 	if err != nil {
 		_ = writeDB.Close()
 		return nil, fmt.Errorf("open read db: %w", err)
 	}
 	rawRead.SetMaxOpenConns(8)
 	rawRead.SetConnMaxLifetime(readConnLifetime)
+	if d != dialectSQLite {
+		rawWrite.SetConnMaxIdleTime(idleConnTime)
+		rawRead.SetConnMaxIdleTime(idleConnTime)
+	}
 
 	s := &Store{
 		dialect:       d,
@@ -284,7 +307,7 @@ func (s *Store) SetNotifyFunc(fn func(ev model.Event, transitioned bool)) {
 // optimize refreshes the statistics SQLite picks an index by, for tables that
 // changed a lot in size; otherwise it does next to nothing. Without them it reads
 // all deploys to find those of one service. The mask includes tables this
-// connection never queried, and samples large ones. Postgres does this by itself.
+// connection never queried, and samples large ones. Servers do this by themselves.
 // Failing only costs speed, so it isn't an error.
 func optimize(db *dbConn) {
 	if db.d == dialectSQLite {
@@ -378,14 +401,13 @@ func (s *Store) upsert(ev *model.Event) writeResp {
 		durationMS     sql.NullInt64
 		allPlaces      sql.NullString
 	)
-	err = s.upsertStmt.QueryRow(
+	err = s.put(ev.DedupKey,
 		ev.ID, model.FormatTS(ev.TS), model.FormatTS(ev.IngestedAt),
 		string(ev.Source), string(ev.Kind), string(ev.Status),
 		ev.Env, ev.Cluster, ev.Namespace, ev.Service, ev.Repo, ev.Owner, ev.Actor,
 		ev.Ref, ev.Artifact, ev.Title, ev.URL,
 		ev.DurationMS, ev.DedupKey, payload, facts, places,
-		model.StatusRank(ev.Status), // strict-outrank guard on the update arm
-	).Scan(
+	)(
 		&merged.ID, &ts, &ingestedAt, &merged.Source, &merged.Kind, &merged.Status,
 		&merged.Env, &merged.Cluster, &merged.Namespace, &merged.Service,
 		&merged.Repo, &merged.Owner, &merged.Actor, &merged.Ref, &merged.Artifact,
@@ -425,4 +447,20 @@ func (s *Store) upsert(ev *model.Event) writeResp {
 	default:
 		return writeResp{err: fmt.Errorf("upsert event: %w", err)}
 	}
+}
+
+// put runs the upsert, and returns what scans the merged row. That fails with
+// sql.ErrNoRows if the stored event is at least as far as the new one.
+func (s *Store) put(key string, values ...any) (scan func(...any) error) {
+	if s.dialect != dialectMySQL {
+		return s.upsertStmt.QueryRow(values...).Scan
+	}
+	r, err := s.upsertStmt.Exec(values...)
+	if err != nil {
+		return func(...any) error { return err }
+	}
+	if n, _ := r.RowsAffected(); n == 0 {
+		return func(...any) error { return sql.ErrNoRows }
+	}
+	return s.writeDB.QueryRowContext(context.Background(), `SELECT `+mergedColumns+` FROM events WHERE dedup_key = ?`, key).Scan
 }

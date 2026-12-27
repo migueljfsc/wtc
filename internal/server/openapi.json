@@ -266,12 +266,12 @@
       "get": {
         "operationId": "backup",
         "summary": "Stream a consistent snapshot of the sqlite ledger.",
-        "description": "A point-in-time VACUUM INTO snapshot taken while serving (WAL-safe, compacted), streamed as a sqlite database file. The postgres backend answers 501 — back it up with pg_dump instead (docs/setup/backup.md).",
+        "description": "A point-in-time VACUUM INTO snapshot taken while serving (WAL-safe, compacted), streamed as a sqlite database file. A database server answers 501 — back it up with its own tools instead (docs/setup/backup.md).",
         "responses": {
           "200": { "description": "The sqlite snapshot.", "content": { "application/octet-stream": { "schema": { "type": "string", "format": "binary" } } } },
           "401": { "$ref": "#/components/responses/Unauthorized" },
           "403": { "$ref": "#/components/responses/Forbidden" },
-          "501": { "description": "Not supported by the postgres backend.", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ErrorResponse" } } } }
+          "501": { "description": "Only the sqlite backend supports it.", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ErrorResponse" } } } }
         }
       }
     },
@@ -1239,10 +1239,10 @@
       },
       "ConfigStorage": {
         "type": "object",
-        "description": "Storage backend; for postgres the DSN's location parts with credentials stripped (absent when the DSN does not parse).",
+        "description": "Storage backend; for a database server the DSN's location parts with credentials stripped (absent when the DSN does not parse).",
         "required": ["backend", "dsn"],
         "properties": {
-          "backend": { "type": "string", "enum": ["sqlite", "postgres"] },
+          "backend": { "type": "string", "enum": ["sqlite", "postgres", "mysql"] },
           "dsn": { "$ref": "#/components/schemas/MaskedSecret" },
           "host": { "type": "string" },
           "port": { "type": "integer" },

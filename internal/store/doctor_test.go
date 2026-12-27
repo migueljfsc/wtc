@@ -62,10 +62,9 @@ func TestDoctorWebhookChurn(t *testing.T) {
 	}
 }
 
-func TestDoctorWarnings(t *testing.T) { testDoctorWarnings(t, openTestStore(t)) }
-
 // testDoctorWarnings checks that doctor only warns about events that are wrong.
-func testDoctorWarnings(t *testing.T, s *Store) {
+func TestDoctorWarnings(t *testing.T) {
+	s := openTestStore(t)
 	now := time.Now().UTC()
 	ingest := func(key string, ts, received time.Time, mutate func(*model.Event)) {
 		t.Helper()
@@ -120,9 +119,8 @@ func testDoctorWarnings(t *testing.T, s *Store) {
 	}
 }
 
-func TestFluxChanges(t *testing.T) { testFluxChanges(t, openTestStore(t)) }
-
-func testFluxChanges(t *testing.T, s *Store) {
+func TestFluxChanges(t *testing.T) {
+	s := openTestStore(t)
 	start := time.Date(2026, 12, 26, 12, 0, 0, 0, time.UTC)
 	for i, e := range []struct {
 		source  model.Source

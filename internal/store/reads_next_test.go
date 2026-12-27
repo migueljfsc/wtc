@@ -7,7 +7,8 @@ import (
 	"github.com/migueljfsc/wtc/internal/model"
 )
 
-func testNextSuccess(t *testing.T, s *Store) {
+func TestNextSuccess(t *testing.T) {
+	s := openTestStore(t)
 	t0 := time.Date(2026, 7, 1, 12, 0, 0, 0, time.UTC)
 	put := func(key string, min int, mut func(*model.Event)) model.Event {
 		ev := testEvent(key, t0.Add(time.Duration(min)*time.Minute), func(e *model.Event) {
@@ -51,6 +52,3 @@ func testNextSuccess(t *testing.T, s *Store) {
 		t.Errorf("after the last one: got %q", got)
 	}
 }
-
-func TestNextSuccess(t *testing.T)   { testNextSuccess(t, openTestStore(t)) }
-func TestPGNextSuccess(t *testing.T) { testNextSuccess(t, openTestPG(t)) }

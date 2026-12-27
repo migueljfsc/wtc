@@ -5,18 +5,20 @@ import (
 	"errors"
 	"fmt"
 	"path/filepath"
+	"strings"
 	"sync"
 	"testing"
 	"time"
 
 	"github.com/migueljfsc/wtc/internal/model"
+	"github.com/migueljfsc/wtc/internal/store/testdb"
 )
 
 func openTestStore(t *testing.T) *Store {
 	t.Helper()
-	s, err := Open(filepath.Join(t.TempDir(), "wtc.db"))
+	s, err := Connect(testdb.New(t))
 	if err != nil {
-		t.Fatalf("Open: %v", err)
+		t.Fatalf("Connect: %v", err)
 	}
 	t.Cleanup(func() {
 		if err := s.Close(); err != nil {
@@ -75,6 +77,30 @@ func TestIngestAndList(t *testing.T) {
 	}
 	if !got.TS.Equal(now.Truncate(time.Millisecond)) {
 		t.Fatalf("ts = %v, want %v (ms precision)", got.TS, now.Truncate(time.Millisecond))
+	}
+}
+
+// Every database takes what passes the validation.
+func TestLongestNames(t *testing.T) {
+	s := openTestStore(t)
+	name := strings.Repeat("ñame", 128)
+	ev := testEvent(strings.Repeat("këy/", 192), time.Now(), func(e *model.Event) {
+		e.Env, e.Cluster, e.Namespace, e.Service = name, name, name, name
+		e.Repo, e.Owner, e.Actor, e.Ref = name, name, name, name
+		e.Places = []model.Place{{Env: "prod", Service: name}}
+		e.Title, e.Artifact, e.Payload = strings.Repeat("🚀 ", 10_000), strings.Repeat("registry/image:1 ", 10_000), `{"a":"`+strings.Repeat("🚀", 300_000)+`"}`
+	})
+	if _, _, err := s.Ingest(t.Context(), ev); err != nil {
+		t.Fatal(err)
+	}
+	for _, f := range []Filter{{Repos: []string{name}}, {Services: []string{name}}, {Envs: []string{"prod"}, Services: []string{name}}} {
+		got, _, err := s.ListEvents(t.Context(), f)
+		if err != nil || len(got) != 1 {
+			t.Fatalf("%d events (%v), want 1", len(got), err)
+		}
+		if e := got[0]; e.DedupKey != ev.DedupKey || e.Title != ev.Title || e.Artifact != ev.Artifact || e.Payload != ev.Payload {
+			t.Error("not stored as it came")
+		}
 	}
 }
 
@@ -387,7 +413,7 @@ func TestFullTextSearch(t *testing.T) {
 			e.Service = "payments-api"
 		}),
 		testEvent("q:2", base.Add(time.Minute), func(e *model.Event) {
-			e.Title = "deploy web frontend"
+			e.Title = "deploy web frontend 🚀"
 			e.Service = "web"
 			e.Actor = "alice"
 		}),
@@ -414,7 +440,10 @@ func TestFullTextSearch(t *testing.T) {
 		{"payments", []string{"q:3", "q:1"}}, // title + artifact, prefix-tokenized
 		{"alice", []string{"q:2"}},
 		{"credentials", []string{"q:1"}},
-		{"rot", []string{"q:1"}},      // prefix match
+		{"rot", []string{"q:1"}}, // prefix match
+		{"WEB Deploy", []string{"q:2"}},
+		{"%", nil},
+		{"🎉", nil},
 		{"deadbeef", []string{"q:4"}}, // ref (sha) search
 		{"canary", []string{"q:4"}},   // env search
 		{"nosuchterm", nil},
@@ -460,8 +489,8 @@ func TestFullTextSearch(t *testing.T) {
 }
 
 func TestMigrationsIdempotent(t *testing.T) {
-	path := filepath.Join(t.TempDir(), "wtc.db")
-	s1, err := Open(path)
+	backend, address := testdb.New(t)
+	s1, err := Connect(backend, address)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -473,7 +502,7 @@ func TestMigrationsIdempotent(t *testing.T) {
 	}
 
 	// Re-open: migrations must not re-apply, data must survive.
-	s2, err := Open(path)
+	s2, err := Connect(backend, address)
 	if err != nil {
 		t.Fatalf("re-open: %v", err)
 	}
@@ -484,6 +513,33 @@ func TestMigrationsIdempotent(t *testing.T) {
 	}
 	if len(events) != 1 {
 		t.Fatalf("got %d events after re-open, want 1", len(events))
+	}
+}
+
+// MySQL keeps the tables of a migration that didn't get to its end.
+func TestInterruptedMigration(t *testing.T) {
+	backend, address := testdb.New(t)
+	if dialect(backend) != dialectMySQL {
+		t.Skip("the others undo all of it")
+	}
+	s, err := Connect(backend, address)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, q := range []string{`DROP TABLE flux_releases`, `DELETE FROM schema_migrations`} {
+		if _, err := s.writeDB.Exec(q); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := s.Close(); err != nil {
+		t.Fatal(err)
+	}
+	if s, err = Connect(backend, address); err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = s.Close() }()
+	if err := s.SaveRelease(t.Context(), model.Release{Cluster: "prod", Namespace: "apps", Name: "api"}); err != nil {
+		t.Error(err)
 	}
 }
 
@@ -552,9 +608,8 @@ func TestNotifyFuncTransitions(t *testing.T) {
 	}
 }
 
-func TestLatestKey(t *testing.T) { testLatestKey(t, openTestStore(t)) }
-
-func testLatestKey(t *testing.T, s *Store) {
+func TestLatestKey(t *testing.T) {
+	s := openTestStore(t)
 	start := time.Date(2026, 7, 13, 20, 0, 0, 0, time.UTC)
 	ids := map[string]string{}
 	for i, key := range []string{

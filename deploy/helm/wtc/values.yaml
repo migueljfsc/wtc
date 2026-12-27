@@ -8,20 +8,21 @@ service:
   port: 8484
 
 # Storage backend. sqlite (default) keeps the ledger on the PVC below —
-# single replica + Recreate strategy. postgres makes the wtc pod STATELESS:
-# the PVC is dropped and upgrades roll. Either bundle a postgres pod
-# (postgresql.enabled below) or point externalDatabase.url at your own
-# (RDS, CloudNativePG, ...). Single replica either way — pollers, suppression
-# windows and the digest are per-pod.
+# single replica + Recreate strategy. A database server makes the wtc pod
+# STATELESS: the PVC is dropped and upgrades roll. Either bundle a postgres pod
+# (postgresql.enabled below) or point externalDatabase.url at your own Postgres,
+# MySQL or MariaDB (RDS, CloudNativePG, ...). Single replica either way —
+# pollers, suppression windows and the digest are per-pod.
 storage:
-  backend: sqlite          # sqlite | postgres
-  # Used when backend=postgres and postgresql.enabled=false (bring-your-own
-  # DB). Rendered into wtc.yaml, so it may reference ${VAR}s the existingSecret
-  # provides (e.g. "postgres://wtc:${WTC_DB_PASSWORD}@rds:5432/wtc"). Leave it
-  # EMPTY to supply the whole DSN out-of-band as the existingSecret key
-  # WTC_STORAGE_DSN instead. The localhost default is a placeholder.
+  backend: sqlite          # sqlite | postgres | mysql (for MariaDB, too)
+  # Your own database. Rendered into wtc.yaml, so it may reference ${VAR}s the
+  # existingSecret provides, e.g.
+  #   postgres://wtc:${WTC_DB_PASSWORD}@rds:5432/wtc
+  #   mysql://wtc:${WTC_DB_PASSWORD}@rds:3306/wtc?tls=true
+  # Leave it empty to supply the whole address out-of-band as the existingSecret
+  # key WTC_STORAGE_DSN instead.
   externalDatabase:
-    url: "postgres://wtc:wtc@localhost:5432/wtc?sslmode=disable"
+    url: ""
 
 # Bundled postgres pod (used when storage.backend=postgres). Minimal
 # single-node StatefulSet — for managed/HA postgres use externalDatabase

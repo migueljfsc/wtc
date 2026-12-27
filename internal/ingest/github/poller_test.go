@@ -16,6 +16,7 @@ import (
 	"github.com/migueljfsc/wtc/internal/model"
 	"github.com/migueljfsc/wtc/internal/normalize"
 	"github.com/migueljfsc/wtc/internal/store"
+	"github.com/migueljfsc/wtc/internal/store/testdb"
 )
 
 // fakeGitHub serves the frozen fixtures as list responses, mimicking the
@@ -66,7 +67,7 @@ func fakeGitHub(t *testing.T) *httptest.Server {
 // token's accessible repos and polls them (archived ones skipped).
 func TestPollerAutoDiscoversRepos(t *testing.T) {
 	gh := fakeGitHub(t)
-	st, err := store.Open(filepath.Join(t.TempDir(), "wtc.db"))
+	st, err := store.Connect(testdb.New(t))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -98,7 +99,7 @@ func TestPollerAutoDiscoversRepos(t *testing.T) {
 
 func TestPollerSweepIngestsAndDedups(t *testing.T) {
 	gh := fakeGitHub(t)
-	st, err := store.Open(filepath.Join(t.TempDir(), "wtc.db"))
+	st, err := store.Connect(testdb.New(t))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -187,7 +188,7 @@ func TestPollerSurvivesAPIFailure(t *testing.T) {
 	bad := httptest.NewServer(mux)
 	defer bad.Close()
 
-	st, err := store.Open(filepath.Join(t.TempDir(), "wtc.db"))
+	st, err := store.Connect(testdb.New(t))
 	if err != nil {
 		t.Fatal(err)
 	}

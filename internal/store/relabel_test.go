@@ -11,10 +11,8 @@ import (
 	"github.com/migueljfsc/wtc/internal/model"
 )
 
-func TestRelabel(t *testing.T)   { testRelabel(t, openTestStore(t)) }
-func TestPGRelabel(t *testing.T) { testRelabel(t, openTestPG(t)) }
-
-func testRelabel(t *testing.T, st *Store) {
+func TestRelabel(t *testing.T) {
+	st := openTestStore(t)
 	t.Helper()
 	told := 0
 	st.SetNotifyFunc(func(model.Event, bool) { told++ })

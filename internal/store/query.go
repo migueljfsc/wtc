@@ -110,22 +110,9 @@ func (s *Store) ListEvents(ctx context.Context, f Filter) (events []model.Event,
 		// the facet columns ref/env/cluster/repo/owner, so typing a sha, env,
 		// cluster or team name in the search box finds its events. Terms are
 		// ANDed; each term must match some column.
-		if s.dialect == dialectPostgres {
-			// No FTS index on postgres (deliberate — the events table is small):
-			// each term substring-matches a searchable column via ILIKE.
-			for _, term := range strings.Fields(f.Query) {
-				p := "%" + escapeLike(term) + "%"
-				add(`(title ILIKE ? ESCAPE '\' OR service ILIKE ? ESCAPE '\' OR actor ILIKE ? ESCAPE '\' OR artifact ILIKE ? ESCAPE '\' OR ref ILIKE ? ESCAPE '\' OR env ILIKE ? ESCAPE '\' OR cluster ILIKE ? ESCAPE '\' OR repo ILIKE ? ESCAPE '\' OR owner ILIKE ? ESCAPE '\' OR places ILIKE ? ESCAPE '\')`,
-					p, p, p, p, p, p, p, p, p, p)
-			}
-		} else {
-			// FTS5 prefix match on the text columns, plus a substring LIKE on the
-			// facet columns the FTS index doesn't cover. Per term so both are ANDed.
-			for _, term := range strings.Fields(f.Query) {
-				p := "%" + escapeLike(term) + "%"
-				add(`(rowid IN (SELECT rowid FROM events_fts WHERE events_fts MATCH ?) OR ref LIKE ? ESCAPE '\' OR env LIKE ? ESCAPE '\' OR cluster LIKE ? ESCAPE '\' OR repo LIKE ? ESCAPE '\' OR owner LIKE ? ESCAPE '\' OR places LIKE ? ESCAPE '\')`,
-					ftsQuery(term), p, p, p, p, p, p)
-			}
+		for _, term := range strings.Fields(f.Query) {
+			cond, vals := s.dialect.search(term)
+			add(cond, vals...)
 		}
 	}
 	if f.Cursor != "" {
@@ -182,6 +169,26 @@ func (s *Store) ListEvents(ctx context.Context, f Filter) (events []model.Event,
 		nextCursor = encodeCursor(model.FormatTS(last.TS), last.ID)
 	}
 	return events, nextCursor, nil
+}
+
+// search is the condition for events that have a term somewhere, whatever its case.
+func (d dialect) search(term string) (cond string, args []any) {
+	columns := []string{"ref", "env", "cluster", "repo", "owner", "places"}
+	like := " LIKE ?"
+	if d == dialectSQLite {
+		// The text columns have an index, which finds words by how they begin.
+		cond = "rowid IN (SELECT rowid FROM events_fts WHERE events_fts MATCH ?) OR "
+		args = append(args, ftsQuery(term))
+	} else {
+		// No such index on a server (deliberate — the events table is small).
+		columns = append(columns, "title", "service", "actor", "artifact")
+		like = map[dialect]string{dialectPostgres: " ILIKE ?", dialectMySQL: " COLLATE utf8mb4_unicode_520_ci LIKE ?"}[d]
+	}
+	for range columns {
+		args = append(args, "%"+escapeLike(term)+"%")
+	}
+	like += ` ESCAPE '\'`
+	return "(" + cond + strings.Join(columns, like+" OR ") + like + ")", args
 }
 
 func scanEvent(rows *sql.Rows) (model.Event, error) {

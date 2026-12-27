@@ -46,7 +46,7 @@ var placeColumns = [4]string{"env", "cluster", "service", "owner"}
 func (a AggScope) sets() [4][]string { return [4][]string{a.Envs, a.Clusters, a.Services, a.Owners} }
 
 // placedEvents is the table to look for places in. SQLite would rather read all events
-// of a kind than the few that have places, so it is told where to look; Postgres knows.
+// of a kind than the few that have places, so it is told where to look; the others know.
 func (d dialect) placedEvents() string {
 	if d == dialectSQLite {
 		return "events INDEXED BY idx_events_places_ts"
@@ -65,7 +65,11 @@ func (a AggScope) conds(d dialect) (own, places string, args []any) {
 		}
 		in := " IN (" + strings.TrimSuffix(strings.Repeat("?,", len(set)), ",") + ")"
 		columns = append(columns, placeColumns[i]+in)
-		fields = append(fields, fmt.Sprintf("p.value->>%d%s", i, in))
+		field := fmt.Sprintf("p.value->>%d", i)
+		if d == dialectMySQL {
+			field = "p." + placeColumns[i]
+		}
+		fields = append(fields, field+in)
 		for _, v := range set {
 			args = append(args, v)
 		}
@@ -73,10 +77,20 @@ func (a AggScope) conds(d dialect) (own, places string, args []any) {
 	if len(columns) == 0 {
 		return "", "", nil
 	}
-	each := "json_each(places) AS p"
-	if d == dialectPostgres {
-		each = "jsonb_array_elements(places::jsonb) AS p(value)"
+	own, places = strings.Join(columns, " AND "), strings.Join(fields, " AND ")
+	switch d {
+	case dialectPostgres:
+		places = "places IS NOT NULL AND EXISTS (SELECT 1 FROM jsonb_array_elements(places::jsonb) AS p(value) WHERE " + places + ")"
+	case dialectMySQL:
+		// It has no index on some rows only, but one on whether there are places. And it can
+		// make a join of an EXISTS that reads the places before the event that they are of.
+		paths := make([]string, len(placeColumns))
+		for i, c := range placeColumns {
+			paths[i] = fmt.Sprintf("%s VARCHAR(512) CHARACTER SET utf8mb4 COLLATE utf8mb4_bin PATH '$[%d]'", c, i)
+		}
+		places = "placed = 1 AND (SELECT COUNT(*) FROM JSON_TABLE(places, '$[*]' COLUMNS (" + strings.Join(paths, ", ") + ")) AS p WHERE " + places + ") > 0"
+	default:
+		places = "places IS NOT NULL AND EXISTS (SELECT 1 FROM json_each(places) AS p WHERE " + places + ")"
 	}
-	return strings.Join(columns, " AND "),
-		"places IS NOT NULL AND EXISTS (SELECT 1 FROM " + each + " WHERE " + strings.Join(fields, " AND ") + ")", args
+	return own, places, args
 }

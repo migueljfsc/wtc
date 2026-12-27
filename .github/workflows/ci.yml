@@ -11,23 +11,6 @@ permissions:
 jobs:
   test:
     runs-on: ubuntu-latest
-    # Postgres service backs the parity suite (TestPG* in internal/store,
-    # gated on WTC_TEST_PG_DSN). SQLite tests run regardless.
-    services:
-      postgres:
-        image: postgres:16-alpine
-        env:
-          POSTGRES_PASSWORD: wtc
-          POSTGRES_DB: wtc
-        ports:
-          - 5432:5432
-        options: >-
-          --health-cmd "pg_isready -U postgres"
-          --health-interval 5s
-          --health-timeout 5s
-          --health-retries 10
-    env:
-      WTC_TEST_PG_DSN: postgres://postgres:wtc@localhost:5432/wtc?sslmode=disable
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-go@v7.1.0
@@ -36,6 +19,37 @@ jobs:
       - run: go build ./...
       - run: go vet ./...
       - run: go test ./...
+
+  # The same tests on each database server, the oldest and the newest supported.
+  databases:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - image: postgres:14-alpine
+            dsn: postgres://postgres:wtc@localhost:5432/postgres?sslmode=disable
+          - image: postgres:18-alpine
+            dsn: postgres://postgres:wtc@localhost:5432/postgres?sslmode=disable
+          - image: mysql:8.0
+            dsn: mysql://root:wtc@localhost:3306/mysql
+          - image: mysql:8.4
+            dsn: mysql://root:wtc@localhost:3306/mysql
+          - image: mariadb:10.6
+            dsn: mysql://root:wtc@localhost:3306/mysql
+          - image: mariadb:11.8
+            dsn: mysql://root:wtc@localhost:3306/mysql
+    name: test on ${{ matrix.image }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7.1.0
+        with:
+          go-version-file: go.mod
+      - name: start the database
+        run: docker run -d --network host -e POSTGRES_PASSWORD=wtc -e MYSQL_ROOT_PASSWORD=wtc ${{ matrix.image }}
+      - run: go test ./...
+        env:
+          WTC_TEST_DSN: ${{ matrix.dsn }}
 
   lint:
     runs-on: ubuntu-latest

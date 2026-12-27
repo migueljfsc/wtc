@@ -7,6 +7,7 @@ import (
 	"slices"
 	"sync"
 	"time"
+	"unicode/utf8"
 
 	"github.com/oklog/ulid/v2"
 )
@@ -194,6 +195,12 @@ func (e *Event) Began() time.Time {
 	return e.TS
 }
 
+// What every database can index, in characters.
+const (
+	maxName = 512
+	maxKey  = 768
+)
+
 // Validate checks the invariants every event must satisfy before storage.
 func (e *Event) Validate() error {
 	switch {
@@ -216,6 +223,25 @@ func (e *Event) Validate() error {
 	}
 	if !ValidStatus(e.Status) {
 		return fmt.Errorf("event: invalid status %q", e.Status)
+	}
+	for _, f := range []struct {
+		name, value string
+		limit       int
+	}{
+		{"dedup_key", e.DedupKey, maxKey},
+		{"source", string(e.Source), maxName},
+		{"env", e.Env, maxName},
+		{"cluster", e.Cluster, maxName},
+		{"namespace", e.Namespace, maxName},
+		{"service", e.Service, maxName},
+		{"repo", e.Repo, maxName},
+		{"owner", e.Owner, maxName},
+		{"actor", e.Actor, maxName},
+		{"ref", e.Ref, maxName},
+	} {
+		if n := utf8.RuneCountInString(f.value); n > f.limit {
+			return fmt.Errorf("event: %s has %d characters, and %d is the most", f.name, n, f.limit)
+		}
 	}
 	return nil
 }

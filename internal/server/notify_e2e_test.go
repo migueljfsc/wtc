@@ -7,13 +7,13 @@ import (
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
-	"path/filepath"
 	"strings"
 	"testing"
 	"time"
 
 	"github.com/migueljfsc/wtc/internal/notify"
 	"github.com/migueljfsc/wtc/internal/store"
+	"github.com/migueljfsc/wtc/internal/store/testdb"
 )
 
 // TestNotifyE2E replays a deploy lifecycle through the full HTTP surface with
@@ -48,7 +48,7 @@ func TestNotifyE2E(t *testing.T) {
 	defer cancel()
 	go d.Run(ctx)
 
-	st, err := store.Open(filepath.Join(t.TempDir(), "wtc.db"))
+	st, err := store.Connect(testdb.New(t))
 	if err != nil {
 		t.Fatalf("open store: %v", err)
 	}

@@ -308,3 +308,11 @@ func TestViewBadDSN(t *testing.T) {
 		t.Error("bad DSN leaked into view JSON")
 	}
 }
+
+func TestViewOfMySQL(t *testing.T) {
+	cfg := Default()
+	cfg.Storage = Storage{Backend: BackendMySQL, DSN: "mysql://wtcuser:" + sentinel + "@db.internal/ledger"}
+	if v := NewView(&cfg).Storage; v.DSN != Mask || v.Host != "db.internal" || v.Port != 3306 || v.Database != "ledger" {
+		t.Errorf("storage = %+v", v)
+	}
+}

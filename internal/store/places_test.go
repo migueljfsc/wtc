@@ -9,16 +9,10 @@ import (
 	"github.com/migueljfsc/wtc/internal/model"
 )
 
-func TestPlaces(t *testing.T)     { testPlaces(t, openTestStore(t)) }
-func TestPGPlaces(t *testing.T)   { testPlaces(t, openTestPG(t)) }
-func TestPlacesKept(t *testing.T) { testPlacesKept(t, openTestStore(t)) }
-func TestPGPlacesKept(t *testing.T) {
-	testPlacesKept(t, openTestPG(t))
-}
-
 var placesT0 = time.Date(2026, 7, 14, 9, 0, 0, 0, time.UTC)
 
-func testPlaces(t *testing.T, st *Store) {
+func TestPlaces(t *testing.T) {
+	st := openTestStore(t)
 	t.Helper()
 	put := func(key string, minute int, mut func(*model.Event)) {
 		t.Helper()
@@ -112,7 +106,8 @@ func testPlaces(t *testing.T, st *Store) {
 	}
 }
 
-func testPlacesKept(t *testing.T, st *Store) {
+func TestPlacesKept(t *testing.T) {
+	st := openTestStore(t)
 	t.Helper()
 	var heard []model.Event
 	st.SetNotifyFunc(func(e model.Event, _ bool) { heard = append(heard, e) })

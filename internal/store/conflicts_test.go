@@ -9,10 +9,8 @@ import (
 	"github.com/migueljfsc/wtc/internal/model"
 )
 
-func TestConflicts(t *testing.T)   { testConflicts(t, openTestStore(t)) }
-func TestPGConflicts(t *testing.T) { testConflicts(t, openTestPG(t)) }
-
-func testConflicts(t *testing.T, s *Store) {
+func TestConflicts(t *testing.T) {
+	s := openTestStore(t)
 	now := time.Now().UTC().Truncate(time.Second)
 	for i, e := range []struct {
 		env, service, object, namespace string
