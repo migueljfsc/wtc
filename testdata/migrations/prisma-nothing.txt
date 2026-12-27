@@ -1,0 +1,7 @@
+Prisma schema loaded from prisma/schema.prisma
+Datasource "db": PostgreSQL database "prisma", schema "public" at "wtc-lab-migpg"
+
+2 migrations found in prisma/migrations
+
+
+No pending migrations to apply.

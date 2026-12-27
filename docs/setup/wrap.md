@@ -16,6 +16,9 @@ wtc wrap --env pr-123 -- helm uninstall pr-123 -n pr-123
 # terraform in CI (kind=infra_change; -json stream counted, plans never stored)
 wtc wrap --env prod -- terraform apply -auto-approve -json
 
+# database migrations (kind=schema_change; runs with nothing to do stay out of the log)
+wtc wrap --env prod --service orders -- flyway migrate
+
 # anything else lands as source=generic kind=manual
 wtc wrap --env prod --title "manual db failover" -- ./scripts/failover.sh
 ```
@@ -30,8 +33,9 @@ as secrets/vars on the job.
 | `helm upgrade\|install <release> <chart>` | deploy | release | `-n`/`--namespace` | chart | `--set image.tag=` → payload + artifacts |
 | `helm uninstall <release>` | removal | release | `-n`/`--namespace` | — | the service no longer counts as running |
 | `terraform\|tofu apply\|destroy` | infra_change | — | — | — | with `-json`: `(+a ~c -d)` counts in title |
+| `flyway migrate`, `goose up` and [others](schema-changes.md) | schema_change | — | — | — | names of the migrations; the arguments aren't stored |
 | anything else | manual | — | — | — | — |
 
-`--service`, `--env`, `--title` override anything sniffed. Titles and
+`--service`, `--env`, `--kind`, `--title` override anything sniffed. Titles and
 payloads pass the server-side redaction deny-list, so a `--set password=...`
 in the command line is scrubbed before storage.

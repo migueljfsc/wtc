@@ -1,0 +1,2 @@
+2026/12/27 15:24:37 OK   20240103000001_items.sql (3.49ms)
+2026/12/27 15:24:37 goose run: ERROR 20240104000001_broken.sql: failed to run SQL migration: failed to execute SQL query "alter table nope add x int;": ERROR: relation "nope" does not exist (SQLSTATE 42P01)

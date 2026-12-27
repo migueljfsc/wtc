@@ -1,0 +1,19 @@
+[INFO] Scanning for projects...
+[INFO] Loaded 25085 auto-discovered prefixes for remote repository central (prefixes-central.txt)
+[INFO] 
+[INFO] -----------------------------< shop:shop >------------------------------
+[INFO] Building shop 1
+[INFO]   from pom.xml
+[INFO] --------------------------------[ jar ]---------------------------------
+[INFO] 
+[INFO] --- flyway:11.8.0:migrate (default-cli) @ shop ---
+[INFO] Database: jdbc:postgresql://wtc-lab-migpg/mvn (PostgreSQL 16.16)
+[INFO] Successfully validated 2 migrations (execution time 00:00.032s)
+[INFO] Current version of schema "public": 2
+[INFO] Schema "public" is up to date. No migration necessary.
+[INFO] ------------------------------------------------------------------------
+[INFO] BUILD SUCCESS
+[INFO] ------------------------------------------------------------------------
+[INFO] Total time:  1.347 s
+[INFO] Finished at: 2026-12-27T15:20:40Z
+[INFO] ------------------------------------------------------------------------

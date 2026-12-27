@@ -1,0 +1,16 @@
+query: SELECT version()
+query: SELECT * FROM current_schema()
+query: SELECT * FROM "information_schema"."tables" WHERE "table_schema" = $1 AND "table_name" = $2 -- PARAMETERS: ["public","migrations"]
+query: CREATE TABLE "migrations" ("id" SERIAL NOT NULL, "timestamp" bigint NOT NULL, "name" character varying NOT NULL, CONSTRAINT "PK_8c82d7f526340ab734260ea46be" PRIMARY KEY ("id"))
+query: SELECT * FROM "migrations" "migrations" ORDER BY "id" DESC
+0 migrations are already loaded in the database.
+2 migrations were found in the source code.
+2 migrations are new migrations must be executed.
+query: START TRANSACTION
+query: create table a(id int)
+query: INSERT INTO "migrations"("timestamp", "name") VALUES ($1, $2) -- PARAMETERS: [1704067200001,"Init1704067200001"]
+Migration Init1704067200001 has been executed successfully.
+query: create table b(id int)
+query: INSERT INTO "migrations"("timestamp", "name") VALUES ($1, $2) -- PARAMETERS: [1704153600001,"AddOrders1704153600001"]
+Migration AddOrders1704153600001 has been executed successfully.
+query: COMMIT

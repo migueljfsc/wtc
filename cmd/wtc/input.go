@@ -127,13 +127,9 @@ func (f filters) apply(params url.Values) error {
 			continue
 		}
 		for _, v := range splitList(*f[c.name]) {
-			if slices.Contains(c.valid, v) {
-				continue
+			if err := checkName(c.name, v, c.valid); err != nil {
+				return err
 			}
-			if near := suggest.Nearest(v, c.valid); near != "" {
-				return fmt.Errorf("--%s: %q is not a %s; did you mean %s?", c.name, v, c.name, near)
-			}
-			return fmt.Errorf("--%s: %q is not a %s; use one of %s", c.name, v, c.name, strings.Join(c.valid, ", "))
 		}
 	}
 	for name, v := range f {
@@ -142,6 +138,17 @@ func (f filters) apply(params url.Values) error {
 		}
 	}
 	return nil
+}
+
+// checkName refuses a value of a flag that isn't one of a fixed set.
+func checkName(flag, v string, valid []string) error {
+	if slices.Contains(valid, v) {
+		return nil
+	}
+	if near := suggest.Nearest(v, valid); near != "" {
+		return fmt.Errorf("--%s: %q is not a %s; did you mean %s?", flag, v, flag, near)
+	}
+	return fmt.Errorf("--%s: %q is not a %s; use one of %s", flag, v, flag, strings.Join(valid, ", "))
 }
 
 // explainNothing says on stderr why a query may have come back empty: a name the

@@ -44,6 +44,7 @@ func TestCompletion(t *testing.T) {
 		{"blast --env ", "prod staging"},
 		{"record --service ", "checkout"},
 		{"wrap --env st", "staging"},
+		{"wrap --kind sch", "schema_change"},
 		{"log --query ", ""},
 		{"log ", ""},
 	} {

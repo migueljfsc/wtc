@@ -1,0 +1,22 @@
+== 20240103000001 Items: migrating ============================================
+-- execute("create table c(id int)")
+   -> 0.0018s
+== 20240103000001 Items: migrated (0.0018s) ===================================
+
+== 20240104000001 Broken: migrating ===========================================
+-- execute("alter table nope add x int")
+bin/rails aborted!
+StandardError: An error has occurred, this and all later migrations canceled: (StandardError)
+
+PG::UndefinedTable: ERROR:  relation "nope" does not exist
+/tmp/shop/db/migrate/20240104000001_broken.rb:2:in 'Broken#up'
+
+Caused by:
+ActiveRecord::StatementInvalid: PG::UndefinedTable: ERROR:  relation "nope" does not exist (ActiveRecord::StatementInvalid)
+/tmp/shop/db/migrate/20240104000001_broken.rb:2:in 'Broken#up'
+
+Caused by:
+PG::UndefinedTable: ERROR:  relation "nope" does not exist (PG::UndefinedTable)
+/tmp/shop/db/migrate/20240104000001_broken.rb:2:in 'Broken#up'
+Tasks: TOP => db:migrate
+(See full trace by running task with --trace)

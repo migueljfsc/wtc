@@ -1,0 +1,71 @@
+query: SELECT version()
+query: SELECT * FROM current_schema()
+query: SELECT * FROM "information_schema"."tables" WHERE "table_schema" = $1 AND "table_name" = $2 -- PARAMETERS: ["public","migrations"]
+query: SELECT * FROM "migrations" "migrations" ORDER BY "id" DESC
+2 migrations are already loaded in the database.
+4 migrations were found in the source code.
+AddOrders1704153600001 is the last executed migration. It was executed on Tue Jan 02 2024 00:00:00 GMT+0000 (Coordinated Universal Time).
+2 migrations are new migrations must be executed.
+query: START TRANSACTION
+query: create table c(id int)
+query: INSERT INTO "migrations"("timestamp", "name") VALUES ($1, $2) -- PARAMETERS: [1704240000001,"Items1704240000001"]
+Migration Items1704240000001 has been executed successfully.
+query: alter table nope add x int
+query failed: alter table nope add x int
+error: error: relation "nope" does not exist
+Migration "Broken1704326400001" failed, error: relation "nope" does not exist
+query: ROLLBACK
+Error during migration run:
+QueryFailedError: relation "nope" does not exist
+    at PostgresQueryRunner.query (/k/node_modules/typeorm/driver/postgres/PostgresQueryRunner.js:232:19)
+    at process.processTicksAndRejections (node:internal/process/task_queues:103:5)
+    at async Broken1704326400001.up (/k/to/m/1704326400001-Broken.js:1:101)
+    at async MigrationExecutor.executePendingMigrations (/k/node_modules/typeorm/migration/MigrationExecutor.js:233:17)
+    at async DataSource.runMigrations (/k/node_modules/typeorm/data-source/DataSource.js:277:35)
+    at async Object.handler (/k/node_modules/typeorm/commands/MigrationRunCommand.js:68:13) {
+  query: 'alter table nope add x int',
+  parameters: undefined,
+  driverError: error: relation "nope" does not exist
+      at /k/node_modules/pg/lib/client.js:694:17
+      at process.processTicksAndRejections (node:internal/process/task_queues:103:5)
+      at async PostgresQueryRunner.query (/k/node_modules/typeorm/driver/postgres/PostgresQueryRunner.js:197:25)
+      at async Broken1704326400001.up (/k/to/m/1704326400001-Broken.js:1:101)
+      at async MigrationExecutor.executePendingMigrations (/k/node_modules/typeorm/migration/MigrationExecutor.js:233:17)
+      at async DataSource.runMigrations (/k/node_modules/typeorm/data-source/DataSource.js:277:35)
+      at async Object.handler (/k/node_modules/typeorm/commands/MigrationRunCommand.js:68:13) {
+    length: 102,
+    severity: 'ERROR',
+    code: '42P01',
+    detail: undefined,
+    hint: undefined,
+    position: undefined,
+    internalPosition: undefined,
+    internalQuery: undefined,
+    where: undefined,
+    schema: undefined,
+    table: undefined,
+    column: undefined,
+    dataType: undefined,
+    constraint: undefined,
+    file: 'namespace.c',
+    line: '434',
+    routine: 'RangeVarGetRelidExtended'
+  },
+  length: 102,
+  severity: 'ERROR',
+  code: '42P01',
+  detail: undefined,
+  hint: undefined,
+  position: undefined,
+  internalPosition: undefined,
+  internalQuery: undefined,
+  where: undefined,
+  schema: undefined,
+  table: undefined,
+  column: undefined,
+  dataType: undefined,
+  constraint: undefined,
+  file: 'namespace.c',
+  line: '434',
+  routine: 'RangeVarGetRelidExtended'
+}

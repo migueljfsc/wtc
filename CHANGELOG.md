@@ -48,6 +48,8 @@ Notable changes to wtc. Format loosely follows [Keep a Changelog](https://keepac
 - **Secrets are redacted even if a rule fails.** A rule whose template failed for an event,
   such as one with an invalid pattern in `regexReplace`, made wtc store the payload as it
   arrived.
+- **Passwords for MySQL are redacted** in `mysql -psecret`, `MYSQL_PWD=secret` and the
+  address `user:secret@tcp(host)/db` that Go programs take.
 - Saving rules in the portal no longer detaches unchanged tag patterns from the config file.
 - **The pollers respect GitHub's and GitLab's limits.** They went on asking and failing.
   Now they wait for as long as the API says, go on with the repo they stopped at, and don't
@@ -69,6 +71,16 @@ Notable changes to wtc. Format loosely follows [Keep a Changelog](https://keepac
 
 ### Added
 
+- **Database migrations are in the log.** `wtc wrap -- flyway migrate` records a
+  `schema_change` that names the migrations. wtc knows 16 tools, among them Liquibase,
+  goose, Alembic, Django, Rails, Prisma and Entity Framework. A run with nothing to do stays
+  out of the log, and neither arguments nor output are stored. `wtc blast` and the cause
+  next to an alert count it like a deploy. See `docs/setup/schema-changes.md`.
+- The portal marks a failed change on the timeline also when it isn't a deploy.
+- `wtc wrap --kind` says what a command is that wtc doesn't recognize.
+- **The Helm chart can trust another CA**: `ca.secret` or `ca.configMap` names the
+  certificate of a private CA or of RDS. With it, wtc can check who the database server is.
+  It is for GitLab and GitHub Enterprise with a private CA, too.
 - **The ledger can be in MySQL or MariaDB**, besides SQLite and Postgres: set
   `storage.backend: mysql` for either and `storage.dsn` to the address of the database.
   `wtc migrate` copies an existing SQLite ledger there, and the Helm chart takes a database

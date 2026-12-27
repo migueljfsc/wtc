@@ -542,7 +542,7 @@
           "ts": { "type": "string", "format": "date-time", "description": "Source event time (UTC)." },
           "ingested_at": { "type": "string", "format": "date-time", "description": "When wtc stored it (UTC)." },
           "source": { "type": "string", "enum": ["github", "flux", "argocd", "helm", "terraform", "manual", "generic", "alertmanager"] },
-          "kind": { "type": "string", "enum": ["build", "merge", "push", "deploy", "config_change", "infra_change", "rollback", "removal", "reconcile", "alert", "manual"], "description": "removal: what a deploy brought was taken away again; ref and artifact say what ran until then. reconcile: a GitOps engine applied a commit that changed nothing there, or only objects that report themselves." },
+          "kind": { "type": "string", "enum": ["build", "merge", "push", "deploy", "config_change", "infra_change", "schema_change", "rollback", "removal", "reconcile", "alert", "manual"], "description": "removal: what a deploy brought was taken away again; ref and artifact say what ran until then. reconcile: a GitOps engine applied a commit that changed nothing there, or only objects that report themselves; or a migration tool had nothing to do. schema_change: migrations of a database." },
           "status": { "type": "string", "enum": ["started", "succeeded", "failed", "degraded", "unknown"] },
           "env": { "type": "string", "description": "Empty string means unmapped (surfaced by doctor)." },
           "cluster": { "type": "string" },
@@ -851,7 +851,7 @@
       },
       "HandoffReport": {
         "type": "object",
-        "required": ["since", "deploys_by_env", "previews", "infra_changes", "rollbacks", "removals", "unmapped"],
+        "required": ["since", "deploys_by_env", "previews", "infra_changes", "schema_changes", "rollbacks", "removals", "unmapped"],
         "properties": {
           "since": { "type": "string", "format": "date-time" },
           "deploys_by_env": { "type": "object", "additionalProperties": { "$ref": "#/components/schemas/EnvStats" } },
@@ -859,6 +859,7 @@
           "failures": { "type": "array", "items": { "$ref": "#/components/schemas/Event" }, "description": "Failed deploys in window." },
           "still_failing": { "type": "array", "items": { "$ref": "#/components/schemas/Event" }, "description": "Deploys that failed before the window and that Flux tried again in it, unless something else was deployed there since." },
           "infra_changes": { "type": "integer" },
+          "schema_changes": { "type": "integer", "description": "Runs of a migration tool that changed a database." },
           "rollbacks": { "type": "integer" },
           "removals": { "type": "integer" },
           "unmapped": { "type": "integer", "description": "Events that should have an env and don't. Builds, merges and pushes don't count." },

@@ -16,6 +16,29 @@ func TestRedact(t *testing.T) {
 		wantKept []string // substrings that must survive
 	}{
 		{
+			name:     "address for a Go MySQL driver",
+			in:       `goose mysql "app:hunter2@tcp(db:3306)/shop" up, app:p@ss/w0rd@unix(/run/db.sock)/shop`,
+			wantGone: []string{"hunter2", "p@ss", "w0rd"},
+			wantKept: []string{"goose mysql", "@tcp(db:3306)/shop", "up", "@unix(/run/db.sock)"},
+		},
+		{
+			name:     "password for a MySQL client",
+			in:       "mysql -h db -uapp -phunter2 shop; /usr/bin/mariadb-dump -phunter3 shop; mysqldump -P 3306 shop",
+			wantGone: []string{"hunter2", "hunter3"},
+			wantKept: []string{"-h db -uapp -p", "mariadb-dump -p", " shop", "-P 3306"},
+		},
+		{
+			name:     "-p of another program",
+			in:       "docker run -p8080:80 web; mkdir -p/var/x",
+			wantKept: []string{"-p8080:80", "-p/var/x"},
+		},
+		{
+			name:     "password for a MySQL client in the environment",
+			in:       "MYSQL_PWD=hunter2 PWD=/srv mysql shop",
+			wantGone: []string{"hunter2"},
+			wantKept: []string{"MYSQL_PWD=", "PWD=/srv", "mysql shop"},
+		},
+		{
 			name:     "aws access key",
 			in:       "deploy used AKIAIOSFODNN7EXAMPLE for s3",
 			wantGone: []string{"AKIAIOSFODNN7EXAMPLE"},
@@ -147,6 +170,8 @@ func TestRedactKeepsJSONValid(t *testing.T) {
 		`{"secret":null,"token":true}`,
 		`{"note":"set password=hunter2","image_bumps":[{"new":"sha-abc1234"}]}`,
 		`{"cmd":"deploy --token hunter2"}`,
+		`{"cmd":"goose mysql \"app:hunter2@/shop\" up && mysql -p\"hunter2\" shop"}`,
+		`{"cmd":"psql postgres://app:hunter2@/shop"}`,
 		`{"body":"{\"password\":\"hunter2\"}"}`,
 		`{"hdr":"Bearer abcdefghijkl","tokens":["a"]}`,
 	} {

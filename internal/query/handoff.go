@@ -15,17 +15,18 @@ import (
 
 // HandoffReport is the digest for `wtc handoff` (SPEC §6).
 type HandoffReport struct {
-	Since        time.Time           `json:"since"`
-	DeploysByEnv map[string]EnvStats `json:"deploys_by_env"`
-	Previews     EnvStats            `json:"previews"`                // deploys to all previews, which count nowhere else
-	Failures     []model.Event       `json:"failures,omitempty"`      // failed deploys in window
-	StillFailing []model.Event       `json:"still_failing,omitempty"` // failed before it, were tried again in it, and nothing followed
-	InfraChanges int                 `json:"infra_changes"`
-	Rollbacks    int                 `json:"rollbacks"`
-	Removals     int                 `json:"removals"`
-	Unmapped     int                 `json:"unmapped"`
-	TopActors    []ActorCount        `json:"top_actors,omitempty"`
-	NewServices  []string            `json:"new_services,omitempty"` // first ever seen inside the window
+	Since         time.Time           `json:"since"`
+	DeploysByEnv  map[string]EnvStats `json:"deploys_by_env"`
+	Previews      EnvStats            `json:"previews"`                // deploys to all previews, which count nowhere else
+	Failures      []model.Event       `json:"failures,omitempty"`      // failed deploys in window
+	StillFailing  []model.Event       `json:"still_failing,omitempty"` // failed before it, were tried again in it, and nothing followed
+	InfraChanges  int                 `json:"infra_changes"`
+	SchemaChanges int                 `json:"schema_changes"`
+	Rollbacks     int                 `json:"rollbacks"`
+	Removals      int                 `json:"removals"`
+	Unmapped      int                 `json:"unmapped"`
+	TopActors     []ActorCount        `json:"top_actors,omitempty"`
+	NewServices   []string            `json:"new_services,omitempty"` // first ever seen inside the window
 }
 
 // EnvStats counts one env's deploys.
@@ -82,6 +83,8 @@ func Handoff(ctx context.Context, st *store.Store, since time.Time, previews mod
 			r.DeploysByEnv[ev.Env] = s
 		case model.KindInfraChange:
 			r.InfraChanges++
+		case model.KindSchemaChange:
+			r.SchemaChanges++
 		case model.KindRollback:
 			r.Rollbacks++
 		case model.KindRemoval:
@@ -178,7 +181,7 @@ func (r *HandoffReport) SlackText() string {
 			fmt.Fprintf(&b, "• [%s] %s\n", ev.Env, ev.Title)
 		}
 	}
-	fmt.Fprintf(&b, "\n_infra %d · rollbacks %d · removals %d · unmapped %d_\n", r.InfraChanges, r.Rollbacks, r.Removals, r.Unmapped)
+	fmt.Fprintf(&b, "\n_infra %d · schema %d · rollbacks %d · removals %d · unmapped %d_\n", r.InfraChanges, r.SchemaChanges, r.Rollbacks, r.Removals, r.Unmapped)
 	if len(r.TopActors) > 0 {
 		var parts []string
 		for _, a := range r.TopActors {
@@ -230,8 +233,8 @@ func (r *HandoffReport) Markdown() string {
 		}
 	}
 
-	fmt.Fprintf(&b, "\n## Other changes\n\n- infra changes: %d\n- rollbacks: %d\n- removals: %d\n- unmapped events: %d\n",
-		r.InfraChanges, r.Rollbacks, r.Removals, r.Unmapped)
+	fmt.Fprintf(&b, "\n## Other changes\n\n- infra changes: %d\n- schema changes: %d\n- rollbacks: %d\n- removals: %d\n- unmapped events: %d\n",
+		r.InfraChanges, r.SchemaChanges, r.Rollbacks, r.Removals, r.Unmapped)
 
 	if len(r.TopActors) > 0 {
 		fmt.Fprintf(&b, "\n## Top actors\n\n")

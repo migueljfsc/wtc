@@ -1,0 +1,8 @@
+
+Sequelize CLI [Node: 22.24.0, CLI: 6.6.5, ORM: 6.37.8]
+
+Loaded configuration file "c.json".
+Using environment "development".
+== 20240102000001-add-orders: reverting =======
+== 20240102000001-add-orders: reverted (0.003s)
+

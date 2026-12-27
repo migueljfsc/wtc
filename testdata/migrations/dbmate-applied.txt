@@ -1,0 +1,4 @@
+Applying: 20240101000001_init.sql
+Applied: 20240101000001_init.sql in 4.457667ms
+Applying: 20240102000001_add_orders.sql
+Applied: 20240102000001_add_orders.sql in 716.667µs

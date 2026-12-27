@@ -68,7 +68,7 @@ internal/normalize/   rules engine (env/service/cluster inference), redaction, t
 internal/query/       where, diff, handoff logic
 internal/client/      thin HTTP client for all non-serve subcommands
 internal/mcpserver/   `wtc mcp`: read-only tools for AI assistants, over internal/client
-internal/wrap/        `wtc wrap` command runner + helm/terraform arg sniffers
+internal/wrap/        `wtc wrap` command runner + helm/terraform arg sniffers, migration tools
 internal/suggest/     "did you mean" for the CLI and the config
 deploy/               Dockerfile context, helm chart, docker-compose
 web/                  phase 5 embedded UI (toolchain-free, go:embed)
@@ -105,6 +105,7 @@ docs/                 SPEC.md, PLAN.md, setup/ wiring guides
 8. **The tag↔sha join** powers `wtc where`. A sha that is a part of the tag by itself is found out of the box (`commitIn`, `internal/normalize/tags.go`; dates, timestamps and run ids are no shas); `tag_patterns` go first and add other conventions. Build events should still carry produced tags in `artifacts[]` when available — patterns are the general mechanism, not an excuse to skip explicit artifact reporting.
 9. **Flux payload shape.** Treat the notification event structure (`involvedObject`, `reason`, `message`, `metadata` incl. revision key) as unverified until real fixtures are captured from the operator's cluster. Build parsers against captured fixtures, not documentation memory.
 10. **Argo notifications gate on an annotation hash, both ways.** The notifications-controller's `notified.notifications.argoproj.io` annotation (trigger+condition hash) re-fires on every observed state flip — spam, handled by `sources.argocd.suppression_window` — but also sends NOTHING for a same-revision resync whose transitions the controller never observed. wtc can legitimately miss such a resync; no poller-analog exists for Argo in v1. `status.sync.revision` is what Argo WANTS, not what runs: only `syncedRevision` (the last operation's) may say "deployed". Row keys are per sync operation (`argocd:[<cluster>/]<app>:<startedAt>`) so a failed→succeeded retry of the same revision is two truthful rows, never a stuck `failed`. A deleted app is reported once, when its deletion begins, by a notification that is otherwise about its last sync; only the finalizers tell whether its resources go, too.
+11. **Migration tools run with every deploy** and mostly have nothing to do. `internal/wrap/migrations.go` reads that from their output, which differs in every tool: some are silent then, some write to stderr, and some say that a migration was applied before they undo it. Change a pattern only with captured output in `testdata/migrations/`. What isn't recognized stays a `schema_change`.
 
 ## Definition of done, per phase (see docs/PLAN.md)
 

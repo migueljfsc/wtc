@@ -1,0 +1,5 @@
+Prisma schema loaded from prisma/schema.prisma
+Datasource "db": PostgreSQL database "push", schema "public" at "wtc-lab-migpg"
+
+🚀  Your database is now in sync with your Prisma schema. Done in 33ms
+

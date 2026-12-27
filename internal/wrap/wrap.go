@@ -5,7 +5,6 @@
 package wrap
 
 import (
-	"bufio"
 	"cmp"
 	"context"
 	"encoding/json"
@@ -32,22 +31,30 @@ const (
 	maxTitleRunes = 120
 )
 
+// outputDelay is how long to wait for the output's end after the command's. Something
+// that it left running can keep that open forever.
+var outputDelay = 10 * time.Second
+
 // Options carry operator overrides; sniffed values fill the gaps.
 type Options struct {
 	Env     string
 	Service string
 	Title   string
+	Kind    string
 }
 
 // Sniffed is what the arg sniffers infer from the wrapped command line.
 type Sniffed struct {
 	Source    string // helm | terraform | generic
-	Kind      string // deploy | removal | infra_change | manual
+	Kind      string // deploy | removal | infra_change | schema_change | manual
+	Title     string // instead of the command line
 	Service   string
 	Namespace string
 	Artifact  string
 	ImageTag  string // helm --set image.tag=... when present
 	Terraform bool   // enables -json change-summary scanning
+
+	tool *migrator // for a schema_change
 }
 
 // Sniff inspects a command line per SPEC §5. Unknown commands wrap fine —
@@ -99,6 +106,12 @@ func Sniff(args []string) Sniffed {
 		s.Source = "terraform"
 		s.Kind = "infra_change"
 		s.Terraform = true
+	default:
+		if tool, command := findMigrator(args); tool != nil {
+			s.Kind = string(model.KindSchemaChange)
+			s.Title = command
+			s.tool = tool
+		}
 	}
 	return s
 }
@@ -183,12 +196,12 @@ func Run(ctx context.Context, c *client.Client, opts Options, args []string, std
 	}
 	sniffed := Sniff(args)
 
-	title := cmp.Or(opts.Title, truncate(strings.Join(args, " "), maxTitleRunes))
+	title := cmp.Or(opts.Title, sniffed.Title, truncate(strings.Join(args, " "), maxTitleRunes))
 
 	dedupKey := "local:" + model.NewID()
 	req := generic.Request{
 		Source:    sniffed.Source,
-		Kind:      sniffed.Kind,
+		Kind:      cmp.Or(opts.Kind, sniffed.Kind),
 		Status:    string(model.StatusStarted),
 		Env:       opts.Env,
 		Service:   cmp.Or(opts.Service, sniffed.Service),
@@ -205,32 +218,37 @@ func Run(ctx context.Context, c *client.Client, opts Options, args []string, std
 
 	cmd := exec.CommandContext(ctx, args[0], args[1:]...) //nolint:gosec // wrapping arbitrary operator commands is the feature
 	cmd.Stdin = os.Stdin
-	cmd.Stderr = stderr
+	cmd.Stdout, cmd.Stderr = stdout, stderr
+	cmd.WaitDelay = outputDelay
+	// The output still goes to where it would, and is read on the way. Of a plan only the
+	// counts are kept, and of migrations the names.
 	var summary tfSummary
-	finishScan := func() {}
-	if sniffed.Terraform && hasJSONFlag(args) {
-		// Tee stdout: the operator still sees the stream; we count the
-		// change_summary. Only counts are kept, never plan bodies.
-		pr, pw := io.Pipe()
-		cmd.Stdout = io.MultiWriter(stdout, pw)
-		done := make(chan struct{})
-		go func() {
-			defer close(done)
-			scanTFStream(pr, &summary)
-		}()
-		finishScan = func() { _ = pw.Close(); <-done }
-	} else {
-		cmd.Stdout = stdout
+	var log *migrationLog
+	var readers []*lineWriter
+	reading := func(to io.Writer, line func(string)) io.Writer {
+		r := &lineWriter{line: line}
+		readers = append(readers, r)
+		return io.MultiWriter(to, r)
+	}
+	switch {
+	case sniffed.Terraform && hasJSONFlag(args):
+		cmd.Stdout = reading(stdout, summary.read)
+	case sniffed.tool != nil && sniffed.tool.readable(args):
+		log = &migrationLog{tool: sniffed.tool, args: args}
+		cmd.Stdout = reading(stdout, func(line string) { log.read(line, true) })
+		cmd.Stderr = reading(stderr, func(line string) { log.read(line, false) })
 	}
 
 	start := time.Now()
 	err := runForwardingSignals(cmd)
 	durationMS := time.Since(start).Milliseconds()
-	finishScan() // join the scanner before reading summary (no race)
+	for _, r := range readers {
+		r.flush()
+	}
 
 	exitCode := 0
 	status := model.StatusSucceeded
-	if err != nil {
+	if err != nil && !errors.Is(err, exec.ErrWaitDelay) { // that one ended well
 		status = model.StatusFailed
 		exitCode = exitCodeOf(err)
 	}
@@ -247,6 +265,19 @@ func Run(ctx context.Context, c *client.Client, opts Options, args []string, std
 	if summary.seen {
 		req.Details["tf_add"], req.Details["tf_change"], req.Details["tf_remove"] =
 			summary.Add, summary.Change, summary.Remove
+	}
+	if log != nil {
+		did := log.result(status == model.StatusSucceeded)
+		req.Title = did.title(title)
+		if did.nothing {
+			req.Kind = string(model.KindReconcile)
+		}
+		if names := did.changes(); len(names) > 0 {
+			req.Details["changes"] = names
+		}
+		if did.failed != "" {
+			req.Details["message"] = fmt.Sprintf("It failed at %s and ended with exit code %d.", did.failed, exitCode)
+		}
 	}
 	if sniffed.ImageTag != "" && sniffed.Artifact != "" {
 		req.Artifacts = []string{sniffed.Artifact + ":" + sniffed.ImageTag}
@@ -322,27 +353,18 @@ func hasJSONFlag(args []string) bool {
 	return false
 }
 
-// scanTFStream picks the change_summary line out of terraform's -json output.
-// It reads to the end whatever the lines hold: the command's own output blocks
-// as soon as nobody reads this pipe.
-func scanTFStream(r io.Reader, out *tfSummary) {
-	lines := bufio.NewReader(r)
-	for {
-		raw, err := lines.ReadBytes('\n')
-		var line struct {
-			Type    string `json:"type"`
-			Changes struct {
-				Add    int `json:"add"`
-				Change int `json:"change"`
-				Remove int `json:"remove"`
-			} `json:"changes"`
-		}
-		if json.Unmarshal(raw, &line) == nil && line.Type == "change_summary" {
-			out.Add, out.Change, out.Remove = line.Changes.Add, line.Changes.Change, line.Changes.Remove
-			out.seen = true
-		}
-		if err != nil {
-			return
-		}
+// read picks the change_summary line out of terraform's -json output.
+func (s *tfSummary) read(raw string) {
+	var line struct {
+		Type    string `json:"type"`
+		Changes struct {
+			Add    int `json:"add"`
+			Change int `json:"change"`
+			Remove int `json:"remove"`
+		} `json:"changes"`
+	}
+	if json.Unmarshal([]byte(raw), &line) == nil && line.Type == "change_summary" {
+		s.Add, s.Change, s.Remove = line.Changes.Add, line.Changes.Change, line.Changes.Remove
+		s.seen = true
 	}
 }

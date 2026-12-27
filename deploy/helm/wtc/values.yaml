@@ -19,6 +19,8 @@ storage:
   # existingSecret provides, e.g.
   #   postgres://wtc:${WTC_DB_PASSWORD}@rds:5432/wtc
   #   mysql://wtc:${WTC_DB_PASSWORD}@rds:3306/wtc?tls=true
+  # Whether the server is the right one is only checked with sslmode=verify-full
+  # (Postgres) or tls=true (MySQL). For a CA that isn't public, see `ca` below.
   # Leave it empty to supply the whole address out-of-band as the existingSecret
   # key WTC_STORAGE_DSN instead.
   externalDatabase:
@@ -55,6 +57,15 @@ persistence:
   enabled: true
   size: 1Gi
   storageClass: ""
+
+# A certificate authority that wtc should trust besides the public ones: that of
+# your database (RDS has its own), or of your own GitLab or GitHub Enterprise.
+# Name a Secret or a ConfigMap that has it, in PEM format and with one or more
+# certificates. Only this key is mounted, so the Secret may hold a private key, too.
+ca:
+  secret: ""
+  configMap: ""
+  key: ca.crt
 
 # Two ways to inject secrets — use either or both:
 #

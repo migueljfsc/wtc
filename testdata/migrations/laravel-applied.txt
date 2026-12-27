@@ -1,0 +1,10 @@
+
+   INFO  Preparing database.  
+
+  Creating migration table ....................................... 8.07ms DONE
+
+   INFO  Running migrations.  
+
+  2024_01_01_000001_init ......................................... 5.11ms DONE
+  2024_01_02_000001_add_orders ................................... 5.43ms DONE
+

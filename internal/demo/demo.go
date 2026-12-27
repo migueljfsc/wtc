@@ -186,6 +186,21 @@ func Events(now time.Time, days int, run string) ([]generic.Request, string) {
 		}),
 	)
 
+	// The migration that api's last release to prod needed.
+	if at, ok := lastProd["api"]; ok {
+		took := int64(4200)
+		reqs = append(reqs, request(run, "schema", "prod", at.Add(-3*time.Minute), generic.Request{
+			Source:     string(model.SourceGeneric),
+			Kind:       string(model.KindSchemaChange),
+			Status:     string(model.StatusSucceeded),
+			Env:        "prod",
+			Service:    "api",
+			Title:      "goose up: 00042_add_order_status.sql",
+			DurationMS: &took,
+			Details:    map[string]any{"exit_code": 0, "changes": []string{"00042_add_order_status.sql"}},
+		}))
+	}
+
 	// An alert that came and went after a worker deploy.
 	lasted := 42 * time.Minute
 	resolved := lastProd["worker"].Add(15*time.Minute + lasted)

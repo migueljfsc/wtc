@@ -1,0 +1,9 @@
+WARNING: Storing migrations in 'sql' is not recommended and default scanning of this location may be deprecated in a future release
+Flyway OSS Edition 13.15.0 by Redgate
+
+See release notes here: https://help.red-gate.com/help/flyway-cli13/help_15.aspx?topic=release-notes-and-older-versions/release-notes-for-flyway-engine
+Environment: default
+Database: jdbc:postgresql:******** (PostgreSQL 16.16)
+Successfully validated 2 migrations (execution time 00:00.022s)
+Current version of schema "public": 2
+Schema "public" is up to date. No migration necessary.

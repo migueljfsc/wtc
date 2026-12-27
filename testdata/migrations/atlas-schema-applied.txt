@@ -1,0 +1,31 @@
+Planning migration statements (2 in total):
+
+  -- create "a" table:
+    -> CREATE TABLE "a" (
+         "id" integer NOT NULL
+       );
+  -- create "b" table:
+    -> CREATE TABLE "b" (
+         "id" integer NOT NULL
+       );
+
+-------------------------------------------
+
+Applying approved migration (2 statements in total):
+
+  -- create "a" table
+    -> CREATE TABLE "a" (
+         "id" integer NOT NULL
+       );
+  -- ok (407.75µs)
+
+  -- create "b" table
+    -> CREATE TABLE "b" (
+         "id" integer NOT NULL
+       );
+  -- ok (903.041µs)
+
+  -------------------------
+  -- 1.341375ms
+  -- 1 migration
+  -- 2 sql statements

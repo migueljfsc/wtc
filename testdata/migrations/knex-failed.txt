@@ -1,0 +1,12 @@
+migration file "20240104000001_broken.js" failed
+migration failed with error: alter table nope add x int - relation "nope" does not exist
+error: alter table nope add x int - relation "nope" does not exist
+    at parseErrorMessage (/k/node_modules/pg-protocol/dist/parser.js:306:11)
+    at Parser.handlePacket (/k/node_modules/pg-protocol/dist/parser.js:143:27)
+    at Parser.parse (/k/node_modules/pg-protocol/dist/parser.js:37:38)
+    at Socket.<anonymous> (/k/node_modules/pg-protocol/dist/index.js:12:42)
+    at Socket.emit (node:events:519:28)
+    at addChunk (node:internal/streams/readable:561:12)
+    at readableAddChunkPushByteMode (node:internal/streams/readable:512:3)
+    at Readable.push (node:internal/streams/readable:392:5)
+    at TCP.onStreamRead (node:internal/stream_base_commons:189:23)

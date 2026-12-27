@@ -4,13 +4,16 @@ repos:
     rev: v6.0.0
     hooks:
       - id: trailing-whitespace
+        exclude: ^testdata/migrations/  # output as it was captured
       - id: end-of-file-fixer
+        exclude: ^testdata/migrations/  # output as it was captured
       - id: check-yaml
         args: [--allow-multiple-documents]
         exclude: ^deploy/helm/.*/templates/  # Go-templated YAML; helm lint covers these
       - id: check-added-large-files
       - id: check-merge-conflict
       - id: mixed-line-ending
+        exclude: ^testdata/migrations/  # output as it was captured
 
   - repo: https://github.com/dnephin/pre-commit-golang
     rev: v0.5.1

@@ -1,0 +1,49 @@
+Initialized native services in: /home/gradle/.gradle/native
+Initialized jansi services in: /home/gradle/.gradle/native
+The client will now receive all logging from the daemon (pid: 45). The daemon log file: /home/gradle/.gradle/daemon/8.14.9/daemon-45.out.log
+Starting 2nd build in daemon [uptime: 4.004 secs, performance: 99%, GC rate: 0.00/s, heap usage: 4% of 512 MiB, non-heap usage: 14% of 384 MiB]
+Using 12 worker leases.
+Not watching /tmp/s since the file system is not supported
+Watching the file system is configured to be enabled if available
+File system watching is active
+Starting Build
+Settings evaluated using settings file '/tmp/s/settings.gradle'.
+Projects loaded. Root project using build file '/tmp/s/build.gradle'.
+Included projects: [root project 'shop']
+
+> Configure project :
+Evaluating root project 'shop' using build file '/tmp/s/build.gradle'.
+Resolved plugin [id: 'org.flywaydb.flyway', version: '11.8.0']
+All projects evaluated.
+Task name matched 'flywayMigrate'
+Selected primary task 'flywayMigrate' from project :
+Tasks to be executed: [task ':flywayMigrate']
+Tasks that were excluded: []
+Resolve mutations for :flywayMigrate (Thread[#141,Execution worker,5,main]) started.
+:flywayMigrate (Thread[#143,Execution worker Thread 3,5,main]) started.
+
+> Task :flywayMigrate
+Caching disabled for task ':flywayMigrate' because:
+  Build cache is disabled
+Task ':flywayMigrate' is not up-to-date because:
+  Task has not declared any outputs despite executing actions.
+Database: jdbc:postgresql://wtc-lab-migpg/gradle (PostgreSQL 16.16)
+Schema history table "public"."flyway_schema_history" does not exist yet
+Successfully validated 2 migrations (execution time 00:00.006s)
+Creating Schema History table "public"."flyway_schema_history" ...
+Current version of schema "public": << Empty Schema >>
+Migrating schema "public" to version "1 - init"
+Migrating schema "public" to version "2 - add orders"
+Successfully applied 2 migrations to schema "public", now at version v2 (execution time 00:00.002s)
+
+[Incubating] Problems report is available at: file:///tmp/s/build/reports/problems/problems-report.html
+
+Deprecated Gradle features were used in this build, making it incompatible with Gradle 9.0.
+
+You can use '--warning-mode all' to show the individual deprecation warnings and determine if they come from your own scripts or plugins.
+
+For more on this, please refer to https://docs.gradle.org/8.14.9/userguide/command_line_interface.html#sec:command_line_warnings in the Gradle documentation.
+
+BUILD SUCCESSFUL in 571ms
+1 actionable task: 1 executed
+Some of the file system contents retained in the virtual file system are on file systems that Gradle doesn't support watching. The relevant state was discarded to ensure changes to these locations are properly detected. You can override this by explicitly enabling file system watching.

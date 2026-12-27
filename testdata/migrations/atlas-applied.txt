@@ -1,0 +1,14 @@
+Migrating to version 20240102000001 (2 migrations in total):
+
+  -- migrating version 20240101000001
+    -> create table a(id int);
+  -- ok (847.667µs)
+
+  -- migrating version 20240102000001
+    -> create table b(id int);
+  -- ok (411.334µs)
+
+  -------------------------
+  -- 17.934958ms
+  -- 2 migrations
+  -- 2 sql statements

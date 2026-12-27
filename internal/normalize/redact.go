@@ -27,9 +27,17 @@ var tokenPatterns = []*regexp.Regexp{
 // urlUserinfo matches the credentials in scheme://user:password@host.
 var urlUserinfo = regexp.MustCompile(`(://)[^\s/@"'\\:]*:[^\s/@"'\\]+(@)`)
 
+var (
+	// goDSN matches the password in user:password@tcp(host)/db, the address that Go
+	// programs take for MySQL. Up to the last @, since the password can have one.
+	goDSN = regexp.MustCompile(`([^\s"'\\:]:)[^\s"'\\]+(@(?:(?:tcp|unix)\w*\(|/))`)
+	// mysqlFlag matches the password in mysql -psecret.
+	mysqlFlag = regexp.MustCompile(`(\b(?:mysql|mariadb)[\w-]*(?:\s+[^\s;|&]+)*?\s-p\\?["']?)[^\s"'\\]+`)
+)
+
 // secretKey is a key name that ends in a secret word: password, DB_PASSWORD,
 // clientSecret, aws_secret_access_key.
-const secretKey = `[\w.-]*(?:password|passwd|secret|token|api[_-]?key|access[_-]?key|private[_-]?key)`
+const secretKey = `[\w.-]*(?:password|passwd|mysql_pwd|secret|token|api[_-]?key|access[_-]?key|private[_-]?key)`
 
 var (
 	// kvPattern matches key=value and key: value, quoted or not, including JSON
@@ -51,6 +59,7 @@ func Redact(s string) string {
 		m := kvPattern.FindStringSubmatch(match)
 		return m[1] + m[2] + redactValue(m[2], m[3])
 	})
+	s = mysqlFlag.ReplaceAllString(s, "${1}"+redacted)
 	return flagPattern.ReplaceAllString(s, "${1}"+redacted)
 }
 
@@ -60,7 +69,8 @@ func redactTokens(s string) string {
 	for _, p := range tokenPatterns {
 		s = p.ReplaceAllString(s, redacted)
 	}
-	return urlUserinfo.ReplaceAllString(s, "${1}"+redacted+"${2}")
+	s = urlUserinfo.ReplaceAllString(s, "${1}"+redacted+"${2}")
+	return goDSN.ReplaceAllString(s, "${1}"+redacted+"${2}")
 }
 
 // redactValue replaces a value but keeps the quotes around it.

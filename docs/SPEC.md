@@ -12,7 +12,7 @@ CREATE TABLE events (
   ts          TEXT NOT NULL,               -- RFC3339 UTC, source event time
   ingested_at TEXT NOT NULL,               -- RFC3339 UTC
   source      TEXT NOT NULL,               -- github | flux | argocd | helm | terraform | manual | generic | alertmanager
-  kind        TEXT NOT NULL,               -- build | merge | push | deploy | config_change | infra_change | rollback | removal | alert | manual
+  kind        TEXT NOT NULL,               -- build | merge | push | deploy | config_change | infra_change | schema_change | rollback | removal | reconcile | alert | manual
   status      TEXT NOT NULL DEFAULT 'unknown', -- started | succeeded | failed | degraded | unknown
   env         TEXT NOT NULL DEFAULT '',    -- prod | staging | dev | pr-123 | '' (unmapped)
   cluster     TEXT NOT NULL DEFAULT '',
@@ -42,7 +42,7 @@ CREATE INDEX idx_events_places_ts  ON events(ts, kind) WHERE places IS NOT NULL;
 
 Full-text search: FTS5 external-content table over `(title, service, actor, artifact)` maintained by triggers, plus a substring match on the facet columns `ref/env/cluster/repo/owner` and on `places` (so a query also matches a sha, environment, cluster, repo or owning team); backs `wtc log -q <text>`.
 
-Upsert rule: `INSERT ... ON CONFLICT(dedup_key) DO UPDATE` — only when the incoming status **strictly outranks** the stored one (`unknown < started < succeeded|failed < degraded`; equal rank never overwrites, so a stale terminal replay cannot flip `succeeded↔failed` or move `ts` backward). `degraded` (argocd on-health-degraded) outranks the terminal pair by design: a health regression is observed AFTER the sync operation's row already completed and must win the upsert; a fix arrives as a new revision (or a retry — a new operation, hence a new row), so recovery stays visible. On update: `status`, `ts`, `title` always; `duration_ms`, `payload`, `url`, and identity fields (`env`, `cluster`, `namespace`, `service`, `repo`, `actor`, `ref`, `artifact`) follow **non-empty-wins merge** — a later event enriches the row but never blanks what an earlier event recorded. `kind` and `source` are set by the first event and never updated by an upsert (what a Flux Kustomization changed can arrive after its outcome, or make a `deploy` a `reconcile`; that is an amendment of the row). One exception at equal rank: a repeat with the same status fills in the empty fields, and if it knows more about the changed files than the row (webhook first, then the poller with the PR's files), its labels win over those made from the repo alone. Rules that change later label the row again (§3).
+Upsert rule: `INSERT ... ON CONFLICT(dedup_key) DO UPDATE` — only when the incoming status **strictly outranks** the stored one (`unknown < started < succeeded|failed < degraded`; equal rank never overwrites, so a stale terminal replay cannot flip `succeeded↔failed` or move `ts` backward). `degraded` (argocd on-health-degraded) outranks the terminal pair by design: a health regression is observed AFTER the sync operation's row already completed and must win the upsert; a fix arrives as a new revision (or a retry — a new operation, hence a new row), so recovery stays visible. On update: `status`, `ts`, `title` always; `duration_ms`, `payload`, `url`, and identity fields (`env`, `cluster`, `namespace`, `service`, `repo`, `actor`, `ref`, `artifact`) follow **non-empty-wins merge** — a later event enriches the row but never blanks what an earlier event recorded. `kind` and `source` are set by the first event. The one update that an upsert makes is to `reconcile`, for a run that turned out to have nothing to do (what a Flux Kustomization changed can arrive after its outcome, or make a `deploy` a `reconcile`; that is an amendment of the row). One exception at equal rank: a repeat with the same status fills in the empty fields, and if it knows more about the changed files than the row (webhook first, then the poller with the PR's files), its labels win over those made from the repo alone. Rules that change later label the row again (§3).
 
 ### kind semantics
 
@@ -54,9 +54,10 @@ Upsert rule: `INSERT ... ON CONFLICT(dedup_key) DO UPDATE` — only when the inc
 | deploy | change applied to a runtime env | Flux reconcile that changed something; `wtc wrap -- helm ...` |
 | config_change | non-image config edit reaching an env | manifests-repo changes not matching a tag bump |
 | infra_change | cloud/infra mutation | `wtc wrap -- terraform apply`; Crossplane-related manifests |
+| schema_change | migrations of a database | `wtc wrap -- flyway migrate` and the other tools in docs/setup/schema-changes.md |
 | rollback | explicit revert | detected revert PRs (phase ≥4) or manual |
 | removal | what a deploy brought was taken away; `ref`/`artifact` say what ran until then | Flux uninstall or deleted Kustomization; Argo CD app deleted with its resources; `wtc wrap -- helm uninstall ...` |
-| reconcile | a GitOps engine applied a commit that changed nothing there, or only objects that report themselves, or that fails for the same reason as the commit before (`failed`). Left out of every list and count unless asked for by kind; kept for 30 days | Flux reconcile without changes |
+| reconcile | a GitOps engine applied a commit that changed nothing there, or only objects that report themselves, or that fails for the same reason as the commit before (`failed`); or a migration tool had nothing to do. Left out of every list and count unless asked for by kind; kept for 30 days | Flux reconcile without changes; `wtc wrap` of a migration tool |
 | alert | monitoring signal (correlation only) | Alertmanager webhook |
 | manual | anything a human records, and what was changed outside of git | `wtc record`; Flux drift detection |
 
@@ -282,6 +283,8 @@ Client resolution: `--server`/`WTC_SERVER` + `WTC_API_TOKEN`; default `http://lo
    - `helm upgrade|install <release> <chart>` → kind=deploy, service=release, namespace from `-n`, artifact=chart, plus `--set image.tag=...` if present.
    - `helm uninstall <release>` → kind=removal, service=release, namespace from `-n`. Two releases at once name no service, and a dry run is no removal.
    - `terraform apply|destroy` → kind=infra_change; if stdout is the `-json` stream, count add/change/destroy into the title; **never** store plan/resource bodies.
+   - Migration tools (`flyway migrate`, `goose up`, …), also behind `npx`, `docker run` and the like → kind=schema_change. The title is the command without its arguments, plus the migrations that the tool's output names; they are in `changes` of the payload, too, at most 100. If the output says there was nothing to do, the row ends as a `reconcile`. A failed run names the migration that failed, never those before it, which may have been undone. Output that wtc doesn't know leaves a schema_change without names.
+   - `--kind` and `--title` override all of it.
 3. If the server is unreachable: print a warning, still run the command, exit with the command's code. wtc must never block operations.
 
 ## 6. Query semantics
@@ -313,7 +316,7 @@ Per service whose version differs: the merges in its repo after the commit runni
 Computed per request, never stored as events. Four checks over the last 30 days: image bumps merged for an env with no deploy after them, builds/deploys/infra changes still `started`, the newest version of an env that the next env never had, and sources silent for 1.5× their longest silence (pollers: failing for 3 rounds). Late = over twice the p90 of the last 20 cases; fixed limits below 5 cases ([details](setup/overdue.md)).
 
 ### `wtc handoff --since 7d`
-Digest: deploys per env (count, failures list), infra_changes, rollbacks, removals, unmapped-event count (as in `wtc doctor`), top actors, first-seen services, alerts. Markdown to stdout (pipeable to Slack later).
+Digest: deploys per env (count, failures list), infra_changes, schema_changes, rollbacks, removals, unmapped-event count (as in `wtc doctor`), top actors, first-seen services, alerts. Markdown to stdout (pipeable to Slack later).
 
 ### `wtc doctor`
 Per source: last event age and 24h counts, including sources that are set up and have sent nothing yet; pollers that fail, since when and why; deliveries refused or incomplete in the last day (wrong key or token, source not configured, unreadable body, outdated Argo CD template) with the latest reason, kept in memory; Flux objects that a Kustomization changed over an hour ago and that never reported (`unheard`: the Alert leaves out their namespace, unless `scope` does); services that Flux deploys in several namespaces to one env (`conflicts`); services whose repo has another name for them (`aliases`: the commits of the current deploys, of manifests and image, lead to a repo that nothing else is deployed from, and whose latest builds and merges the current rules all give one other name; not if that name is deployed too, if another repo builds the service, or if the deployed name only adds the env), with the rule that joins them; unmapped (`env=""`) counts with 3 sample titles (builds, merges and pushes normally have no env and don't count), events dated more than 10 minutes in the future with the sources that sent them, db size, retention stats. Exit non-zero if any source silent > threshold.

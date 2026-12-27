@@ -1,0 +1,2 @@
+Rolling back: 20240103000001_items.sql
+Rolled back: 20240103000001_items.sql in 2.008875ms

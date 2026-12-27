@@ -116,9 +116,11 @@ const mergedColumns = `id, ts, ingested_at, source, kind, status, env, cluster, 
 // rank never regresses status or moves ts backward. Identity fields, payload,
 // url, and duration_ms follow non-empty-wins merge semantics: a later event
 // enriches the row but can never blank out what an earlier event recorded.
-// kind and source are identity — the first event wins, never updated.
+// source is identity, and so is kind: the first event wins. But what changed nothing in
+// the end becomes a reconcile.
 func (d dialect) upsertSQL() string {
 	set := replace("ts", "title")
+	set = append(set, assignment{"kind", "(CASE WHEN excluded.kind = '" + string(model.KindReconcile) + "' THEN excluded.kind ELSE events.kind END)"})
 	for _, c := range []string{"duration_ms", "payload", "places"} {
 		set = append(set, assignment{c, "coalesce(excluded." + c + ", events." + c + ")"})
 	}
@@ -341,11 +343,15 @@ func (s *Store) announce(source model.Source, r writeResp) {
 	}
 	// New rows and status changes only: poller sweeps and redeliveries that
 	// change nothing must neither flood live views nor notify again.
-	if r.deduped && !r.transitioned || r.merged.Kind == model.KindReconcile {
+	if r.deduped && !r.transitioned {
 		return
 	}
-	s.broadcast.publish(r.merged)
-	if s.notifyFn != nil {
+	reconcile := r.merged.Kind == model.KindReconcile
+	if reconcile && !r.transitioned {
+		return
+	}
+	s.broadcast.publish(r.merged) // of a reconcile, too: it may have been something else until now
+	if !reconcile && s.notifyFn != nil {
 		s.notifyFn(r.merged, r.transitioned)
 	}
 }

@@ -103,6 +103,11 @@ func TestOverdueMergedNeverDeployed(t *testing.T) {
 		h.deploy("api", "prod", sha7("ccc", 5), 1)
 		expect(t, h.overdue(), "not_deployed api")
 	})
+	t.Run("a migration with nothing to do is no answer", func(t *testing.T) {
+		h := setup(t, 2)
+		h.put("goose up: nothing to do", 1.9, model.KindReconcile, func(e *model.Event) { e.Service, e.Env = "api", "prod" })
+		expect(t, h.overdue(), "not_deployed api")
+	})
 	t.Run("was there before the merge", func(t *testing.T) {
 		h := setup(t, 2)
 		h.deploy("api", "prod", "ddd1111", 3)
@@ -170,8 +175,13 @@ func TestOverdueNeverFinished(t *testing.T) {
 	build(h, "Tests #4 started (main)", "ddd1111", 5, started)
 	build(h, "Tests #5 success (main)", "ddd2222", 4)
 	h.put("terraform apply", 6, model.KindInfraChange, started)
+	h.put("goose up", 7, model.KindSchemaChange, started)
 	items := h.overdue()
-	expect(t, items, "not_finished acme/api", "not_finished acme/api", "not_finished api")
+	expect(t, items, "not_finished acme/api", "not_finished acme/api", "not_finished acme/api", "not_finished api")
+	if items[0].What != "goose up" {
+		t.Errorf("%+v", items[0])
+	}
+	items = items[1:]
 	if i := items[2]; i.What != "deploy to staging" || i.Detail != "started 3 h ago; usually takes up to 20 min" {
 		t.Errorf("%q: %q", i.What, i.Detail)
 	}

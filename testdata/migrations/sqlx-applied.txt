@@ -1,0 +1,2 @@
+Applied 20240101000001/migrate init (437.125µs)
+Applied 20240102000001/migrate add orders (483.791µs)

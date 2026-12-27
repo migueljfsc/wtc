@@ -1,0 +1,5 @@
+query: SELECT version()
+query: SELECT * FROM current_schema()
+query: SELECT * FROM "information_schema"."tables" WHERE "table_schema" = $1 AND "table_name" = $2 -- PARAMETERS: ["public","migrations"]
+query: SELECT * FROM "migrations" "migrations" ORDER BY "id" DESC
+No migrations are pending

@@ -1,0 +1,14 @@
+Migrating down from version 20240102000001 to 20240101000001 (1 migration in total):
+
+  -- checks before reverting version 20240102000001
+    -> SELECT NOT EXISTS (SELECT 1 FROM "public"."b") AS "is_empty"
+  -- ok (132µs)
+
+  -- reverting version 20240102000001
+    -> DROP TABLE "public"."b"
+  -- ok (580.792µs)
+
+  -------------------------
+  -- 1.203625ms
+  -- 1 migration
+  -- 1 sql statement

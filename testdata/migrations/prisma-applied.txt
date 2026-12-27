@@ -1,0 +1,17 @@
+Prisma schema loaded from prisma/schema.prisma
+Datasource "db": PostgreSQL database "prisma", schema "public" at "wtc-lab-migpg"
+
+2 migrations found in prisma/migrations
+
+Applying migration `20240101000001_init`
+Applying migration `20240102000001_add_orders`
+
+The following migration(s) have been applied:
+
+migrations/
+  └─ 20240101000001_init/
+    └─ migration.sql
+  └─ 20240102000001_add_orders/
+    └─ migration.sql
+      
+All migrations have been successfully applied.

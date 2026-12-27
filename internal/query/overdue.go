@@ -430,8 +430,8 @@ func (o *overdue) arrival(p place, m model.Event) (time.Time, bool) {
 	return time.Time{}, false
 }
 
-// notFinished finds builds, deploys and infrastructure runs that never said how they
-// ended.
+// notFinished finds builds, deploys, infrastructure runs and migrations that never said
+// how they ended.
 func (o *overdue) notFinished() []OverdueItem {
 	type run struct {
 		kind                        model.Kind
@@ -441,7 +441,7 @@ func (o *overdue) notFinished() []OverdueItem {
 	open, took := map[run]model.Event{}, map[run][]time.Duration{}
 	for _, e := range o.events {
 		switch e.Kind {
-		case model.KindBuild, model.KindDeploy, model.KindInfraChange:
+		case model.KindBuild, model.KindDeploy, model.KindInfraChange, model.KindSchemaChange:
 		default:
 			continue
 		}

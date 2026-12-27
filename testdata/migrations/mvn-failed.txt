@@ -1,0 +1,36 @@
+[INFO] Scanning for projects...
+[INFO] Loaded 25085 auto-discovered prefixes for remote repository central (prefixes-central.txt)
+[INFO] 
+[INFO] -----------------------------< shop:shop >------------------------------
+[INFO] Building shop 1
+[INFO]   from pom.xml
+[INFO] --------------------------------[ jar ]---------------------------------
+[INFO] 
+[INFO] --- flyway:11.8.0:migrate (default-cli) @ shop ---
+[INFO] Database: jdbc:postgresql://wtc-lab-migpg/mvn (PostgreSQL 16.16)
+[INFO] Successfully validated 4 migrations (execution time 00:00.017s)
+[INFO] Current version of schema "public": 2
+[INFO] Migrating schema "public" to version "3 - add items"
+[INFO] Migrating schema "public" to version "4 - broken"
+[ERROR] Migration of schema "public" to version "4 - broken" failed! Changes successfully rolled back.
+[INFO] ------------------------------------------------------------------------
+[ERROR] BUILD FAILURE
+[INFO] ------------------------------------------------------------------------
+[INFO] Total time:  1.072 s
+[INFO] Finished at: 2026-12-27T15:20:44Z
+[INFO] ------------------------------------------------------------------------
+[ERROR] Failed to execute goal org.flywaydb:flyway-maven-plugin:11.8.0:migrate (default-cli) on project shop: org.flywaydb.core.internal.exception.FlywayMigrateException: Script V4__broken.sql failed
+[ERROR] ----------------------------
+[ERROR] SQL State  : 42P01
+[ERROR] Error Code : 0
+[ERROR] Message    : ERROR: relation "nope" does not exist
+[ERROR] Location   : /tmp/s/m/V4__broken.sql (/tmp/s/m/V4__broken.sql)
+[ERROR] Line       : 1
+[ERROR] Statement  : Run Flyway with -X option to see the actual statement causing the problem
+[ERROR] -> [Help 1]
+[ERROR] 
+[ERROR] To see the full stack trace of the errors, re-run Maven with the -e switch.
+[ERROR] Re-run Maven using the -X switch to enable full debug logging.
+[ERROR] 
+[ERROR] For more information about the errors and possible solutions, please read the following articles:
+[ERROR] [Help 1] http://cwiki.apache.org/confluence/display/MAVEN/MojoExecutionException

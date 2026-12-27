@@ -1,0 +1,12 @@
+query: SELECT version()
+query: SELECT * FROM current_schema()
+query: SELECT * FROM "information_schema"."tables" WHERE "table_schema" = $1 AND "table_name" = $2 -- PARAMETERS: ["public","migrations"]
+query: SELECT * FROM "migrations" "migrations" ORDER BY "id" DESC
+2 migrations are already loaded in the database.
+AddOrders1704153600001 is the last executed migration. It was executed on Tue Jan 02 2024 00:00:00 GMT+0000 (Coordinated Universal Time).
+Now reverting it...
+query: START TRANSACTION
+query: drop table b
+query: DELETE FROM "migrations" WHERE "timestamp" = $1 AND "name" = $2 -- PARAMETERS: [1704153600001,"AddOrders1704153600001"]
+Migration AddOrders1704153600001 has been reverted successfully.
+query: COMMIT

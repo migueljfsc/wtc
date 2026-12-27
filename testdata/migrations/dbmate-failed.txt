@@ -1,0 +1,4 @@
+Applying: 20240103000001_items.sql
+Applied: 20240103000001_items.sql in 1.326834ms
+Applying: 20240104000001_broken.sql
+Error: pq: relation "nope" does not exist (42P01)

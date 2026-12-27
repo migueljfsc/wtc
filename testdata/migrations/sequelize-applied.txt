@@ -1,0 +1,11 @@
+
+Sequelize CLI [Node: 22.24.0, CLI: 6.6.5, ORM: 6.37.8]
+
+Loaded configuration file "c.json".
+Using environment "development".
+== 20240101000001-init: migrating =======
+== 20240101000001-init: migrated (0.009s)
+
+== 20240102000001-add-orders: migrating =======
+== 20240102000001-add-orders: migrated (0.005s)
+

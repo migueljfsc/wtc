@@ -50,12 +50,32 @@ GRANT ALL ON wtc.* TO 'wtc'@'%';
   `wtc:${WTC_DB_PASSWORD}@tcp(host:3306)/wtc?tls=true`.
 - **Encryption:** by default wtc encrypts the connection if the server can, but doesn't
   check who answers. `tls=true` insists on it and checks the certificate against the
-  usual public CAs. For a CA of your own, or that of RDS, set `SSL_CERT_DIR` to a
-  directory that has it. `tls=false` turns encryption off.
+  usual public CAs. RDS and private servers have another CA, see below. `tls=false`
+  turns encryption off.
 - **Memory:** `innodb_buffer_pool_size` should be about as large as the ledger, which
   `wtc doctor` shows. With the default of 128 MB and a ledger of 200 MB, reports take
   several times as long.
 - The character set of the database doesn't matter. wtc sets its own for its tables.
+
+### The CA of the database
+
+`sslmode=verify-full` (Postgres) and `tls=true` (MySQL, MariaDB) only work if wtc trusts the
+CA that signed the server's certificate. In the Helm chart, name a Secret or ConfigMap that
+has it:
+
+```bash
+curl -O https://truststore.pki.rds.amazonaws.com/global/global-bundle.pem   # for RDS
+kubectl create configmap rds-ca --from-file=ca.crt=global-bundle.pem
+```
+
+```yaml
+ca:
+  configMap: rds-ca      # or secret: <name>, such as one of cert-manager
+```
+
+wtc still trusts the public CAs, too. The setting is for all connections, so it also
+helps with a GitLab or GitHub Enterprise that has a private CA. Without the chart, set
+`SSL_CERT_DIR` to a directory that has the file.
 
 ## Helm
 

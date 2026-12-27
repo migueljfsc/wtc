@@ -546,6 +546,48 @@ func TestInterruptedMigration(t *testing.T) {
 // TestNotifyFuncTransitions exercises the notify hook contract: fire on new rows
 // and status-changing upserts with the post-merge row; stay silent on
 // rank-suppressed redeliveries.
+// A migration that is under way is in the list, and one that had nothing to do isn't.
+func TestTurnsOutToBeNothing(t *testing.T) {
+	s := openTestStore(t)
+	notified := 0
+	s.SetNotifyFunc(func(model.Event, bool) { notified++ })
+	sub := s.Subscribe()
+	defer s.Unsubscribe(sub)
+
+	at := time.Now().UTC()
+	run := func(kind model.Kind, status model.Status) model.Event {
+		t.Helper()
+		if _, _, err := s.Ingest(t.Context(), testEvent("local:1", at, func(e *model.Event) { e.Kind, e.Status = kind, status })); err != nil {
+			t.Fatal(err)
+		}
+		events, _, err := s.ListEvents(t.Context(), Filter{Kinds: []string{"schema_change", "reconcile"}})
+		if err != nil || len(events) != 1 {
+			t.Fatalf("%d events (%v)", len(events), err)
+		}
+		return events[0]
+	}
+	run(model.KindSchemaChange, model.StatusStarted)
+	if e := run(model.KindReconcile, model.StatusSucceeded); e.Kind != model.KindReconcile || e.Status != model.StatusSucceeded {
+		t.Errorf("ended as %s %s", e.Kind, e.Status)
+	}
+	if e := run(model.KindSchemaChange, model.StatusSucceeded); e.Kind != model.KindReconcile {
+		t.Errorf("a repeated delivery makes it a %s", e.Kind)
+	}
+	for _, want := range []model.Kind{model.KindSchemaChange, model.KindReconcile} {
+		select {
+		case e := <-sub:
+			if e.Kind != want {
+				t.Errorf("live views hear about a %s, want %s", e.Kind, want)
+			}
+		default:
+			t.Errorf("live views don't hear that it is a %s", want)
+		}
+	}
+	if notified != 1 {
+		t.Errorf("%d notifications, want that of the start alone", notified)
+	}
+}
+
 func TestNotifyFuncTransitions(t *testing.T) {
 	s := openTestStore(t)
 	ctx := context.Background()

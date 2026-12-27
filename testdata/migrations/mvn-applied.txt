@@ -1,0 +1,23 @@
+[INFO] Scanning for projects...
+[INFO] Loaded 25085 auto-discovered prefixes for remote repository central (prefixes-central.txt)
+[INFO] 
+[INFO] -----------------------------< shop:shop >------------------------------
+[INFO] Building shop 1
+[INFO]   from pom.xml
+[INFO] --------------------------------[ jar ]---------------------------------
+[INFO] 
+[INFO] --- flyway:11.8.0:migrate (default-cli) @ shop ---
+[INFO] Database: jdbc:postgresql://wtc-lab-migpg/mvn (PostgreSQL 16.16)
+[INFO] Schema history table "public"."flyway_schema_history" does not exist yet
+[INFO] Successfully validated 2 migrations (execution time 00:00.033s)
+[INFO] Creating Schema History table "public"."flyway_schema_history" ...
+[INFO] Current version of schema "public": << Empty Schema >>
+[INFO] Migrating schema "public" to version "1 - init"
+[INFO] Migrating schema "public" to version "2 - add orders"
+[INFO] Successfully applied 2 migrations to schema "public", now at version v2 (execution time 00:00.010s)
+[INFO] ------------------------------------------------------------------------
+[INFO] BUILD SUCCESS
+[INFO] ------------------------------------------------------------------------
+[INFO] Total time:  1.411 s
+[INFO] Finished at: 2026-12-27T15:20:38Z
+[INFO] ------------------------------------------------------------------------

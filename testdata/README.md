@@ -109,8 +109,16 @@ headers (`raw/` is gitignored). Fixtures here are curated copies:
   `workflow_run`/`pull_request` objects are field-identical to the poller's
   REST structs, so the envelope parsers reuse them. `X-Hub-Signature` is
   derived from the secret (safe to keep), never a raw token.
+- `migrations/` — what migration tools wrote (stdout, then stderr), December 2026, run in
+  containers against Postgres 16 or SQLite: Flyway 13, its Maven and Gradle plugins 11.8,
+  Liquibase 4.33, golang-migrate, goose, dbmate, Atlas, Alembic, Django, Prisma 6, Knex,
+  Sequelize, TypeORM, Rails, Laravel, sqlx and Entity Framework 9. `-applied` ran two
+  migrations, `-nothing` is the same run again, `-failed` has a good and a broken one, and
+  `-down` goes back. An empty file is a tool that says nothing when there is nothing to do.
 
 ## Gaps (deliberate)
+
+- **`flyway undo`** needs a paid edition. wtc records it without knowing what ran.
 
 - **ArgoCD `triggeredBy`** — `null` in every captured fixture. Every sync in
   this batch was triggered by patching `Application.operation` directly via
@@ -121,4 +129,5 @@ headers (`raw/` is gitignored). Fixtures here are curated copies:
 
 Golden tests live next to their normalizers
 (`internal/ingest/github/normalize_test.go`, `internal/ingest/flux/flux_test.go`,
-`internal/ingest/argocd/argocd_test.go`).
+`internal/ingest/argocd/argocd_test.go`,
+`internal/wrap/migrations_test.go`).

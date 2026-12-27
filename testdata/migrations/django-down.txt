@@ -1,0 +1,5 @@
+Operations to perform:
+  Unapply all migrations: orders
+Running migrations:
+  Rendering model states... DONE
+  Unapplying orders.0001_items... OK

@@ -1,0 +1,2 @@
+Applied 20240103000001/migrate items (1.297791ms)
+error: while executing migration 20240104000001: error returned from database: (code: 1) no such table: nope
