@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { boardTitle, cells, changeRef, classify, findChange, matchesScope, type Change } from "./board.ts";
+import { boardTitle, cells, changeRef, classify, findChange, matchesScope, type Change, type Stage } from "./board.ts";
 
 const COLS = ["dev", "staging", "prod"];
 const at = (h: number) => new Date(Date.UTC(2026, 11, 20, h)).toISOString();
@@ -96,6 +96,28 @@ test("the change deployed to prod last is the one running, even after a rollback
   const back = change("back", 1, {}, { envs: ["prod"], stages: [{ env: "prod", status: "succeeded", ts: at(20) }] });
   const live = classify([newer, back], COLS, "prod").filter((r) => r.running).map((r) => r.change.sha);
   assert.deepEqual(live, ["back"]);
+});
+
+test("a change that was rolled back waits again", () => {
+  const undone = (over: Partial<Stage>) => ({ status: "succeeded", ts: at(10), rolled_back: at(15), ...over });
+  const back = change("back", 1, { staging: "succeeded", prod: "succeeded" });
+  const bad = change("bad", 5, {}, {
+    envs: ["staging"], stages: [{ env: "staging", status: "succeeded", ts: at(6) }, undone({ env: "prod" })],
+  });
+  const row = (c: Change, ...others: Change[]) => classify([c, ...others], COLS, "prod")[0];
+  assert.equal(row(bad, back).group, "waiting");
+  assert.equal(row(back, bad).running, true);
+  assert.deepEqual(cells(row(bad, back), COLS).map((c) => c.label), ["Built", "Not seen", "Deployed", "Rolled back"]);
+  // A hotfix has nowhere else to wait.
+  const hotfix = change("hotfix", 5, {}, { envs: [], stages: [undone({ env: "prod" })] });
+  assert.equal(row(hotfix, back).group, "waiting");
+  // The next change has it as well.
+  assert.equal(row(bad, change("next", 20, { prod: "succeeded" })).group, "replaced");
+  // On the way there, it isn't about to go on.
+  const early = change("early", 5, {}, {
+    envs: ["dev"], stages: [{ env: "dev", status: "succeeded", ts: at(6) }, undone({ env: "staging" })],
+  });
+  assert.deepEqual(cells(row(early), COLS).map((c) => c.label), ["Built", "Deployed", "Rolled back", ""]);
 });
 
 test("without a target every change is in one list", () => {

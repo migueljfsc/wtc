@@ -4,7 +4,7 @@ import type { components } from "@/api/schema";
 import { Hint } from "@/components/Hint";
 import { dateTime, duration } from "@/lib/format";
 import { position, ticks } from "@/lib/timeAxis";
-import { spread, whatHappened, type AlertSpan, type Deploy, type ServiceRow } from "@/lib/timeline";
+import { deployCount, spread, whatHappened, type AlertSpan, type Deploy, type ServiceRow } from "@/lib/timeline";
 import { useHeat } from "@/lib/useHeat";
 import { useWidth } from "@/lib/useWidth";
 import { versionLabel, type Cell } from "@/lib/versions";
@@ -343,7 +343,7 @@ function Line({ row, width, plain = false, from, to, titleOf, ranks, matches, ho
             x={(g[0].x + g[g.length - 1].x) / 2}
             text={
               g.length > 1
-                ? `${g.length} deploys${g.some((m) => m.d.failed) ? `, ${g.filter((m) => m.d.failed).length} failed` : ""}. Select to zoom in.`
+                ? `${deployCount(g.map((m) => m.d))}. Select to zoom in.`
                 : `${titleOf(e)} (${versionLabel(e)}). ${whatHappened(e)}${clusters} ${dateTime(e.ts)}${e.actor ? ` by ${e.actor}` : ""}`
             }
             events={events}

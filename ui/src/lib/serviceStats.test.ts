@@ -9,7 +9,7 @@ const change = (sha: string, built: number | null, prod: number | null, over: Pa
   sha, title: sha, services: ["api"], owners: [], repos: [], actors: ["alice"], clusters: [],
   envs: prod == null ? [] : ["prod"], first_ts: at(built ?? 0), last_ts: at(prod ?? built ?? 0),
   build: built == null ? undefined : { status: "succeeded", ts: at(built) },
-  stages: prod == null ? [] : [{ env: "prod", status: "succeeded", ts: at(prod) }], ...over,
+  stages: prod == null ? [] : [{ env: "prod", status: "succeeded", ts: at(prod), arrived: at(prod) }], ...over,
 });
 
 test("a delivery is the time from build to the target env, oldest first", () => {
@@ -23,6 +23,13 @@ test("changes with no build, no target deploy or a failed one don't count", () =
   const rebuilt = change("r", 9, 2);
   assert.deepEqual(deliveries([change("x", null, 5), change("y", 1, null), failed, rebuilt], "prod"), []);
   assert.deepEqual(deliveries([change("a", 0, 5)], undefined), []);
+});
+
+test("going back to a change doesn't deliver it again", () => {
+  const stage = { env: "prod", status: "succeeded", ts: at(99) };
+  const again = change("a", 0, 99, { stages: [{ ...stage, arrived: at(5) }] });
+  const only = change("b", 0, 99, { stages: [stage] });
+  assert.deepEqual(deliveries([again, only], "prod").map((d) => [d.change.sha, d.ms / HOUR]), [["a", 5]]);
 });
 
 test("median", () => {

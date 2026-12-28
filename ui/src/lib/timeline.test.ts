@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
-  alertSpan, chooseEnv, daySummary, investigateRange, matcher, serviceRows, spread,
+  alertSpan, chooseEnv, daySummary, deployCount, investigateRange, matcher, serviceRows, spread,
   timelineTitle, titleIndex, whatHappened, zoomOut, zoomTo, type TimelineEvent,
 } from "./timeline.ts";
 
@@ -304,4 +304,25 @@ test("constant deploys become several merged dots along the line, not one", () =
 
 test("the title doesn't claim an exact count when more were left out", () => {
   assert.equal(timelineTitle(rowsOf([ev({ h: 1 }), ev({ h: 2, artifact: img("b"), status: "failed" })]), "prod", true), "Over 2 deploys to prod");
+});
+
+test("a rollback is called that, not a deploy", () => {
+  const back = ev({ h: 3, kind: "rollback", artifact: img("a") });
+  const list = [ev({ h: 1, artifact: img("a") }), ev({ h: 2, artifact: img("b") }), back];
+  assert.equal(timelineTitle(rowsOf(list), "prod"), "2 deploys to prod, 1 rollback, 1 service");
+  assert.equal(timelineTitle(rowsOf([back]), "prod"), "1 rollback in prod, 1 service");
+  assert.equal(timelineTitle(rowsOf([ev({ h: 3, kind: "rollback", status: "failed" })]), "prod"), "1 rollback in prod, 1 service, 1 failed");
+
+  const dots = rowsOf(list)[0].deploys;
+  assert.equal(deployCount(dots), "2 deploys, 1 rollback");
+  assert.equal(deployCount([...dots, { ...dots[1], failed: true }]), "3 deploys, 1 rollback, 1 failed");
+
+  // How the day ended for a service, whatever the order of the list.
+  assert.equal(daySummary(list, "prod"), "api rolled back in prod");
+  assert.equal(daySummary(list.toReversed(), "prod"), "api rolled back in prod");
+  assert.equal(daySummary([...list, ev({ h: 4, artifact: img("c") })], "prod"), "api deployed to prod");
+  assert.equal(daySummary([...list, ev({ h: 1, service: "web" })], "prod"), "web deployed to prod; api rolled back");
+  const gone = ev({ h: 5, kind: "removal", service: "jobs" });
+  assert.equal(daySummary([...list, gone], "prod"), "api rolled back in prod; jobs removed");
+  assert.equal(daySummary([...list, ev({ h: 1, service: "web" }), gone], "prod"), "web deployed to prod; api rolled back; jobs removed");
 });

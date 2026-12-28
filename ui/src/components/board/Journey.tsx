@@ -41,7 +41,7 @@ function legs(report: WhereReport, change?: Pick<Change, "build" | "stages">, wa
   const byEnv = new Map((report.envs ?? []).map((e) => [e.env, e]));
   const names = [...byEnv.keys()];
   for (const env of [...orderEnvs(names.filter((e) => !isPreview(e))), ...names.filter(isPreview).sort()]) {
-    const { applied, intent, removed, lag_ms: lag } = byEnv.get(env)!;
+    const { applied, intent, removed, rolled_back: back, lag_ms: lag } = byEnv.get(env)!;
     const now = change?.stages?.find((s) => s.env === env) ?? applied;
     if (!now) {
       out.push({
@@ -50,11 +50,12 @@ function legs(report: WhereReport, change?: Pick<Change, "build" | "stages">, wa
       });
       continue;
     }
-    if (removed) {
-      const after = applied ? Date.parse(removed.ts) - Date.parse(applied.ts) : -1;
+    const ended = removed ?? back;
+    if (ended) {
+      const after = applied ? Date.parse(ended.ts) - Date.parse(applied.ts) : -1;
       out.push({
-        key: env, label: `Removed from ${env}`, state: "missing",
-        ts: removed.ts, notes: after >= 0 ? [`Deployed ${duration(after)} earlier`] : [],
+        key: env, label: removed ? `Removed from ${env}` : `Rolled back in ${env}`, state: "missing",
+        ts: ended.ts, notes: after >= 0 ? [`Deployed ${duration(after)} earlier`] : [],
       });
       continue;
     }

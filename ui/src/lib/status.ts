@@ -10,6 +10,7 @@ const LABELS: Record<string, string> = {
 /** What to call an event's state. An alert fires and resolves, it doesn't succeed. */
 export function statusLabel(kind: string, status: string): string {
   if (kind === "alert") return eventTone(kind, status) === "alert" ? "Firing" : "Resolved";
+  if (kind === "rollback" && status === "succeeded") return "Rolled back";
   return LABELS[status] ?? "Unknown status";
 }
 

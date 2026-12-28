@@ -6,7 +6,9 @@ import { step, type StepState } from "./steps.ts";
 export interface Stage {
   env?: string;
   status: string;
-  ts?: string;
+  ts?: string; // of the latest deploy
+  arrived?: string; // when it first got there, if that is known
+  rolled_back?: string; // when an earlier version took its place
   url?: string;
   clusters?: string[]; // every cluster tried, failed ones included
 }
@@ -21,7 +23,7 @@ export interface Change {
   refs?: string[]; // its sha and the manifest commits that shipped it
   actors: string[];
   clusters: string[];
-  envs: string[]; // envs with a succeeded deploy
+  envs: string[]; // envs with a succeeded deploy that wasn't rolled back
   first_ts: string;
   last_ts: string;
   build?: Stage;
@@ -78,7 +80,7 @@ export function classify<C extends Change>(changes: C[], columns: string[], targ
   /** The envs a change is stuck in. Previews don't count, nor failures it got past. */
   const stuckIn = (c: C): string[] => {
     const stages = stagesOf(c).filter((s) => !isPreview(s.env!));
-    const got = Math.max(-1, ...stages.filter((s) => s.status === "succeeded").map(place));
+    const got = Math.max(-1, ...stages.filter((s) => s.status === "succeeded" && !s.rolled_back).map(place));
     return stages.filter((s) => broken(s) && place(s) >= got).map((s) => s.env!);
   };
 
@@ -98,7 +100,8 @@ export function classify<C extends Change>(changes: C[], columns: string[], targ
     // It ships no image, or its image is there: there is nothing left to do.
     if (c.envs.length > 0 && c.unchanged?.includes(target)) return "reached";
     if (overtaken(c, reached)) return "replaced";
-    return earlier.some((env) => c.envs.includes(env)) ? "waiting" : "undeployed";
+    const undone = stagesOf(c).some((s) => s.env === target && s.rolled_back);
+    return undone || earlier.some((env) => c.envs.includes(env)) ? "waiting" : "undeployed";
   };
 
   return changes.map((change) => ({ change, group: groupOf(change), running: runs(change) }));
@@ -106,7 +109,7 @@ export function classify<C extends Change>(changes: C[], columns: string[], targ
 
 export interface Cell {
   /** "" is an empty slot: not there, and nothing to say about it. */
-  state: StepState | "waiting" | "unseen" | "unchanged" | "";
+  state: StepState | "waiting" | "unseen" | "unchanged" | "undone" | "";
   label: string;
   ts?: string;
 }
@@ -123,8 +126,10 @@ export function cells(row: Row, columns: string[]): Cell[] {
     })),
   ];
   const furthest = stops.map((s) => !!s.stage).lastIndexOf(true);
-  const inOrder = stops[furthest]?.stage?.status === "succeeded";
+  const last = stops[furthest]?.stage;
+  const inOrder = last?.status === "succeeded" && !last.rolled_back;
   return stops.map(({ kind, stage, unchanged }, i) => {
+    if (stage?.rolled_back) return { state: "undone", label: "Rolled back" };
     if (stage) return { ...step(kind, stage.status), ts: stage.ts };
     if (unchanged) return { state: "unchanged", label: "No change" };
     if (i < furthest) return { state: "unseen", label: "Not seen" };

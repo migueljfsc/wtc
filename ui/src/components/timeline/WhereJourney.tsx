@@ -1,7 +1,7 @@
 import type { components } from "@/api/schema";
 import { AgePill } from "@/components/AgePill";
 import { orderEnvs } from "@/lib/envOrder";
-import { duration } from "@/lib/format";
+import { duration, relativeTime } from "@/lib/format";
 import { step } from "@/lib/steps";
 
 type WhereReport = components["schemas"]["WhereReport"];
@@ -44,6 +44,10 @@ export function WhereJourney({ report }: { report: WhereReport }) {
               <span className="text-muted-foreground">
                 {!e.applied
                   ? "Merged, not deployed"
+                  : e.removed
+                  ? `Removed ${relativeTime(e.removed.ts)}`
+                  : e.rolled_back
+                  ? `Rolled back ${relativeTime(e.rolled_back.ts)}`
                   : step("deploy", e.applied.status).state !== "done"
                     ? step("deploy", e.applied.status).label
                     : typeof e.lag_ms === "number" && `${duration(e.lag_ms)} after merge`}

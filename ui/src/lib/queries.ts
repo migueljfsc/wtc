@@ -318,9 +318,9 @@ export function usePending(from: string, to: string, at?: string, scope?: AggSco
   });
 }
 
-/** Recent deploys for one service, for the service-detail page + its metrics. */
+/** Recent deploys and rollbacks of one service, for the service-detail page + its metrics. */
 export function useServiceDeploys(service: string | null, opts?: ServiceEventOpts) {
-  return useServiceEvents("deploy", service, 500, opts);
+  return useServiceEvents("deploy,rollback", service, 500, opts);
 }
 
 export function useServiceAlerts(service: string | null, opts?: ServiceEventOpts) {

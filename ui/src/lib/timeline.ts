@@ -263,26 +263,47 @@ export function chooseEnv(envs: string[], { picked, alert }: { picked?: string; 
 
 const count = (n: number, word: string) => `${n.toLocaleString()} ${word}${n === 1 ? "" : "s"}`;
 
+function versions(deploys: Deploy[], env?: string): string {
+  const back = deploys.filter((d) => d.events[0].kind === "rollback").length;
+  const forward = deploys.length - back;
+  return [
+    forward > 0 && count(forward, "deploy") + (env ? ` to ${env}` : ""),
+    back > 0 && count(back, "rollback") + (env && forward === 0 ? ` in ${env}` : ""),
+  ].filter(Boolean).join(", ");
+}
+
+const failures = (deploys: Deploy[]) => {
+  const failed = deploys.filter((d) => d.failed).length;
+  return failed > 0 && `${failed} failed`;
+};
+
+/** "3 deploys, 1 rollback, 1 failed" */
+export const deployCount = (deploys: Deploy[]) => [versions(deploys), failures(deploys)].filter(Boolean).join(", ");
+
 /** `more`: there were too many to load, so the numbers are only a lower bound. */
 export function timelineTitle(rows: ServiceRow[], env: string, more = false): string {
   const deploys = rows.flatMap((r) => r.deploys);
   if (deploys.length === 0) return `Nothing deployed to ${env}`;
-  if (more) return `Over ${count(deploys.length, "deploy")} to ${env}`;
-  const failed = deploys.filter((d) => d.failed).length;
+  if (more) return `Over ${versions(deploys, env)}`;
   const services = rows.filter((r) => r.deploys.length > 0).length;
-  return [`${count(deploys.length, "deploy")} to ${env}`, count(services, "service"), failed > 0 && `${failed} failed`]
-    .filter(Boolean)
-    .join(", ");
+  return [versions(deploys, env), count(services, "service"), failures(deploys)].filter(Boolean).join(", ");
 }
 
-/** "api and web deployed to prod", for the events of one day. */
+/** "api and web deployed to prod", for the events of one day: how it ended for each service. */
 export function daySummary(events: TimelineEvent[], env: string): string {
   const landed = events.filter((e) => DEPLOYS.includes(e.kind) && !wasThere(e) && e.env === env && e.status === "succeeded" && e.service);
-  const services = [...new Set(landed.map((e) => e.service!))];
+  const last = new Map<string, TimelineEvent>();
+  for (const e of landed) if (!last.has(e.service!) || time(e) > time(last.get(e.service!)!)) last.set(e.service!, e);
+  const ended = (kind: string) => listed([...last].filter(([, e]) => e.kind === kind).map(([service]) => service));
   const gone = events.filter((e) => e.kind === "removal" && e.status === "succeeded").flatMap((e) => eachServiceIn(e, env));
   const removed = listed([...new Set(gone.map((e) => e.service).filter((s): s is string => !!s))]);
-  if (services.length === 0) return removed ? `${removed} removed from ${env}` : `Nothing new in ${env}`;
-  return `${listed(services)} deployed to ${env}${removed && `; ${removed} removed`}`;
+  // The first part names the environment for all of them.
+  const parts = [
+    { who: ended("deploy"), did: "deployed", place: `to ${env}` },
+    { who: ended("rollback"), did: "rolled back", place: `in ${env}` },
+    { who: removed, did: "removed", place: `from ${env}` },
+  ].filter((p) => p.who);
+  return parts.map((p, i) => `${p.who} ${p.did}${i === 0 ? ` ${p.place}` : ""}`).join("; ") || `Nothing new in ${env}`;
 }
 
 /** [done, failed, under way], with the place added where "@", ">" or "<" is. */

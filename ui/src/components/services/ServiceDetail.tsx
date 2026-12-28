@@ -56,7 +56,7 @@ export function ServiceDetail({ service, scope }: { service: string; scope: Serv
   const row = matrix.data?.services.find((s) => s.service === service);
   const events = useMemo(() => deploys.data ?? [], [deploys.data]);
   const dora = useDORA(scope.since, scope.until, { service, env: scope.env });
-  const m = useMemo(() => serviceMetrics(events, dora.data?.overall.deploys), [events, dora.data]);
+  const m = useMemo(() => serviceMetrics(events.filter((e) => e.kind === "deploy"), dora.data?.overall.deploys), [events, dora.data]);
 
   // Sorted into groups before picking this service's, like on the board.
   const rows = useMemo(
@@ -154,7 +154,7 @@ export function ServiceDetail({ service, scope }: { service: string; scope: Serv
                         )}
                       </span>
                       <span className="min-w-0 flex-1 truncate text-muted-foreground max-sm:hidden" title={title}>{title}</span>
-                      {e.status !== "succeeded" && (
+                      {(e.status !== "succeeded" || e.kind === "rollback") && (
                         <span className={TONE_TEXT[tone]}>{statusLabel(e.kind, e.status)}</span>
                       )}
                       <span className="w-24 shrink-0 truncate text-right text-muted-foreground max-md:hidden" title={e.actor}>{e.actor}</span>
@@ -165,7 +165,7 @@ export function ServiceDetail({ service, scope }: { service: string; scope: Serv
             )}
             {events.length > HISTORY && (
               <Link
-                to={link("/timeline", { service, kind: "deploy" })}
+                to={link("/timeline", { service, kind: "deploy,rollback" })}
                 className="mt-3 inline-block font-medium text-primary underline-offset-4 hover:underline"
               >
                 Show all its deploys in the timeline

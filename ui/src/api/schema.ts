@@ -542,7 +542,7 @@ export interface components {
             /** @enum {string} */
             source: "github" | "flux" | "argocd" | "helm" | "terraform" | "manual" | "generic" | "alertmanager";
             /**
-             * @description removal: what a deploy brought was taken away again; ref and artifact say what ran until then. reconcile: a GitOps engine applied a commit that changed nothing there, or only objects that report themselves; or a migration tool had nothing to do. schema_change: migrations of a database.
+             * @description removal: what a deploy brought was taken away again; ref and artifact say what ran until then. reconcile: a GitOps engine applied a commit that changed nothing there, or only objects that report themselves; or a migration tool had nothing to do. schema_change: migrations of a database. rollback: a service went back to an earlier version, which runs from then on; a merged revert is a merge.
              * @enum {string}
              */
             kind: "build" | "merge" | "push" | "deploy" | "config_change" | "infra_change" | "schema_change" | "rollback" | "removal" | "reconcile" | "alert" | "manual";
@@ -696,6 +696,8 @@ export interface components {
             applied?: components["schemas"]["Event"] | null;
             /** @description The removal that ended the change there. Absent while one cluster or object still has it. */
             removed?: components["schemas"]["Event"] | null;
+            /** @description The rollback, or deploy of an earlier version, that took its place and runs there now. Absent while one cluster still has the change. */
+            rolled_back?: components["schemas"]["Event"] | null;
             /**
              * Format: int64
              * @description applied.ts - intent.ts.
@@ -1078,7 +1080,7 @@ export interface components {
             deploys: number;
             /** @description What Flux or Argo CD reported without a new version, and isn't counted. */
             unchanged: number;
-            /** @description Deploys that failed or were followed by an alert/rollback in the same env within the window. */
+            /** @description Deploys that failed or, within the window, were rolled back, reverted or followed by an alert in the same env. */
             failures: number;
             /** @description failures / deploys; 0 when no deploys. */
             change_failure_rate: number;
@@ -1119,7 +1121,7 @@ export interface components {
             /** @description Representative title (merge > push of the commit > build > other). */
             title: string;
             services: string[];
-            /** @description Envs with a succeeded deploy of this sha. */
+            /** @description Envs with a succeeded deploy of this sha, but not those where an earlier version has taken its place again. */
             envs: string[];
             /** @description Clusters with a succeeded deploy of this sha. */
             clusters: string[];
@@ -1150,8 +1152,21 @@ export interface components {
             /** @description Empty on the build. */
             env?: string;
             status: string;
-            /** Format: date-time */
+            /**
+             * Format: date-time
+             * @description When the latest build or deploy was.
+             */
             ts: string;
+            /**
+             * Format: date-time
+             * @description When the change first got to this env. Absent if that isn't known, and on the build.
+             */
+            arrived?: string;
+            /**
+             * Format: date-time
+             * @description When an earlier version took its place, which runs there now.
+             */
+            rolled_back?: string;
             url?: string;
             /** @description Clusters deployed to in this env, whatever the outcome. Absent on the build. */
             clusters?: string[];

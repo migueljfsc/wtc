@@ -12,7 +12,7 @@ export interface Delivery<C extends Change = Change> {
 export function deliveries<C extends Change>(changes: C[], target?: string): Delivery<C>[] {
   const arrived = (c: C) => {
     const stage = stagesOf(c).find((s) => s.env === target && s.status === "succeeded");
-    return stage?.ts ? Date.parse(stage.ts) : NaN;
+    return Date.parse(stage?.arrived ?? "");
   };
   return changes
     .map((change) => ({ change, ms: arrived(change) - Date.parse(change.build?.ts ?? "") }))
