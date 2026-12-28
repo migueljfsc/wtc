@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { DEFAULT_PREVIEWS, isPreview, orderEnvs, setEnvOrder, setPreviewEnvs, targetEnv } from "./envOrder.ts";
+import { DEFAULT_PREVIEWS, isPreview, lastingEnvs, orderEnvs, setEnvOrder, setPreviewEnvs, targetEnv } from "./envOrder.ts";
 
 test("the target is prod wherever it sorts, else the last known stage", () => {
   assert.equal(targetEnv(["dev", "staging", "prod", "sandbox"]), "prod");
@@ -44,4 +44,13 @@ test("changes head for the last configured env that exists", (t) => {
   assert.equal(targetEnv(orderEnvs(["dev", "prod"])), "prod");
   setEnvOrder([]);
   assert.equal(targetEnv(orderEnvs(["prod", "live", "lab"])), "prod");
+});
+
+test("environments that are gone are left out, but not of the time before", () => {
+  const known = { envs: ["prod", "old", "pr-7", "dev"], gone: { old: "2026-07-20T10:00:00.000Z" } };
+  assert.deepEqual(lastingEnvs(known), ["dev", "prod"]);
+  assert.deepEqual(lastingEnvs(known, "2026-07-20T12:00:00+02:00"), ["dev", "prod"]);
+  assert.deepEqual(lastingEnvs(known, "2026-07-20T11:59:00+02:00"), ["dev", "prod", "old"]);
+  assert.deepEqual(lastingEnvs({ envs: ["prod", "dev"] }), ["dev", "prod"]);
+  assert.deepEqual(lastingEnvs(undefined), []);
 });

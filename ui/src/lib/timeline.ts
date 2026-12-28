@@ -2,7 +2,7 @@
 // imports: Node's test runner loads this file directly.
 import { changeRef, isSameSha } from "./board.ts";
 import { targetEnv } from "./envOrder.ts";
-import { envsOf, listed } from "./places.ts";
+import { eachServiceIn, envsOf, listed } from "./places.ts";
 import { eventTone } from "./tone.ts";
 import { sameDeploy, versionId, type Cell } from "./versions.ts";
 
@@ -18,7 +18,7 @@ export interface TimelineEvent {
   title: string;
   service?: string;
   env?: string;
-  places?: { env?: string; service?: string }[];
+  places?: { env?: string; cluster?: string; service?: string }[];
   cluster?: string;
   ref?: string;
   artifact?: string;
@@ -137,7 +137,8 @@ const objectOf = (title = "") => /^(?:HelmRelease|Kustomization|Application) \S+
  */
 function removes(removal: TimelineEvent, deploy: Cell & { cluster?: string }): boolean {
   if (removal.status !== "succeeded" || time(removal) < time(deploy)) return false;
-  if (removal.cluster && deploy.cluster && removal.cluster !== deploy.cluster) return false;
+  const clusters = (removal.places ?? [removal]).map((p) => p.cluster);
+  if (deploy.cluster && !clusters.some((c) => !c || c === deploy.cluster)) return false;
   const [object, other] = [objectOf(removal.title), objectOf(deploy.title)];
   return !object || !other || object === other;
 }
@@ -160,7 +161,8 @@ export function serviceRows<E extends TimelineEvent>({ events, alerts, before, e
   // Without the tag: the events on the line are named by their commit.
   for (const row of before) if (row.cells[env]) group(row.service).before = { ...row.cells[env], tag: undefined };
   for (const e of events) {
-    if (e.env === env && LINE_KINDS.includes(e.kind) && time(e) >= from && time(e) <= to) group(e.service).events.push(e);
+    if (!LINE_KINDS.includes(e.kind) || time(e) < from || time(e) > to) continue;
+    for (const part of eachServiceIn(e, env)) group(part.service).events.push(part);
   }
   for (const event of alerts) {
     const span = alertSpan(event, now);
@@ -277,8 +279,8 @@ export function timelineTitle(rows: ServiceRow[], env: string, more = false): st
 export function daySummary(events: TimelineEvent[], env: string): string {
   const landed = events.filter((e) => DEPLOYS.includes(e.kind) && !wasThere(e) && e.env === env && e.status === "succeeded" && e.service);
   const services = [...new Set(landed.map((e) => e.service!))];
-  const gone = events.filter((e) => e.kind === "removal" && e.env === env && e.status === "succeeded" && e.service);
-  const removed = listed([...new Set(gone.map((e) => e.service!))]);
+  const gone = events.filter((e) => e.kind === "removal" && e.status === "succeeded").flatMap((e) => eachServiceIn(e, env));
+  const removed = listed([...new Set(gone.map((e) => e.service).filter((s): s is string => !!s))]);
   if (services.length === 0) return removed ? `${removed} removed from ${env}` : `Nothing new in ${env}`;
   return `${listed(services)} deployed to ${env}${removed && `; ${removed} removed`}`;
 }

@@ -3,7 +3,7 @@ import { useFacets, useMatrix } from "@/lib/queries";
 import { useAggScope } from "@/lib/useAggScope";
 import { useScope } from "@/lib/scope";
 import { windowEnd } from "@/lib/scopeParams";
-import { isPreview, orderEnvs } from "@/lib/envOrder";
+import { lastingEnvs, orderEnvs } from "@/lib/envOrder";
 import { diffTitle, isUnsure, splitRows } from "@/lib/versions";
 import { dateTime } from "@/lib/format";
 import { HeatKey } from "@/components/HeatKey";
@@ -15,19 +15,15 @@ export function Diff() {
   const { scope } = useScope();
   const agg = useAggScope(scope);
   const facets = useFacets();
-  const allEnvs = useMemo(
-    () => orderEnvs((facets.data?.envs ?? []).filter((e) => !isPreview(e))),
-    [facets.data],
-  );
+  // Point-in-time comes from the global time range: a custom range ending in the
+  // past reconstructs the state as of then; the presets end "now" (current).
+  const at = windowEnd(scope);
+  const allEnvs = useMemo(() => lastingEnvs(facets.data, at), [facets.data, at]);
 
   // Default selection = every env that lasts, in promotion order. Once the
   // user deselects, keep their choice (don't clobber on refetch).
   const [chosen, setChosen] = useState<string[] | null>(null);
   const selected = chosen ?? allEnvs;
-
-  // Point-in-time comes from the global time range: a custom range ending in the
-  // past reconstructs the state as of then; the presets end "now" (current).
-  const at = windowEnd(scope);
 
   const matrix = useMatrix(selected, at, { service: agg.service, owner: agg.owner });
 

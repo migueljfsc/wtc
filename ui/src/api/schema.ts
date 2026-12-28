@@ -359,6 +359,24 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/gone": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** What would no longer run if an environment, a cluster or a service were gone. Records nothing. */
+        get: operations["gone"];
+        put?: never;
+        /** Record that an environment, a cluster or a service is gone, as one removal. */
+        post: operations["recordGone"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/facets": {
         parameters: {
             query?: never;
@@ -1156,6 +1174,29 @@ export interface components {
             actors: string[];
             /** @description Service, repo and owner combinations seen on one event, for narrowing one filter by another. Servers up to v0.35.0 omit it. */
             links?: components["schemas"]["FacetLink"][];
+            /** @description The envs that everything was removed from, and when. They stay in envs, for their history. Omitted when there are none. */
+            gone?: {
+                [key: string]: string;
+            };
+        };
+        Gone: {
+            /** @description The recorded event. Omitted when nothing was recorded. */
+            id?: string;
+            title: string;
+            /** @description By place. None when nothing is there. */
+            items: {
+                env?: string;
+                cluster?: string;
+                /** @description Omitted when an environment or a cluster is known, but no service there. */
+                service?: string;
+                owner?: string;
+                /** @description The last one that worked, else the one that failed. Omitted for a database migration. */
+                version?: string;
+                /** @description Of the last deploy or migration. */
+                status?: string;
+                /** Format: date-time */
+                since?: string;
+            }[];
         };
         /** @description Any of the three can be empty. */
         FacetLink: {
@@ -2091,6 +2132,78 @@ export interface operations {
             };
             400: components["responses"]["BadRequest"];
             401: components["responses"]["Unauthorized"];
+        };
+    };
+    gone: {
+        parameters: {
+            query?: {
+                /** @description Comma-separated. At least one of env, cluster and service is required; what matches all that are given counts. */
+                env?: string;
+                /** @description Comma-separated. */
+                cluster?: string;
+                /** @description Comma-separated. */
+                service?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description What is there. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Gone"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+        };
+    };
+    recordGone: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    envs?: string[];
+                    clusters?: string[];
+                    services?: string[];
+                    /** @description Default: such as "environment old is gone". */
+                    title?: string;
+                    actor?: string;
+                };
+            };
+        };
+        responses: {
+            /** @description Nothing was there, so nothing is recorded. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Gone"];
+                };
+            };
+            /** @description Recorded. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Gone"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
         };
     };
     facets: {

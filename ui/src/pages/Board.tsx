@@ -7,7 +7,7 @@ import { Overdue } from "@/components/board/Overdue";
 import { HeatKey } from "@/components/HeatKey";
 import { Notice, PageHead } from "@/components/Page";
 import { boardTitle, classify, findChange, matchesScope } from "@/lib/board";
-import { isPreview, orderEnvs, targetEnv } from "@/lib/envOrder";
+import { lastingEnvs, targetEnv } from "@/lib/envOrder";
 import { dateTime } from "@/lib/format";
 import { useChangesets, useFacets } from "@/lib/queries";
 import { useScope } from "@/lib/scope";
@@ -28,10 +28,7 @@ export function Board() {
   const changes = useChangesets(scope.since, end);
 
   const all = changes.data?.changesets;
-  const columns = useMemo(
-    () => orderEnvs((facets.data?.envs ?? []).filter((e) => !isPreview(e))),
-    [facets.data],
-  );
+  const columns = useMemo(() => lastingEnvs(facets.data, end), [facets.data, end]);
   const target = targetEnv(columns);
   const sorted = useMemo(() => classify(all ?? [], columns, target), [all, columns, target]);
   const rows = useMemo(

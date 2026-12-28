@@ -59,3 +59,13 @@ export function setPreviewEnvs(globs: string[]) {
 export function isPreview(env: string): boolean {
   return previews.some((p) => p.test(env));
 }
+
+/**
+ * The environments that last, in promotion order, without those that were gone at a
+ * moment (default: now).
+ */
+export function lastingEnvs(known?: { envs: string[]; gone?: Record<string, string> }, at?: string): string[] {
+  const moment = at ? Date.parse(at) : Infinity;
+  const gone = (env: string) => Date.parse(known?.gone?.[env] ?? "") <= moment;
+  return orderEnvs((known?.envs ?? []).filter((env) => !isPreview(env) && !gone(env)));
+}

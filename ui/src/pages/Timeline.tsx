@@ -14,8 +14,9 @@ import {
   useAlert, useCauses, useChangesets, useEventsInfinite, useFacets, useMatrix, useTimelineAlerts, useTimelineEvents,
   type EventFilters,
 } from "@/lib/queries";
-import { isPreview, orderEnvs } from "@/lib/envOrder";
+import { lastingEnvs, orderEnvs } from "@/lib/envOrder";
 import { dateTime } from "@/lib/format";
+import { eachServiceIn } from "@/lib/places";
 import { useScope, type RangePreset } from "@/lib/scope";
 import { windowEnd } from "@/lib/scopeParams";
 import {
@@ -74,11 +75,12 @@ export function Timeline() {
 
   const alert = useAlert(alertId);
   const facets = useFacets();
+  // One that went during the window still has something to show.
+  const lasting = useMemo(() => lastingEnvs(facets.data, scope.since), [facets.data, scope.since]);
   const envs = useMemo(() => {
-    const known = facets.data?.envs ?? [];
     const wanted = scope.env.split(",").filter(Boolean);
-    return orderEnvs(wanted.length > 0 ? wanted : known.filter((e) => !isPreview(e)));
-  }, [facets.data, scope.env]);
+    return wanted.length > 0 ? orderEnvs(wanted) : lasting;
+  }, [lasting, scope.env]);
   const env = chooseEnv(envs, { picked: params.get("show") ?? undefined, alert: alert.data?.env });
 
   // ── The lines ─────────────────────────────────────────────────────────────
@@ -87,7 +89,7 @@ export function Timeline() {
   // Waits for the alert, whose environment decides which one is shown.
   const ready = !!env && !(alertId && alert.isLoading);
   const deploys = useTimelineEvents({ ...lineScope, env }, ready);
-  const others = [...new Set([...envs, ...(facets.data?.envs ?? []).filter((e) => !isPreview(e))])].filter((e) => e !== env);
+  const others = [...new Set([...envs, ...lasting])].filter((e) => e !== env);
   const elsewhere = useTimelineEvents(
     { ...lineScope, env: others.join(","), service: [...expanded].join(",") },
     ready && expanded.size > 0 && others.length > 0,
@@ -138,10 +140,10 @@ export function Timeline() {
 
   const expandable = (row: ServiceRow<Event>) => !!row.service && (others.length > 0 || row.clusters.length > 1);
   const subRows = (row: ServiceRow<Event>): SubRow[] => {
-    const one = (events: Event[], where: string, label: string): SubRow => ({
+    const one = (events: Event[], where: string, label: string, cluster?: string): SubRow => ({
       label,
       row: serviceRows({
-        events: events.filter((e) => e.service === row.service),
+        events: events.flatMap((e) => eachServiceIn(e, where, cluster)).filter((e) => e.service === row.service),
         alerts: [],
         before: label === where ? (start.data?.services ?? []).filter((s) => s.service === row.service) : [],
         env: where, from, to, now,
@@ -149,7 +151,7 @@ export function Timeline() {
     });
     const here = deploys.data?.events ?? [];
     return [
-      ...(row.clusters.length > 1 ? row.clusters.map((c) => one(here.filter((e) => e.cluster === c), env!, `${env}, ${c}`)) : []),
+      ...(row.clusters.length > 1 ? row.clusters.map((c) => one(here, env!, `${env}, ${c}`, c)) : []),
       ...others.map((e) => one(elsewhere.data?.events ?? [], e, e)),
     ];
   };
@@ -303,6 +305,9 @@ export function Timeline() {
   );
 
   const onDelete = useCallback((name: string) => setSaved(deleteFilter(name)), []);
+  /** A line has only what an event did to its service. */
+  const openWhole = (e: Event) =>
+    setSelected([...(deploys.data?.events ?? []), ...(elsewhere.data?.events ?? [])].find((o) => o.id === e.id) ?? e);
   const closeDrawer = useCallback(() => setSelected(null), []);
   const onSelect = useCallback((e: Event) => (e.kind === "alert" ? openAlert(e) : setSelected(e)), [openAlert]);
 
@@ -368,7 +373,7 @@ export function Timeline() {
                 matches={matches}
                 hovered={hovered}
                 onHover={setHovered}
-                onSelect={setSelected}
+                onSelect={openWhole}
                 onInvestigate={openAlert}
                 onZoom={onZoom}
               />

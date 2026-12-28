@@ -237,6 +237,28 @@ test("a day is summed up by the services that got something new", () => {
   assert.equal(daySummary(["a", "b", "c", "d", "e", "f"].map((s) => deploy(s)), "prod"), "a, b, c and 3 more deployed to prod");
 });
 
+test("one removal can end several services", () => {
+  const place = (env: string, service: string, cluster = "eu") => ({ env, service, cluster });
+  const gone = ev({ h: 5, kind: "removal", service: "", cluster: "eu", title: "cluster eu is gone", places: [
+    place("prod", "api"), place("prod", "web"), place("prod", "web", "us"), place("dev", "jobs"),
+  ] });
+  const deploy = (service: string, cluster: string) => ev({ h: 1, service, cluster, artifact: img("a") });
+  const rows = rowsOf([deploy("api", "eu"), deploy("api", "asia"), deploy("web", "eu"), deploy("web", "us"), deploy("jobs", "eu"), gone]);
+  const row = (service: string) => rows.find((r) => r.service === service);
+  assert.deepEqual(rows.map((r) => r.service).sort(), ["api", "jobs", "web"]);
+  assert.equal((row("api")!.running as TimelineEvent).cluster, "asia");
+  assert.equal(row("api")!.removed, false);
+  assert.equal(row("web")!.removed, true);
+  assert.equal(row("web")!.others.length, 1);
+  assert.equal(row("jobs")!.removed, false);
+  assert.equal(daySummary([gone], "prod"), "api and web removed from prod");
+  assert.equal(daySummary([gone], "dev"), "jobs removed from dev");
+
+  // Nobody knows what ran there.
+  const empty = rowsOf([ev({ h: 5, kind: "removal", service: "", title: "environment prod is gone" })]);
+  assert.deepEqual([empty.length, empty[0].service], [1, ""]);
+});
+
 test("each event says what happened and where", () => {
   const say = (o: Partial<TimelineEvent>) => whatHappened(ev({ h: 1, ...o }));
   assert.equal(say({}), "Deployed to prod");

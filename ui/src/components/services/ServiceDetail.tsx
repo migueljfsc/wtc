@@ -6,7 +6,7 @@ import { Figures, Notice, SectionTitle } from "@/components/Page";
 import { DeliveryChart } from "@/components/services/DeliveryChart";
 import { VersionBars } from "@/components/VersionBars";
 import { changeRef, classify } from "@/lib/board";
-import { isPreview, orderEnvs, targetEnv } from "@/lib/envOrder";
+import { lastingEnvs, targetEnv } from "@/lib/envOrder";
 import { duration, relativeTime, shortSha } from "@/lib/format";
 import { useChangesets, useDORA, useFacets, useMatrix, useServiceAlerts, useServiceDeploys } from "@/lib/queries";
 import { serviceMetrics } from "@/lib/serviceMetrics";
@@ -41,10 +41,7 @@ export function ServiceDetail({ service, scope }: { service: string; scope: Serv
   const link = useScopedLink();
   const facets = useFacets();
   // Envs shown = those that last, narrowed to the scope-bar env facet when set.
-  const lasting = useMemo(
-    () => orderEnvs((facets.data?.envs ?? []).filter((e) => !isPreview(e))),
-    [facets.data],
-  );
+  const lasting = useMemo(() => lastingEnvs(facets.data, scope.at), [facets.data, scope.at]);
   const envs = useMemo(() => {
     const pick = new Set(scope.env ? scope.env.split(",").filter(Boolean) : []);
     return lasting.filter((e) => pick.size === 0 || pick.has(e));
