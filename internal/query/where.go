@@ -26,7 +26,9 @@ type WhereEnv struct {
 	Applied *model.Event `json:"applied,omitempty"` // latest deploy carrying the change
 	LagMS   *int64       `json:"lag_ms,omitempty"`  // applied.ts - intent.ts
 	Removed *model.Event `json:"removed,omitempty"` // what ended all of its deploys
-	Unknown []string     `json:"unknown,omitempty"` // explicit gaps, never guessed
+	// The deploy or rollback of an earlier version that runs there now.
+	RolledBack *model.Event `json:"rolled_back,omitempty"`
+	Unknown    []string     `json:"unknown,omitempty"` // explicit gaps, never guessed
 }
 
 // WhereReport is the full BUILD → INTENT → APPLIED picture for one ref.
@@ -116,7 +118,7 @@ func Where(ctx context.Context, st *store.Store, tags *normalize.TagResolver, in
 	}
 	deploysByID := map[string]model.Event{}
 	for rev := range revisions {
-		ds, err := st.EventsByRefPrefix(ctx, rev, []model.Kind{model.KindDeploy})
+		ds, err := st.EventsByRefPrefix(ctx, rev, model.DeployKinds)
 		if err != nil {
 			return nil, err
 		}
@@ -124,12 +126,14 @@ func Where(ctx context.Context, st *store.Store, tags *normalize.TagResolver, in
 			deploysByID[d.ID] = d
 		}
 	}
-	artifactHits, err := st.EventsArtifactContaining(ctx, needle, []model.Kind{model.KindDeploy})
+	artifactHits, err := st.EventsArtifactContaining(ctx, needle, model.DeployKinds)
 	if err != nil {
 		return nil, err
 	}
 	for _, d := range artifactHits {
-		if chart, _ := d.ChartFromGit(); refsMatch(chart, r.Sha) || resolvesTo(tags, d.Artifact, r.Sha) {
+		if chart, _ := d.ChartFromGit(); refsMatch(chart, r.Sha) || slices.ContainsFunc(append(d.Artifacts(), d.Artifact), func(image string) bool {
+			return resolvesTo(tags, image, r.Sha)
+		}) {
 			deploysByID[d.ID] = d
 		}
 	}
@@ -157,6 +161,11 @@ func Where(ctx context.Context, st *store.Store, tags *normalize.TagResolver, in
 			we.Unknown = append(we.Unknown, "deploy has no env — check rules / wtc doctor")
 		} else if we.Removed, err = goneSince(ctx, st, env, ds); err != nil {
 			return nil, err
+		}
+		if env != "" && we.Removed == nil {
+			if we.RolledBack, err = wentBack(ctx, st, env, ds); err != nil {
+				return nil, err
+			}
 		}
 
 		if why := unsure[applied.ID]; why != "" {
@@ -253,6 +262,61 @@ func goneSince(ctx context.Context, st *store.Store, env string, deploys []model
 	return last, nil
 }
 
+// wentBack finds the deploy or rollback of an earlier version that took the place of an
+// env's deploys and runs there now, nil if one of them wasn't replaced like that. They are
+// sorted, oldest first.
+func wentBack(ctx context.Context, st *store.Store, env string, deploys []model.Event) (*model.Event, error) {
+	first, last := map[target]model.Event{}, map[target]model.Event{}
+	for _, d := range deploys {
+		if d.Service == "" {
+			return nil, nil
+		}
+		at := target{env, d.Cluster, d.Service}
+		if _, ok := first[at]; !ok {
+			first[at] = d
+		}
+		last[at] = d
+	}
+	var latest *model.Event
+	for at := range last {
+		f := store.Filter{
+			Envs: []string{env}, Services: []string{at.service}, Kinds: deployKinds,
+			Statuses: []string{string(model.StatusSucceeded)}, Limit: skippedMax,
+		}
+		if at.cluster != "" {
+			f.Clusters = []string{at.cluster}
+		}
+		worked, _, err := st.ListEvents(ctx, f)
+		if err != nil {
+			return nil, err
+		}
+		i := slices.IndexFunc(worked, func(e model.Event) bool { return store.Follows(e, last[at]) })
+		if i < 0 || worked[i].ID == last[at].ID {
+			return nil, nil
+		}
+		now := worked[i]
+		img, err := imagesFor(ctx, st, worked, time.Time{})
+		if err != nil {
+			return nil, err
+		}
+		before, since := false, false
+		for _, e := range worked[i+1:] {
+			if img.again(now, e) {
+				earlier := store.Follows(first[at], e)
+				before, since = before || earlier, since || !earlier
+			}
+		}
+		// The deploy that a rollback goes back to can be too long ago to know.
+		if !before && (since || now.Kind != model.KindRollback) {
+			return nil, nil
+		}
+		if latest == nil || now.TS.After(latest.TS) {
+			latest = &now
+		}
+	}
+	return latest, nil
+}
+
 // changedNothing says which of the other environments the commit was applied to, and
 // what came of it. Services are those that it was deployed to somewhere.
 func changedNothing(ctx context.Context, st *store.Store, r *WhereReport, services set) ([]string, error) {
@@ -333,7 +397,7 @@ func addSkipped(ctx context.Context, st *store.Store, tags *normalize.TagResolve
 			continue
 		}
 		later, _, err := st.ListEvents(ctx, store.Filter{
-			Envs: []string{in.Env}, Services: []string{in.Service}, Kinds: []string{string(model.KindDeploy)},
+			Envs: []string{in.Env}, Services: []string{in.Service}, Kinds: deployKinds,
 			Since: in.TS, Limit: skippedMax,
 		})
 		if err != nil {

@@ -67,9 +67,10 @@ func (a *doraAccum) metrics() DORAMetrics {
 // DORA computes change-failure rate and MTTR over [since, until]. A deployment is a
 // deploy that succeeded or failed and, when a GitOps engine reports it, brings a
 // version that wasn't there: another image, or another commit when the image isn't
-// known. What ran before wtc heard of it is none. It counts as a failure if it failed or broke within window, or if an alert or
-// rollback followed it in the same env within window; an alert counts from when
-// it began, not from when it resolved. MTTR averages the
+// known. What ran before wtc heard of it is none, and neither is a rollback. It counts as
+// a failure if it failed or broke within window, if an alert followed it in the same env
+// within window, or if its service was rolled back or its change reverted there; an alert
+// counts from when it began, not from when it resolved. MTTR averages the
 // firing→resolved duration of resolved alerts. window <= 0 uses the default. Previews
 // don't count unless the scope names them.
 func DORA(ctx context.Context, st *store.Store, tags *normalize.TagResolver, since, until time.Time, window time.Duration, scope store.AggScope, previews model.Previews) (*DORAReport, error) {
@@ -102,10 +103,10 @@ func DORA(ctx context.Context, st *store.Store, tags *normalize.TagResolver, sin
 
 	var deploys, unchanged, alerts []model.Event
 	type signal struct {
-		ts  time.Time
-		env string
+		ts                    time.Time
+		env, cluster, service string
 	}
-	var signals []signal // alerts + rollbacks, for failure attribution
+	var signals []signal // alerts, rollbacks and merged reverts, for failure attribution
 	for _, e := range evs {
 		if !scope.Match(e.Env, e.Cluster, e.Service, e.Owner) {
 			continue
@@ -121,36 +122,47 @@ func DORA(ctx context.Context, st *store.Store, tags *normalize.TagResolver, sin
 			}
 		case model.KindAlert:
 			alerts = append(alerts, e)
-			signals = append(signals, signal{e.Began(), e.Env})
+			signals = append(signals, signal{ts: e.Began(), env: e.Env}) // often without a clean service
 		case model.KindRollback:
-			signals = append(signals, signal{e.TS, e.Env})
+			signals = append(signals, signal{e.TS, e.Env, e.Cluster, e.Service})
+			running.isNew(e, window) // no deployment, but the next one starts from it
+		case model.KindMerge:
+			if e.Reverts() {
+				for _, p := range e.Everywhere() {
+					signals = append(signals, signal{e.TS, p.Env, p.Cluster, p.Service})
+				}
+			}
 		}
 	}
 
 	for _, e := range later {
 		if began := e.Began(); !began.After(until) && !preview(e) && scope.Match(e.Env, e.Cluster, e.Service, e.Owner) {
-			signals = append(signals, signal{began, e.Env})
+			signals = append(signals, signal{ts: began, env: e.Env})
 		}
 	}
 
 	// A deploy is a failure if it failed, if its version stopped working within the
-	// window, or if a same-env alert/rollback lands in
-	// (deploy, deploy+window]. Env is the correlation key — alerts often lack a
-	// clean service, so matching on env keeps the signal robust.
-	isFailure := func(d model.Event) bool {
-		if d.Status == model.StatusFailed || running.broke[d.ID] {
-			return true
+	// window, or if a signal in the same env lands in (deploy, deploy+window]. One that
+	// names a service is about its last deploy, others can be about any.
+	blamed := set{}
+	for _, s := range signals {
+		if s.env == "" {
+			continue
 		}
-		if d.Env == "" {
-			return false
-		}
-		end := d.TS.Add(window)
-		for _, s := range signals {
-			if s.env == d.Env && s.ts.After(d.TS) && !s.ts.After(end) {
-				return true
+		for _, d := range slices.Backward(deploys) {
+			if d.Env != s.env || !d.TS.Before(s.ts) || s.ts.After(d.TS.Add(window)) {
+				continue
+			}
+			if s.service == "" {
+				blamed.add(d.ID)
+			} else if d.Service == s.service && (d.Cluster == "" || s.cluster == "" || d.Cluster == s.cluster) {
+				blamed.add(d.ID)
+				break
 			}
 		}
-		return false
+	}
+	isFailure := func(d model.Event) bool {
+		return d.Status == model.StatusFailed || running.broke[d.ID] || blamed[d.ID]
 	}
 
 	overall := &doraAccum{}
@@ -268,7 +280,7 @@ func (v *versions) isNew(d model.Event, window time.Duration) bool {
 func versionsBefore(ctx context.Context, st *store.Store, evs []model.Event, since, until time.Time) (*versions, *images, error) {
 	envs := set{}
 	for _, e := range evs {
-		if e.Kind == model.KindDeploy && (manifestsOnly(e) || ownCommit(e)) {
+		if e.Kind.Deploys() && (manifestsOnly(e) || ownCommit(e)) {
 			envs.add(e.Env)
 		}
 	}

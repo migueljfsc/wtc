@@ -107,15 +107,10 @@ func pipelineEvent(project string, id int64, sha, ref, status, url string, creat
 }
 
 // mergedMREvent builds the Event + facts for a merged MR. dedup
-// gl:mr:<project>:<iid>:merged. Revert MRs land as kind=rollback, mirroring
-// GitHub's merged-PR heuristic. Ref is the merge commit sha (the revision Flux
+// gl:mr:<project>:<iid>:merged. Ref is the merge commit sha (the revision Flux
 // or Argo reconciles), so the where join spans merge→apply. Enrichment (real
 // paths + image bumps from the MR diff) is layered on by the caller.
 func mergedMREvent(project string, iid int, title, mergeCommitSHA, targetBranch, url, actor string, mergedAt, now time.Time) (*model.Event, normalize.Facts) {
-	kind := model.KindMerge
-	if revertTitle.MatchString(title) {
-		kind = model.KindRollback
-	}
 	ts := mergedAt
 	if ts.IsZero() {
 		ts = now
@@ -125,7 +120,7 @@ func mergedMREvent(project string, iid int, title, mergeCommitSHA, targetBranch,
 		TS:         ts.UTC(),
 		IngestedAt: now.UTC(),
 		Source:     model.SourceGitLab,
-		Kind:       kind,
+		Kind:       model.KindMerge,
 		Status:     model.StatusSucceeded,
 		Actor:      actor,
 		Ref:        mergeCommitSHA,

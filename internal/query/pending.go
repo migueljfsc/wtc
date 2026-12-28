@@ -173,7 +173,7 @@ func Pending(ctx context.Context, st *store.Store, tags *normalize.TagResolver, 
 			case same && basis == BasisManifests:
 				r.SameCommit = append(r.SameCommit, svc)
 				continue
-			case same || refsMatch(from.sha, to.sha) && !otherChart(n, c):
+			case same || refsMatch(from.sha, to.sha) && !otherChart(n, c) && sameImages(n, c):
 				r.Same = append(r.Same, svc)
 				continue
 			}
@@ -213,7 +213,7 @@ type commit struct {
 	events []model.Event // its builds, merges and pushes
 }
 
-var commitKinds = []model.Kind{model.KindMerge, model.KindPush, model.KindRollback, model.KindBuild}
+var commitKinds = []model.Kind{model.KindMerge, model.KindPush, model.KindBuild}
 
 // loadCommits looks up the commits of all deploys together, because a lookup costs
 // the same for one commit as for hundreds.
@@ -407,6 +407,8 @@ func (p *pending) step(next model.Event, to commit, current model.Event, from co
 	if there {
 		s.Current = p.versionFrom(current, from)
 		switch {
+		case s.Current == s.Next && !sameImages(next, current):
+			s.Next, s.Current = apart(next, current)
 		case p.onlyChartCommit(next, current) && p.img.tag(next) == "":
 			note("these are the changes to the chart, the images aren't known")
 		case p.onlyChart(next, current), p.onlyChartCommit(next, current):
@@ -447,7 +449,7 @@ func (p *pending) changes(s *PendingService, from, to commit) error {
 		}
 		switch {
 		case len(bumpedTags(e.Payload)) > 0: // a promotion, not content
-		case e.Kind == model.KindMerge, e.Kind == model.KindRollback && mergedTitle.MatchString(e.Title):
+		case e.Kind == model.KindMerge:
 			merges = append(merges, e)
 		case e.Kind == model.KindPush:
 			pushes = append(pushes, e)
@@ -557,7 +559,7 @@ func hasMerges(changes []PendingChange) bool {
 // signals adds how the next version has done so far.
 func (p *pending) signals(s *PendingService, next model.Event) error {
 	deploys, _, err := p.st.ListEvents(p.ctx, store.Filter{
-		Kinds: []string{string(model.KindDeploy)}, Statuses: []string{string(model.StatusSucceeded)},
+		Kinds: deployKinds, Statuses: []string{string(model.StatusSucceeded)},
 		Envs: []string{p.in.From}, Services: []string{s.Service}, Until: p.in.At, Limit: quietDeploys,
 	})
 	if err != nil {

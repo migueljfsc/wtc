@@ -3,7 +3,9 @@
 package model
 
 import (
+	"encoding/json"
 	"fmt"
+	"regexp"
 	"slices"
 	"strings"
 	"sync"
@@ -80,9 +82,9 @@ const (
 	KindConfigChange Kind = "config_change"
 	KindInfraChange  Kind = "infra_change"
 	KindSchemaChange Kind = "schema_change" // of a database
-	KindRollback     Kind = "rollback"
-	KindRemoval      Kind = "removal"   // ref and artifact are what ran until then
-	KindReconcile    Kind = "reconcile" // a GitOps engine or a migration tool ran, and changed nothing
+	KindRollback     Kind = "rollback"      // went back to an earlier version where it runs; a merged revert is a merge
+	KindRemoval      Kind = "removal"       // ref and artifact are what ran until then
+	KindReconcile    Kind = "reconcile"     // a GitOps engine or a migration tool ran, and changed nothing
 	KindAlert        Kind = "alert"
 	KindManual       Kind = "manual"
 )
@@ -100,6 +102,12 @@ func Kinds() []string { return names(validKinds) }
 // so an empty env is normal for them. A merge that bumps one env's manifests
 // still gets that env.
 var NoEnvKinds = []Kind{KindBuild, KindMerge, KindPush}
+
+// DeployKinds are the kinds that decide which version runs somewhere.
+var DeployKinds = []Kind{KindDeploy, KindRollback}
+
+// Deploys reports whether k is one of DeployKinds.
+func (k Kind) Deploys() bool { return slices.Contains(DeployKinds, k) }
 
 // ValidKind reports whether k is a known kind.
 func ValidKind(k Kind) bool { return validKinds[k] }
@@ -195,6 +203,23 @@ const AlreadyRunning = "already running"
 func (e *Event) WasThere() bool {
 	return e.Source == SourceFlux && strings.HasSuffix(e.Title, ": "+AlreadyRunning)
 }
+
+// Artifacts are all the images that a deploy brought or a build made, empty when it doesn't
+// say.
+func (e *Event) Artifacts() []string {
+	var said struct {
+		Artifacts []string `json:"artifacts"`
+	}
+	_ = json.Unmarshal([]byte(e.Payload), &said) // others may use the word for something else
+	return said.Artifacts
+}
+
+// revert matches the titles that git hosts and Conventional Commits give a change that
+// undoes another one.
+var revert = regexp.MustCompile(`(?i)^(?:(?:PR #|MR !)\d+ merged: )?revert\b`)
+
+// Reverts reports whether a merge undoes an earlier one, going by its title.
+func (e *Event) Reverts() bool { return e.Kind == KindMerge && revert.MatchString(e.Title) }
 
 // Began is when the event started to matter for correlation. A resolved alert's
 // TS is when it ended (its row is updated in place), so this goes back by its

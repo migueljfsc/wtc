@@ -18,7 +18,7 @@ type HandoffReport struct {
 	Since         time.Time           `json:"since"`
 	DeploysByEnv  map[string]EnvStats `json:"deploys_by_env"`
 	Previews      EnvStats            `json:"previews"`                // deploys to all previews, which count nowhere else
-	Failures      []model.Event       `json:"failures,omitempty"`      // failed deploys in window
+	Failures      []model.Event       `json:"failures,omitempty"`      // failed deploys and rollbacks in window
 	StillFailing  []model.Event       `json:"still_failing,omitempty"` // deploys and migrations that failed before it, were tried again in it, and nothing followed
 	InfraChanges  int                 `json:"infra_changes"`
 	SchemaChanges int                 `json:"schema_changes"`
@@ -90,6 +90,9 @@ func Handoff(ctx context.Context, st *store.Store, since time.Time, previews mod
 			r.SchemaChanges++
 		case model.KindRollback:
 			r.Rollbacks++
+			if ev.Status == model.StatusFailed {
+				r.Failures = append(r.Failures, ev)
+			}
 		case model.KindRemoval:
 			r.Removals++
 		}
@@ -135,7 +138,7 @@ func deployedSince(ctx context.Context, st *store.Store, deploy model.Event, las
 		return false, nil
 	}
 	f := store.Filter{
-		Kinds: []string{string(model.KindDeploy), string(model.KindRollback), string(model.KindRemoval)},
+		Kinds: append([]string{string(model.KindRemoval)}, deployKinds...),
 		Envs:  []string{deploy.Env}, Services: []string{deploy.Service},
 		Since: last.Add(time.Millisecond), Limit: 1,
 	}

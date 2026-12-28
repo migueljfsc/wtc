@@ -271,7 +271,8 @@ in the template. It works with a `scope` that leaves the Kustomizations out, too
 
 - Values in a ConfigMap or Secret count as well, if the same Kustomization applies it to
   the release's namespace.
-- A rollback gets the commit of the version that it goes back to.
+- A rollback is an entry of kind `rollback`. It gets the commit of the version that it goes
+  back to, which is what runs from then on.
 - When a second commit arrives before the upgrade for the first is over, that upgrade has
   no commit, because it could be either. The next one has it again.
 - An annotation `event.toolkit.fluxcd.io/commit` on the release comes first. It is taken for

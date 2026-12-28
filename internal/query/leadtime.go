@@ -42,9 +42,10 @@ func leadTime(evs []model.Event, tags *normalize.TagResolver, img *images, scope
 	groups := map[string]*ltAccum{}
 	joinChanges(evs, tags, img, func(key, _ string, e model.Event) {
 		g := groups[key]
-		if e.Kind == model.KindDeploy {
-			// A sha that never entered the pipeline in-window can't be timed.
-			if g == nil || e.Status != model.StatusSucceeded || e.WasThere() {
+		if e.Kind.Deploys() {
+			// A sha that never entered the pipeline in-window can't be timed, and going
+			// back to one says nothing about how long it took.
+			if g == nil || e.Status != model.StatusSucceeded || e.WasThere() || e.Kind == model.KindRollback {
 				return
 			}
 			if cur, ok := g.deployTS[e.Env]; !ok || e.TS.Before(cur) {

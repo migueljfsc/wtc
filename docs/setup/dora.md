@@ -18,7 +18,8 @@ image tag, or another commit where wtc
 [can't tell the image](flux.md#which-image-an-environment-runs). What was running when you
 connected Flux doesn't count, either. The rest is shown as
 "not counted" (`unchanged` in the API). A change to configuration alone, such as replicas,
-is therefore not a deploy here, even if it fails. Going back to an earlier version is one.
+is therefore not a deploy here, even if it fails. Going back to an earlier version in git is one, a
+`rollback` is not: it is the failure of the deploy before it.
 A HelmRelease counts with every install and upgrade.
 
 [Previews](previews.md) of pull requests don't count at all, nor do alerts about them.
@@ -26,9 +27,11 @@ Ask for one with `env` to see its numbers.
 
 **Change-failure rate** — of these deploys, the fraction that "failed": the
 deploy failed outright, its version stopped working within `--window`, **or** an
-`alert` began or a `rollback` landed in the **same env** within `--window` after
-it (default `1h`). An alert that was already firing before the deploy doesn't
-count. Env is the correlation key — alerts often carry no clean
+`alert` began in the **same env** within `--window` after it (default `1h`), **or**
+it was rolled back in that time. An alert that was already firing before the deploy doesn't
+count. A rollback, or a merged revert, that names its service counts against the last deploy
+of that service only; one without a service counts like an alert. For alerts, env is the
+correlation key — alerts often carry no clean
 service, so matching on env keeps the signal robust. Tune the window to your
 alerting latency.
 

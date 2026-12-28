@@ -35,12 +35,12 @@ const aggColumns = withoutBodies + `, NULL, places`
 
 // commitColumns is aggColumns with the facts of commits, which name the files.
 const commitColumns = withoutBodies + `,
-	CASE WHEN kind IN ('merge', 'push', 'rollback') THEN facts END, places`
+	CASE WHEN kind IN ('merge', 'push') THEN facts END, places`
 
 const withoutBodies = `id, ts, ingested_at, source, kind, status, env, cluster,
 	namespace, service, repo, owner, actor, ref, artifact, title, url,
 	duration_ms, dedup_key,
-	CASE WHEN kind IN ('merge', 'push', 'rollback')
+	CASE WHEN kind IN ('merge', 'push')
 		OR source = 'flux' AND payload LIKE '%commit":"%'
 		OR title LIKE '%, % times' THEN payload END`
 

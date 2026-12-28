@@ -118,6 +118,8 @@ func Diff(ctx context.Context, st *store.Store, envA, envB string, asOf time.Tim
 			switch { // one of the tags is unknown
 			case row.Basis == BasisManifests && manifestsOnly(a) && manifestsOnly(b):
 				row.A, row.B = short(a.Ref), short(b.Ref)
+			case row.Basis == BasisImage && row.A == row.B && !sameImages(a, b):
+				row.A, row.B = apart(a, b)
 			case row.Basis == BasisChart && row.AChart != "" && row.BChart != "":
 				row.A, row.B = a.Artifact, b.Artifact
 				row.AChart, row.BChart = chartBuild(a), chartBuild(b)

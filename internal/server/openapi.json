@@ -583,7 +583,7 @@
           "ts": { "type": "string", "format": "date-time", "description": "Source event time (UTC)." },
           "ingested_at": { "type": "string", "format": "date-time", "description": "When wtc stored it (UTC)." },
           "source": { "type": "string", "enum": ["github", "flux", "argocd", "helm", "terraform", "manual", "generic", "alertmanager"] },
-          "kind": { "type": "string", "enum": ["build", "merge", "push", "deploy", "config_change", "infra_change", "schema_change", "rollback", "removal", "reconcile", "alert", "manual"], "description": "removal: what a deploy brought was taken away again; ref and artifact say what ran until then. reconcile: a GitOps engine applied a commit that changed nothing there, or only objects that report themselves; or a migration tool had nothing to do. schema_change: migrations of a database." },
+          "kind": { "type": "string", "enum": ["build", "merge", "push", "deploy", "config_change", "infra_change", "schema_change", "rollback", "removal", "reconcile", "alert", "manual"], "description": "removal: what a deploy brought was taken away again; ref and artifact say what ran until then. reconcile: a GitOps engine applied a commit that changed nothing there, or only objects that report themselves; or a migration tool had nothing to do. schema_change: migrations of a database. rollback: a service went back to an earlier version, which runs from then on; a merged revert is a merge." },
           "status": { "type": "string", "enum": ["started", "succeeded", "failed", "degraded", "unknown"] },
           "env": { "type": "string", "description": "Empty string means unmapped (surfaced by doctor)." },
           "cluster": { "type": "string" },
@@ -723,6 +723,7 @@
           "intent": { "allOf": [{ "$ref": "#/components/schemas/Event" }], "nullable": true, "description": "Merge/push that targeted this env." },
           "applied": { "allOf": [{ "$ref": "#/components/schemas/Event" }], "nullable": true, "description": "Latest deploy carrying the change." },
           "removed": { "allOf": [{ "$ref": "#/components/schemas/Event" }], "nullable": true, "description": "The removal that ended the change there. Absent while one cluster or object still has it." },
+          "rolled_back": { "allOf": [{ "$ref": "#/components/schemas/Event" }], "nullable": true, "description": "The rollback, or deploy of an earlier version, that took its place and runs there now. Absent while one cluster still has the change." },
           "lag_ms": { "type": "integer", "format": "int64", "nullable": true, "description": "applied.ts - intent.ts." },
           "unknown": { "type": "array", "items": { "type": "string" }, "description": "Explicit gaps, never guessed." }
         }
@@ -1075,7 +1076,7 @@
         "properties": {
           "deploys": { "type": "integer", "description": "Deploys that succeeded or failed. Those reported by Flux or Argo CD only count when they bring another image, or another commit when the image isn't known." },
           "unchanged": { "type": "integer", "description": "What Flux or Argo CD reported without a new version, and isn't counted." },
-          "failures": { "type": "integer", "description": "Deploys that failed or were followed by an alert/rollback in the same env within the window." },
+          "failures": { "type": "integer", "description": "Deploys that failed or, within the window, were rolled back, reverted or followed by an alert in the same env." },
           "change_failure_rate": { "type": "number", "description": "failures / deploys; 0 when no deploys." },
           "incidents": { "type": "integer", "description": "Resolved alerts counted for MTTR." },
           "mttr_seconds": { "type": "number", "description": "Mean alert firing→resolved duration; absent when no incident resolved." }
@@ -1117,7 +1118,7 @@
           "sha": { "type": "string", "description": "Longest known form of the app commit sha." },
           "title": { "type": "string", "description": "Representative title (merge > push of the commit > build > other)." },
           "services": { "type": "array", "items": { "type": "string" } },
-          "envs": { "type": "array", "items": { "type": "string" }, "description": "Envs with a succeeded deploy of this sha." },
+          "envs": { "type": "array", "items": { "type": "string" }, "description": "Envs with a succeeded deploy of this sha, but not those where an earlier version has taken its place again." },
           "clusters": { "type": "array", "items": { "type": "string" }, "description": "Clusters with a succeeded deploy of this sha." },
           "owners": { "type": "array", "items": { "type": "string" } },
           "repos": { "type": "array", "items": { "type": "string" } },
@@ -1140,7 +1141,9 @@
         "properties": {
           "env": { "type": "string", "description": "Empty on the build." },
           "status": { "type": "string" },
-          "ts": { "type": "string", "format": "date-time" },
+          "ts": { "type": "string", "format": "date-time", "description": "When the latest build or deploy was." },
+          "arrived": { "type": "string", "format": "date-time", "description": "When the change first got to this env. Absent if that isn't known, and on the build." },
+          "rolled_back": { "type": "string", "format": "date-time", "description": "When an earlier version took its place, which runs there now." },
           "url": { "type": "string" },
           "clusters": { "type": "array", "items": { "type": "string" }, "description": "Clusters deployed to in this env, whatever the outcome. Absent on the build." }
         }

@@ -167,7 +167,7 @@ func TestGoldenMergedPR(t *testing.T) {
 	}
 }
 
-func TestRevertPRBecomesRollback(t *testing.T) {
+func TestRevertPRIsMerge(t *testing.T) {
 	var pr restPullRequest
 	loadFixture(t, "pull_request_merged.json", &pr)
 
@@ -177,14 +177,14 @@ func TestRevertPRBecomesRollback(t *testing.T) {
 	} {
 		pr.Title = title
 		ev, _ := NormalizeMergedPR(pr, "o/r", testNow)
-		if ev == nil || ev.Kind != model.KindRollback {
-			t.Errorf("title %q → kind %v, want rollback", title, ev.Kind)
+		if ev == nil || ev.Kind != model.KindMerge || !ev.Reverts() {
+			t.Errorf("title %q → %+v, want a merge that reverts", title, ev)
 		}
 	}
 
 	pr.Title = "feat: irreversible improvements"
-	if ev, _ := NormalizeMergedPR(pr, "o/r", testNow); ev.Kind != model.KindMerge {
-		t.Errorf("normal PR → kind %v, want merge", ev.Kind)
+	if ev, _ := NormalizeMergedPR(pr, "o/r", testNow); ev.Kind != model.KindMerge || ev.Reverts() {
+		t.Errorf("normal PR → %+v, want a merge", ev)
 	}
 }
 

@@ -54,6 +54,21 @@ Notable changes to wtc. Format loosely follows [Keep a Changelog](https://keepac
 
 ### Fixed
 
+- **After a rollback, wtc says what really runs.** It only looked at deploys, so `wtc diff`,
+  the board, `wtc pending` and the metrics went on showing the version that somebody had
+  rolled back from. `wtc where`, `wtc changes` and the portal now say where a change was
+  rolled back, and since when. DORA counts a rollback against the deploy of that service,
+  not against others in the environment.
+- **`wtc wrap -- helm rollback` is a rollback.** It was recorded as a manual change without a
+  service.
+- **`wtc wrap` knows which images a Helm release runs**, also when the tag is in a values
+  file or the release was rolled back. It asks Helm after the command. Before, two
+  environments with different tags of `./chart` were "in sync". A failed upgrade says why.
+  See `docs/setup/wrap.md`.
+- `helm upgrade --dry-run` is no longer recorded as a deploy.
+- **A merged revert is a merge**, not a rollback: nothing has changed yet where the service
+  runs. It still counts for the change failure rate.
+- `wtc diff` compares all images of a deploy that lists several, not only the first.
 - "Did you mean" takes two swapped letters for one mistake, so it suggests `prod` for `pord`.
 - **Retention keeps what still runs.** `retention.keep` deleted the last deploy of every
   service that hadn't been deployed for that long, and `wtc diff`, the board and the metrics

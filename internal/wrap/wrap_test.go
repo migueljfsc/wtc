@@ -28,7 +28,7 @@ func TestSniff(t *testing.T) {
 		{
 			name: "helm upgrade with namespace and image tag",
 			args: strings.Fields("helm upgrade pr-123 ./charts/app -n pr-123 --set image.tag=sha-abc1234,replicas=2 --wait"),
-			want: Sniffed{Source: "helm", Kind: "deploy", Service: "pr-123", Namespace: "pr-123", Artifact: "./charts/app", ImageTag: "sha-abc1234"},
+			want: Sniffed{Source: "helm", Kind: "deploy", Service: "pr-123", Namespace: "pr-123", Artifact: "pr-123:sha-abc1234", ImageTag: "sha-abc1234"},
 		},
 		{
 			name: "helm install with flag-separated values before positionals",
@@ -49,6 +49,36 @@ func TestSniff(t *testing.T) {
 			name: "helm uninstall that only tries",
 			args: strings.Fields("helm uninstall api --dry-run"),
 			want: Sniffed{Source: "generic", Kind: "manual"},
+		},
+		{
+			name: "helm rollback",
+			args: strings.Fields("helm --kube-context prod rollback --wait -nshop api 3"),
+			want: Sniffed{Source: "helm", Kind: "rollback", Service: "api", Namespace: "shop"},
+		},
+		{
+			name: "helm rollback that only tries",
+			args: strings.Fields("helm rollback api 3 --dry-run=server"),
+			want: Sniffed{Source: "generic", Kind: "manual"},
+		},
+		{
+			name: "helm upgrade that only tries",
+			args: strings.Fields("helm upgrade api ./chart --dry-run"),
+			want: Sniffed{Source: "generic", Kind: "manual"},
+		},
+		{
+			name: "helm upgrade that says it's no try",
+			args: strings.Fields("helm upgrade api ./chart --dry-run=none"),
+			want: Sniffed{Source: "helm", Kind: "deploy", Service: "api", Artifact: "./chart"},
+		},
+		{
+			name: "helm upgrade with a repository and credentials",
+			args: strings.Fields("helm upgrade --install --repo https://charts.example.com --username bob --post-renderer ./patch.sh ingress ingress-nginx"),
+			want: Sniffed{Source: "helm", Kind: "deploy", Service: "ingress", Artifact: "ingress-nginx"},
+		},
+		{
+			name: "helm install that makes up a name",
+			args: strings.Fields("helm install ./chart --generate-name"),
+			want: Sniffed{Source: "helm", Kind: "deploy", Artifact: "./chart"},
 		},
 		{
 			name: "helm non-deploy subcommand stays generic",

@@ -92,6 +92,17 @@ func TestGoldenHelmReleaseInstalled(t *testing.T) {
 	}
 }
 
+func TestGoldenHelmReleaseRolledBack(t *testing.T) {
+	ev, _, _ := Normalize(loadEvent(t, "helmrelease_rollback.json"), testNow)
+	if ev.Kind != model.KindRollback || ev.Status != model.StatusSucceeded || ev.Artifact != "rb@2.0.0" {
+		t.Errorf("got %s %s of %q, want a succeeded rollback to rb@2.0.0", ev.Status, ev.Kind, ev.Artifact)
+	}
+	failed, _, _ := Normalize(loadEvent(t, "helmrelease_upgrade_failed.json"), testNow)
+	if failed.Kind != model.KindDeploy || failed.Status != model.StatusFailed {
+		t.Errorf("the upgrade before it: %s %s, want a failed deploy", failed.Status, failed.Kind)
+	}
+}
+
 func TestProgressingDropped(t *testing.T) {
 	// Reason string observed live on the demo stack; payload shape identical
 	// to the captured success fixture.

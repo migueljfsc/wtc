@@ -158,7 +158,7 @@ func TestCleanUp(t *testing.T) {
 	want := []string{
 		"runs", "runs in staging", "runs in eu", "runs in us", "runs next to its cache", "runs as a cache", "back since",
 		"never worked", "worked until", "broken since", "failing migration",
-		"late removal", "recent",
+		"late removal", "recent", "rolled back",
 	}
 	slices.Sort(want)
 	if got := h.titles(); !slices.Equal(got, want) {

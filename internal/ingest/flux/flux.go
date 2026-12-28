@@ -250,6 +250,8 @@ func Normalize(fe *Event, now time.Time) (*model.Event, normalize.Facts, Report)
 	case obj.Kind == "HelmRelease" && strings.HasPrefix(fe.Reason, "Uninstall"):
 		ev.Kind = model.KindRemoval
 		ev.URL = "" // nothing is there any more
+	case obj.Kind == "HelmRelease" && strings.HasPrefix(fe.Reason, "Rollback"):
+		ev.Kind = model.KindRollback
 	case obj.Kind == "Kustomization" && obj.UID != "":
 		// A last "Reconciliation finished" follows. Whatever has another uid is new.
 		report.Gone = object + "deleted:" + obj.UID

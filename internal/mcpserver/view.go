@@ -54,6 +54,9 @@ type arrival struct {
 	Deployed *event   `json:"deployed,omitempty"`
 	Merged   *event   `json:"merged,omitempty"` // the merge that asked for it
 	Unknown  []string `json:"unknown,omitempty"`
+
+	Removed    *event `json:"not_there_since_removal,omitempty"`
+	RolledBack *event `json:"not_there_since_rollback,omitempty"` // or a deploy of an earlier version
 }
 
 type comparison struct {
@@ -164,6 +167,8 @@ type stage struct {
 	Status model.Status `json:"status"`
 	Time   time.Time    `json:"time"`
 	URL    string       `json:"url,omitempty"`
+
+	RolledBack *time.Time `json:"rolled_back,omitempty"` // an earlier version runs there since
 }
 
 // shorten keeps the first line of a title, up to maxTitle bytes.
@@ -215,6 +220,7 @@ func viewJourney(r query.WhereReport) journey {
 	for _, e := range r.Envs {
 		out.Envs = append(out.Envs, arrival{
 			Env: e.Env, Deployed: viewEventPtr(e.Applied), Merged: viewEventPtr(e.Intent), Unknown: e.Unknown,
+			Removed: viewEventPtr(e.Removed), RolledBack: viewEventPtr(e.RolledBack),
 		})
 	}
 	return out
@@ -288,7 +294,7 @@ func viewChanges(sets []query.Changeset) []change {
 			out[i].Build = &stage{Status: c.Build.Status, Time: c.Build.TS, URL: c.Build.URL}
 		}
 		for _, s := range c.Stages {
-			out[i].Stages = append(out[i].Stages, stage{Env: s.Env, Status: s.Status, Time: s.TS, URL: s.URL})
+			out[i].Stages = append(out[i].Stages, stage{Env: s.Env, Status: s.Status, Time: s.TS, RolledBack: s.RolledBack, URL: s.URL})
 		}
 	}
 	return out

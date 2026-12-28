@@ -115,6 +115,10 @@ headers (`raw/` is gitignored). Fixtures here are curated copies:
   Sequelize, TypeORM, Rails, Laravel, sqlx and Entity Framework 9. `-applied` ran two
   migrations, `-nothing` is the same run again, `-failed` has a good and a broken one, and
   `-down` goes back. An empty file is a tool that says nothing when there is nothing to do.
+- `helm/` — what `helm history -o json` and `helm get manifest` of Helm 4 said about a small
+  chart in a kind cluster, December 2026: right after an install, a failed upgrade, a
+  rollback, and an upgrade with `--rollback-on-failure`. All values are made up. Helm 3.16
+  writes the same fields.
 - `terraform/` — what `apply` and `destroy` of Terraform 1.16 and OpenTofu 1.13 wrote to
   stdout, with and without `-json`, December 2026. All resources are `terraform_data`, so
   no provider or account is involved. In `-failed` a provisioner fails after other
@@ -137,4 +141,5 @@ headers (`raw/` is gitignored). Fixtures here are curated copies:
 Golden tests live next to their normalizers
 (`internal/ingest/github/normalize_test.go`, `internal/ingest/flux/flux_test.go`,
 `internal/ingest/argocd/argocd_test.go`,
-`internal/wrap/migrations_test.go`, `internal/wrap/terraform_test.go`).
+`internal/wrap/migrations_test.go`, `internal/wrap/terraform_test.go`,
+`internal/wrap/helm_test.go`).

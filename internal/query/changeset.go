@@ -20,7 +20,7 @@ type Changeset struct {
 	Sha      string    `json:"sha"`      // longest known form of the app commit sha
 	Title    string    `json:"title"`    // representative (merge > push of the commit > build > other)
 	Services []string  `json:"services"` // distinct services touched
-	Envs     []string  `json:"envs"`     // envs with a succeeded deploy of this sha
+	Envs     []string  `json:"envs"`     // envs with a succeeded deploy of this sha that weren't rolled back since
 	Clusters []string  `json:"clusters"` // clusters with a succeeded deploy of this sha
 	Owners   []string  `json:"owners"`   // distinct owning teams
 	Repos    []string  `json:"repos"`    // distinct source repos
@@ -46,6 +46,10 @@ type ChangeStage struct {
 	Status model.Status `json:"status"`
 	TS     time.Time    `json:"ts"`
 	URL    string       `json:"url,omitempty"`
+	// When it first got there, nil if that isn't known. TS is about the latest deploy.
+	Arrived *time.Time `json:"arrived,omitempty"`
+	// When an earlier version took its place, which runs there now.
+	RolledBack *time.Time `json:"rolled_back,omitempty"`
 	// Clusters deployed to in this env, whatever the outcome; empty on the build.
 	Clusters []string `json:"clusters,omitempty"`
 }
@@ -53,6 +57,29 @@ type ChangeStage struct {
 // target is what one deploy acts on. An env can hold several clusters, and one
 // commit can ship several services; each has its own latest state.
 type target struct{ env, cluster, service string }
+
+// spot is where one version replaces another: a target, or one of the objects that a
+// service consists of there.
+type spot struct {
+	target
+	object string
+}
+
+func spotOf(e model.Event) spot {
+	s := spot{target: target{e.Env, e.Cluster, e.Service}}
+	if e.Source == model.SourceFlux || e.Source == model.SourceArgoCD {
+		if object, _, ok := strings.Cut(e.Title, ": "); ok { // HelmRelease shop/web: UpgradeSucceeded
+			s.object = object
+		}
+	}
+	return s
+}
+
+// stay is when a change came to a spot.
+type stay struct {
+	times    []time.Time // oldest first
+	rollback bool        // the first was one: it had been there before
+}
 
 // workflow is one of the builds a commit gets. Its runs replace each other; a
 // lint run says nothing about the image build.
@@ -108,6 +135,7 @@ type csAccum struct {
 	deployed  bool
 	builds    map[workflow]model.Event // latest run per workflow
 	latest    map[target]model.Event   // latest deploy per target
+	stays     map[spot]stay
 }
 
 // rankTitle prefers a merge's PR title, then the message of the commit itself, over
@@ -121,7 +149,7 @@ func (a *csAccum) rankTitle(e model.Event) int {
 		return 3
 	case e.Kind == model.KindBuild:
 		return 2
-	case e.Kind == model.KindDeploy:
+	case e.Kind.Deploys():
 		return 1
 	default:
 		return 0
@@ -161,7 +189,7 @@ func (a *csAccum) add(e model.Event, envReached bool) {
 	if e.Status == model.StatusFailed || e.Status == model.StatusDegraded {
 		a.failed = true
 	}
-	if e.Kind == model.KindDeploy && e.Status == model.StatusSucceeded {
+	if e.Kind.Deploys() && e.Status == model.StatusSucceeded {
 		a.deployed = true
 	}
 	if e.Kind == model.KindBuild {
@@ -170,10 +198,17 @@ func (a *csAccum) add(e model.Event, envReached bool) {
 			a.builds[k] = e
 		}
 	}
-	if e.Kind == model.KindDeploy && e.Env != "" {
+	if e.Kind.Deploys() && e.Env != "" {
 		k := target{e.Env, e.Cluster, e.Service}
 		if prev, ok := a.latest[k]; !ok || !e.TS.Before(prev.TS) {
 			a.latest[k] = e
+		}
+		if e.Status == model.StatusSucceeded {
+			at := spotOf(e)
+			s, ok := a.stays[at]
+			s.rollback = s.rollback || !ok && e.Kind == model.KindRollback
+			s.times = append(s.times, e.TS)
+			a.stays[at] = s
 		}
 	}
 }
@@ -249,9 +284,18 @@ func (a *csAccum) stages() []ChangeStage {
 			byEnv[k.env] = s
 		}
 	}
+	arrived := map[string]time.Time{}
+	for at, s := range a.stays {
+		if first, ok := arrived[at.env]; !s.rollback && (!ok || s.times[0].Before(first)) {
+			arrived[at.env] = s.times[0]
+		}
+	}
 	out := make([]ChangeStage, 0, len(byEnv))
 	for _, s := range byEnv {
 		s.Clusters = clusters[s.Env].sorted()
+		if at, ok := arrived[s.Env]; ok {
+			s.Arrived = &at
+		}
 		out = append(out, s)
 	}
 	sort.Slice(out, func(i, j int) bool { return out[i].Env < out[j].Env })
@@ -263,7 +307,7 @@ func (a *csAccum) stages() []ChangeStage {
 // or via a manifests revision an intent bumped.
 func Changesets(ctx context.Context, st *store.Store, tags *normalize.TagResolver, since, until time.Time, scope store.AggScope) (*ChangesetsReport, error) {
 	evs, err := st.EventsInWindow(ctx, since, until,
-		[]model.Kind{model.KindBuild, model.KindMerge, model.KindPush, model.KindDeploy})
+		[]model.Kind{model.KindBuild, model.KindMerge, model.KindPush, model.KindDeploy, model.KindRollback})
 	if err != nil {
 		return nil, err
 	}
@@ -277,13 +321,13 @@ func Changesets(ctx context.Context, st *store.Store, tags *normalize.TagResolve
 	get := func(key, full string) *csAccum {
 		g := groups[key]
 		if g == nil {
-			g = &csAccum{sha: full, services: set{}, envs: set{}, clusters: set{}, owners: set{}, repos: set{}, actors: set{}, kinds: set{}, refs: set{}, builds: map[workflow]model.Event{}, latest: map[target]model.Event{}}
+			g = &csAccum{sha: full, services: set{}, envs: set{}, clusters: set{}, owners: set{}, repos: set{}, actors: set{}, kinds: set{}, refs: set{}, builds: map[workflow]model.Event{}, latest: map[target]model.Event{}, stays: map[spot]stay{}}
 			groups[key] = g
 		}
 		return g
 	}
 	joinChanges(evs, tags, img, func(key, sha string, e model.Event) {
-		get(key, sha).add(e, e.Kind == model.KindDeploy && e.Status == model.StatusSucceeded)
+		get(key, sha).add(e, e.Kind.Deploys() && e.Status == model.StatusSucceeded)
 	})
 	// The pull request a listed change came from brings its title and author. Not
 	// part of joinChanges, where it would move the start of lead time.
@@ -301,8 +345,17 @@ func Changesets(ctx context.Context, st *store.Store, tags *normalize.TagResolve
 		return nil, err
 	}
 	out := make([]Changeset, 0, len(groups))
+	gotTo := map[string][]string{} // the envs, whether it is still there or not
+	undone := undoneIn(groups)
 	for key, g := range groups {
 		stages := g.stages()
+		gotTo[g.sha] = g.envs.sorted()
+		for env, at := range undone[g] {
+			delete(g.envs, env)
+			if i := slices.IndexFunc(stages, func(s ChangeStage) bool { return s.Env == env }); i >= 0 && stages[i].Status == model.StatusSucceeded {
+				stages[i].RolledBack = &at
+			}
+		}
 		for _, s := range stages {
 			delete(unchanged[key], s.Env)
 		}
@@ -336,7 +389,7 @@ func Changesets(ctx context.Context, st *store.Store, tags *normalize.TagResolve
 	if len(scope.Envs) > 0 || len(scope.Clusters) > 0 || len(scope.Services) > 0 || len(scope.Owners) > 0 {
 		kept := make([]Changeset, 0, len(out))
 		for _, cs := range out {
-			if anyIn(scope.Envs, cs.Envs) && anyIn(scope.Clusters, cs.Clusters) &&
+			if anyIn(scope.Envs, gotTo[cs.Sha]) && anyIn(scope.Clusters, cs.Clusters) &&
 				anyIn(scope.Services, cs.Services) && anyIn(scope.Owners, cs.Owners) {
 				kept = append(kept, cs)
 			}
@@ -346,6 +399,45 @@ func Changesets(ctx context.Context, st *store.Store, tags *normalize.TagResolve
 	sort.Slice(out, func(i, j int) bool { return out[i].LastTS.After(out[j].LastTS) })
 
 	return &ChangesetsReport{Since: since.UTC(), Until: until.UTC(), Changesets: out}, nil
+}
+
+// undoneIn finds the envs that each change is gone from because an earlier one runs there
+// again, and since when.
+func undoneIn(groups map[string]*csAccum) map[*csAccum]map[string]time.Time {
+	now := map[spot]*csAccum{}
+	last := func(g *csAccum, at spot) time.Time { times := g.stays[at].times; return times[len(times)-1] }
+	for _, g := range groups {
+		for at := range g.stays {
+			other := now[at]
+			if other == nil || last(g, at).After(last(other, at)) || last(g, at).Equal(last(other, at)) && g.sha < other.sha {
+				now[at] = g
+			}
+		}
+	}
+	out := map[*csAccum]map[string]time.Time{}
+	for _, g := range groups {
+		still, gone := set{}, map[string]time.Time{}
+		for at, s := range g.stays {
+			runs := now[at].stays[at]
+			if now[at] == g || !runs.rollback && !runs.times[0].Before(s.times[0]) {
+				still.add(at.env)
+				continue
+			}
+			for _, back := range runs.times {
+				if back.After(last(g, at)) {
+					if back.After(gone[at.env]) {
+						gone[at.env] = back
+					}
+					break
+				}
+			}
+		}
+		for env := range still {
+			delete(gone, env)
+		}
+		out[g] = gone
+	}
+	return out
 }
 
 // unchangedBy finds the envs where the commits, given by their short shas, were applied
@@ -385,7 +477,7 @@ func joinChanges(evs []model.Event, tags *normalize.TagResolver, img *images, vi
 	// to the sha, so a deploy of that revision joins the same change.
 	for _, e := range evs {
 		switch e.Kind {
-		case model.KindDeploy:
+		case model.KindDeploy, model.KindRollback:
 			deploys = append(deploys, e)
 			continue
 		case model.KindBuild, model.KindMerge, model.KindPush:

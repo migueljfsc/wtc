@@ -57,6 +57,30 @@ func TestEventValidate(t *testing.T) {
 	}
 }
 
+func TestEventReverts(t *testing.T) {
+	for title, want := range map[string]bool{
+		`PR #12 merged: Revert "faster checkout"`: true, `MR !7 merged: revert: faster checkout`: true, `Revert "x" (#3)`: true,
+		"PR #12 merged: feat: revert button": false, "PR #12 merged: faster checkout": false, "": false,
+	} {
+		if e := (Event{Kind: KindMerge, Title: title}); e.Reverts() != want {
+			t.Errorf("%q: %v, want %v", title, !want, want)
+		}
+	}
+	if e := (Event{Kind: KindDeploy, Title: `Revert "faster checkout"`}); e.Reverts() {
+		t.Error("only a merge reverts")
+	}
+}
+
+func TestEventArtifacts(t *testing.T) {
+	for payload, want := range map[string]int{
+		`{"artifacts":["acme/api:1","acme/web:1"]}`: 2, `{"artifacts":3}`: 0, `{}`: 0, "": 0, "not json": 0,
+	} {
+		if e := (Event{Payload: payload}); len(e.Artifacts()) != want {
+			t.Errorf("%s: %q, want %d", payload, e.Artifacts(), want)
+		}
+	}
+}
+
 func TestStatusRank(t *testing.T) {
 	if StatusRank(StatusUnknown) >= StatusRank(StatusStarted) {
 		t.Fatal("unknown must rank below started")

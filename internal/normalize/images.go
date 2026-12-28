@@ -64,16 +64,16 @@ func (e *Engine) placeImages(ev *model.Event, before model.Event, f Facts) error
 			}
 		}
 		service := cmp.Or(at.Service, whole.Service)
-		if b.Image == "" || at.Env != "" && service != "" && fits(b.Image, service, f.Repo) {
+		if b.Image == "" || at.Env != "" && service != "" && ImageFits(b.Image, service, f.Repo) {
 			kept = append(kept, b)
 		}
 	}
 	return errors.Join(failed, ev.SetImageBumps(kept))
 }
 
-// fits reports whether an image looks like the one of a service, which often has the
+// ImageFits reports whether an image looks like the one of a service, which often has the
 // name of its repo: shop-api for api, payments for payments-service.
-func fits(image, service, repo string) bool {
+func ImageFits(image, service, repo string) bool {
 	base := func(s string) string { return strings.ToLower(s[strings.LastIndex(s, "/")+1:]) }
 	name, svc := words(base(image)), words(strings.ToLower(service))
 	return name != "" && (strings.Contains(name, svc) || strings.HasPrefix(svc, name) || name == words(base(repo)))

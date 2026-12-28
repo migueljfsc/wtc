@@ -439,7 +439,7 @@ func (s *Store) Clusters(ctx context.Context) ([]string, error) {
 func (s *Store) Conflicts(ctx context.Context, since time.Time) ([]Conflict, error) {
 	rows, err := s.readDB.QueryContext(ctx, `
 SELECT env, cluster, service FROM events
-WHERE source = 'flux' AND kind = 'deploy' AND env != '' AND service != '' AND ts >= ?
+WHERE source = 'flux' AND `+deploying+` AND env != '' AND service != '' AND ts >= ?
 GROUP BY env, cluster, service HAVING COUNT(DISTINCT namespace) > 1
 ORDER BY env, cluster, service`, model.FormatTS(since))
 	if err != nil {
@@ -462,7 +462,7 @@ ORDER BY env, cluster, service`, model.FormatTS(since))
 	for _, c := range found {
 		events, err := s.queryEvents(ctx, `
 SELECT `+eventColumns+` FROM events
-WHERE source = 'flux' AND kind IN ('deploy', 'removal') AND env = ? AND cluster = ? AND service = ? AND ts >= ?
+WHERE source = 'flux' AND (`+deploying+` OR kind = 'removal') AND env = ? AND cluster = ? AND service = ? AND ts >= ?
 ORDER BY ts DESC, id DESC`, c.Env, c.Cluster, c.Service, model.FormatTS(since))
 		if err != nil {
 			return nil, err

@@ -61,7 +61,7 @@ func imagesFor(ctx context.Context, st *store.Store, deploys []model.Event, unti
 	if len(refs) == 0 && !charts {
 		return nil, nil
 	}
-	about, err := st.EventsByShortRefs(ctx, refs.sorted(), append([]model.Kind{model.KindDeploy}, commitKinds...))
+	about, err := st.EventsByShortRefs(ctx, refs.sorted(), slices.Concat(model.DeployKinds, commitKinds))
 	if err != nil {
 		return nil, err
 	}
@@ -78,7 +78,7 @@ func imagesAmong(ctx context.Context, st *store.Store, events []model.Event, unt
 		}
 	}
 	for _, e := range events {
-		if e.Kind != model.KindDeploy || !manifestsOnly(e) {
+		if !e.Kind.Deploys() || !manifestsOnly(e) {
 			continue
 		}
 		for _, ref := range madeOf(e) {
@@ -102,7 +102,7 @@ func newImages(ctx context.Context, st *store.Store, events []model.Event, until
 	i := &images{about: map[string][]model.Event{}, services: set{}, byName: map[string][][]*bumped{}, found: map[imageKey]image{}}
 	gitops := false
 	for _, e := range events {
-		if e.Kind == model.KindDeploy {
+		if e.Kind.Deploys() {
 			i.services.add(e.Service)
 			gitops = gitops || manifestsOnly(e) || chart(e) != ""
 		}
@@ -393,7 +393,7 @@ func (i *images) same(a, b model.Event) (same bool, basis string) {
 	nameB, basisB := i.version(b)
 	if basisA == BasisImage && basisB == BasisImage {
 		if nameA == nameB {
-			return !otherChart(a, b), BasisImage
+			return !otherChart(a, b) && sameImages(a, b), BasisImage
 		}
 		// A tag and the full name of an image.
 		return manifestsOnly(a) != manifestsOnly(b) && sameTag(nameA, nameB), BasisImage
@@ -411,6 +411,39 @@ func (i *images) same(a, b model.Event) (same bool, basis string) {
 		basisA = basisB
 	}
 	return nameA == nameB || a.Ref != "" && a.Ref == b.Ref, basisA
+}
+
+// otherImages lists the images that only one of two deploys brought, none when either
+// doesn't say which it did. A release has more than the one that stands for it.
+func otherImages(a, b model.Event) (onlyA, onlyB []string) {
+	imagesA, imagesB := a.Artifacts(), b.Artifacts()
+	if len(imagesA) == 0 || len(imagesB) == 0 {
+		return nil, nil
+	}
+	only := func(images, others []string) []string {
+		return slices.DeleteFunc(images, func(i string) bool { return slices.Contains(others, i) })
+	}
+	return only(slices.Clone(imagesA), imagesB), only(slices.Clone(imagesB), imagesA)
+}
+
+func sameImages(a, b model.Event) bool {
+	onlyA, onlyB := otherImages(a, b)
+	return len(onlyA)+len(onlyB) == 0
+}
+
+// apart names two deploys of one artifact by their other images.
+func apart(a, b model.Event) (nameA, nameB string) {
+	name := func(images []string, artifact string) string {
+		if len(images) == 0 {
+			return artifact
+		}
+		for n, i := range images {
+			images[n] = i[strings.LastIndex(i, "/")+1:]
+		}
+		return strings.Join(images, ", ")
+	}
+	onlyA, onlyB := otherImages(a, b)
+	return name(onlyA, a.Artifact), name(onlyB, b.Artifact)
 }
 
 // unsure reports whether two deploys brought one version of a chart, and may still run

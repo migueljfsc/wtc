@@ -109,6 +109,28 @@ func TestWhereSaysWhenItKnowsNothing(t *testing.T) {
 	}
 }
 
+func TestWhatWasRolledBack(t *testing.T) {
+	run := cli(t)
+	for i, v := range []struct{ kind, sha string }{{"deploy", "aaa1111"}, {"deploy", "bbb2222"}, {"rollback", "aaa1111"}} {
+		at := time.Date(2026, 7, 14, 10+i, 0, 0, 0, time.UTC).Format(time.RFC3339)
+		if out, err := run("record", "--kind", v.kind, "--env", "prod", "--service", "api", "--artifact", "acme/api:sha-"+v.sha, "--status", "succeeded", "--title", v.kind+" "+v.sha, "--ts", at); err != nil {
+			t.Fatalf("record: %v\n%s", err, out)
+		}
+	}
+	for sha, want := range map[string]bool{"aaa1111": false, "bbb2222": true} {
+		out, err := run("where", sha)
+		if err != nil || strings.Contains(out, "    undone ") != want || strings.Contains(out, "rollback aaa1111") == false {
+			t.Errorf("where %s: undone should be %v: %v\n%s", sha, want, err, out)
+		}
+		out, err = run("changes", "--since", "2026-07-14")
+		_, line, _ := strings.Cut(out, sha)
+		line, _, _ = strings.Cut(line, "\n")
+		if err != nil || strings.Contains(line, "rolled back in prod") != want {
+			t.Errorf("changes, %s: %v\n%s", sha, err, out)
+		}
+	}
+}
+
 func TestWhereNothingChanged(t *testing.T) {
 	run := seeded(t)
 	if _, err := run("record", "--kind", "reconcile", "--env", "prod", "--service", "api", "--ref", "abc9999", "--status", "succeeded", "--title", "x"); err != nil {

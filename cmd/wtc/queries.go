@@ -78,6 +78,9 @@ func newWhereCmd(flags *clientFlags) *cobra.Command {
 				if e.Removed != nil {
 					_, _ = fmt.Fprintf(out, "    removed  %s\n", localTime(e.Removed.TS))
 				}
+				if e.RolledBack != nil {
+					_, _ = fmt.Fprintf(out, "    undone   %s  %s\n", localTime(e.RolledBack.TS), e.RolledBack.Title)
+				}
 				for _, u := range e.Unknown {
 					_, _ = fmt.Fprintf(out, "    unknown  %s\n", u)
 				}
@@ -166,8 +169,8 @@ func newDoraCmd(flags *clientFlags) *cobra.Command {
 		Use:   "dora",
 		Args:  noArgs,
 		Short: "Deploy-quality metrics: change-failure rate and MTTR, by env and team",
-		Long: `Change-failure rate (deploys that failed or were followed by an alert or
-rollback in the same env within --window) and MTTR (mean alert firing→resolved),
+		Long: `Change-failure rate (deploys that failed, or that were rolled back or followed
+by an alert in the same env within --window) and MTTR (mean alert firing→resolved),
 overall and grouped by env and owning team, plus lead time (build/merge →
 deploy) per env. What Flux or Argo CD applies only counts as a deploy when it
 brings a version that wasn't there.`,
@@ -522,15 +525,20 @@ func newHandoffCmd(flags *clientFlags) *cobra.Command {
 // standing says where a change is now. An earlier try that failed doesn't count
 // once a later one worked.
 func standing(c query.Changeset) string {
-	var failed []string
+	var failed, undone []string
 	for _, s := range c.Stages {
-		if s.Status.Broken() {
+		switch {
+		case s.Status.Broken():
 			failed = append(failed, s.Env)
+		case s.RolledBack != nil:
+			undone = append(undone, s.Env)
 		}
 	}
 	switch {
 	case len(failed) > 0:
 		return "failed in " + shortList(failed)
+	case len(undone) > 0:
+		return "rolled back in " + shortList(undone)
 	case c.Deployed:
 		return "deployed"
 	case c.Build != nil && c.Build.Status.Broken():

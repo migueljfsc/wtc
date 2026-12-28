@@ -59,7 +59,7 @@ func (s *Store) Emptied(ctx context.Context, column string, asOf time.Time) (map
 	for n := range gone {
 		names = append(names, n)
 	}
-	used, err := s.latestBy(ctx, column, `kind IN ('deploy', 'rollback', 'reconcile') AND `+
+	used, err := s.latestBy(ctx, column, `(`+deploying+` OR kind = 'reconcile') AND `+
 		column+` IN (?`+strings.Repeat(",?", len(names)-1)+`)`, names, asOf)
 	if err != nil {
 		return nil, err

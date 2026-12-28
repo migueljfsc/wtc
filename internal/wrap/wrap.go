@@ -13,7 +13,6 @@ import (
 	"os"
 	"os/exec"
 	"os/signal"
-	"slices"
 	"strings"
 	"syscall"
 	"time"
@@ -45,11 +44,11 @@ type Options struct {
 // Sniffed is what the arg sniffers infer from the wrapped command line.
 type Sniffed struct {
 	Source    string // helm | terraform | generic
-	Kind      string // deploy | removal | infra_change | schema_change | manual
+	Kind      string // deploy | rollback | removal | infra_change | schema_change | manual
 	Title     string // instead of the command line
 	Service   string
 	Namespace string
-	Artifact  string
+	Artifact  string // what is known of the version before the command runs
 	ImageTag  string // helm --set image.tag=... when present
 	Terraform bool   // its output says how much it changed
 
@@ -65,37 +64,8 @@ func Sniff(args []string) Sniffed {
 	}
 	switch base(args[0]) {
 	case "helm":
-		sub, rest := firstNonFlag(args[1:])
-		switch sub {
-		case "upgrade", "install":
-		case "uninstall", "delete", "del", "un":
-			if slices.ContainsFunc(args, func(a string) bool { return strings.HasPrefix(a, "--dry-run") }) {
-				return s
-			}
-			s.Source = "helm"
-			s.Kind = "removal"
-			s.Namespace = flagValue(args, "-n", "--namespace")
-			release, others := firstNonFlag(rest)
-			if other, _ := firstNonFlag(others); other == "" {
-				s.Service = release
-			}
-			return s
-		default:
-			return s
-		}
-		s.Source = "helm"
-		s.Kind = "deploy"
-		release, rest2 := firstNonFlag(rest)
-		chart, _ := firstNonFlag(rest2)
-		s.Service = release
-		s.Artifact = chart
-		s.Namespace = flagValue(args, "-n", "--namespace")
-		for _, set := range flagValues(args, "--set") {
-			for _, kv := range strings.Split(set, ",") {
-				if v, ok := strings.CutPrefix(kv, "image.tag="); ok {
-					s.ImageTag = v
-				}
-			}
+		if h, ok := sniffHelm(args); ok {
+			return h
 		}
 	case "terraform", "tofu":
 		sub, _ := firstNonFlag(args[1:])
@@ -140,13 +110,17 @@ func firstNonFlag(args []string) (string, []string) {
 	return "", nil
 }
 
-// isFlagWithValue lists the common helm/terraform flags that take a separate
-// value; boolean flags (--wait, --atomic, -auto-approve) must not swallow the
-// next token.
+// isFlagWithValue lists the flags of Helm's commands for releases, and the common ones of
+// Terraform, that take a separate value; boolean flags (--wait, --atomic,
+// -auto-approve) must not swallow the next token.
 func isFlagWithValue(flag string) bool {
 	switch strings.TrimLeft(flag, "-") {
-	case "n", "namespace", "f", "values", "set", "set-string", "set-file",
-		"version", "kube-context", "kubeconfig", "timeout", "cascade", "description", "var", "var-file":
+	case "n", "namespace", "f", "values", "set", "set-string", "set-file", "set-json", "set-literal",
+		"version", "timeout", "cascade", "description", "l", "labels", "o", "output", "history-max", "name-template",
+		"repo", "username", "password", "ca-file", "cert-file", "key-file", "keyring", "post-renderer", "post-renderer-args",
+		"kubeconfig", "kube-context", "kube-apiserver", "kube-token", "kube-as-user", "kube-as-group", "kube-ca-file", "kube-tls-server-name",
+		"registry-config", "repository-config", "repository-cache", "content-cache", "burst-limit", "qps", "server-side", "color", "colour",
+		"var", "var-file":
 		return true
 	}
 	return false
@@ -248,9 +222,6 @@ func Run(ctx context.Context, c *client.Client, opts Options, args []string, std
 	req.Status = string(status)
 	req.DurationMS = &durationMS
 	req.Details = map[string]any{"exit_code": exitCode, "run": title}
-	if sniffed.ImageTag != "" {
-		req.Details["image_tag"] = sniffed.ImageTag
-	}
 	if tf != nil {
 		switch counts, nothing := tf.result(); {
 		case nothing != "":
@@ -273,9 +244,7 @@ func Run(ctx context.Context, c *client.Client, opts Options, args []string, std
 			req.Details["message"] = fmt.Sprintf("It failed at %s and ended with exit code %d.", did.failed, exitCode)
 		}
 	}
-	if sniffed.ImageTag != "" && sniffed.Artifact != "" {
-		req.Artifacts = []string{sniffed.Artifact + ":" + sniffed.ImageTag}
-	}
+	addRelease(ctx, &req, args, sniffed, start)
 
 	// Tried even when the first report failed: the server may be back by now.
 	if err := report(ctx, c, req); err != nil {

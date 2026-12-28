@@ -49,13 +49,13 @@ Upsert rule: `INSERT ... ON CONFLICT(dedup_key) DO UPDATE` — only when the inc
 | kind | meaning | typical producer |
 |---|---|---|
 | build | CI produced/attempted an artifact | GH `workflow_run` on app repos |
-| merge | change intent approved | GH `pull_request` closed+merged |
+| merge | change intent approved; a merged revert is one, too, recognized by its title | GH `pull_request` closed+merged |
 | push | direct commit (incl. flux image-automation bot) | GH `push` on manifests repo |
 | deploy | change applied to a runtime env | Flux reconcile that changed something; `wtc wrap -- helm ...` |
 | config_change | non-image config edit reaching an env | manifests-repo changes not matching a tag bump |
 | infra_change | cloud/infra mutation | `wtc wrap -- terraform apply`; Crossplane-related manifests |
 | schema_change | migrations of a database | `wtc wrap -- flyway migrate` and the other tools in docs/setup/schema-changes.md |
-| rollback | explicit revert | detected revert PRs (phase ≥4) or manual |
+| rollback | a service went back to an earlier version where it runs, and that is what runs from then on, as after a deploy | `wtc wrap -- helm rollback ...`; a HelmRelease that Flux rolls back; `wtc record` |
 | removal | what a deploy brought was taken away; `ref`/`artifact` say what ran until then | Flux uninstall or deleted Kustomization; Argo CD app deleted with its resources; `wtc wrap -- helm uninstall ...`; `wtc gone`, whose one removal names everything that ran in an env or cluster |
 | reconcile | a GitOps engine applied a commit that changed nothing there, or only objects that report themselves, or that fails for the same reason as the commit before (`failed`); or a migration tool had nothing to do. Left out of every list and count unless asked for by kind; kept for 30 days | Flux reconcile without changes; `wtc wrap` of a migration tool |
 | alert | monitoring signal (correlation only) | Alertmanager webhook |
@@ -286,8 +286,11 @@ Client resolution: `--server`/`WTC_SERVER` + `WTC_API_TOKEN`; default `http://lo
 
 1. Emits `started` event (dedup_key `local:<ulid>`), runs the command inheriting stdio, then upserts `succeeded|failed` with `duration_ms` and exit code in payload.
 2. Arg sniffers prefill fields when flags are absent:
-   - `helm upgrade|install <release> <chart>` → kind=deploy, service=release, namespace from `-n`, artifact=chart, plus `--set image.tag=...` if present.
-   - `helm uninstall <release>` → kind=removal, service=release, namespace from `-n`. Two releases at once name no service, and a dry run is no removal.
+   - `helm upgrade|install <release> <chart>` → kind=deploy, service=release, namespace from `-n`, artifact=the image from `--set image.tag=...`, or else the chart.
+   - `helm rollback <release> [revision]` → kind=rollback, service=release, namespace from `-n`.
+   - After an `install`, `upgrade` or `rollback`, wtc asks Helm which release runs now (`helm history`, `helm get manifest`, with the connection flags of the command, 10 s at most): its images become the artifacts, and the payload gets revision, chart and, if it failed, Helm's reason. **Never** store the manifest; only the names of images leave the function that reads it. If Helm doesn't answer, what the arguments say stands.
+   - A dry run of any of them is `manual`.
+   - `helm uninstall <release>` → kind=removal, service=release, namespace from `-n`. Two releases at once name no service.
    - `terraform apply|destroy` → kind=infra_change; the resources added, changed and destroyed are counted into the title, from the last line of the output or, when it failed, from those that were done by then; **never** store plan/resource bodies. An apply that changed no resource or was cancelled ends as a `reconcile`.
    - Migration tools (`flyway migrate`, `goose up`, …), also behind `npx`, `docker run` and the like → kind=schema_change. The title is the command without its arguments, plus the migrations that the tool's output names; they are in `changes` of the payload, too, at most 100. If the output says there was nothing to do, the row ends as a `reconcile`. A failed run names the migration that failed, never those before it, which may have been undone. Output that wtc doesn't know leaves a schema_change without names.
    - `--kind` and `--title` override all of it.
@@ -304,7 +307,7 @@ Composed picture of a change's journey:
 
 1. **BUILD** — events kind=build with `ref = sha` or sha-prefix match, or `artifact/artifacts[]` containing `<ref>`. Image tags resolve to shas through `tag_patterns` (§2), then through what is built in, so `where` accepts either form. Built in is a sha that is a part of the tag by itself, between `-`, `_` or `.`: `sha-abc1234`, `abc1234`, `1.4.2-abc1234`, `102-abc1234`, `main-abc1234-1700000000`, `1.4.2-14-gabc1234`. The last one counts, those with a letter before those without; dates, timestamps and run ids don't.
 2. **INTENT** — merge/push events whose payload references the sha or the image tag produced by step 1 (tag set comes from build-event `artifacts[]`; enrichment in §7 makes this reliable).
-3. **APPLIED** — deploy events per env whose `ref` equals the manifest-repo revision(s) from step 2, or whose `artifact` matches a step-1 tag. `removed` is the `removal` that ended them, once none of the objects and clusters has the change any more.
+3. **APPLIED** — deploy events per env whose `ref` equals the manifest-repo revision(s) from step 2, or whose `artifact` matches a step-1 tag. `removed` is the `removal` that ended them, once none of the objects and clusters has the change any more. `rolled_back` is the rollback or deploy with which an earlier version took its place, by the same measure.
 
 Output: staged tree grouped BUILD → per-env (INTENT ts, APPLIED ts/status), with explicit `unknown` markers and intent→applied lag. A preview needs no INTENT, since it is deployed before its pull request is merged. Accepts an image tag as input (skips step 1). Envs with only a `reconcile` of the commit itself are listed as `unchanged`, or their objects as `still_failing`.
 
@@ -312,7 +315,7 @@ Output: staged tree grouped BUILD → per-env (INTENT ts, APPLIED ts/status), wi
 One event. If it is failed or degraded: the reason, which is `message` in its payload (Flux, Argo CD, `wtc record --reason`, or `details.message` on `/ingest/generic`), else the exit code from `wtc wrap`. For a Flux Kustomization, the objects it changed. For a deploy or rollback with an env and a service, also the newest succeeded one before it (same cluster, if it has one), the changes between the two versions as in `wtc pending`, and for a broken one the first that succeeded after it. API: `GET /api/events/{id}`.
 
 ### `wtc diff <a> <b>`
-Per service present in either env: latest `deploy` with status=succeeded in each that no later `removal` ended (of the same Flux or Argo CD object, if both name one, since a service can have several); compare images (fallback `ref`). Columns: service, a-artifact, b-artifact, drift age (ts delta), last actor. Flag services deployed in exactly one env. When the clusters of an env run different versions, the row says so and lists them.
+Per service present in either env: latest `deploy` or `rollback` with status=succeeded in each that no later `removal` ended (of the same Flux or Argo CD object, if both name one, since a service can have several); compare images, all of them if an event lists several (fallback `ref`). Columns: service, a-artifact, b-artifact, drift age (ts delta), last actor. Flag services deployed in exactly one env. When the clusters of an env run different versions, the row says so and lists them.
 
 A Flux or Argo CD deploy names only the manifests commit, which in a repo with all overlays is applied to every env. Its image tag is the one that the nearest merge or push up to that commit set for the same service and env, or else the one that the next replaced. Unknown when a bump in between names no service or env, changed several files, or set several tags; when the commit itself never arrived; never guessed. A HelmRelease deploy names only its chart's version; its commit is the last one with which a Kustomization changed the release, or a ConfigMap or Secret in its namespace, before the install or upgrade (table `flux_releases`). It stays empty when it could be one of several that arrived since the previous one. A failure tells when it began, in the first line of Helm's log: if that was before the latest commit, it is about the one before. A chart from git with `reconcileStrategy: Revision` has the first 12 characters of its own commit in its version (`+<sha>`): `chart_commit` in the payload. If the upgrade brought another chart and no change of the release, that is the `ref`, and `manifests_commit` is the release's. `where` finds a deploy by either. The commit isn't a part of the chart's version when images are compared; without them, it is. With both images known, the row also needs equal chart versions to be in sync. `basis` in the API says what a row went by: `image`, `commit`, `manifests` ("same commit", not "in sync") or `chart` ("same chart", with `in_sync: false` if merges set tags for the service). `where`, `pending`, the matrix, changesets, lead time and `overdue` use the same lookup, so a deploy of a commit's manifests that runs another image doesn't count as that commit.
 

@@ -76,11 +76,11 @@ func AlertCause(ctx context.Context, st *store.Store, alert model.Event) (*Cause
 // the suspect's own version was already running at from: then the deploy changed
 // something else.
 func lastQuiet(ctx context.Context, st *store.Store, suspect model.Event, from time.Time) (*QuietVersion, error) {
-	if !changesVersion(suspect) || suspect.Env == "" || suspect.Service == "" || versionOf(suspect) == "" {
+	if !suspect.Kind.Deploys() || suspect.Env == "" || suspect.Service == "" || versionOf(suspect) == "" {
 		return nil, nil
 	}
 	f := store.Filter{
-		Kinds:    []string{string(model.KindDeploy), string(model.KindRollback)},
+		Kinds:    deployKinds,
 		Statuses: []string{string(model.StatusSucceeded)},
 		Envs:     []string{suspect.Env},
 		Services: []string{suspect.Service},
@@ -154,20 +154,19 @@ func lastQuiet(ctx context.Context, st *store.Store, suspect model.Event, from t
 	return nil, nil
 }
 
+// deployKinds is model.DeployKinds for a filter.
+var deployKinds = []string{string(model.KindDeploy), string(model.KindRollback)}
+
 // withoutBody drops the raw payload, which nobody needs to name a change.
 func withoutBody(e model.Event) *model.Event {
 	e.Payload, e.Facts = "", ""
 	return &e
 }
 
-func changesVersion(e model.Event) bool {
-	return e.Kind == model.KindDeploy || e.Kind == model.KindRollback
-}
-
 func sameVersion(a, b model.Event) bool {
 	if a.Artifact != "" && b.Artifact != "" {
 		// Other values of one chart are another version, too.
-		return a.Artifact == b.Artifact && (chart(a) == "" || a.Ref == b.Ref)
+		return a.Artifact == b.Artifact && (chart(a) == "" || a.Ref == b.Ref) && sameImages(a, b)
 	}
 	return a.Ref != "" && a.Ref == b.Ref
 }

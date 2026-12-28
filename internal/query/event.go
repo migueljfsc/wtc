@@ -76,7 +76,7 @@ func AboutEvent(ctx context.Context, st *store.Store, tags *normalize.TagResolve
 	if a := e.Attempts(); a.Times > 1 {
 		r.Attempts, r.LastAttempt, r.LastReason = a.Times, &a.Last, strings.TrimSpace(a.LastMessage)
 	}
-	if !changesVersion(e) || e.Env == "" || e.Service == "" {
+	if !e.Kind.Deploys() || e.Env == "" || e.Service == "" {
 		return r, nil
 	}
 	var err error
@@ -102,7 +102,7 @@ func AboutEvent(ctx context.Context, st *store.Store, tags *normalize.TagResolve
 // previousSuccess finds the last deploy that worked where e went before it.
 func previousSuccess(ctx context.Context, st *store.Store, e model.Event) (*model.Event, error) {
 	f := store.Filter{
-		Kinds:    []string{string(model.KindDeploy), string(model.KindRollback)},
+		Kinds:    deployKinds,
 		Statuses: []string{string(model.StatusSucceeded)},
 		Envs:     []string{e.Env}, Services: []string{e.Service},
 		Until: e.TS, Limit: 2, // one of them may be e

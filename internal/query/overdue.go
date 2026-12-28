@@ -247,7 +247,7 @@ type overdue struct {
 func (o *overdue) index() {
 	for _, e := range o.events {
 		switch e.Kind {
-		case model.KindDeploy:
+		case model.KindDeploy, model.KindRollback:
 			if e.Service != "" && o.lasting(e.Env) {
 				p := place{e.Service, e.Env}
 				o.deploys[p] = append(o.deploys[p], e)
@@ -258,7 +258,7 @@ func (o *overdue) index() {
 					o.removed[place{p.Service, p.Env}] = e.TS
 				}
 			}
-		case model.KindMerge, model.KindPush, model.KindRollback, model.KindBuild:
+		case model.KindMerge, model.KindPush, model.KindBuild:
 			if firstBumpSha(e.Payload, o.tags) != "" && e.Ref != "" {
 				o.brings[short(e.Ref)] = append(o.brings[short(e.Ref)], promotionsOf(e, o.tags)...)
 			} else if _, known := o.made[short(e.Ref)]; !known && e.Ref != "" {
@@ -335,7 +335,7 @@ func (o *overdue) notDeployed(ctx context.Context, st *store.Store) ([]OverdueIt
 	}
 	bumps := map[place][]model.Event{}
 	for _, merged := range o.events {
-		if merged.Kind == model.KindDeploy {
+		if merged.Kind.Deploys() {
 			continue
 		}
 		for _, e := range byPlace(merged) {
@@ -431,6 +431,12 @@ func (o *overdue) arrival(p place, m model.Event) (time.Time, bool) {
 			}
 			continue
 		}
+		if d.Kind == model.KindRollback && !carries(d) {
+			if d.Status == model.StatusSucceeded {
+				before = &d // it is still to come
+			}
+			continue
+		}
 		if carries(d) || before == nil || !sameVersion(d, *before) || commitUnknown(d) {
 			return d.TS, true
 		}
@@ -453,7 +459,7 @@ func (o *overdue) notFinished() []OverdueItem {
 	tried := map[run]time.Time{} // of what failed again and again, the last time
 	for _, e := range o.events {
 		switch e.Kind {
-		case model.KindBuild, model.KindDeploy, model.KindInfraChange, model.KindSchemaChange:
+		case model.KindBuild, model.KindDeploy, model.KindRollback, model.KindInfraChange, model.KindSchemaChange:
 		default:
 			continue
 		}
@@ -487,6 +493,8 @@ func (o *overdue) notFinished() []OverdueItem {
 		switch {
 		case e.Kind == model.KindDeploy && e.Env != "":
 			i.What = "deploy to " + e.Env
+		case e.Kind == model.KindRollback && e.Env != "":
+			i.What = "rollback in " + e.Env
 		case r.workflow != "":
 			i.What = r.workflow + " build"
 		default:

@@ -18,7 +18,7 @@ func Needed(ctx context.Context, st *store.Store, before time.Time) (map[string]
 	if err != nil {
 		return nil, err
 	}
-	deploys, err := st.EventsInWindow(ctx, before, time.Time{}, []model.Kind{model.KindDeploy})
+	deploys, err := st.EventsInWindow(ctx, before, time.Time{}, model.DeployKinds)
 	if err != nil {
 		return nil, err
 	}

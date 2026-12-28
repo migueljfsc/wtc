@@ -98,13 +98,14 @@ func (s *Store) EventsPayloadContaining(ctx context.Context, needle string, kind
 		 ORDER BY ts ASC`, args...)
 }
 
-// EventsArtifactContaining is EventsPayloadContaining over the artifact column.
+// EventsArtifactContaining is EventsPayloadContaining over the artifact column and, for Helm
+// releases, the list of their images.
 func (s *Store) EventsArtifactContaining(ctx context.Context, needle string, kinds []model.Kind) ([]model.Event, error) {
 	ph, args := kindPlaceholders(kinds)
-	args = append(args, "%"+escapeLike(needle)+"%")
+	args = append(args, "%"+escapeLike(needle)+"%", "%"+escapeLike(needle)+"%")
 	return s.queryEvents(ctx,
 		`SELECT `+eventColumns+` FROM events
-		 WHERE kind IN (`+ph+`) AND artifact LIKE ? ESCAPE '\'
+		 WHERE kind IN (`+ph+`) AND (artifact LIKE ? ESCAPE '\' OR source = 'helm' AND payload LIKE ? ESCAPE '\')
 		 ORDER BY ts ASC`, args...)
 }
 
@@ -118,13 +119,16 @@ WHERE source = ? AND ts >= ? AND payload LIKE '%"changes":[%'
 ORDER BY ts, id`, string(model.SourceFlux), model.FormatTS(since))
 }
 
-// RetriedSince returns the deploys and migrations that failed before a moment and were
+// deploying is the condition for model.DeployKinds.
+const deploying = `kind IN ('deploy', 'rollback')`
+
+// RetriedSince returns the deploys, rollbacks and migrations that failed before a moment and were
 // tried again after it, newest first.
 func (s *Store) RetriedSince(ctx context.Context, since time.Time) ([]model.Event, error) {
 	found, err := s.queryEvents(ctx, `
 SELECT `+eventColumns+` FROM events
-WHERE kind IN (?, ?) AND ts < ? AND status = ? AND payload LIKE '%"last_attempt":"%'
-ORDER BY ts DESC, id DESC`, string(model.KindDeploy), string(model.KindSchemaChange), model.FormatTS(since), string(model.StatusFailed))
+WHERE (`+deploying+` OR kind = ?) AND ts < ? AND status = ? AND payload LIKE '%"last_attempt":"%'
+ORDER BY ts DESC, id DESC`, string(model.KindSchemaChange), model.FormatTS(since), string(model.StatusFailed))
 	return slices.DeleteFunc(found, func(e model.Event) bool { return e.Attempts().Last.Before(since) }), err
 }
 
@@ -168,7 +172,7 @@ WHERE dedup_key`+collate+` >= ? AND dedup_key`+collate+` < ? AND `+when+` LIMIT 
 // push by Flux image automation is one even when its message names no tag. A
 // non-zero until leaves out later ones.
 func (s *Store) ImageBumps(ctx context.Context, until time.Time) ([]model.Event, error) {
-	ph, args := kindPlaceholders([]model.Kind{model.KindMerge, model.KindPush, model.KindRollback})
+	ph, args := kindPlaceholders([]model.Kind{model.KindMerge, model.KindPush})
 	cond := ""
 	if !until.IsZero() {
 		cond = ` AND ts <= ?`
@@ -182,7 +186,7 @@ func (s *Store) ImageBumps(ctx context.Context, until time.Time) ([]model.Event,
 }
 
 // LatestSucceededDeploys returns, for each (env, service) pair in envs, the
-// most recent successful deploy of something that wasn't removed since. Deploys
+// most recent successful deploy or rollback of something that wasn't removed since. Those
 // without a service are skipped — diff is per-service by definition. A non-zero
 // asOf bounds the search to what happened at or before that instant, reconstructing
 // the state that was running then; the zero value means "now" (no upper bound).
@@ -218,7 +222,7 @@ func (s *Store) latestSucceeded(ctx context.Context, perCluster bool, envs []str
 		where += ` AND ` + own
 		args = append(args, cargs...)
 	}
-	const deploys = `kind = 'deploy' AND `
+	const deploys = deploying + ` AND `
 	per := "env, service"
 	if perCluster {
 		per += ", cluster"
@@ -309,11 +313,11 @@ func (s *Store) Standing(ctx context.Context) ([]model.Event, error) {
 	if err != nil {
 		return nil, err
 	}
-	out, err := latest(s.perObject(), `kind = 'deploy' AND status = 'succeeded'`)
+	out, err := latest(s.perObject(), deploying+` AND status = 'succeeded'`)
 	if err != nil {
 		return nil, err
 	}
-	deploys, err := latest(s.perObject(), `kind IN ('deploy', 'rollback') AND status IN ('succeeded', 'failed', 'degraded')`)
+	deploys, err := latest(s.perObject(), deploying+` AND status IN ('succeeded', 'failed', 'degraded')`)
 	if err != nil {
 		return nil, err
 	}
@@ -377,9 +381,13 @@ func (s *Store) perObject() string {
 	return `env, service, cluster, namespace, ` + fact("object_kind") + `, ` + fact("object_name")
 }
 
-// Removed reports whether what a deploy brought to its environment is gone since r. A
-// cluster, namespace or object that one of them doesn't name can't tell them apart.
-func Removed(r, d model.Event) bool {
+// Removed reports whether what a deploy brought to its environment is gone since r.
+func Removed(r, d model.Event) bool { return Follows(r, d) }
+
+// Follows reports whether r happened after d, and to the same thing: the same service or
+// object in the same place. A cluster, namespace or object that one of them doesn't name
+// can't tell them apart.
+func Follows(r, d model.Event) bool {
 	if cmp.Or(d.TS.Compare(r.TS), cmp.Compare(d.ID, r.ID)) > 0 || !slices.ContainsFunc(r.Everywhere(), func(p model.Place) bool {
 		return p.Env == d.Env && p.Service == d.Service && (p.Cluster == "" || d.Cluster == "" || p.Cluster == d.Cluster)
 	}) {
@@ -392,8 +400,8 @@ func Removed(r, d model.Event) bool {
 
 // EventsInWindow returns every event in [since, until], oldest-first and
 // uncapped — for aggregations that must see all rows, not a page. No kinds means
-// all but reconciles, which change nothing; a zero until means no end. Events come without facts, and only
-// merges, pushes and rollbacks (a merged revert is one) carry their payload.
+// all but reconciles, which change nothing; a zero until means no end. Events come without
+// facts, and few but merges and pushes carry their payload.
 func (s *Store) EventsInWindow(ctx context.Context, since, until time.Time, kinds []model.Kind) ([]model.Event, error) {
 	return s.eventsInWindow(ctx, aggColumns, `ts >= ?`, []any{model.FormatTS(since)}, until, kinds)
 }
@@ -440,7 +448,7 @@ func (s *Store) EventByID(ctx context.Context, id string) (*model.Event, error) 
 // NextSuccess returns the first deploy or rollback after e that worked in the same
 // place: its env, service and, if it has one, cluster. It returns nil when none has.
 func (s *Store) NextSuccess(ctx context.Context, e model.Event) (*model.Event, error) {
-	where, args := `kind IN ('deploy', 'rollback') AND status = 'succeeded' AND env = ? AND service = ? AND ts > ?`,
+	where, args := deploying+` AND status = 'succeeded' AND env = ? AND service = ? AND ts > ?`,
 		[]any{e.Env, e.Service, model.FormatTS(e.TS)}
 	if e.Cluster != "" {
 		where += ` AND cluster = ?`

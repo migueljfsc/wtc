@@ -48,7 +48,9 @@ build/merge/push. Response codes:
 | `push` | one push per commit | commit file lists drive path env inference; a very large push is capped by GitHub, and the poller sweeps the remainder |
 | `pull_request` | one merge per **merged** PR | `opened`/`synchronize`/closed-without-merge are acknowledged and dropped |
 
-Revert PRs land as `kind=rollback`. Dedup keys: `gh:run:<repo>:<id>:<attempt>`,
+A merged revert is a merge like any other: it says what should run, and the deploy that
+follows says when it does. [DORA](dora.md) counts it against the last deploy of its service.
+Dedup keys: `gh:run:<repo>:<id>:<attempt>`,
 `gh:push:<repo>:<sha>`, `gh:pr:<repo>:<number>:merged`.
 
 ## Webhook + poller together

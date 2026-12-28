@@ -1,7 +1,6 @@
 package gitlab
 
 import (
-	"regexp"
 	"strings"
 	"time"
 
@@ -58,10 +57,6 @@ type restCommit struct {
 	CommittedDate time.Time `json:"committed_date"`
 	WebURL        string    `json:"web_url"`
 }
-
-// revertTitle spots GitLab's revert convention: "Revert \"…\"" MR/commit
-// titles. Same heuristic as the GitHub normalizer.
-var revertTitle = regexp.MustCompile(`(?i)^revert\b`)
 
 // NormalizePipeline maps a REST pipeline onto an Event + facts.
 func NormalizePipeline(p restPipeline, project string, now time.Time) (*model.Event, normalize.Facts) {

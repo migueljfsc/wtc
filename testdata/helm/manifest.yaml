@@ -1,0 +1,32 @@
+---
+# Source: shop/templates/x.yaml
+apiVersion: v1
+kind: Secret
+metadata: {name: shop-sec}
+stringData: {password: not-a-real-one, image: "nope:1"}
+
+---
+# Source: shop/templates/x.yaml
+apiVersion: v1
+kind: ConfigMap
+metadata: {name: shop-cfg}
+data:
+  other.yaml: |
+    image: ghcr.io/acme/not-this:1.0
+
+---
+# Source: shop/templates/d.yaml
+apiVersion: apps/v1
+kind: Deployment
+metadata: {name: shop}
+spec:
+  replicas: 0
+  selector: {matchLabels: {app: shop}}
+  template:
+    metadata: {labels: {app: shop}}
+    spec:
+      containers:
+        - name: api
+          image: "ghcr.io/acme/api:sha-aaaaaaa"
+        - name: proxy
+          image: docker.io/envoyproxy/envoy:v1.31.0
