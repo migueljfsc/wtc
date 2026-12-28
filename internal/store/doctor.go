@@ -97,7 +97,8 @@ type ClockSkew struct {
 }
 
 // DoctorReport is the /api/doctor payload (SPEC §6). OldestEvent lets an
-// operator eyeball retention (how far back the ledger reaches vs. keep); a
+// operator eyeball retention (how far back the ledger reaches vs. keep), so it leaves out
+// what is older and kept because it is still the case; a
 // dedup-drop counter is still not tracked.
 type DoctorReport struct {
 	TotalEvents          int64          `json:"total_events"`
@@ -160,6 +161,26 @@ func (s *Store) SizeBytes(ctx context.Context) (int64, error) {
 // label and diagnostics only.
 func (s *Store) Backend() string { return string(s.dialect) }
 
+// oldestEvent tells how far back the ledger goes, nil when it is empty. What retention
+// left of the time before says little about that, unless there is nothing else.
+func (s *Store) oldestEvent(ctx context.Context) (*time.Time, error) {
+	complete, err := s.CompleteSince(ctx)
+	if err != nil {
+		return nil, err
+	}
+	for _, since := range []time.Time{complete, {}} {
+		var oldest sql.NullString
+		if err := s.readDB.QueryRowContext(ctx, `SELECT MIN(ts) FROM events WHERE ts >= ?`, model.FormatTS(since)).Scan(&oldest); err != nil {
+			return nil, err
+		}
+		if oldest.Valid {
+			t, err := model.ParseTS(oldest.String)
+			return &t, err
+		}
+	}
+	return nil, nil
+}
+
 // Doctor gathers source health from the read pool (poll state from writeDB,
 // where that table lives — a single cheap row scan).
 func (s *Store) Doctor(ctx context.Context, now time.Time) (*DoctorReport, error) {
@@ -175,17 +196,8 @@ func (s *Store) Doctor(ctx context.Context, now time.Time) (*DoctorReport, error
 	}
 	r.DBSizeBytes = size
 
-	// Oldest retained event (NULL on an empty ledger) — a quick retention gauge.
-	var oldest sql.NullString
-	if err := s.readDB.QueryRowContext(ctx, `SELECT MIN(ts) FROM events`).Scan(&oldest); err != nil {
+	if r.OldestEvent, err = s.oldestEvent(ctx); err != nil {
 		return nil, fmt.Errorf("doctor: oldest: %w", err)
-	}
-	if oldest.Valid {
-		t, err := model.ParseTS(oldest.String)
-		if err != nil {
-			return nil, err
-		}
-		r.OldestEvent = &t
 	}
 
 	rows, err := s.readDB.QueryContext(ctx, `

@@ -99,6 +99,7 @@ func TestImagesOfOnePullRequest(t *testing.T) {
 			c.history(o)
 			o.applyTo("aaa1111", 7, all...)
 			got := o.running(t)
+			o.age()
 			for _, p := range all {
 				if got[p] != c.want[p] {
 					t.Errorf("%s runs %q, want %q", p, got[p], c.want[p])

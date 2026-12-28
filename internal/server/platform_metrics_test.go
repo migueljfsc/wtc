@@ -266,6 +266,7 @@ func TestRetentionMetrics(t *testing.T) {
 	l.put(model.KindDeploy, "prod", "api", 50*time.Hour)
 	l.put(model.KindDeploy, "pr-1", "api", 50*time.Hour)
 	l.put(model.KindDeploy, "prod", "api", time.Hour)
+	l.put(model.KindDeploy, "prod", "web", 50*time.Hour) // still runs
 	before := testutil.ToFloat64(metrics.RetentionDeleted)
 	metrics.RetentionLastSuccess.Set(0)
 	r := NewRetentionScheduler(l.st, 40*time.Hour, 30*time.Hour, time.Hour, model.DefaultPreviews, slog.New(slog.DiscardHandler))

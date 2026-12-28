@@ -49,6 +49,7 @@ func oneChart(t *testing.T, known bool) overlays {
 func TestDiffOfOneChart(t *testing.T) {
 	row := func(o overlays) DiffRow {
 		t.Helper()
+		o.age()
 		r, err := Diff(t.Context(), o.st, "staging", "prod", time.Time{}, store.AggScope{})
 		if err != nil || len(r.Rows) != 1 {
 			t.Fatalf("%+v, %v", r, err)

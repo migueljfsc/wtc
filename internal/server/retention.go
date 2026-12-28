@@ -7,6 +7,7 @@ import (
 
 	"github.com/migueljfsc/wtc/internal/metrics"
 	"github.com/migueljfsc/wtc/internal/model"
+	"github.com/migueljfsc/wtc/internal/query"
 	"github.com/migueljfsc/wtc/internal/store"
 )
 
@@ -62,7 +63,13 @@ func (r *RetentionScheduler) Run(ctx context.Context) {
 }
 
 func (r *RetentionScheduler) prune(ctx context.Context) {
-	res, err := r.store.Retain(ctx, time.Now(), r.keep, r.previewKeep, r.previews)
+	now := time.Now()
+	needed, err := query.Needed(ctx, r.store, now.Add(-r.keep))
+	if err != nil {
+		r.log.Error("retention: find what is needed", "error", err)
+		return
+	}
+	res, err := r.store.Retain(ctx, now, r.keep, r.previewKeep, r.previews, needed)
 	if err != nil {
 		r.log.Error("retention: prune", "error", err)
 		return

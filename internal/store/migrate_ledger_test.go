@@ -37,6 +37,9 @@ func TestMigrateLedger(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
+	if _, _, err := src.Ingest(ctx, testEvent("gone", now.Add(-48*time.Hour))); err != nil {
+		t.Fatal(err)
+	}
 	if err := src.SetPollWatermark(ctx, "acme/api", "runs", now); err != nil {
 		t.Fatal(err)
 	}
@@ -44,6 +47,9 @@ func TestMigrateLedger(t *testing.T) {
 		t.Fatal(err)
 	}
 	if err := src.SaveRelease(ctx, model.Release{Cluster: "prod", Namespace: "apps", Name: "api", Running: "abc", Chart: "c1", Prior: "p1", Waiting: 1}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := src.Retain(ctx, now, 24*time.Hour, 0, nil, nil); err != nil { // deletes "gone"
 		t.Fatal(err)
 	}
 	if err := src.Close(); err != nil {
@@ -90,6 +96,9 @@ func TestMigrateLedger(t *testing.T) {
 	wm, err := dst.PollWatermark(ctx, "acme/api", "runs")
 	if err != nil || wm.IsZero() {
 		t.Errorf("migrated watermark = %s err=%v", wm, err)
+	}
+	if since, err := dst.CompleteSince(ctx); err != nil || since.IsZero() {
+		t.Errorf("migrated: complete since %s err=%v", since, err)
 	}
 	if r, err := dst.Release(ctx, "prod", "apps", "api"); err != nil || r.Running != "abc" || r.Chart != "c1" || r.Prior != "p1" || r.Waiting != 1 {
 		t.Errorf("migrated release = %+v err=%v", r, err)

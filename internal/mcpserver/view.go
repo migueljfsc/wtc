@@ -249,7 +249,7 @@ func viewCauses(r query.BlastReport) causes {
 		out.Suspects = append(out.Suspects, suspect{Event: viewEvent(s.Event), Score: s.Score, Why: s.Reasons})
 	}
 	if q := r.LastQuiet; q != nil {
-		out.LastQuiet = &quiet{q.Version, q.Event.TS, (time.Duration(q.RanMS) * time.Millisecond).Round(time.Minute).String()}
+		out.LastQuiet = &quiet{q.Version, q.Event.TS, model.Span(time.Duration(q.RanMS) * time.Millisecond)}
 	}
 	return out
 }

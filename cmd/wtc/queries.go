@@ -190,7 +190,7 @@ brings a version that wasn't there.`,
 			}
 
 			out := cmd.OutOrStdout()
-			win := (time.Duration(r.WindowSeconds) * time.Second).String()
+			win := model.Span(time.Duration(r.WindowSeconds) * time.Second)
 			_, _ = fmt.Fprintf(out, "%s → %s   (failure window %s)\n\n",
 				r.Since.Local().Format("2006-01-02"), r.Until.Local().Format("2006-01-02"), win)
 			_, _ = fmt.Fprintf(out, "overall: %d deploys · %s change-failure rate · %s MTTR (%d incidents)\n",
@@ -242,7 +242,7 @@ func doraDur(secs *float64) string {
 	if secs == nil {
 		return "-"
 	}
-	return (time.Duration(*secs) * time.Second).Round(time.Second).String()
+	return model.Span(time.Duration(*secs) * time.Second)
 }
 
 func newDiffCmd(flags *clientFlags) *cobra.Command {
@@ -315,7 +315,7 @@ func printDiff(out io.Writer, r *query.DiffReport) error {
 		}
 		drift := "-"
 		if row.DriftSeconds != nil {
-			drift = (time.Duration(*row.DriftSeconds) * time.Second).Round(time.Minute).String()
+			drift = model.Span(time.Duration(*row.DriftSeconds) * time.Second)
 		}
 		mark := ""
 		if row.Basis == query.BasisManifests || row.Basis == query.BasisChart {
@@ -467,7 +467,7 @@ that ran there without an alert on the service: a candidate to go back to.`,
 			}
 			if q := r.LastQuiet; q != nil {
 				_, _ = fmt.Fprintf(out, "Last version without alerts: %s, deployed %s, ran %s\n",
-					q.Version, localTime(q.Event.TS), (time.Duration(q.RanMS) * time.Millisecond).Round(time.Minute))
+					q.Version, localTime(q.Event.TS), model.Span(time.Duration(q.RanMS)*time.Millisecond))
 			}
 			for _, n := range r.Notes {
 				_, _ = fmt.Fprintf(out, "  note: %s\n", n)

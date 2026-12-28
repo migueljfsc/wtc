@@ -91,7 +91,7 @@ For deploy markers in Grafana, add an annotation with
 | `wtc_notify_dropped_total` | `notification`, `sink`, `reason` | Notifications that were lost |
 | `wtc_notify_waiting` | | Notifications in the queue, which holds 256 |
 | `wtc_doctor_findings` | `check` | What `wtc doctor` has to say, such as `unmapped`, `refused` or `unheard`; 0 when all is well |
-| `wtc_events`, `wtc_oldest_event_timestamp_seconds` | | How much the ledger holds, and how far it goes back |
+| `wtc_events`, `wtc_oldest_event_timestamp_seconds` | | How much the ledger holds, and how far it goes back, apart from what [stays longer](retention.md#what-stays) |
 | `wtc_db_size_bytes` | `backend` | Size of the database. MySQL updates its own figure once a day |
 | `wtc_writes_waiting` | | Events waiting for the only writer |
 | `wtc_write_duration_seconds` | | Histogram of how long the database took to store an event |

@@ -52,6 +52,10 @@ func BenchmarkWindowQueries(b *testing.B) {
 	}
 	now := time.Now()
 	for name, run := range map[string]func() error{
+		"needed": func() error {
+			_, err := Needed(ctx, st, now.AddDate(0, 0, -15))
+			return err
+		},
 		"diff": func() error {
 			_, err := Diff(ctx, st, "staging", "prod", time.Time{}, store.AggScope{})
 			return err

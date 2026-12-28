@@ -120,6 +120,7 @@ func TestImageOfADeploy(t *testing.T) {
 			if got := img.tag(deploys[0]); got != c.want {
 				t.Errorf("runs %q, want %q", got, c.want)
 			}
+			o.age()
 		})
 	}
 }
@@ -145,6 +146,7 @@ func TestImageAfterAutomation(t *testing.T) {
 			if got := r.Services[0].Cells["prod"].Tag; got != c.want {
 				t.Errorf("runs %q, want %q", got, c.want)
 			}
+			o.age()
 		})
 	}
 }
@@ -199,6 +201,7 @@ func TestDiffByImage(t *testing.T) {
 			if got := (want{r.Rows[0].InSync, r.Rows[0].Basis, r.Rows[0].A, r.Rows[0].B}); got != c.want {
 				t.Errorf("got %+v, want %+v", got, c.want)
 			}
+			o.age()
 		})
 	}
 }

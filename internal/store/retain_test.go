@@ -2,10 +2,12 @@ package store
 
 import (
 	"context"
+	"fmt"
 	"testing"
 	"time"
 
 	"github.com/migueljfsc/wtc/internal/model"
+	"github.com/migueljfsc/wtc/internal/store/testdb"
 )
 
 func TestRetain(t *testing.T) {
@@ -34,7 +36,7 @@ func TestRetain(t *testing.T) {
 		}
 	}
 
-	res, err := s.Retain(ctx, now, 180*24*time.Hour, 30*24*time.Hour, model.Previews{"pr-*"})
+	res, err := s.Retain(ctx, now, 180*24*time.Hour, 30*24*time.Hour, model.Previews{"pr-*"}, nil)
 	if err != nil {
 		t.Fatalf("Retain: %v", err)
 	}
@@ -88,7 +90,7 @@ func TestRetainWithoutPreviews(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	res, err := s.Retain(ctx, now, 90*24*time.Hour, 0, nil)
+	res, err := s.Retain(ctx, now, 90*24*time.Hour, 0, nil, nil)
 	if err != nil {
 		t.Fatalf("Retain: %v", err)
 	}
@@ -99,7 +101,7 @@ func TestRetainWithoutPreviews(t *testing.T) {
 
 func TestRetainRejectsNonPositiveKeep(t *testing.T) {
 	s := openTestStore(t)
-	if _, err := s.Retain(context.Background(), time.Now(), 0, 0, model.Previews{"pr-*"}); err == nil {
+	if _, err := s.Retain(context.Background(), time.Now(), 0, 0, model.Previews{"pr-*"}, nil); err == nil {
 		t.Fatal("Retain with keep=0: want error")
 	}
 }
@@ -124,12 +126,83 @@ func TestRetainReconciles(t *testing.T) {
 			}
 		}
 	}
-	res, err := s.Retain(t.Context(), now, 180*24*time.Hour, 0, model.Previews{"pr-*"})
+	res, err := s.Retain(t.Context(), now, 180*24*time.Hour, 0, model.Previews{"pr-*"}, nil)
 	if err != nil || res.DeletedNormal != 1 {
 		t.Errorf("%+v, %v", res, err)
 	}
 	left, _, err := s.ListEvents(t.Context(), Filter{Kinds: []string{"reconcile", "deploy"}})
 	if err != nil || len(left) != 3 {
 		t.Errorf("%+v, %v", left, err)
+	}
+}
+
+func TestCompleteSince(t *testing.T) {
+	s := openTestStore(t)
+	now := time.Date(2026, 7, 15, 12, 0, 0, 0, time.UTC)
+	day := func(n int) time.Time { return now.AddDate(0, 0, -n) }
+	needed := map[string]bool{}
+	for _, days := range []int{300, 200, 40, 10} {
+		ev := testEvent(fmt.Sprint(days), day(days), func(e *model.Event) { e.Kind = model.KindDeploy })
+		if _, _, err := s.Ingest(t.Context(), ev); err != nil {
+			t.Fatal(err)
+		}
+		needed[ev.ID] = days == 300
+	}
+	check := func(why string, since, oldest time.Time) {
+		t.Helper()
+		if got, err := s.CompleteSince(t.Context()); err != nil || !got.Equal(since) {
+			t.Errorf("%s: complete since %v, %v", why, got, err)
+		}
+		if r, err := s.Doctor(t.Context(), now); err != nil || r.OldestEvent == nil || !r.OldestEvent.Equal(oldest) {
+			t.Errorf("%s: %+v, %v", why, r, err)
+		}
+	}
+	retain := func(days int) {
+		t.Helper()
+		if _, err := s.Retain(t.Context(), now, now.Sub(day(days)), 0, nil, needed); err != nil {
+			t.Fatal(err)
+		}
+	}
+	check("all is there", time.Time{}, day(300))
+	retain(250) // the oldest is needed
+	check("nothing was deleted", time.Time{}, day(300))
+	retain(100)
+	check("one was deleted", day(100), day(40))
+	if _, _, err := s.Ingest(t.Context(), testEvent("late", day(160))); err != nil {
+		t.Fatal(err)
+	}
+	retain(150)
+	check("more is kept from now on", day(100), day(40))
+	retain(5)
+	check("only what is needed is left", day(5), day(300))
+}
+
+// Whatever is left after an error, the ledger must not say that something runs which was
+// removed.
+func TestRetainOldestFirst(t *testing.T) {
+	testdb.NeedsSQLite(t) // for the trigger
+	s := openTestStore(t)
+	now := time.Now().UTC()
+	const n = 2 * retainPage
+	for i := range n {
+		if _, _, err := s.Ingest(t.Context(), testEvent(fmt.Sprintf("%04d", i), now.Add(-time.Duration(1000+(i*7)%n)*time.Hour))); err != nil {
+			t.Fatal(err)
+		}
+	}
+	// It stops at one that is in the second half.
+	if _, err := s.writeDB.Exec(`CREATE TRIGGER stop BEFORE DELETE ON events WHEN OLD.dedup_key = '0001' BEGIN SELECT RAISE(ABORT, 'stop'); END`); err != nil {
+		t.Fatal(err)
+	}
+	res, err := s.Retain(t.Context(), now, time.Hour, 0, nil, nil)
+	if err == nil {
+		t.Fatalf("%+v", res)
+	}
+	var left int
+	var oldest string
+	if err := s.readDB.QueryRow(`SELECT COUNT(*), MIN(ts) FROM events`).Scan(&left, &oldest); err != nil {
+		t.Fatal(err)
+	}
+	if want := model.FormatTS(now.Add(-time.Duration(1000+retainPage-1) * time.Hour)); left != retainPage || oldest != want {
+		t.Errorf("%d left, the oldest from %s, want %s", left, oldest, want)
 	}
 }

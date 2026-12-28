@@ -34,6 +34,8 @@ type images struct {
 	services set                      // names that deploys are known by
 	byName   map[string][][]*bumped   // the bumps that matter to a service
 	found    map[imageKey]image
+
+	needed map[string]bool // collects the ids of the events that decide, unless nil
 }
 
 type imageKey struct{ service, env, manifests, chart string }
@@ -212,15 +214,24 @@ func (i *images) of(d model.Event) image {
 // merged is a commit's place in history. A deploy can be much younger, when it goes
 // back to an old commit.
 func (i *images) merged(ref string) (at time.Time, repo string) {
-	for _, e := range i.about[short(ref)] {
-		if (e.Kind == model.KindMerge || e.Kind == model.KindPush) && refsMatch(e.Ref, ref) {
-			if e.TS.After(at) {
-				at = e.TS
-			}
-			repo = cmp.Or(repo, e.Repo)
+	for _, e := range i.commits(ref) {
+		if e.TS.After(at) {
+			at = e.TS
 		}
+		repo = cmp.Or(repo, e.Repo)
 	}
 	return at, repo
+}
+
+// commits are the merges and pushes of a commit.
+func (i *images) commits(ref string) []model.Event {
+	var out []model.Event
+	for _, e := range i.about[short(ref)] {
+		if (e.Kind == model.KindMerge || e.Kind == model.KindPush) && refsMatch(e.Ref, ref) {
+			out = append(out, e)
+		}
+	}
+	return out
 }
 
 func (i *images) find(d model.Event, manifests, chart string) image {
@@ -253,20 +264,29 @@ func (i *images) find(d model.Event, manifests, chart string) image {
 		}
 		bumps, next = slices.Concat(there, later), len(there)
 	}
-	introduced := func(c model.ImageBump) string { return c.New }
-	replaced := func(c model.ImageBump) string { return c.Old }
-	if tag, b := nearest(slices.Backward(bumps[:next]), d, repos, introduced, replaced); tag != "" {
+	if tag, b := i.nearest(slices.Backward(bumps[:next]), d, repos, introduced, replaced); tag != "" {
 		return image{tag, b.TS, b.Ref}
 	}
-	tag, _ := nearest(slices.All(bumps[next:]), d, repos, replaced, introduced)
+	tag, _ := i.nearest(slices.All(bumps[next:]), d, repos, replaced, introduced)
 	return image{tag: tag}
 }
+
+func introduced(c model.ImageBump) string { return c.New }
+func replaced(c model.ImageBump) string   { return c.Old }
 
 // nearest goes through merges and pushes until one sets a tag for the deploy's service
 // and environment. It returns the tag on the near side of it, "" when another one may
 // have come between. repos are those of the deploy's manifests and chart, "" when unknown.
-func nearest(bumps iter.Seq2[int, []*bumped], d model.Event, repos []string, near, far func(model.ImageBump) string) (string, *model.Event) {
-	others := set{} // tags that something with another name moved on to or from
+func (i *images) nearest(bumps iter.Seq2[int, []*bumped], d model.Event, repos []string, near, far func(model.ImageBump) string) (string, *model.Event) {
+	others := map[string]*model.Event{} // what set or replaced a tag of something with another name
+	stop := func(tag string, because ...*model.Event) (string, *model.Event) {
+		for _, e := range because {
+			if i.needed != nil {
+				i.needed[e.ID] = true
+			}
+		}
+		return tag, because[0]
+	}
 	for _, parts := range bumps {
 		// What is set for exactly this place counts, whatever else came with it: an
 		// overlay beats the base.
@@ -277,10 +297,13 @@ func nearest(bumps iter.Seq2[int, []*bumped], d model.Event, repos []string, nea
 			for _, c := range changes {
 				tags.add(near(c))
 			}
-			if len(tags) != 1 || others[near(changes[0])] {
-				return "", e
+			if len(tags) != 1 {
+				return stop("", e)
 			}
-			return near(changes[0]), e
+			if other := others[near(changes[0])]; other != nil {
+				return stop("", e, other)
+			}
+			return stop(near(changes[0]), e)
 		}
 		for _, b := range parts {
 			e := b.event
@@ -292,7 +315,7 @@ func nearest(bumps iter.Seq2[int, []*bumped], d model.Event, repos []string, nea
 					}
 				}
 				if b.place.env == "" || len(files) > 1 {
-					return "", e // it may have changed this environment's tag, too
+					return stop("", e) // it may have changed this environment's tag, too
 				}
 				continue
 			}
@@ -300,10 +323,10 @@ func nearest(bumps iter.Seq2[int, []*bumped], d model.Event, repos []string, nea
 				continue
 			}
 			if b.place.service == "" || len(b.changes()) == 0 {
-				return "", e // may well be about this service
+				return stop("", e) // may well be about this service
 			}
 			for _, c := range b.changes() {
-				others.add(far(c))
+				others[far(c)] = e
 			}
 		}
 	}
@@ -398,10 +421,21 @@ func (i *images) unsure(a, b model.Event) bool {
 }
 
 // sets reports whether any merge or push set a tag for the service.
-func (i *images) sets(service string) bool {
-	return i != nil && slices.ContainsFunc(i.relevant(service), func(parts []*bumped) bool {
-		return slices.ContainsFunc(parts, func(b *bumped) bool { return b.place.service == service && len(b.changes()) > 0 })
-	})
+func (i *images) sets(service string) bool { return i.setter(service) != nil }
+
+// setter is the latest merge or push that set a tag for the service, nil if none did.
+func (i *images) setter(service string) *model.Event {
+	if i == nil {
+		return nil
+	}
+	for _, parts := range slices.Backward(i.relevant(service)) {
+		for _, b := range parts {
+			if b.place.service == service && len(b.changes()) > 0 {
+				return b.event
+			}
+		}
+	}
+	return nil
 }
 
 // again reports whether a deploy brought what the one before it in the same place had

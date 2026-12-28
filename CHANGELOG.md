@@ -54,6 +54,12 @@ Notable changes to wtc. Format loosely follows [Keep a Changelog](https://keepac
 
 ### Fixed
 
+- **Retention keeps what still runs.** `retention.keep` deleted the last deploy of every
+  service that hadn't been deployed for that long, and `wtc diff`, the board and the metrics
+  then said that it didn't run there. It now also keeps what is still broken, and the pull
+  requests that tell which image a deploy brought. `wtc pending` and `wtc show` say when
+  changes between two versions are deleted already. See `docs/setup/retention.md`.
+- `wtc diff`, `wtc dora` and `wtc blast` write long durations as `90 days`, not `2160h0m0s`.
 - **A GitHub repo without any commits is no longer reported as failing.** GitHub answers with
   an error when asked for its commits.
 - The Helm chart's ServiceMonitor keeps the `service` label of wtc's metrics. The Prometheus

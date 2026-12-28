@@ -272,6 +272,43 @@ func (s *Store) LatestOutcomes(ctx context.Context) ([]model.Event, error) {
 		`kind IN ('deploy', 'rollback', 'removal') AND status IN ('succeeded', 'failed', 'degraded') AND env != '' AND service != ''`, nil)
 }
 
+// Standing returns what is still the case, however long ago it happened: the latest
+// deploy that worked of everything that wasn't removed since, and the deploys and database
+// migrations that failed without another one since.
+func (s *Store) Standing(ctx context.Context) ([]model.Event, error) {
+	latest := func(group, what string) ([]model.Event, error) {
+		return s.latestPer(ctx, group, what+` AND env != '' AND service != ''`, nil)
+	}
+	removals, err := latest(s.perObject(), `kind = 'removal' AND status = 'succeeded'`)
+	if err != nil {
+		return nil, err
+	}
+	gone := map[[2]string][]model.Event{}
+	for _, r := range removals {
+		at := [2]string{r.Env, r.Service}
+		gone[at] = append(gone[at], r)
+	}
+	out, err := latest(s.perObject(), `kind = 'deploy' AND status = 'succeeded'`)
+	if err != nil {
+		return nil, err
+	}
+	out = slices.DeleteFunc(out, func(d model.Event) bool {
+		return slices.ContainsFunc(gone[[2]string{d.Env, d.Service}], func(r model.Event) bool { return Removed(r, d) })
+	})
+
+	deploys, err := latest(s.perObject(), `kind IN ('deploy', 'rollback', 'removal') AND status IN ('succeeded', 'failed', 'degraded')`)
+	if err != nil {
+		return nil, err
+	}
+	migrations, err := latest(`env, service, cluster, namespace`, `kind = 'schema_change' AND status IN ('succeeded', 'failed')`)
+	for _, e := range slices.Concat(deploys, migrations) {
+		if e.Status.Broken() && e.Kind != model.KindRemoval {
+			out = append(out, e)
+		}
+	}
+	return out, err
+}
+
 // latestPer returns the newest matching event of each group, newest first.
 func (s *Store) latestPer(ctx context.Context, group, where string, args []any) ([]model.Event, error) {
 	return s.queryEvents(ctx,

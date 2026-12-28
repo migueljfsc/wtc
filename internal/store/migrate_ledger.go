@@ -62,14 +62,19 @@ func MigrateLedger(ctx context.Context, sqlitePath, address string) (*MigrateRes
 	if err := copyTable(ctx, src, dst.writeDB, "config_overrides", `"key", value, updated_at`, &res.Overrides); err != nil {
 		return nil, err
 	}
-	// A ledger that this version hasn't served yet doesn't have all of the table.
-	if err := src.QueryRowContext(ctx, `SELECT COUNT(*) FROM pragma_table_info('flux_releases') WHERE name = 'prior_at'`).Scan(&n); err != nil {
-		return nil, fmt.Errorf("read sqlite tables: %w", err)
-	}
-	if n > 0 {
-		var releases int64 // nothing a person would count
-		if err := copyTable(ctx, src, dst.writeDB, "flux_releases", releaseColumns, &releases); err != nil {
-			return nil, err
+	// A ledger that this version hasn't served yet doesn't have all of these.
+	for _, t := range []struct{ name, columns, latest string }{
+		{"flux_releases", releaseColumns, "prior_at"},
+		{"ledger_state", "name, value", "value"},
+	} {
+		if err := src.QueryRowContext(ctx, `SELECT COUNT(*) FROM pragma_table_info(?) WHERE name = ?`, t.name, t.latest).Scan(&n); err != nil {
+			return nil, fmt.Errorf("read sqlite tables: %w", err)
+		}
+		if n > 0 {
+			var rows int64 // nothing a person would count
+			if err := copyTable(ctx, src, dst.writeDB, t.name, t.columns, &rows); err != nil {
+				return nil, err
+			}
 		}
 	}
 	return res, nil

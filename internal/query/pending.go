@@ -201,6 +201,7 @@ type pending struct {
 	img      *images
 	// byShort holds what the ledger knows about a commit, by its short sha.
 	byShort map[string][]model.Event
+	kept    time.Time // there were more events before this, zero when there weren't
 }
 
 // commit is the app commit a version was built from.
@@ -218,6 +219,9 @@ var commitKinds = []model.Kind{model.KindMerge, model.KindPush, model.KindRollba
 // the same for one commit as for hundreds.
 func (p *pending) loadCommits(deploys []model.Event) error {
 	var err error
+	if p.kept, err = p.st.CompleteSince(p.ctx); err != nil {
+		return err
+	}
 	if p.img, err = imagesFor(p.ctx, p.st, deploys, p.in.At); err != nil {
 		return err
 	}
@@ -377,6 +381,8 @@ func (p *pending) step(next model.Event, to commit, current model.Event, from co
 	note := func(format string, args ...any) { s.Notes = append(s.Notes, fmt.Sprintf(format, args...)) }
 
 	switch {
+	case !there && !p.kept.IsZero():
+		note("no earlier deploy to %s is known", p.in.To)
 	case !there:
 		note("never deployed to %s before", p.in.To)
 	case to.sha == "" || from.sha == "":
@@ -390,6 +396,9 @@ func (p *pending) step(next model.Event, to commit, current model.Event, from co
 		s.Complete = !from.at.IsZero()
 		if from.at.IsZero() {
 			note("the commit running in %s isn't in the ledger, so this lists everything recorded up to %s", p.in.To, s.Next)
+		} else if from.at.Before(p.kept) || to.at.Before(p.kept) {
+			s.Complete = false
+			note("changes from before %s are deleted, so there may be more", p.kept.Local().Format("2006-01-02"))
 		}
 		if to.repo != "" && !to.merged && hasMerges(s.Changes) {
 			note("%s was built from a commit that wasn't merged, perhaps on another branch", s.Next)

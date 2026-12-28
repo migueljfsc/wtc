@@ -346,7 +346,9 @@ Parity with the GitHub poller on the SCM/CI axis. Every `poll_interval`, for eac
 
 ## 8. Retention
 
-Daily job: delete events older than `keep` (`preview_keep` for envs matching `preview_envs`), then `PRAGMA incremental_vacuum`.
+Daily job: delete events older than `keep` (`preview_keep` for envs matching `preview_envs`), oldest first and in batches, then `PRAGMA incremental_vacuum`.
+
+What says how things are now stays, however old it is (`query.Needed`): the latest successful deploy per env, service, cluster and object that wasn't removed since, the latest outcome there if it is a failure, a failed migration that none followed, and the merges and pushes that tell the images of these deploys, of all that are younger than `keep`, and of the next ones. `ledger_state.complete_since` is the moment before which events were deleted, and queries that list what lies between two versions say when they reach further back.
 
 ## 9. Wiring artifacts to ship in docs/setup/
 

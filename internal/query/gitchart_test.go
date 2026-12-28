@@ -108,6 +108,7 @@ func TestWhereIsAChartFromGit(t *testing.T) {
 func TestImageNextToAChartFromGit(t *testing.T) {
 	version := func(o overlays) string {
 		t.Helper()
+		o.age()
 		m, err := VersionMatrix(t.Context(), o.st, []string{"prod"}, time.Time{}, store.AggScope{}, nil)
 		if err != nil {
 			t.Fatal(err)
@@ -173,6 +174,7 @@ func TestImageNextToAChartFromGit(t *testing.T) {
 func TestCompareChartsFromGit(t *testing.T) {
 	row := func(o overlays) DiffRow {
 		t.Helper()
+		o.age()
 		r, err := Diff(t.Context(), o.st, "staging", "prod", time.Time{}, store.AggScope{})
 		if err != nil || len(r.Rows) != 1 {
 			t.Fatalf("%+v, %v", r, err)
