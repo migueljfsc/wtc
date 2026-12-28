@@ -129,7 +129,7 @@ func Handoff(ctx context.Context, st *store.Store, since time.Time, previews mod
 }
 
 // deployedSince reports whether anything happened to a deploy's service in its place after
-// a moment. After a migration, that is another one.
+// a moment. After a migration, that is another one, or the end of the service.
 func deployedSince(ctx context.Context, st *store.Store, deploy model.Event, last time.Time) (bool, error) {
 	if deploy.Env == "" || deploy.Service == "" {
 		return false, nil
@@ -140,7 +140,7 @@ func deployedSince(ctx context.Context, st *store.Store, deploy model.Event, las
 		Since: last.Add(time.Millisecond), Limit: 1,
 	}
 	if deploy.Kind == model.KindSchemaChange {
-		f.Kinds = []string{string(deploy.Kind)}
+		f.Kinds = []string{string(deploy.Kind), string(model.KindRemoval)}
 	}
 	if deploy.Cluster != "" {
 		f.Clusters = []string{deploy.Cluster}

@@ -112,6 +112,20 @@ func (c *Client) IngestGeneric(ctx context.Context, req generic.Request) (server
 	return out, err
 }
 
+// Gone tells what would be gone with some envs, clusters or services.
+func (c *Client) Gone(ctx context.Context, params url.Values) (server.GoneResponse, error) {
+	var out server.GoneResponse
+	err := c.do(ctx, http.MethodGet, "/api/gone?"+params.Encode(), nil, &out)
+	return out, err
+}
+
+// RecordGone records that they are gone.
+func (c *Client) RecordGone(ctx context.Context, req server.GoneRequest) (server.GoneResponse, error) {
+	var out server.GoneResponse
+	err := c.do(ctx, http.MethodPost, "/api/gone", req, &out)
+	return out, err
+}
+
 // Events queries /api/events with the given query parameters.
 func (c *Client) Events(ctx context.Context, params url.Values) (server.EventsResponse, error) {
 	var out server.EventsResponse

@@ -54,6 +54,7 @@ Notable changes to wtc. Format loosely follows [Keep a Changelog](https://keepac
 
 ### Fixed
 
+- "Did you mean" takes two swapped letters for one mistake, so it suggests `prod` for `pord`.
 - **Retention keeps what still runs.** `retention.keep` deleted the last deploy of every
   service that hadn't been deployed for that long, and `wtc diff`, the board and the metrics
   then said that it didn't run there. It now also keeps what is still broken, and the pull
@@ -90,6 +91,11 @@ Notable changes to wtc. Format loosely follows [Keep a Changelog](https://keepac
 
 ### Added
 
+- **`wtc gone` says that an environment, a cluster or a service is gone.** Nobody reports a
+  cluster that was switched off, so what ran there counted as running for good.
+  `wtc gone --cluster eks-1` lists what that means, and `--yes` records it as one entry.
+  The portal no longer has a column for an environment that is gone. See
+  `docs/setup/retention.md`.
 - **Prometheus learns about your platform**, not only about wtc: which version runs where,
   whether the latest deploy failed, what waits to be promoted and since when, what is
   overdue, the four DORA metrics per environment, and a counter of all changes with their

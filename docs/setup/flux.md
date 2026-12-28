@@ -391,8 +391,8 @@ a bad pattern or an all-empty entry fails `wtc serve` at startup.
   `remediation` has retries.
 - Flux says nothing about an object that is suspended when you delete it, and leaves its
   resources in the cluster. For wtc it keeps running, too. A Kustomization with
-  `prune: false` is the same. `wtc record --kind removal --env <env> --service <service>
-  --status succeeded --title "..."` tells wtc that a service is gone.
+  `prune: false` is the same. `wtc gone --env <env> --service <service>` tells wtc that a
+  service is gone, and [works for a whole cluster](retention.md#when-something-is-gone).
 - Flux doesn't send the same message twice within five minutes. A release that you
   install, uninstall and install again faster than that counts as removed until its next
   upgrade.

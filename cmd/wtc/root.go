@@ -47,6 +47,7 @@ func newRootCmd() *cobra.Command {
 	root.AddCommand(
 		newServeCmd(),
 		newRecordCmd(flags),
+		newGoneCmd(flags),
 		newLogCmd(flags),
 		newWhereCmd(flags),
 		newDiffCmd(flags),

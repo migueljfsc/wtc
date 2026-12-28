@@ -248,6 +248,8 @@ type Facets struct {
 	// Links are the service/repo/owner combinations seen on one event, so a
 	// client can narrow one filter by another. Any of the three can be empty.
 	Links []FacetLink `json:"links"`
+	// Gone are the envs that everything was removed from, and since when.
+	Gone map[string]time.Time `json:"gone,omitempty"`
 }
 
 // FacetLink is one service, repo and owner that occur together.
@@ -319,6 +321,9 @@ func (s *Store) Facets(ctx context.Context, previews model.Previews) (*Facets, e
 		Sources: values(0), Envs: values(1), Clusters: values(2), Services: values(3),
 		Repos: values(4), Owners: values(5), Actors: values(6),
 		Links: slices.AppendSeq([]FacetLink{}, maps.Keys(links)),
+	}
+	if f.Gone, err = s.Emptied(ctx, "env", time.Time{}); err != nil {
+		return nil, err
 	}
 	slices.SortFunc(f.Links, func(a, b FacetLink) int {
 		return cmp.Or(cmp.Compare(a.Service, b.Service), cmp.Compare(a.Repo, b.Repo), cmp.Compare(a.Owner, b.Owner))

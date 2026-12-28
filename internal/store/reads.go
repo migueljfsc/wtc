@@ -228,20 +228,30 @@ func (s *Store) latestSucceeded(ctx context.Context, perCluster bool, envs []str
 		return nil, err
 	}
 	removals, err := s.latestPer(ctx, s.perObject(), `kind = 'removal' AND `+where, args)
-	if err != nil || len(removals) == 0 {
-		return latest, err
+	if err != nil {
+		return nil, err
 	}
+	placed, err := s.placedRemovals(ctx, asOf)
+	if err != nil {
+		return nil, err
+	}
+	removals = append(removals, placed...)
 
 	// A service can consist of several objects, so where one was removed, the latest
 	// deploy of every other one counts.
 	some := map[string]bool{}
 	in := ""
 	for _, r := range removals {
-		if !some[r.Service] {
-			some[r.Service] = true
-			in += ",?"
-			args = append(args, r.Service)
+		for _, p := range r.Everywhere() {
+			if p.Service != "" && !some[p.Service] && slices.Contains(envs, p.Env) {
+				some[p.Service] = true
+				in += ",?"
+				args = append(args, p.Service)
+			}
 		}
+	}
+	if len(some) == 0 {
+		return latest, nil
 	}
 	objects, err := s.latestPer(ctx, s.perObject(), deploys+where+` AND service IN (`+in[1:]+`)`, args)
 	if err != nil {
@@ -268,8 +278,20 @@ func (s *Store) latestSucceeded(ctx context.Context, perCluster bool, envs []str
 // LatestOutcomes returns the last thing that came to an end about each service, per
 // environment and cluster: a deploy, a rollback or a removal.
 func (s *Store) LatestOutcomes(ctx context.Context) ([]model.Event, error) {
-	return s.latestPer(ctx, "env, service, cluster",
+	out, err := s.latestPer(ctx, "env, service, cluster",
 		`kind IN ('deploy', 'rollback', 'removal') AND status IN ('succeeded', 'failed', 'degraded') AND env != '' AND service != ''`, nil)
+	if err != nil {
+		return nil, err
+	}
+	placed, err := s.placedRemovals(ctx, time.Time{})
+	return withoutRemoved(out, placed), err
+}
+
+// withoutRemoved leaves out what is gone since one of the removals.
+func withoutRemoved(events, removals []model.Event) []model.Event {
+	return slices.DeleteFunc(events, func(d model.Event) bool {
+		return slices.ContainsFunc(removals, func(r model.Event) bool { return Removed(r, d) })
+	})
 }
 
 // Standing returns what is still the case, however long ago it happened: the latest
@@ -283,30 +305,38 @@ func (s *Store) Standing(ctx context.Context) ([]model.Event, error) {
 	if err != nil {
 		return nil, err
 	}
-	gone := map[[2]string][]model.Event{}
-	for _, r := range removals {
-		at := [2]string{r.Env, r.Service}
-		gone[at] = append(gone[at], r)
+	placed, err := s.placedRemovals(ctx, time.Time{})
+	if err != nil {
+		return nil, err
 	}
 	out, err := latest(s.perObject(), `kind = 'deploy' AND status = 'succeeded'`)
 	if err != nil {
 		return nil, err
 	}
-	out = slices.DeleteFunc(out, func(d model.Event) bool {
-		return slices.ContainsFunc(gone[[2]string{d.Env, d.Service}], func(r model.Event) bool { return Removed(r, d) })
-	})
-
-	deploys, err := latest(s.perObject(), `kind IN ('deploy', 'rollback', 'removal') AND status IN ('succeeded', 'failed', 'degraded')`)
+	deploys, err := latest(s.perObject(), `kind IN ('deploy', 'rollback') AND status IN ('succeeded', 'failed', 'degraded')`)
 	if err != nil {
 		return nil, err
 	}
 	migrations, err := latest(`env, service, cluster, namespace`, `kind = 'schema_change' AND status IN ('succeeded', 'failed')`)
+	if err != nil {
+		return nil, err
+	}
 	for _, e := range slices.Concat(deploys, migrations) {
-		if e.Status.Broken() && e.Kind != model.KindRemoval {
+		if e.Status.Broken() {
 			out = append(out, e)
 		}
 	}
-	return out, err
+
+	gone := map[[2]string][]model.Event{}
+	for _, r := range append(removals, placed...) {
+		for _, p := range r.Everywhere() {
+			at := [2]string{p.Env, p.Service}
+			gone[at] = append(gone[at], r)
+		}
+	}
+	return slices.DeleteFunc(out, func(d model.Event) bool {
+		return slices.ContainsFunc(gone[[2]string{d.Env, d.Service}], func(r model.Event) bool { return Removed(r, d) })
+	}), nil
 }
 
 // latestPer returns the newest matching event of each group, newest first.
@@ -350,12 +380,13 @@ func (s *Store) perObject() string {
 // Removed reports whether what a deploy brought to its environment is gone since r. A
 // cluster, namespace or object that one of them doesn't name can't tell them apart.
 func Removed(r, d model.Event) bool {
-	if r.Env != d.Env || r.Service != d.Service || cmp.Or(d.TS.Compare(r.TS), cmp.Compare(d.ID, r.ID)) > 0 {
+	if cmp.Or(d.TS.Compare(r.TS), cmp.Compare(d.ID, r.ID)) > 0 || !slices.ContainsFunc(r.Everywhere(), func(p model.Place) bool {
+		return p.Env == d.Env && p.Service == d.Service && (p.Cluster == "" || d.Cluster == "" || p.Cluster == d.Cluster)
+	}) {
 		return false
 	}
 	of, by := objectOf(r), objectOf(d)
-	return (r.Cluster == "" || d.Cluster == "" || r.Cluster == d.Cluster) &&
-		(r.Namespace == "" || d.Namespace == "" || r.Namespace == d.Namespace) &&
+	return (r.Namespace == "" || d.Namespace == "" || r.Namespace == d.Namespace) &&
 		(of == object{} || by == object{} || of == by)
 }
 

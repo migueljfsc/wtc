@@ -363,6 +363,47 @@
         }
       }
     },
+    "/api/v1/gone": {
+      "get": {
+        "operationId": "gone",
+        "summary": "What would no longer run if an environment, a cluster or a service were gone. Records nothing.",
+        "parameters": [
+          { "name": "env", "in": "query", "description": "Comma-separated. At least one of env, cluster and service is required; what matches all that are given counts.", "schema": { "type": "string" } },
+          { "name": "cluster", "in": "query", "description": "Comma-separated.", "schema": { "type": "string" } },
+          { "name": "service", "in": "query", "description": "Comma-separated.", "schema": { "type": "string" } }
+        ],
+        "responses": {
+          "200": { "description": "What is there.", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Gone" } } } },
+          "400": { "$ref": "#/components/responses/BadRequest" },
+          "401": { "$ref": "#/components/responses/Unauthorized" }
+        }
+      },
+      "post": {
+        "operationId": "recordGone",
+        "summary": "Record that an environment, a cluster or a service is gone, as one removal.",
+        "requestBody": {
+          "required": true,
+          "content": { "application/json": { "schema": {
+            "type": "object",
+            "description": "At least one of envs, clusters and services is required; what matches all that are given is gone.",
+            "properties": {
+              "envs": { "type": "array", "items": { "type": "string" } },
+              "clusters": { "type": "array", "items": { "type": "string" } },
+              "services": { "type": "array", "items": { "type": "string" } },
+              "title": { "type": "string", "description": "Default: such as \"environment old is gone\"." },
+              "actor": { "type": "string" }
+            }
+          } } }
+        },
+        "responses": {
+          "200": { "description": "Nothing was there, so nothing is recorded.", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Gone" } } } },
+          "201": { "description": "Recorded.", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Gone" } } } },
+          "400": { "$ref": "#/components/responses/BadRequest" },
+          "401": { "$ref": "#/components/responses/Unauthorized" },
+          "403": { "$ref": "#/components/responses/Forbidden" }
+        }
+      }
+    },
     "/api/v1/facets": {
       "get": {
         "operationId": "facets",
@@ -1124,7 +1165,28 @@
           "repos": { "type": "array", "items": { "type": "string" } },
           "owners": { "type": "array", "items": { "type": "string" } },
           "actors": { "type": "array", "items": { "type": "string" } },
-          "links": { "type": "array", "items": { "$ref": "#/components/schemas/FacetLink" }, "description": "Service, repo and owner combinations seen on one event, for narrowing one filter by another. Servers up to v0.35.0 omit it." }
+          "links": { "type": "array", "items": { "$ref": "#/components/schemas/FacetLink" }, "description": "Service, repo and owner combinations seen on one event, for narrowing one filter by another. Servers up to v0.35.0 omit it." },
+          "gone": { "type": "object", "additionalProperties": { "type": "string", "format": "date-time" }, "description": "The envs that everything was removed from, and when. They stay in envs, for their history. Omitted when there are none." }
+        }
+      },
+      "Gone": {
+        "type": "object",
+        "required": ["title", "items"],
+        "properties": {
+          "id": { "type": "string", "description": "The recorded event. Omitted when nothing was recorded." },
+          "title": { "type": "string" },
+          "items": { "type": "array", "description": "By place. None when nothing is there.", "items": {
+            "type": "object",
+            "properties": {
+              "env": { "type": "string" },
+              "cluster": { "type": "string" },
+              "service": { "type": "string", "description": "Omitted when an environment or a cluster is known, but no service there." },
+              "owner": { "type": "string" },
+              "version": { "type": "string", "description": "The last one that worked, else the one that failed. Omitted for a database migration." },
+              "status": { "type": "string", "description": "Of the last deploy or migration." },
+              "since": { "type": "string", "format": "date-time" }
+            }
+          } }
         }
       },
       "FacetLink": {

@@ -359,6 +359,9 @@ func TestHandoffNamesWhatStillFails(t *testing.T) {
 	h.deploy("books", "prod", "1000002", 0.01) // no migration
 	h.deploy("films", "prod", "1000003", 30, retried("dbmate up, 9 times", "2026-07-20T10:00:00Z", migration))
 	h.deploy("films", "prod", "1000004", 1, migration)
+	h.deploy("api", "attic", "1000005", 30, retried("attic api, 9 times", "2026-07-20T10:00:00Z")) // the environment is gone
+	h.deploy("api", "attic", "1000006", 30, retried("attic goose up, 9 times", "2026-07-20T10:00:00Z", migration))
+	h.markGone(store.AggScope{Envs: []string{"attic"}}, 1)
 	r, err := Handoff(t.Context(), h.st, pnow.Add(-8*time.Hour), model.Previews{"pr-*"})
 	if err != nil {
 		t.Fatal(err)

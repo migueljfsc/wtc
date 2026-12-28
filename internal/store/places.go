@@ -54,6 +54,14 @@ func (d dialect) placedEvents() string {
 	return "events"
 }
 
+// hasPlaces is the condition for the events that name several places.
+func (d dialect) hasPlaces() string {
+	if d == dialectMySQL {
+		return "placed = 1" // it has no index on some rows only, but one on this
+	}
+	return "places IS NOT NULL"
+}
+
 // conds are the conditions that keep an event in scope: for its own columns, and for
 // one of its places. Both are "" for a scope that takes everything. They stay apart
 // because an OR of them would keep the database from using its indexes.
@@ -80,17 +88,16 @@ func (a AggScope) conds(d dialect) (own, places string, args []any) {
 	own, places = strings.Join(columns, " AND "), strings.Join(fields, " AND ")
 	switch d {
 	case dialectPostgres:
-		places = "places IS NOT NULL AND EXISTS (SELECT 1 FROM jsonb_array_elements(places::jsonb) AS p(value) WHERE " + places + ")"
+		places = "EXISTS (SELECT 1 FROM jsonb_array_elements(places::jsonb) AS p(value) WHERE " + places + ")"
 	case dialectMySQL:
-		// It has no index on some rows only, but one on whether there are places. And it can
-		// make a join of an EXISTS that reads the places before the event that they are of.
+		// It can make a join of an EXISTS that reads the places before the event that they are of.
 		paths := make([]string, len(placeColumns))
 		for i, c := range placeColumns {
 			paths[i] = fmt.Sprintf("%s VARCHAR(512) CHARACTER SET utf8mb4 COLLATE utf8mb4_bin PATH '$[%d]'", c, i)
 		}
-		places = "placed = 1 AND (SELECT COUNT(*) FROM JSON_TABLE(places, '$[*]' COLUMNS (" + strings.Join(paths, ", ") + ")) AS p WHERE " + places + ") > 0"
+		places = "(SELECT COUNT(*) FROM JSON_TABLE(places, '$[*]' COLUMNS (" + strings.Join(paths, ", ") + ")) AS p WHERE " + places + ") > 0"
 	default:
-		places = "places IS NOT NULL AND EXISTS (SELECT 1 FROM json_each(places) AS p WHERE " + places + ")"
+		places = "EXISTS (SELECT 1 FROM json_each(places) AS p WHERE " + places + ")"
 	}
-	return own, places, args
+	return own, d.hasPlaces() + " AND " + places, args
 }

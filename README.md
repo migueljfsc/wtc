@@ -193,6 +193,7 @@ Every command that reads data takes `--json`.
 | `dora` | change failure rate, time to recover and lead time |
 | `handoff` | a summary of a shift, in Markdown |
 | `record`, `wrap` | add a change by hand, or by running a command |
+| `gone` | mark an environment, cluster or service that doesn't exist any more |
 | `show` | one event: why it failed, and what a deploy brought |
 | `doctor`, `explain` | source health, and why an event was classified the way it was |
 | `export`, `backup` | take the data with you |

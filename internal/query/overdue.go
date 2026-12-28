@@ -191,6 +191,12 @@ func Overdue(ctx context.Context, st *store.Store, tags *normalize.TagResolver, 
 	if err := o.stillThere(ctx, st); err != nil {
 		return nil, err
 	}
+	if o.goneEnvs, err = st.Emptied(ctx, "env", in.Now); err != nil {
+		return nil, err
+	}
+	if o.goneClusters, err = st.Emptied(ctx, "cluster", in.Now); err != nil {
+		return nil, err
+	}
 
 	quiet := o.goneQuiet() // first: the others mention it
 	missing, err := o.notDeployed(ctx, st)
@@ -228,11 +234,14 @@ type overdue struct {
 
 	deploys map[place][]model.Event // oldest first, whatever their outcome
 	removed map[place]time.Time     // services that no longer run there
-	img     *images
-	brings  map[string][]promotion // by short manifests revision
-	made    map[string]time.Time   // short app commit → when it was merged or built
-	quiet   map[Stream]bool
-	coming  map[place]bool // a merged promotion hasn't arrived
+	// Everything was removed from these, and when.
+	goneEnvs, goneClusters map[string]time.Time
+
+	img    *images
+	brings map[string][]promotion // by short manifests revision
+	made   map[string]time.Time   // short app commit → when it was merged or built
+	quiet  map[Stream]bool
+	coming map[place]bool // a merged promotion hasn't arrived
 }
 
 func (o *overdue) index() {
@@ -245,7 +254,9 @@ func (o *overdue) index() {
 			}
 		case model.KindRemoval:
 			if e.Status == model.StatusSucceeded {
-				o.removed[place{e.Service, e.Env}] = e.TS
+				for _, p := range e.Everywhere() {
+					o.removed[place{p.Service, p.Env}] = e.TS
+				}
 			}
 		case model.KindMerge, model.KindPush, model.KindRollback, model.KindBuild:
 			if firstBumpSha(e.Payload, o.tags) != "" && e.Ref != "" {
@@ -344,7 +355,7 @@ func (o *overdue) notDeployed(ctx context.Context, st *store.Store) ([]OverdueIt
 			}
 		}
 		last := merged[len(merged)-1] // the ones before it no longer matter
-		if _, ok := o.arrival(p, last); ok || o.removed[p].After(last.TS) {
+		if _, ok := o.arrival(p, last); ok || o.removed[p].After(last.TS) || o.goneEnvs[p.env].After(last.TS) {
 			continue
 		}
 		if ok, err := o.changedNothing(ctx, st, p, last); err != nil {
@@ -658,7 +669,7 @@ func (o *overdue) goneQuiet() []OverdueItem {
 		h.events++
 	}
 	for s, h := range streams {
-		if h.events < quietEvents || h.last.TS.Sub(h.first) < quietSpan {
+		if h.events < quietEvents || h.last.TS.Sub(h.first) < quietSpan || !o.goneClusters[s.Cluster].IsZero() {
 			continue
 		}
 		heard := h.last.TS

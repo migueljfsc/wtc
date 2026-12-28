@@ -39,7 +39,7 @@ type Matrix struct {
 }
 
 // Matrix returns the current-deploy grid for envs (order preserved). When envs
-// is empty it defaults to all that are no previews, alphabetical. A non-zero asOf reconstructs the grid as it stood at that
+// is empty it defaults to all that are no previews and not gone, alphabetical. A non-zero asOf reconstructs the grid as it stood at that
 // instant (point-in-time state); the zero value means "now".
 func (s *Store) Matrix(ctx context.Context, envs []string, asOf time.Time, scope AggScope, previews model.Previews) (*Matrix, error) {
 	if len(envs) == 0 {
@@ -47,7 +47,11 @@ func (s *Store) Matrix(ctx context.Context, envs []string, asOf time.Time, scope
 		if envs, err = s.envs(ctx, asOf); err != nil {
 			return nil, err
 		}
-		envs = slices.DeleteFunc(envs, previews.Match)
+		gone, err := s.Emptied(ctx, "env", asOf)
+		if err != nil {
+			return nil, err
+		}
+		envs = slices.DeleteFunc(envs, func(env string) bool { return previews.Match(env) || !gone[env].IsZero() })
 		envs = envs[:min(len(envs), MaxFacetValues)]
 	}
 

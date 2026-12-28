@@ -29,12 +29,41 @@ That is a handful of events per service and environment. They go with the first 
 after something else took their place. Previews aren't kept longer, and neither is anything
 that has no environment or service.
 
-A service that is gone without wtc hearing of it, such as with its whole cluster, stays
-as well. Tell wtc with
-`wtc record --kind removal --env <env> --service <service> --status succeeded --title "..."`.
+What is gone without wtc hearing of it, such as a whole cluster, stays as well, until you
+[tell wtc](#when-something-is-gone).
 
 What lies between two versions can be deleted already. `wtc pending` and `wtc show` say so
 instead of listing too few changes.
+
+## When something is gone
+
+Flux, Argo CD and `wtc wrap -- helm uninstall` report what they remove. Nobody reports a
+cluster that was switched off, so what ran there still counts as running. Say so with
+`wtc gone`, which first lists what that means:
+
+```
+$ wtc gone --env old
+environment old is gone
+
+ENV  CLUSTER  SERVICE  VERSION      STATUS     SINCE
+old  eks-1    api      sha-aaaaaaa  succeeded  2026-03-02 14:10
+old  eks-1    web      sha-ccccccc  failed     2026-04-11 09:32
+
+Nothing is recorded yet. To mark this as gone (2 services), add --yes.
+```
+
+`--env`, `--cluster` and `--service` take several names, and together they narrow it down:
+`--service legacy-api --env staging,prod`. With `--yes` it is one `removal` in the
+timeline. From then on:
+
+- `wtc diff`, the board, `wtc overdue`, the handoff and the metrics leave out what is gone.
+  An environment that nothing runs in any more is no column in the portal, except when you
+  look at a time before.
+- `wtc log` and the filters still find its history, until the cleanup deletes it.
+- Whatever is deployed there later counts as running again. There is no other way to take
+  it back, so read the list first.
+
+It needs a token that may write. Over HTTP, it is `GET` and `POST /api/v1/gone`.
 
 ## Behaviour
 

@@ -307,6 +307,8 @@ func (s *Server) apiRoutes() []apiRoute {
 		{"GET", "/diff", http.HandlerFunc(s.handleDiff)},
 		{"GET", "/overdue", http.HandlerFunc(s.handleOverdue)},
 		{"GET", "/pending", http.HandlerFunc(s.handlePending)},
+		{"GET", "/gone", http.HandlerFunc(s.handleGone)},
+		{"POST", "/gone", http.HandlerFunc(s.handlePostGone)},
 		{"GET", "/handoff", http.HandlerFunc(s.handleHandoff)},
 		{"GET", "/stats/activity", http.HandlerFunc(s.handleStatsActivity)},
 		{"GET", "/stats/deploys", http.HandlerFunc(s.handleStatsDeploys)},

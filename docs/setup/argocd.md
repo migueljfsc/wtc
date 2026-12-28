@@ -118,7 +118,7 @@ recorded that way stay in the ledger.
 
 Templates that don't send `deletedAt` never report a deleted app, so its services seem to
 run on. `wtc doctor` says so, too. For apps that were deleted before you updated, use
-`wtc record --kind removal --env <env> --service <service> --status succeeded --title "..."`.
+`wtc gone --env <env> --service <service>`.
 
 The triggers were called `on-…` before 0.52 and are `wtc-…` now. Old subscriptions keep
 working, because the old triggers are still there and send the new template. To move to

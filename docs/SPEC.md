@@ -56,7 +56,7 @@ Upsert rule: `INSERT ... ON CONFLICT(dedup_key) DO UPDATE` — only when the inc
 | infra_change | cloud/infra mutation | `wtc wrap -- terraform apply`; Crossplane-related manifests |
 | schema_change | migrations of a database | `wtc wrap -- flyway migrate` and the other tools in docs/setup/schema-changes.md |
 | rollback | explicit revert | detected revert PRs (phase ≥4) or manual |
-| removal | what a deploy brought was taken away; `ref`/`artifact` say what ran until then | Flux uninstall or deleted Kustomization; Argo CD app deleted with its resources; `wtc wrap -- helm uninstall ...` |
+| removal | what a deploy brought was taken away; `ref`/`artifact` say what ran until then | Flux uninstall or deleted Kustomization; Argo CD app deleted with its resources; `wtc wrap -- helm uninstall ...`; `wtc gone`, whose one removal names everything that ran in an env or cluster |
 | reconcile | a GitOps engine applied a commit that changed nothing there, or only objects that report themselves, or that fails for the same reason as the commit before (`failed`); or a migration tool had nothing to do. Left out of every list and count unless asked for by kind; kept for 30 days | Flux reconcile without changes; `wtc wrap` of a migration tool |
 | alert | monitoring signal (correlation only) | Alertmanager webhook |
 | manual | anything a human records, and what was changed outside of git | `wtc record`; Flux drift detection |
@@ -224,6 +224,7 @@ GET /api/v1/events?env=&service=&kind=&status=&actor=&since=&until=&q=&limit=&cu
 GET /api/v1/where/{ref}          # ref = full/short sha or image tag
 GET /api/v1/diff?a=staging&b=prod
 GET /api/v1/handoff?since=168h
+GET /api/v1/gone?env=&cluster=&service=       # what would be gone; POST with {envs, clusters, services, title, actor} records it
 GET /api/v1/around?ts=&id=&window=30m       # changes in the window before an instant or event
 GET /api/v1/doctor
 GET /api/v1/auth/verify          # 200 {ok, read_only} if the bearer token is valid, else 401 (portal login)
@@ -271,6 +272,7 @@ wtc pending <from> <to> [--service S] [--owner O] [--at T] [--markdown|--json]
 wtc overdue [--service S] [--owner O] [--exit-code] [--json]
 wtc handoff [--since 7d] [--json]
 wtc record --kind K --env E --service S --title "..." [--ref R] [--artifact A] [--status S] [--ts T]
+wtc gone [--env E] [--cluster C] [--service S] [--title T] [--actor A] [--yes] [--json]   # at least one of the first three; without --yes it only lists
 wtc wrap [--env E] [--service S] -- <command...>
 wtc doctor [--json]
 wtc config [--json]             # the server's effective configuration, secrets masked
@@ -319,6 +321,9 @@ Per service whose version differs: the merges in its repo after the commit runni
 
 ### `wtc overdue`
 Computed per request, never stored as events. Four checks over the last 30 days: image bumps merged for an env with no deploy after them, builds/deploys/infra changes still `started`, the newest version of an env that the next env never had, and sources silent for 1.5× their longest silence (pollers: failing for 3 rounds). Late = over twice the p90 of the last 20 cases; fixed limits below 5 cases ([details](setup/overdue.md)).
+
+### `wtc gone`
+For what disappears without a source saying so. Lists what stands in the given envs, clusters and services: their latest deploys that weren't removed, and what failed there last. `--yes` records one `removal` with all of that as its `places`, each of which it ends. An env or cluster where wtc knows no service can be gone, too, but not one it never heard of. An env is gone once its last removal is newer than any deploy or reconcile there, and nothing runs in it: the matrix leaves it out by default, and `gone` in the facets says since when. API: `GET /api/gone` lists, `POST /api/gone` records.
 
 ### `wtc handoff --since 7d`
 Digest: deploys per env (count, failures list), infra_changes, schema_changes, rollbacks, removals, unmapped-event count (as in `wtc doctor`), top actors, first-seen services, alerts. Markdown to stdout (pipeable to Slack later).
