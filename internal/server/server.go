@@ -297,6 +297,7 @@ func (s *Server) apiRoutes() []apiRoute {
 	return []apiRoute{
 		{"GET", "/events", http.HandlerFunc(s.handleListEvents)},
 		{"GET", "/events/{id}", http.HandlerFunc(s.handleEvent)},
+		{"POST", "/events/{id}/resolve", http.HandlerFunc(s.handleResolve)},
 		{"GET", "/doctor", http.HandlerFunc(s.handleDoctor)},
 		{"GET", "/where/{ref}", http.HandlerFunc(s.handleWhere)},
 		{"GET", "/around", http.HandlerFunc(s.handleAround)},

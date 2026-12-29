@@ -94,6 +94,16 @@ func printEvent(out io.Writer, r *query.EventReport) error {
 		}
 	}
 	printCause(line, r)
+	if by, ok := e.EndedByHand(); ok {
+		said := "\nMarked as over"
+		if by != "" {
+			said += " by " + by
+		}
+		if e.DurationMS == nil {
+			said += ". Nobody knows when it ended"
+		}
+		line("%s.", said)
+	}
 	b := r.Brought
 	if b == nil {
 		return nil

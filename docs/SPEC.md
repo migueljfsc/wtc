@@ -42,7 +42,7 @@ CREATE INDEX idx_events_places_ts  ON events(ts, kind) WHERE places IS NOT NULL;
 
 Full-text search: FTS5 external-content table over `(title, service, actor, artifact)` maintained by triggers, plus a substring match on the facet columns `ref/env/cluster/repo/owner` and on `places` (so a query also matches a sha, environment, cluster, repo or owning team); backs `wtc log -q <text>`.
 
-Upsert rule: `INSERT ... ON CONFLICT(dedup_key) DO UPDATE` — only when the incoming status **strictly outranks** the stored one (`unknown < started < succeeded|failed < degraded`; equal rank never overwrites, so a stale terminal replay cannot flip `succeeded↔failed` or move `ts` backward). `degraded` (argocd on-health-degraded) outranks the terminal pair by design: a health regression is observed AFTER the sync operation's row already completed and must win the upsert; a fix arrives as a new revision (or a retry — a new operation, hence a new row), so recovery stays visible. On update: `status`, `ts`, `title` always; `duration_ms`, `payload`, `url`, and identity fields (`env`, `cluster`, `namespace`, `service`, `repo`, `actor`, `ref`, `artifact`) follow **non-empty-wins merge** — a later event enriches the row but never blanks what an earlier event recorded. `kind` and `source` are set by the first event. The one update that an upsert makes is to `reconcile`, for a run that turned out to have nothing to do (what a Flux Kustomization changed can arrive after its outcome, or make a `deploy` a `reconcile`; that is an amendment of the row). One exception at equal rank: a repeat with the same status fills in the empty fields, and if it knows more about the changed files than the row (webhook first, then the poller with the PR's files), its labels win over those made from the repo alone. Rules that change later label the row again (§3).
+Upsert rule: `INSERT ... ON CONFLICT(dedup_key) DO UPDATE` — only when the incoming status **strictly outranks** the stored one (`unknown < started < succeeded|failed < degraded`; equal rank never overwrites, so a stale terminal replay cannot flip `succeeded↔failed` or move `ts` backward). `degraded` (argocd on-health-degraded) outranks the terminal pair by design: a health regression is observed AFTER the sync operation's row already completed and must win the upsert; a fix arrives as a new revision (or a retry — a new operation, hence a new row), so recovery stays visible. On update: `status`, `ts`, `title` always; `duration_ms`, `payload`, `url`, and identity fields (`env`, `cluster`, `namespace`, `service`, `repo`, `actor`, `ref`, `artifact`) follow **non-empty-wins merge** — a later event enriches the row but never blanks what an earlier event recorded. `kind` and `source` are set by the first event. The one update that an upsert makes is to `reconcile`, for a run that turned out to have nothing to do (what a Flux Kustomization changed can arrive after its outcome, or make a `deploy` a `reconcile`; that is an amendment of the row). One exception at equal rank: a repeat with the same status fills in the empty fields, and if it knows more about the changed files than the row (webhook first, then the poller with the PR's files), its labels win over those made from the repo alone. Another: an alert that somebody ended by hand takes what its source reports afterwards, be it that it still fires or when it really ended. Rules that change later label the row again (§3).
 
 ### kind semantics
 
@@ -226,6 +226,7 @@ GET /api/v1/events?env=&service=&kind=&status=&actor=&since=&until=&q=&limit=&cu
 GET /api/v1/where/{ref}          # ref = full/short sha or image tag
 GET /api/v1/diff?a=staging&b=prod
 GET /api/v1/handoff?since=<rfc3339>&env=&cluster=&service=&owner=
+POST /api/v1/events/{id}/resolve # ends an alert; {at, actor}, both optional
 GET /api/v1/gone?env=&cluster=&service=       # what would be gone; POST with {envs, clusters, services, title, actor} records it
 GET /api/v1/around?ts=&id=&window=30m       # changes in the window before an instant or event
 GET /api/v1/doctor
@@ -275,6 +276,7 @@ wtc overdue [--service S] [--owner O] [--exit-code] [--json]
 wtc handoff [--since 7d] [--env E] [--cluster C] [--service S] [--owner O] [--markdown|--json] [--slack-webhook URL]
 wtc record --kind K --env E --service S --title "..." [--ref R] [--artifact A] [--status S] [--ts T]
 wtc gone [--env E] [--cluster C] [--service S] [--title T] [--actor A] [--yes] [--json]   # at least one of the first three; without --yes it only lists
+wtc resolve [event-id]... [--at T] [--actor A] [--json]   # without ids it lists the alerts that fire
 wtc wrap [--env E] [--cluster C] [--service S] [--actor A] -- <command...>
 wtc doctor [--json]
 wtc config [--json]             # the server's effective configuration, secrets masked
@@ -335,6 +337,9 @@ Computed per request, never stored as events. Four checks over the last 30 days:
 
 ### `wtc gone`
 For what disappears without a source saying so. Lists what stands in the given envs, clusters and services: their latest deploys that weren't removed, and what failed there last. `--yes` records one `removal` with all of that as its `places`, each of which it ends. An env or cluster where wtc knows no service can be gone, too, but not one it never heard of. An env is gone once its last removal is newer than any deploy or reconcile there, and nothing runs in it: the matrix leaves it out by default, and `gone` in the facets says since when. API: `GET /api/gone` lists, `POST /api/gone` records.
+
+### `wtc resolve <event-id>...`
+Ends an alert that nobody reported the end of. `POST /api/events/{id}/resolve` sets the alert's own row to `succeeded`, with `ended_by_hand` in the payload. Without a time, the row keeps its `ts` and has no `duration_ms`, so DORA leaves it out and the handoff says that nobody knows. It refuses what is no alert, a time before the alert began and one in the future; an alert that is over stays as it is. The source has the last word: whatever it reports about the alert afterwards replaces the manual end, although that has an equal or lower rank.
 
 ### `wtc handoff --since 7d`
 For whoever takes over. First what is the case now, whenever it began: alerts that fire, deploys and migrations that nothing that worked followed (a run of failures in one place is one entry), rollbacks and deploys by hand past Flux that nothing replaced. Then, per env, the deploys, and for the last stage of `env_order` and envs that are no stage, or for those asked for, the services that run another version than at the beginning, with the changes in between (as in `pending`). Then what was resolved meanwhile, other changes by hand, to configs, infrastructure and databases, removals, first-seen services and the unmapped-event count (as in `wtc doctor`). Alerts come with their likely cause, five at most. Text, Markdown and Slack messages are written by the same code ([details](setup/handoff.md)).

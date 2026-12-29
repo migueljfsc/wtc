@@ -77,6 +77,8 @@ type writeResp struct {
 	// row. The rank guard makes that equivalent to "status changed": an update
 	// runs only on a strict rank increase, and equal statuses have equal rank.
 	transitioned bool
+	// corrected is true when the row changed although its status is the same.
+	corrected bool
 	// merged is the post-upsert row (payload/facts omitted) — identity fields
 	// follow the non-empty-wins merge, so subscribers match what the ledger
 	// now says, not just what the triggering delivery carried. Valid only when
@@ -357,6 +359,9 @@ func (s *Store) announce(source model.Source, r writeResp) {
 	// New rows and status changes only: poller sweeps and redeliveries that
 	// change nothing must neither flood live views nor notify again.
 	if r.deduped && !r.transitioned {
+		if r.corrected {
+			s.broadcast.publish(r.merged)
+		}
 		return
 	}
 	reconcile := r.merged.Kind == model.KindReconcile
@@ -464,10 +469,37 @@ func (s *Store) upsert(ev *model.Event) writeResp {
 				return writeResp{err: fmt.Errorf("fill event: %w", err)}
 			}
 		}
+		if ev.Kind == model.KindAlert {
+			return s.overrule(storedID, ev)
+		}
 		return writeResp{id: storedID, deduped: true}
 	default:
 		return writeResp{err: fmt.Errorf("upsert event: %w", err)}
 	}
+}
+
+// overrule replaces somebody's word that an alert is over with what its source reports
+// after that: that it still fires, or when it ended.
+func (s *Store) overrule(id string, ev *model.Event) writeResp {
+	same := writeResp{id: id, deduped: true}
+	stored, err := s.EventByID(context.Background(), id)
+	if err != nil {
+		return writeResp{err: fmt.Errorf("read alert %s: %w", id, err)}
+	}
+	if _, ended := stored.EndedByHand(); !ended {
+		return same
+	}
+	if _, again := ev.EndedByHand(); again {
+		return same
+	}
+	was := stored.Status
+	stored.ReportedAs(ev)
+	if _, err := s.writeDB.ExecContext(context.Background(), `UPDATE events SET ts = ?, status = ?, duration_ms = ?, payload = ? WHERE id = ?`,
+		model.FormatTS(stored.TS), string(stored.Status), stored.DurationMS, stored.Payload, id); err != nil {
+		return writeResp{err: fmt.Errorf("correct alert %s: %w", id, err)}
+	}
+	stored.Payload, stored.Facts = "", ""
+	return writeResp{id: id, deduped: true, transitioned: stored.Status != was, corrected: true, merged: *stored}
 }
 
 // put runs the upsert, and returns what scans the merged row. That fails with

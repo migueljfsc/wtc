@@ -116,8 +116,13 @@ what is usual by itself, and can [tell you in Slack](docs/setup/overdue.md#get-t
 ### What do I hand over?
 
 `wtc handoff --since 8h` says what still fires, is broken or rolled back, what is new in
-prod and who changed something by hand. The server can
+prod and who changed something by hand. The portal has a page for it, and the server can
 [post it to Slack](docs/setup/handoff.md#post-it-to-slack) every day.
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/assets/handoff-dark.webp">
+  <img src="docs/assets/handoff-light.webp" alt="The handoff: an alert that fires with its likely cause, a failed deploy with the reason, and the pull requests that are new in prod">
+</picture>
 
 ### How is this service doing?
 
@@ -204,6 +209,7 @@ Every command that reads data takes `--json`.
 | `handoff` | what to look at, and what happened, for whoever takes over |
 | `record`, `wrap` | add a change by hand, or by running a command |
 | `gone` | mark an environment, cluster or service that doesn't exist any more |
+| `resolve` | end an alert that nobody reported the end of |
 | `show` | one event: why it failed, and what a deploy brought |
 | `doctor`, `explain` | source health, and why an event was classified the way it was |
 | `export`, `backup` | take the data with you |

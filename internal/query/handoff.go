@@ -62,7 +62,8 @@ type HandoffAlert struct {
 	Event    model.Event `json:"event"` // the last time
 	Firing   bool        `json:"firing"`
 	Times    int         `json:"times"`
-	LastedMS int64       `json:"lasted_ms"` // altogether
+	LastedMS int64       `json:"lasted_ms"`        // altogether
+	Unsure   bool        `json:"unsure,omitempty"` // nobody knows when one of the times ended, so lasted_ms leaves it out
 	Cause    *Cause      `json:"cause,omitempty"`
 }
 
@@ -74,6 +75,10 @@ type HandoffFailure struct {
 	Since  time.Time    `json:"since"` // of what was still broken at the beginning, only the latest try before it counts
 	Last   time.Time    `json:"last"`
 	Fixed  *model.Event `json:"fixed,omitempty"` // what worked there next, or removed it
+
+	// The rollback that it led to, for as long as nothing else is deployed. That version
+	// works, but the one that somebody wanted doesn't.
+	RolledBack *model.Event `json:"rolled_back,omitempty"`
 }
 
 // HandoffDetour is a deploy or rollback that led away from the latest version.
@@ -150,6 +155,7 @@ func Handoff(ctx context.Context, st *store.Store, tags *normalize.TagResolver, 
 	}
 	r.Failures = failuresOf(ended, in.Since)
 	r.Rollbacks = detoursOf(ended, in.Since, func(e model.Event) bool { return e.Kind == model.KindRollback })
+	r.joinRollbacks()
 	r.Hotfixes = detoursOf(ended, in.Since, func(e model.Event) bool { return e.Kind == model.KindDeploy && e.ManagedBy() != "" })
 
 	if err := r.addAlerts(ctx, st, tags, in, all); err != nil {
@@ -242,11 +248,28 @@ func failuresOf(events []model.Event, since time.Time) []HandoffFailure {
 			open, out = append(open, len(out)), append(out, f)
 		}
 	}
-	out = slices.DeleteFunc(out, func(f HandoffFailure) bool { return f.Fixed != nil && f.Fixed.TS.Before(since) })
-	slices.SortStableFunc(out, func(a, b HandoffFailure) int {
+	return slices.DeleteFunc(out, func(f HandoffFailure) bool { return f.Fixed != nil && f.Fixed.TS.Before(since) })
+}
+
+// joinRollbacks makes the rollback that a failure led to a part of it, since that is one
+// thing to look at. Then it sorts the failures.
+func (r *HandoffReport) joinRollbacks() {
+	for i := range r.Failures {
+		f := &r.Failures[i]
+		r.Rollbacks = slices.DeleteFunc(r.Rollbacks, func(d HandoffDetour) bool {
+			if d.Until != nil || !settles(d.Event, f.Event) || f.Fixed != nil && f.Fixed.ID != d.Event.ID {
+				return false
+			}
+			f.RolledBack = &d.Event
+			return true
+		})
+		if f.RolledBack != nil {
+			f.Fixed = nil
+		}
+	}
+	slices.SortStableFunc(r.Failures, func(a, b HandoffFailure) int {
 		return cmp.Or(openFirst(a.Fixed, b.Fixed), b.Last.Compare(a.Last))
 	})
-	return out
 }
 
 // add counts another failure, which can stand for several attempts.
@@ -318,11 +341,14 @@ func (r *HandoffReport) addAlerts(ctx context.Context, st *store.Store, tags *no
 		}
 		a := &r.Alerts[i]
 		a.Times++
-		if e.Status == model.StatusSucceeded {
-			a.LastedMS += e.TS.Sub(e.Began()).Milliseconds()
-		} else {
+		switch {
+		case e.Status != model.StatusSucceeded:
 			a.Firing = true
 			a.LastedMS += in.Now.Sub(e.TS).Milliseconds()
+		case e.DurationMS == nil:
+			a.Unsure = true
+		default:
+			a.LastedMS += *e.DurationMS
 		}
 	}
 	for _, e := range firing {
@@ -448,7 +474,7 @@ func changedSince(ctx context.Context, st *store.Store, tags *normalize.TagResol
 func (r *HandoffReport) nameDeploys(ctx context.Context, st *store.Store, tags *normalize.TagResolver) error {
 	var named []*model.Event
 	for i := range r.Failures {
-		named = append(named, &r.Failures[i].Event, r.Failures[i].Fixed)
+		named = append(named, &r.Failures[i].Event, r.Failures[i].Fixed, r.Failures[i].RolledBack)
 	}
 	for i := range r.Envs {
 		for n := range r.Envs[i].Changed {

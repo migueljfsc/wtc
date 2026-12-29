@@ -3,7 +3,6 @@ package query
 import (
 	"cmp"
 	"fmt"
-	"slices"
 	"strings"
 	"time"
 
@@ -97,20 +96,10 @@ func (r *HandoffReport) entries(w *handoffWriter) (open, settled []string) {
 	for _, a := range r.Alerts {
 		add(a.Firing, w.alert(a, r.Until))
 	}
-	rollbacks := slices.Clone(r.Rollbacks)
 	for _, f := range r.Failures {
-		// The rollback that a failure led to is no news of its own.
-		var back *model.Event
-		rollbacks = slices.DeleteFunc(rollbacks, func(d HandoffDetour) bool {
-			if d.Until != nil || !settles(d.Event, f.Event) || f.Fixed != nil && f.Fixed.ID != d.Event.ID {
-				return false
-			}
-			back = &d.Event
-			return true
-		})
-		add(f.Fixed == nil || back != nil, w.failure(f, back))
+		add(f.Fixed == nil, w.failure(f))
 	}
-	for _, d := range rollbacks {
+	for _, d := range r.Rollbacks {
 		add(d.Until == nil, w.detour(d))
 	}
 	for _, d := range r.Hotfixes {
@@ -157,7 +146,12 @@ func (w *handoffWriter) alert(a HandoffAlert, now time.Time) string {
 		if a.Times > 1 {
 			state += fmt.Sprintf(", %d times by now", a.Times)
 		}
+	case a.Unsure && a.LastedMS == 0:
+		state = fmt.Sprintf("began %s, nobody knows when it ended", handoffTime(began))
 	case a.Times > 1:
+		if a.Unsure {
+			lasted += " or more"
+		}
 		state = fmt.Sprintf("%d times, %s in all, last at %s", a.Times, lasted, handoffTime(began))
 	default:
 		state = fmt.Sprintf("lasted %s, %s", lasted, handoffTime(began))
@@ -173,9 +167,7 @@ func (w *handoffWriter) alert(a HandoffAlert, now time.Time) string {
 	return line
 }
 
-// failure tells of one that is over, or of one that isn't: then back is what somebody or
-// something rolled back to.
-func (w *handoffWriter) failure(f HandoffFailure, back *model.Event) string {
+func (w *handoffWriter) failure(f HandoffFailure) string {
 	f.Event.Title = f.Event.TitleOnce()
 	line := fmt.Sprintf("%s %s %s ", w.where(f.Event), w.m.Subject(f.Event), w.m.bold(string(f.Event.Status)))
 	if f.Times > 1 {
@@ -183,18 +175,17 @@ func (w *handoffWriter) failure(f HandoffFailure, back *model.Event) string {
 	} else {
 		line += handoffTime(f.Since)
 	}
-	open := f.Fixed == nil || back != nil
 	switch {
-	case back != nil:
-		line += ", rolled back" + w.version(" to %s", back) + " " + handoffTime(back.TS)
-	case open:
+	case f.RolledBack != nil:
+		line += ", rolled back" + w.version(" to %s", f.RolledBack) + " " + handoffTime(f.RolledBack.TS)
+	case f.Fixed == nil:
 	case f.Fixed.Kind == model.KindRemoval:
 		line += ", removed " + handoffTime(f.Fixed.TS)
 	default:
 		line += "," + w.version(" %s", f.Fixed) + " works since " + handoffTime(f.Fixed.TS)
 	}
 	line += ": " + w.m.Headline(f.Event, 0)
-	if reason := w.m.Reason(f.Reason, handoffMaxReason); open && reason != "" && w.reasons {
+	if reason := w.m.Reason(f.Reason, handoffMaxReason); f.Fixed == nil && reason != "" && w.reasons {
 		line += "\n  Why: " + reason
 	}
 	return line

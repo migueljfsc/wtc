@@ -50,8 +50,11 @@ What is in it:
 - **Other changes** are those by hand, to configs, infrastructure and databases, and what
   was removed.
 
-If nobody reported the end of an alert, for example because wtc was down at that moment, it
-stays among those that fire. It leaves the list when
+In the portal, the page **Handoff** has the same, with links to every deploy and pull
+request.
+
+An alert whose end nobody reported stays among those that fire, until
+[you say that it is over](alertmanager.md#an-alert-that-never-ends) or
 [its environment or service is gone](retention.md#when-something-is-gone).
 
 ## Post it to Slack

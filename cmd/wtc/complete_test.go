@@ -106,8 +106,18 @@ func TestCompletionOfEventIDs(t *testing.T) {
 			t.Errorf("%s doesn't take what it offered: %v\n%s", command, err, out)
 		}
 	}
-	if ids, _ := offered("explain", ""); len(ids) != 4 {
-		t.Errorf("explain offers %d events, want all 4", len(ids))
+	if out, err := run("record", "--kind", "alert", "--status", "succeeded", "--title", "over"); err != nil {
+		t.Fatal(err, out)
+	}
+	ids, about := offered("resolve", "")
+	if len(ids) != 2 || !strings.HasSuffix(about[0], " DiskFull firing") {
+		t.Errorf("resolve offers %q, want those that fire", about)
+	}
+	if out, _ := run("__complete", "resolve", ids[0], ""); strings.Contains(out, ids[0]) || !strings.Contains(out, ids[1]) {
+		t.Errorf("a second one: %s", out)
+	}
+	if ids, _ := offered("explain", ""); len(ids) != 5 {
+		t.Errorf("explain offers %d events, want all 5", len(ids))
 	}
 	if ids, _ := offered("blast", "2h"); len(ids) != 0 {
 		t.Errorf("blast 2h offers %q", ids)

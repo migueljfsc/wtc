@@ -4,6 +4,16 @@ Notable changes to wtc. Format loosely follows [Keep a Changelog](https://keepac
 
 ## [Unreleased]
 
+### Added
+
+- **`wtc resolve` ends an alert** that nobody reported the end of, for example because wtc
+  was down at that moment. Without an id, it lists the alerts that fire. In the portal, it is
+  "Mark as over". If you don't say when the alert ended, it doesn't count for the time to
+  recover. What Alertmanager reports afterwards goes before it. See
+  `docs/setup/alertmanager.md`.
+- **The portal has a page for the handoff**, with what needs a look, what is new in prod and
+  what else happened. The time ranges now start at 8 hours.
+
 ### Changed
 
 - **`wtc handoff` begins with what needs a look**: alerts that fire, what is broken, and what

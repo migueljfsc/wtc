@@ -216,6 +216,40 @@
         }
       }
     },
+    "/api/v1/events/{id}/resolve": {
+      "post": {
+        "operationId": "resolveAlert",
+        "summary": "Say that an alert is over, after its source reported no end.",
+        "description": "If the source reports later that the alert still fires, or when it ended, that counts instead.",
+        "parameters": [
+          { "name": "id", "in": "path", "required": true, "description": "Event id of the alert.", "schema": { "type": "string" } }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": { "application/json": { "schema": {
+            "type": "object",
+            "properties": {
+              "at": { "type": "string", "format": "date-time", "description": "When it ended. Left out if nobody knows: then the alert has no duration, and doesn't count for the time to recover." },
+              "actor": { "type": "string" }
+            }
+          } } }
+        },
+        "responses": {
+          "200": { "description": "The alert is over.", "content": { "application/json": { "schema": {
+            "type": "object",
+            "required": ["resolved", "event"],
+            "properties": {
+              "resolved": { "type": "boolean", "description": "False if it was over before." },
+              "event": { "$ref": "#/components/schemas/Event" }
+            }
+          } } } },
+          "400": { "$ref": "#/components/responses/BadRequest" },
+          "401": { "$ref": "#/components/responses/Unauthorized" },
+          "403": { "$ref": "#/components/responses/Forbidden" },
+          "404": { "$ref": "#/components/responses/NotFound" }
+        }
+      }
+    },
     "/api/v1/explain/{id}": {
       "get": {
         "operationId": "explain",
@@ -926,7 +960,7 @@
           "until": { "type": "string", "format": "date-time" },
           "alerts": { "type": "array", "items": { "$ref": "#/components/schemas/HandoffAlert" }, "description": "Those that fire, whenever they began, and then those that ended in the window." },
           "failures": { "type": "array", "items": { "$ref": "#/components/schemas/HandoffFailure" }, "description": "Of deploys, rollbacks and database migrations. First those that nothing followed that worked, whenever they began, and then those repaired in the window." },
-          "rollbacks": { "type": "array", "items": { "$ref": "#/components/schemas/HandoffDetour" }, "description": "First those that nothing replaced, whenever they happened, and then those replaced in the window." },
+          "rollbacks": { "type": "array", "items": { "$ref": "#/components/schemas/HandoffDetour" }, "description": "First those that nothing replaced, whenever they happened, and then those replaced in the window. One that a failure led to is in its rolled_back." },
           "hotfixes": { "type": "array", "items": { "$ref": "#/components/schemas/HandoffDetour" }, "description": "Deploys by hand of something that Flux manages, in the same order. Flux puts its own version back." },
           "envs": { "type": "array", "items": { "$ref": "#/components/schemas/HandoffEnv" }, "description": "Where something was deployed in the window, the last stage first." },
           "previews": { "allOf": [{ "$ref": "#/components/schemas/EnvStats" }], "description": "Deploys to all previews together. They count nowhere else in this report." },
@@ -945,6 +979,7 @@
           "firing": { "type": "boolean" },
           "times": { "type": "integer", "description": "How often it fired in one place." },
           "lasted_ms": { "type": "integer", "format": "int64", "description": "Altogether." },
+          "unsure": { "type": "boolean", "description": "Nobody knows when one of the times ended, so lasted_ms leaves it out." },
           "cause": { "$ref": "#/components/schemas/Cause" }
         }
       },
@@ -957,7 +992,8 @@
           "times": { "type": "integer" },
           "since": { "type": "string", "format": "date-time", "description": "The first time. Of what was broken at the beginning already, only the latest try before it counts." },
           "last": { "type": "string", "format": "date-time", "description": "The last time." },
-          "fixed": { "description": "What worked there next, or removed it.", "allOf": [{ "$ref": "#/components/schemas/Event" }] }
+          "fixed": { "description": "What worked there next, or removed it.", "allOf": [{ "$ref": "#/components/schemas/Event" }] },
+          "rolled_back": { "description": "The rollback that it led to, for as long as nothing else is deployed. There is no fixed then, since the version that somebody wanted doesn't work.", "allOf": [{ "$ref": "#/components/schemas/Event" }] }
         }
       },
       "HandoffDetour": {

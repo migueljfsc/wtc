@@ -39,8 +39,9 @@ deploy doesn't count.
 A rollback, or a merged revert, that names its service counts against the last deploy of that
 service only. One without a service counts like an alert.
 
-**MTTR** — the mean firing→resolved duration of resolved alerts in the window.
-This comes straight from Alertmanager episodes (`endsAt − startsAt`), so it's
+**MTTR** — the mean firing→resolved duration of resolved alerts in the window. One that
+somebody [marked as over](alertmanager.md#an-alert-that-never-ends) without a time doesn't
+count. This comes straight from Alertmanager episodes (`endsAt − startsAt`), so it's
 only populated once [Alertmanager ingest](alertmanager.md) is wired.
 
 CFR and MTTR are reported three ways: **overall**, **by env**, and **by owner**

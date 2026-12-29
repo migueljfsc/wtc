@@ -167,6 +167,13 @@ func (c *Client) Event(ctx context.Context, id string) (query.EventReport, error
 	return out, err
 }
 
+// Resolve says that an alert is over.
+func (c *Client) Resolve(ctx context.Context, id string, req server.ResolveRequest) (server.ResolveResponse, error) {
+	var out server.ResolveResponse
+	err := c.do(ctx, http.MethodPost, "/api/events/"+url.PathEscape(id)+"/resolve", req, &out)
+	return out, err
+}
+
 // Diff compares two environments. A non-zero at reconstructs the comparison
 // as of that instant (point-in-time state).
 func (c *Client) Diff(ctx context.Context, a, b string, at time.Time) (query.DiffReport, error) {

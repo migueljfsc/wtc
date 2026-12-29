@@ -52,9 +52,11 @@ func addCompletion(root *cobra.Command, flags *clientFlags) {
 				return startingWith(typed, envs), cobra.ShellCompDirectiveNoFileComp
 			}
 		case "blast", "around": // from an alert to what caused it
-			cmd.ValidArgsFunction = flags.eventIDs(model.KindAlert)
+			cmd.ValidArgsFunction = flags.eventIDs(1, url.Values{"kind": {string(model.KindAlert)}})
+		case "resolve":
+			cmd.ValidArgsFunction = flags.eventIDs(completionEvents, url.Values{"kind": {string(model.KindAlert)}, "status": {string(model.StatusStarted)}})
 		case "show", "explain":
-			cmd.ValidArgsFunction = flags.eventIDs("")
+			cmd.ValidArgsFunction = flags.eventIDs(1, url.Values{})
 		case "backup", "wrap":
 			cmd.ValidArgsFunction = files
 		}
@@ -92,16 +94,13 @@ func (f *clientFlags) known(cmd *cobra.Command, dimension string) []string {
 	return dimensions[dimension].known(&facets)
 }
 
-// eventIDs completes the ids of the newest events, of one kind if it is given. The
-// shell shows when, where and what next to each.
-func (f *clientFlags) eventIDs(kind model.Kind) cobra.CompletionFunc {
+// eventIDs completes up to most ids, of the newest events that params ask for. The shell
+// shows when, where and what next to each.
+func (f *clientFlags) eventIDs(most int, params url.Values) cobra.CompletionFunc {
+	params.Set("limit", strconv.Itoa(completionEvents))
 	return func(cmd *cobra.Command, args []string, typed string) ([]string, cobra.ShellCompDirective) {
-		if len(args) > 0 {
+		if len(args) >= most {
 			return nil, cobra.ShellCompDirectiveNoFileComp
-		}
-		params := url.Values{"limit": {strconv.Itoa(completionEvents)}}
-		if kind != "" {
-			params.Set("kind", string(kind))
 		}
 		ctx, cancel := context.WithTimeout(cmd.Context(), completionTimeout)
 		defer cancel()
@@ -111,6 +110,9 @@ func (f *clientFlags) eventIDs(kind model.Kind) cobra.CompletionFunc {
 		}
 		var ids []string
 		for _, ev := range resp.Events {
+			if slices.Contains(args, ev.ID) {
+				continue
+			}
 			about := strings.Join(strings.Fields(ev.TS.Local().Format("Jan 2 15:04")+" "+model.Names(ev.Envs())+" "+ev.Title), " ")
 			ids = append(ids, cobra.CompletionWithDesc(ev.ID, about))
 		}

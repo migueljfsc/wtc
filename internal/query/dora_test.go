@@ -211,6 +211,35 @@ func TestDORACountsAlertsFromWhenTheyBegan(t *testing.T) {
 	}
 }
 
+// Somebody can end an alert without knowing when it ended. It still broke something, but
+// nobody can say how long that took.
+func TestDORAOfAnAlertEndedByHand(t *testing.T) {
+	base := time.Date(2026, 6, 1, 12, 0, 0, 0, time.UTC)
+	for name, tc := range map[string]struct {
+		ended         time.Time
+		wantIncidents int
+	}{
+		"nobody knows when": {},
+		"with a time":       {base.Add(time.Hour), 1},
+	} {
+		t.Run(name, func(t *testing.T) {
+			st := doraStore(t)
+			ingestEv(t, st, &model.Event{DedupKey: "d", Source: model.SourceGeneric, Kind: model.KindDeploy, Env: "prod", TS: base})
+			alert := &model.Event{DedupKey: "a", Source: model.SourceAlertmanager, Kind: model.KindAlert, Status: model.StatusStarted, Env: "prod", TS: base.Add(10 * time.Minute)}
+			alert.EndByHand("ana", tc.ended)
+			ingestEv(t, st, alert)
+
+			r, err := DORA(context.Background(), st, resolver(t), base.Add(-time.Hour), base.Add(12*time.Hour), time.Hour, store.AggScope{}, nil)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if r.Overall.Failures != 1 || r.Overall.Incidents != tc.wantIncidents || (r.Overall.MTTRSeconds != nil) != (tc.wantIncidents > 0) {
+				t.Errorf("overall = %+v, want 1 failure and %d incidents", r.Overall, tc.wantIncidents)
+			}
+		})
+	}
+}
+
 // A GitOps engine reports every commit it applies and every recovery. Only a version
 // that the environment didn't have is a deployment.
 func TestDORACountsNewVersions(t *testing.T) {

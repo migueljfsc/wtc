@@ -300,7 +300,22 @@ func TestHandoffJoinsAFailureWithItsRollback(t *testing.T) {
 	h.deploy("web", "prod", "ccc3333", 1)
 	h.deploy("cart", "prod", "bbb2222", 3, failed)
 	h.deploy("cart", "prod", "ccc3333", 1)
-	needs, rest, _ := strings.Cut(h.handoff(8).Text(), "\nprod: ")
+	r := h.handoff(8)
+	var got []string
+	for _, f := range r.Failures {
+		state := ""
+		if f.RolledBack != nil {
+			state = " back to " + f.RolledBack.Deployed.Version
+		}
+		got = append(got, fmt.Sprint(f.Event.Service, state, " ", f.Fixed != nil))
+	}
+	if want := "api back to sha-aaa1111 false, web true, cart true"; strings.Join(got, ", ") != want {
+		t.Errorf("got %q, want %s", got, want)
+	}
+	if len(r.Rollbacks) != 1 || r.Rollbacks[0].Event.Service != "web" {
+		t.Errorf("rollbacks: %+v", r.Rollbacks)
+	}
+	needs, rest, _ := strings.Cut(r.Text(), "\nprod: ")
 	if want := "Needs a look\n- [prod] deploy api sha-bbb2222 failed Jul 20 09:00, rolled back to sha-aaa1111 Jul 20 09:06: broken\n  Why: no DATABASE_URL\n"; !strings.HasSuffix(needs, want) {
 		t.Errorf("got\n%s\nwant\n%s", needs, want)
 	}
@@ -360,6 +375,42 @@ func TestHandoffSaysWhatIsDifferent(t *testing.T) {
 	}
 	if r := h.handoff(8, func(in *HandoffInput) { in.EnvOrder = []string{"prod", "dev"} }); r.Envs[0].Env != "dev" || len(r.Envs[0].Changed) != 1 {
 		t.Errorf("where changes head to dev: %+v", r.Envs)
+	}
+}
+
+// Nobody knows how long an alert fired that somebody ended by hand.
+func TestHandoffOfAlertsEndedByHand(t *testing.T) {
+	h := newHistory(t)
+	lost := func(title string, hours, lasted float64, end func(*model.Event)) {
+		h.alert(title, "db", "prod", hours, lasted)
+		if end == nil {
+			return
+		}
+		h.put(title+pnow.Add(-time.Duration(hours*float64(time.Hour))).String(), hours, model.KindAlert, func(e *model.Event) {
+			e.Service, e.Env, e.Title = "db", "prod", title
+			end(e)
+		})
+	}
+	unknown := func(e *model.Event) { e.EndByHand("ana", time.Time{}) }
+	lost("DiskFull", 6, 0, unknown)
+	lost("QueueBacklog", 5, 0, func(e *model.Event) { e.EndByHand("ana", pnow.Add(-4*time.Hour)) })
+	lost("HighErrorRate", 4, 0, unknown)
+	lost("HighErrorRate", 3, 0.5, nil)
+	r := h.handoff(8)
+	_, got, _ := strings.Cut(r.Text(), "\nResolved\n")
+	for _, want := range []string{
+		"- [prod] DiskFull, began Jul 20 06:00, nobody knows when it ended\n",
+		"- [prod] QueueBacklog, lasted 60 min, Jul 20 07:00\n",
+		"- [prod] HighErrorRate, 2 times, 30 min or more in all, last at Jul 20 09:00\n",
+	} {
+		if !strings.Contains(got, want) {
+			t.Errorf("%q is missing in\n%s", want, got)
+		}
+	}
+	for _, a := range r.Alerts {
+		if a.Unsure != (a.Name != "QueueBacklog") {
+			t.Errorf("%s: unsure %v", a.Name, a.Unsure)
+		}
 	}
 }
 

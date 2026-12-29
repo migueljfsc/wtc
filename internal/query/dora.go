@@ -222,7 +222,7 @@ func DORA(ctx context.Context, st *store.Store, tags *normalize.TagResolver, sin
 		}
 	}
 	for _, al := range alerts {
-		if al.DurationMS == nil { // still firing — no resolution time yet
+		if al.DurationMS == nil { // it still fires, or nobody knows when it ended
 			continue
 		}
 		secs := float64(*al.DurationMS) / 1000

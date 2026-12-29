@@ -96,6 +96,25 @@ second, less precise row for the same fact. Skip them.
   becomes the rule fact `reason`. `env` is only set if a rule maps it
   (e.g. `match: {source: alertmanager, cluster: prod} → set: {env: prod}`).
 
+## An alert that never ends
+
+If wtc is down when Alertmanager reports that an alert is over, wtc never hears of it, and
+the alert fires for good. `wtc resolve` lists the alerts that fire, and ends those that you
+name:
+
+```bash
+wtc resolve                                       # which ones fire, with their ids
+wtc resolve 01KXGA0ZP6QQ9M129XYAR1KTSY            # it is over, nobody knows since when
+wtc resolve 01KXGA0ZP6QQ9M129XYAR1KTSY --at 2h    # it ended 2 hours ago
+```
+
+In the portal, it is **Mark as over**, on the Handoff page and next to an alert that you
+investigate. Either way, you need a token that may write.
+
+Without a time, the alert has no duration and doesn't count for the time to recover in
+`wtc dora`. If you were wrong, the alert comes back with Alertmanager's next reminder
+(`repeat_interval`), and if the real end arrives after all, that one counts.
+
 ## Use it
 
 ```bash
