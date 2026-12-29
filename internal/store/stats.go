@@ -100,7 +100,7 @@ func (s *Store) ActivityStats(ctx context.Context, since, until time.Time, bucke
 		return nil, fmt.Errorf("%w: window too large for %s buckets (max %d), narrow the range", ErrInvalidBucket, bucket, maxBuckets)
 	}
 
-	window := ` WHERE ts >= ? AND ts <= ? AND ` + listed
+	window := ` WHERE ts >= ? AND ts <= ? AND ` + s.dialect.listed()
 	from := `events` + window
 	args := []any{model.FormatTS(since), model.FormatTS(until)}
 	if own, places, cargs := scope.conds(s.dialect); own != "" {
