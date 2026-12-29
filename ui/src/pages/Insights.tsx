@@ -107,8 +107,8 @@ export function Insights() {
               ]}
             />
             <p className="mt-3 max-w-[70ch] text-[13px] text-muted-foreground">
-              The change failure rate also counts deploys that went through but were rolled back, or followed by an alert in
-              the same environment, within {duration(dora.data.window_seconds * 1000)}.
+              The change failure rate also counts deploys that went through but were rolled back, or are the likeliest cause
+              of an alert, within {duration(dora.data.window_seconds * 1000)}.
               {dora.data.overall.unchanged > 0 &&
                 ` Not counted here: ${dora.data.overall.unchanged.toLocaleString()} reports from Flux or Argo CD that brought no new version.`}
             </p>

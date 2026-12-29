@@ -1080,7 +1080,7 @@ export interface components {
             deploys: number;
             /** @description What Flux or Argo CD reported without a new version, and isn't counted. */
             unchanged: number;
-            /** @description Deploys that failed or, within the window, were rolled back, reverted or followed by an alert in the same env. */
+            /** @description Deploys that failed or, within the window, were rolled back, reverted or the likeliest cause of an alert. */
             failures: number;
             /** @description failures / deploys; 0 when no deploys. */
             change_failure_rate: number;
@@ -1609,7 +1609,7 @@ export interface operations {
                 repo?: string;
                 /** @description Facet OR-set (comma-separated): owning team. */
                 owner?: string;
-                /** @description Facet OR-set (comma-separated). Without it, reconciles are left out. */
+                /** @description Facet OR-set (comma-separated). Without it, reconciles are left out. The commit of a merged pull request is left out where the pull request is listed, too. */
                 kind?: string;
                 /** @description Facet OR-set (comma-separated). */
                 status?: string;
@@ -1915,7 +1915,7 @@ export interface operations {
                 repo?: string;
                 /** @description Owning team(s), comma-separated. */
                 owner?: string;
-                /** @description Kind(s), comma-separated. Without it, reconciles are left out. */
+                /** @description Kind(s), comma-separated. Without it, reconciles are left out. The commit of a merged pull request is left out where the pull request is listed, too. */
                 kind?: string;
                 /** @description Status(es), comma-separated. */
                 status?: string;
