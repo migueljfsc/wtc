@@ -327,6 +327,78 @@ func TestPutBackAfterADeployByHand(t *testing.T) {
 	}
 }
 
+// Flux doesn't say twice within five minutes that it configured a Deployment. That it finished
+// a reconcile it does say, so one that began after a change by hand undid it.
+func TestPutBackWithoutAWord(t *testing.T) {
+	const minute = time.Minute
+	took := func(d string) string { return "Reconciliation finished in " + d + ", next run in 1m0s" }
+	byHand := func(s *fluxStory, after time.Duration, details map[string]any) {
+		t.Helper()
+		body, err := json.Marshal(map[string]any{
+			"source": "kubectl", "kind": "rollback", "status": "succeeded", "env": "dev", "service": "api", "artifact": "acme/api:before",
+			"title": "kubectl rollout undo deploy/api", "ts": s.start.Add(after).Format(time.RFC3339), "dedup_key": "local:" + after.String(), "details": details,
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if resp, answer := doRequest(t, http.MethodPost, s.url+"/ingest/generic", testToken, body); resp.StatusCode != http.StatusCreated {
+			t.Fatalf("%d %s", resp.StatusCode, answer)
+		}
+	}
+	const undo, back = "succeeded  kubectl rollout undo deploy/api", "succeeded a Kustomization shop/api: put its own version back"
+	managed := map[string]any{"managed_by": kust}
+	deployed := func(window time.Duration) *fluxStory {
+		s := newFluxStory(t, window)
+		s.post(say{0, kust, "a", "Progressing", changedApi}, say{0, kust, "a", fine, took("5.1s")}, say{minute, kust, "a", fine, took("110ms")})
+		return s
+	}
+	const deploy = "succeeded a Kustomization shop/api: Deployment api configured"
+
+	for _, window := range []time.Duration{0, 10 * minute} {
+		s := deployed(window)
+		byHand(s, 90*time.Second, managed)
+		s.post(say{92 * time.Second, kust, "a", fine, took("5.1s")})
+		s.want("a reconcile that was under way", deploy, undo)
+		s.post(say{2 * minute, kust, "a", fine, took("5.1s")})
+		s.want("the next one", deploy, undo, back)
+		s.post(say{3 * minute, kust, "a", fine, took("110ms")}, say{4 * minute, kust, "b", fine, took("120ms")})
+		s.want("those after it", deploy, undo, back)
+
+		byHand(s, 5*minute, managed)
+		s.post(say{6 * minute, kust, "c", fine, took("5.1s")})
+		s.want("with another commit", deploy, undo, back, undo, strings.Replace(back, " a ", " c ", 1))
+		latest, err := s.st.LatestSucceededDeploys(t.Context(), []string{"dev"}, time.Time{}, store.AggScope{})
+		if err != nil || len(latest) != 1 || latest[0].Source != model.SourceFlux || latest[0].DurationMS == nil || *latest[0].DurationMS != 5100 {
+			t.Errorf("it runs %+v, %v", latest, err)
+		}
+	}
+
+	for name, details := range map[string]map[string]any{
+		"nobody knows what Flux applies": nil,
+		"another object applies it":      {"managed_by": "Kustomization/shop/other"},
+		"not the name of one":            {"managed_by": 7},
+	} {
+		s := deployed(0)
+		byHand(s, 90*time.Second, details)
+		s.post(say{2 * minute, kust, "a", fine, took("5.1s")}, say{3 * minute, kust, "a", fine, "Applied in no time"})
+		s.want(name, deploy, undo)
+	}
+
+	s := deployed(0)
+	byHand(s, 90*time.Second, managed)
+	s.post(say{2 * minute, kust, "a", fine, "Applied in no time"})
+	s.want("when it began isn't known", deploy, undo)
+	s.post(say{3 * minute, kust, "a", "Progressing", changedApi}, say{3 * minute, kust, "a", fine, took("5.1s")})
+	s.want("Flux says it after all", deploy, undo, deploy+", at the same commit")
+
+	s = deployed(0)
+	const failed = "failed b Kustomization shop/api: HealthCheckFailed"
+	s.post(say{2 * minute, kust, "b", "HealthCheckFailed", "health check failed after 30s: timeout waiting for: [Deployment/shop/api status: 'InProgress']"})
+	byHand(s, 3*minute, managed)
+	s.post(say{4 * minute, kust, "b", fine, took("5.1s")})
+	s.want("a version that failed before", deploy, failed, undo, "succeeded b Kustomization shop/api: recovered")
+}
+
 // One change, one entry: a Kustomization that only applies a HelmRelease leaves the rest
 // to it, if wtc hears of HelmReleases there.
 func TestKustomizationOfAHelmRelease(t *testing.T) {

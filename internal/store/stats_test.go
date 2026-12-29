@@ -29,13 +29,26 @@ func TestActivityStats(t *testing.T) {
 	}{
 		{"a:1", base.Add(2 * time.Hour), model.StatusSucceeded},
 		{"a:2", base.Add(5 * time.Hour), model.StatusFailed},
-		{"a:3", base.Add(48*time.Hour + 1*time.Hour), model.StatusSucceeded},
 		{"a:4", base.Add(48*time.Hour + 2*time.Hour), model.StatusSucceeded},
 		{"a:5", base.Add(48*time.Hour + 3*time.Hour), model.StatusUnknown},
 	}
 	for _, e := range seed {
 		if _, _, err := s.Ingest(ctx, testEvent(e.key, e.ts, status(e.st))); err != nil {
 			t.Fatalf("ingest %s: %v", e.key, err)
+		}
+	}
+
+	// Neither what changed nothing counts, nor the commit of a pull request that does.
+	commit := func(k model.Kind) func(*model.Event) {
+		return func(e *model.Event) { e.Kind, e.Ref, e.Repo = k, "aaa1111aaa1111", "acme/api" }
+	}
+	for _, e := range []*model.Event{
+		testEvent("a:6", base.Add(30*time.Hour), func(e *model.Event) { e.Kind = model.KindReconcile }),
+		testEvent("a:3", base.Add(49*time.Hour), status(model.StatusSucceeded), commit(model.KindMerge)),
+		testEvent("a:7", base.Add(49*time.Hour), status(model.StatusSucceeded), commit(model.KindPush)),
+	} {
+		if _, _, err := s.Ingest(ctx, e); err != nil {
+			t.Fatalf("ingest %s: %v", e.DedupKey, err)
 		}
 	}
 

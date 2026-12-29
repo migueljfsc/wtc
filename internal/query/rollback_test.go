@@ -266,8 +266,8 @@ func TestDORABlamesWhatWasRolledBack(t *testing.T) {
 	h.deploy("web", "prod", "ccc3333", 5.1)
 	h.deploy("api", "prod", "bbb2222", 5.2)
 	h.deploy("api", "prod", "aaa1111", 5, rollback, func(e *model.Event) { e.Service = "" })
-	if m := measure(h); m.Failures != 2 {
-		t.Errorf("a rollback of who knows what: %d failures, want 2", m.Failures)
+	if m := measure(h); m.Failures != 1 {
+		t.Errorf("a rollback of who knows what: %d failures, want 1", m.Failures)
 	}
 
 	// Flux undoes an upgrade that fails: the version before it did nothing wrong.

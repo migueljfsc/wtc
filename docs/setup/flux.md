@@ -124,11 +124,30 @@ objects that Flux says it changed:
 | success after a failure | a `deploy` with the title `recovered`, unless it says what it changed |
 | a failure without any change, such as `BuildFailed` | a failed `deploy`. Later commits that fail for the same reason are a failed `reconcile` each |
 | changed objects at the commit that is there already | a `deploy`, `at the same commit`: somebody had changed them by hand, or the Kustomization itself is another now. If it goes on, it is recorded once, unless somebody [deployed there](wrap.md) in between |
+| success after somebody [deployed there](wrap.md) by hand | a `deploy`, `put its own version back`, see below |
 | `DriftDetected`, `DriftCorrected` of a HelmRelease | one `manual` change, `undone` if Flux changed it back. After a deploy with `wtc wrap`, the correction is a `deploy`, since the version of the release runs again |
 
-Flux doesn't send the same message about an object twice within 5 minutes
-(`--rate-limit-interval` of the notification-controller). When somebody changes a workload
-twice in that time and Flux undoes both, wtc hears only of the first.
+### When Flux undoes a change by hand
+
+A Kustomization puts its own version back at the next reconcile, and says so with the same
+message as when it deployed that version. The notification-controller drops a message that
+it sent about an object within the last 5 minutes (`--rate-limit-interval`), so it says
+nothing about a hotfix that comes minutes after a bad deploy.
+
+[`wtc wrap`](wrap.md#when-flux-manages-the-workload) finds out which Kustomization applies
+the workload. The next time that one finishes a reconcile that began after your change, wtc
+records a `deploy` with the title `put its own version back`. For that, the Alert must cover
+the Kustomization with `eventSeverity: info`, and its events must have the same environment
+and service as yours.
+
+wtc doesn't know that Flux undid a change in these cases:
+
+- It was made without `wtc wrap`, less than 5 minutes after the deploy.
+- A HelmRelease with drift detection undid a second change within 5 minutes. It says nothing
+  about reconciles that change nothing, so wtc hears only of the first.
+
+A shorter `--rate-limit-interval` helps with both, but then everybody who gets
+notifications from Flux gets more of them.
 
 `wtc where <sha>` says in which environments a commit changed nothing, and where something
 still fails that it may have been meant to repair. A `reconcile` is

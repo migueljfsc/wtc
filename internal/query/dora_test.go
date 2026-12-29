@@ -119,6 +119,62 @@ func TestDORAWindowBoundary(t *testing.T) {
 	}
 }
 
+// An alert is one incident, so one deploy is to blame: the last of its own service, if it
+// says which that is and if it was deployed.
+func TestDORABlamesOneDeploy(t *testing.T) {
+	base := time.Date(2026, 6, 1, 12, 0, 0, 0, time.UTC)
+	lasted := (110 * time.Minute).Milliseconds()
+	for name, tt := range map[string]struct {
+		signal model.Event
+		want   string // the owner of the deploy that failed
+	}{
+		"its service":                        {model.Event{Kind: model.KindAlert, Service: "api"}, "api-us"},
+		"its service there":                  {model.Event{Kind: model.KindAlert, Service: "api", Cluster: "eu"}, "api-eu"},
+		"its service, in other words":        {model.Event{Kind: model.KindAlert, Service: "api", Cluster: "eks-prod-1"}, "api-us"},
+		"a service that wasn't deployed":     {model.Event{Kind: model.KindAlert, Service: "db"}, "web"},
+		"no service":                         {model.Event{Kind: model.KindAlert}, "web"},
+		"no service, but the cluster":        {model.Event{Kind: model.KindAlert, Cluster: "eu"}, "api-eu"},
+		"its service on another cluster":     {model.Event{Kind: model.KindAlert, Service: "worker", Cluster: "eu"}, "worker"},
+		"resolved after the period":          {model.Event{Kind: model.KindAlert, Service: "api", TS: base.Add(2 * time.Hour), DurationMS: &lasted}, "api-us"},
+		"a rollback where it wasn't":         {model.Event{Kind: model.KindRollback, Service: "api", Cluster: "ap"}, ""},
+		"a rollback":                         {model.Event{Kind: model.KindRollback, Service: "api", Cluster: "eu"}, "api-eu"},
+		"a rollback of what wasn't deployed": {model.Event{Kind: model.KindRollback, Service: "db"}, ""},
+		"a rollback of nobody knows what":    {model.Event{Kind: model.KindRollback}, "web"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			st := doraStore(t)
+			for i, d := range []model.Event{
+				{Service: "worker", Cluster: "us", Owner: "worker"},
+				{Service: "api", Cluster: "eu", Owner: "api-eu"},
+				{Service: "api", Cluster: "us", Owner: "api-us"},
+				{Service: "web", Cluster: "us", Owner: "web"},
+			} {
+				d.DedupKey, d.Source, d.Kind, d.Env, d.TS = d.Owner, model.SourceGeneric, model.KindDeploy, "prod", base.Add(time.Duration(i)*time.Minute)
+				ingestEv(t, st, &d)
+			}
+			s := tt.signal
+			s.DedupKey, s.Source, s.Env = "signal", model.SourceGeneric, "prod"
+			if s.TS.IsZero() {
+				s.TS = base.Add(10 * time.Minute)
+			}
+			ingestEv(t, st, &s)
+			r, err := DORA(t.Context(), st, resolver(t), base.Add(-time.Hour), base.Add(time.Hour), time.Hour, store.AggScope{}, nil)
+			if err != nil {
+				t.Fatal(err)
+			}
+			got := ""
+			for _, g := range r.ByOwner {
+				if g.Failures > 0 {
+					got += g.Key
+				}
+			}
+			if got != tt.want || r.Overall.Deploys != 4 {
+				t.Errorf("%q failed, want %q; %+v", got, tt.want, r.Overall)
+			}
+		})
+	}
+}
+
 // A resolved alert's ts is when it ended; what makes a deploy a failure is an
 // alert that began after it.
 func TestDORACountsAlertsFromWhenTheyBegan(t *testing.T) {

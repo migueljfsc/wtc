@@ -5,6 +5,7 @@ import (
 	"cmp"
 	"context"
 	"encoding/json"
+	"maps"
 	"regexp"
 	"slices"
 	"strings"
@@ -165,15 +166,18 @@ func (l *kubectlLog) read(line string, stdout bool) {
 type workload struct {
 	name, namespace string
 	images          []string
+	keeper          keeper
 }
 
 // workloadsIn finds the workloads in what kubectl answers. That has their settings, too,
-// which can be secret, so only the names of images are kept.
+// which can be secret, so only the names of images are kept, and of what manages them.
 func workloadsIn(answer []byte) []workload {
 	type object struct {
 		Metadata struct {
-			Name      string `json:"name"`
-			Namespace string `json:"namespace"`
+			Name        string            `json:"name"`
+			Namespace   string            `json:"namespace"`
+			Labels      map[string]string `json:"labels"`
+			Annotations map[string]string `json:"annotations"`
 		} `json:"metadata"`
 	}
 	var list struct {
@@ -191,21 +195,28 @@ func workloadsIn(answer []byte) []workload {
 		if json.Unmarshal(item, &o) != nil || o.Metadata.Name == "" {
 			continue
 		}
-		i := slices.IndexFunc(out, func(w workload) bool { return w.name == o.Metadata.Name })
-		if i < 0 {
-			i = len(out)
-			out = append(out, workload{name: o.Metadata.Name, namespace: o.Metadata.Namespace})
+		one := workload{
+			name: o.Metadata.Name, namespace: o.Metadata.Namespace,
+			images: imagesIn(bytes.TrimSpace(item)), keeper: keeperOf(o.Metadata.Labels, o.Metadata.Annotations),
 		}
-		out[i].add(imagesIn(bytes.TrimSpace(item)))
+		if i := slices.IndexFunc(out, func(w workload) bool { return w.name == one.name }); i >= 0 {
+			out[i].add(one)
+		} else {
+			out = append(out, one)
+		}
 	}
 	return out
 }
 
-func (w *workload) add(images []string) {
-	for _, image := range images {
+// add makes one of two workloads that belong to the same service.
+func (w *workload) add(other workload) {
+	for _, image := range other.images {
 		if !slices.Contains(w.images, image) {
 			w.images = append(w.images, image)
 		}
+	}
+	if other.keeper != w.keeper {
+		w.keeper = keeper{}
 	}
 }
 
@@ -220,8 +231,9 @@ func (w workload) version(service string) string {
 
 // addWorkloads completes the report on a command of kubectl with what it changed, and asks
 // which images run there now: a rollback doesn't say. When it changed several objects, the
-// others get reports of their own, unless they are known to be one service.
-func (l *kubectlLog) addWorkloads(ctx context.Context, req *generic.Request, args []string, service string) (others []generic.Request) {
+// others get reports of their own, unless they are known to be one service. The notes are for
+// whoever runs the command.
+func (l *kubectlLog) addWorkloads(ctx context.Context, req *generic.Request, args []string, service string) (others []generic.Request, notes []string) {
 	l.mu.Lock()
 	defer l.mu.Unlock()
 	switch {
@@ -229,10 +241,10 @@ func (l *kubectlLog) addWorkloads(ctx context.Context, req *generic.Request, arg
 		if l.failed != "" {
 			req.Details["message"] = l.failed
 		}
-		return nil
+		return nil, nil
 	case len(l.changed) == 0 && !l.other:
 		req.Title, req.Kind = req.Title+": nothing changed", string(model.KindReconcile)
-		return nil
+		return nil, nil
 	}
 
 	c := parseKubectl(args[1:])
@@ -241,7 +253,7 @@ func (l *kubectlLog) addWorkloads(ctx context.Context, req *generic.Request, arg
 		objects, names = l.changed, namesOf(l.changed)
 	}
 	if len(names) == 0 {
-		return nil
+		return nil, nil
 	}
 	ctx, cancel := context.WithTimeout(ctx, askTimeout)
 	defer cancel()
@@ -251,10 +263,12 @@ func (l *kubectlLog) addWorkloads(ctx context.Context, req *generic.Request, arg
 			found = append(found, workload{name: name})
 		}
 	}
+	notes = askKeepers(ctx, args[0], c.connection, found)
 	if service != "" && len(found) > 1 {
-		all := workload{name: service, namespace: found[0].namespace}
-		for _, w := range found {
-			all.add(w.images)
+		all := found[0]
+		all.name = service
+		for _, w := range found[1:] {
+			all.add(w)
 		}
 		found = []workload{all}
 	}
@@ -262,6 +276,10 @@ func (l *kubectlLog) addWorkloads(ctx context.Context, req *generic.Request, arg
 		r := *req
 		r.Service, r.Namespace = cmp.Or(service, w.name), cmp.Or(w.namespace, req.Namespace)
 		r.Artifact, r.Artifacts = cmp.Or(w.version(r.Service), req.Artifact), w.images
+		if k := w.keeper.String(); k != "" {
+			r.Details = maps.Clone(req.Details)
+			r.Details["managed_by"] = k
+		}
 		if i > 0 {
 			r.DedupKey += "/" + w.name
 			others = append(others, r)
@@ -269,5 +287,5 @@ func (l *kubectlLog) addWorkloads(ctx context.Context, req *generic.Request, arg
 		}
 		*req = r
 	}
-	return others
+	return others, notes
 }

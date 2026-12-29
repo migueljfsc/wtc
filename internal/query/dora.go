@@ -21,7 +21,7 @@ const DefaultDORAWindow = time.Hour
 type DORAMetrics struct {
 	Deploys           int      `json:"deploys"`                // deploys that succeeded or failed
 	Unchanged         int      `json:"unchanged"`              // GitOps deploys left out, since the version was there already
-	Failures          int      `json:"failures"`               // deploys that failed or were followed by an alert/rollback
+	Failures          int      `json:"failures"`               // deploys that failed, caused an alert or were rolled back
 	ChangeFailureRate float64  `json:"change_failure_rate"`    // failures / deploys; 0 when no deploys
 	Incidents         int      `json:"incidents"`              // resolved alerts counted for MTTR
 	MTTRSeconds       *float64 `json:"mttr_seconds,omitempty"` // mean alert firing→resolved; nil when none
@@ -68,9 +68,9 @@ func (a *doraAccum) metrics() DORAMetrics {
 // deploy that succeeded or failed and, when a GitOps engine reports it, brings a
 // version that wasn't there: another image, or another commit when the image isn't
 // known. What ran before wtc heard of it is none, and neither is a rollback. It counts as
-// a failure if it failed or broke within window, if an alert followed it in the same env
-// within window, or if its service was rolled back or its change reverted there; an alert
-// counts from when it began, not from when it resolved. MTTR averages the
+// a failure if it failed or broke within window, if it is the likeliest cause of an alert in
+// the same env within window, or if its service was rolled back or its change reverted there;
+// an alert counts from when it began, not from when it resolved. MTTR averages the
 // firing→resolved duration of resolved alerts. window <= 0 uses the default. Previews
 // don't count unless the scope names them.
 func DORA(ctx context.Context, st *store.Store, tags *normalize.TagResolver, since, until time.Time, window time.Duration, scope store.AggScope, previews model.Previews) (*DORAReport, error) {
@@ -105,6 +105,7 @@ func DORA(ctx context.Context, st *store.Store, tags *normalize.TagResolver, sin
 	type signal struct {
 		ts                    time.Time
 		env, cluster, service string
+		undoes                bool // the service, so it is about no other
 	}
 	var signals []signal // alerts, rollbacks and merged reverts, for failure attribution
 	for _, e := range evs {
@@ -122,14 +123,14 @@ func DORA(ctx context.Context, st *store.Store, tags *normalize.TagResolver, sin
 			}
 		case model.KindAlert:
 			alerts = append(alerts, e)
-			signals = append(signals, signal{ts: e.Began(), env: e.Env}) // often without a clean service
+			signals = append(signals, signal{e.Began(), e.Env, e.Cluster, e.Service, false})
 		case model.KindRollback:
-			signals = append(signals, signal{e.TS, e.Env, e.Cluster, e.Service})
+			signals = append(signals, signal{e.TS, e.Env, e.Cluster, e.Service, e.Service != ""})
 			running.isNew(e, window) // no deployment, but the next one starts from it
 		case model.KindMerge:
 			if e.Reverts() {
 				for _, p := range e.Everywhere() {
-					signals = append(signals, signal{e.TS, p.Env, p.Cluster, p.Service})
+					signals = append(signals, signal{e.TS, p.Env, p.Cluster, p.Service, p.Service != ""})
 				}
 			}
 		}
@@ -137,28 +138,43 @@ func DORA(ctx context.Context, st *store.Store, tags *normalize.TagResolver, sin
 
 	for _, e := range later {
 		if began := e.Began(); !began.After(until) && !preview(e) && scope.Match(e.Env, e.Cluster, e.Service, e.Owner) {
-			signals = append(signals, signal{ts: began, env: e.Env})
+			signals = append(signals, signal{began, e.Env, e.Cluster, e.Service, false})
 		}
 	}
 
 	// A deploy is a failure if it failed, if its version stopped working within the
-	// window, or if a signal in the same env lands in (deploy, deploy+window]. One that
-	// names a service is about its last deploy, others can be about any.
+	// window, or if it is the one to blame for a signal: the last in the same env, at most
+	// a window before it. A deploy of the service that the signal names comes first, then
+	// one on its cluster. An alert can come from another service, and calls its cluster what
+	// it likes.
 	blamed := set{}
 	for _, s := range signals {
 		if s.env == "" {
 			continue
 		}
+		culprit, best := "", -1
 		for _, d := range slices.Backward(deploys) {
 			if d.Env != s.env || !d.TS.Before(s.ts) || s.ts.After(d.TS.Add(window)) {
 				continue
 			}
-			if s.service == "" {
-				blamed.add(d.ID)
-			} else if d.Service == s.service && (d.Cluster == "" || s.cluster == "" || d.Cluster == s.cluster) {
-				blamed.add(d.ID)
-				break
+			own := s.service != "" && d.Service == s.service
+			there := d.Cluster == "" || s.cluster == "" || d.Cluster == s.cluster
+			if s.undoes && (!own || !there) {
+				continue
 			}
+			fit := 0
+			if own {
+				fit += 2
+			}
+			if there {
+				fit++
+			}
+			if fit > best {
+				culprit, best = d.ID, fit
+			}
+		}
+		if culprit != "" {
+			blamed.add(culprit)
 		}
 	}
 	isFailure := func(d model.Event) bool {

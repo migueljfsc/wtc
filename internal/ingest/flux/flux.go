@@ -242,6 +242,9 @@ func Normalize(fe *Event, now time.Time) (*model.Event, normalize.Facts, Report)
 
 	object := Key(cluster, obj.Kind, obj.Namespace, obj.Name)
 	report := Report{Object: object, Same: object + state + ":", Changes: changes, kustomization: obj.Kind == "Kustomization", source: sources[obj.Kind], prefix: prefix}
+	if took, ok := finished(fe.Message); ok && report.kustomization && status == model.StatusSucceeded {
+		report.Began = ev.TS.Add(-took)
+	}
 	if obj.Kind == "HelmRelease" && drift[fe.Reason] {
 		drifted(fe, ev, &report)
 	}
@@ -372,4 +375,16 @@ func (s *Suppressor) Forget(key string) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	delete(s.seen, key)
+}
+
+// ForgetObject lets the next event about an object such as "Kustomization/shop/api"
+// through, on every cluster.
+func (s *Suppressor) ForgetObject(object string) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	for key := range s.seen {
+		if about(key, object) {
+			delete(s.seen, key)
+		}
+	}
 }

@@ -2,8 +2,10 @@ package query
 
 import (
 	"context"
+	"fmt"
 	"maps"
 	"reflect"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -54,6 +56,66 @@ func TestChangesets(t *testing.T) {
 	}
 	if cs.Events != 7 {
 		t.Errorf("events = %d, want 7 (build+push+2 merges+3 deploys)", cs.Events)
+	}
+}
+
+// The commit of a pull request that releases a version is no change of its own: it would be
+// in progress for good. Neither is one that Flux made.
+func TestReleaseCommitIsNoChange(t *testing.T) {
+	const app, release, automated, other = "aaa1111aaa1111aaa1111aaa1111aaa1111aaaa", "bbb2222bbb2222bbb2222bbb2222bbb2222bbbb", "ccc3333ccc3333ccc3333ccc3333ccc3333cccc", "ddd4444ddd4444ddd4444ddd4444ddd4444dddd"
+	bump := func(tag string) string {
+		return `{"image_bumps":[{"file":"infrastructure/overlays/prod/kustomization.yaml","old":"1-0000000","new":"` + tag + `"}]}`
+	}
+	base := time.Date(2026, 6, 1, 12, 0, 0, 0, time.UTC)
+	push := func(sha, title string) model.Event {
+		return model.Event{Kind: model.KindPush, Ref: sha, Title: title}
+	}
+	for name, tt := range map[string]struct {
+		events []model.Event
+		want   []string // each with the number of its events, and the envs that it reached
+	}{
+		"released by a pull request": {[]model.Event{
+			push(app, "Cache prices (#1)"), {Kind: model.KindMerge, Ref: app, Title: "PR #1 merged: Cache prices"},
+			{Kind: model.KindBuild, Ref: app, Service: "api"},
+			push(release, "Release 2-aaa1111 (#2)"), {Kind: model.KindMerge, Ref: release, Title: "PR #2 merged: Release 2-aaa1111", Env: "prod", Service: "api", Payload: bump("2-aaa1111")},
+		}, []string{app + " 4"}},
+		"heard of the pull request first": {[]model.Event{
+			push(app, "Cache prices"),
+			{Kind: model.KindMerge, Ref: release, Title: "PR #2 merged: Release 2-aaa1111", Env: "prod", Service: "api", Payload: bump("2-aaa1111")}, push(release, "Release 2-aaa1111 (#2)"),
+		}, []string{app + " 2"}},
+		"released by Flux": {[]model.Event{
+			push(app, "Cache prices"),
+			{Kind: model.KindPush, Source: model.SourceFlux, Ref: automated[:7], Env: "dev", Service: "api", Title: "Image automation pushed", Payload: bump("2-aaa1111")}, push(automated, "Update images"),
+			{Kind: model.KindDeploy, Source: model.SourceFlux, Ref: automated, Env: "dev", Service: "api"},
+		}, []string{app + " 3 dev"}},
+		"a tag that names no commit": {[]model.Event{
+			push(release, "Release 1.2.3 (#2)"), {Kind: model.KindMerge, Ref: release, Title: "PR #2 merged: Release 1.2.3", Env: "prod", Service: "api", Payload: bump("1.2.3")},
+		}, []string{release + " 2"}},
+		"other manifests": {[]model.Event{
+			push(other, "More replicas (#3)"), {Kind: model.KindMerge, Ref: other, Title: "PR #3 merged: More replicas", Env: "prod", Service: "api"},
+		}, []string{other + " 2"}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			st := doraStore(t)
+			for i, e := range tt.events {
+				e.DedupKey, e.TS, e.Repo = fmt.Sprint(i), base.Add(time.Duration(i)*time.Second), "acme/api"
+				if e.Source == "" {
+					e.Source = model.SourceGitHub
+				}
+				ingestEv(t, st, &e)
+			}
+			r, err := Changesets(t.Context(), st, resolver(t), base.Add(-time.Hour), base.Add(time.Hour), store.AggScope{})
+			if err != nil {
+				t.Fatal(err)
+			}
+			got := []string{}
+			for _, c := range r.Changesets {
+				got = append(got, strings.TrimSpace(fmt.Sprintf("%s %d %s", c.Sha, c.Events, strings.Join(c.Envs, ","))))
+			}
+			if !slices.Equal(got, tt.want) {
+				t.Errorf("got %q, want %q", got, tt.want)
+			}
+		})
 	}
 }
 

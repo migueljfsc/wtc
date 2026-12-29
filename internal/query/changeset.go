@@ -532,6 +532,12 @@ func unchangedBy(ctx context.Context, st *store.Store, groups map[string]*csAccu
 // lead to no commit are skipped, and one that sets tags in several places is visited
 // for each.
 func joinChanges(evs []model.Event, tags *normalize.TagResolver, img *images, visit func(key, sha string, e model.Event)) {
+	releases := set{} // short shas of commits that somebody says bring another one
+	for _, e := range evs {
+		if (e.Kind == model.KindMerge || e.Kind == model.KindPush) && e.Ref != "" && bringsOther(e, tags) {
+			releases.add(short(e.Ref))
+		}
+	}
 	known := set{}                         // short shas visited so far
 	promotions := map[string][]promotion{} // by short manifests revision
 	var deploys []model.Event
@@ -544,7 +550,11 @@ func joinChanges(evs []model.Event, tags *normalize.TagResolver, img *images, vi
 		case model.KindDeploy, model.KindRollback:
 			deploys = append(deploys, e)
 			continue
-		case model.KindBuild, model.KindMerge, model.KindPush:
+		case model.KindBuild, model.KindMerge:
+		case model.KindPush:
+			if releases[short(e.Ref)] && !bringsOther(e, tags) {
+				continue // the same commit as the git host tells of it, without what it brings
+			}
 		default:
 			continue
 		}
@@ -580,6 +590,12 @@ func joinChanges(evs []model.Event, tags *normalize.TagResolver, img *images, vi
 		known.add(short(sha))
 		visit(short(sha), sha, d)
 	}
+}
+
+// bringsOther reports whether a merge or push sets a tag that names a commit, which is never
+// its own.
+func bringsOther(e model.Event, tags *normalize.TagResolver) bool {
+	return slices.ContainsFunc(promotionsOf(e, tags), func(p promotion) bool { return p.sha != "" })
 }
 
 // sameEnv reports whether two envs can be one: "" is unknown.

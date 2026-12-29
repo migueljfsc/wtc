@@ -67,7 +67,8 @@ did. `wtc diff`, `where` and the board then know what runs, also after a rollbac
 `kubectl rollout undo` doesn't say which version that is, and `kubectl set image` names only
 one of the images. So wtc runs `kubectl get` for what the command changed, with the same
 `--context`, `--kubeconfig` and other connection flags, under the same conditions as above:
-it keeps the names of the images, sends nothing else, and waits for at most 10 seconds.
+it keeps the names of the images and of the Flux object that applies the workload, sends
+nothing else, and waits for at most 10 seconds.
 
 - The image of the container that is named like the workload or the service stands for it,
   or else that of the first container.
@@ -82,11 +83,32 @@ it keeps the names of the images, sends nothing else, and waits for at most 10 s
 - `kubectl apply` is `manual`, too: it can change many things at once. To have a deploy in
   the log, add it with `wtc record --kind deploy --env prod --service api --artifact <image>`.
 
-If Flux or Argo CD manages the workload, they put their own version back sooner or later.
-See [flux.md](flux.md#what-counts-as-a-deploy) for what wtc makes of that. `wtc where` and
-`changes` then say that your version was rolled back, if wtc knows the commit of theirs. For
-a HelmRelease that takes an Alert that covers its Kustomization, too, and `changes` needs
-the commit from GitHub or GitLab.
+### When Flux manages the workload
+
+Flux puts its own version back at the next reconcile. After a `kubectl set image` or
+`rollout undo`, `wtc wrap` tells you so on stderr:
+
+```
+wtc wrap: Flux will undo this within 10m0s, since Kustomization shop/api manages api. To keep it until it is in git: flux suspend kustomization api -n shop
+```
+
+- It says nothing if the Kustomization is suspended, or if Flux leaves the image alone: with
+  the annotations `kustomize.toolkit.fluxcd.io/reconcile: disabled` or `…/ssa:
+  IfNotPresent` or `Ignore` on the workload, or with a rule for the image in the
+  Kustomization's `spec.ignore`.
+- A HelmRelease only undoes it with `spec.driftDetection.mode: enabled`. Without that, your
+  version stays until the next upgrade.
+- wtc runs `kubectl get` for that object as well. If you aren't allowed to see the
+  Kustomization, it warns without saying when.
+
+Once Flux has undone it, wtc says that Flux's version runs. See
+[flux.md](flux.md#when-flux-undoes-a-change-by-hand). `wtc where` and `changes` then say that
+your version was rolled back, if wtc knows the commit of theirs. For a HelmRelease that takes
+an Alert that covers its Kustomization, too, and `changes` needs the commit from GitHub or
+GitLab.
+
+Argo CD with `selfHeal` puts its version back, too. wtc doesn't warn about that, and only
+knows it if Argo CD sends a notification.
 
 ### Without a change
 

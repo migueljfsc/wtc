@@ -403,7 +403,7 @@ func Follows(r, d model.Event) bool {
 
 // EventsInWindow returns every event in [since, until], oldest-first and
 // uncapped — for aggregations that must see all rows, not a page. No kinds means
-// all but reconciles, which change nothing; a zero until means no end. Events come without
+// all but reconciles, which change nothing, and what is toldTwice; a zero until means no end. Events come without
 // facts, and few but merges and pushes carry their payload.
 func (s *Store) EventsInWindow(ctx context.Context, since, until time.Time, kinds []model.Kind) ([]model.Event, error) {
 	return s.eventsInWindow(ctx, aggColumns, `ts >= ?`, []any{model.FormatTS(since)}, until, kinds)
@@ -425,7 +425,7 @@ func (s *Store) eventsInWindow(ctx context.Context, columns, where string, args 
 		where += ` AND kind IN (` + ph + `)`
 		args = append(args, kargs...)
 	} else {
-		where += ` AND kind <> '` + string(model.KindReconcile) + `'`
+		where += ` AND ` + listed
 	}
 	return s.queryEvents(ctx, `SELECT `+columns+` FROM events WHERE `+where+` ORDER BY ts ASC, id ASC`, args...)
 }

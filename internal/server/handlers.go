@@ -9,6 +9,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/migueljfsc/wtc/internal/ingest/flux"
 	"github.com/migueljfsc/wtc/internal/ingest/generic"
 	"github.com/migueljfsc/wtc/internal/model"
 	"github.com/migueljfsc/wtc/internal/normalize"
@@ -77,6 +78,9 @@ func (s *Server) handleIngestGeneric(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if id, deduped, ok := s.storeEvent(w, r, string(ev.Source), ev); ok {
+		if object := flux.ManagedBy(*ev); object != "" {
+			s.fluxSuppressor.ForgetObject(object) // its next reconcile undoes this, and only says that it finished
+		}
 		s.writeStored(w, id, deduped)
 	}
 }

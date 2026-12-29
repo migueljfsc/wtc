@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/migueljfsc/wtc/internal/client"
+	"github.com/migueljfsc/wtc/internal/ingest/flux"
 	"github.com/migueljfsc/wtc/internal/model"
 	"github.com/migueljfsc/wtc/internal/store"
 )
@@ -71,8 +72,9 @@ func fakeKubectl(t *testing.T, answer, command string) (kubectl string, asked fu
 	}
 	kubectl = filepath.Join(dir, "kubectl")
 	script := fmt.Sprintf(`#!/bin/sh
-case "$1" in
-get) echo "$*" >> %[1]s/asked; cat %[1]s/answer ;;
+case "$1 $2" in
+"get "*.fluxcd.io) echo "$*" >> %[1]s/asked; cat %[1]s/flux ;;
+get*) echo "$*" >> %[1]s/asked; cat %[1]s/answer ;;
 *) %[2]s ;;
 esac
 `, dir, command)
@@ -205,6 +207,137 @@ func TestKubectlFailures(t *testing.T) {
 		if asked() != "" {
 			t.Errorf("asked %q, although nothing changed", asked())
 		}
+	}
+}
+
+// Flux puts its own version back at the next reconcile, unless something keeps it from
+// that. Whoever does something by hand should know right away.
+func TestKubectlOnWhatFluxManages(t *testing.T) {
+	const (
+		kustomization = `{"kind": "Kustomization", "spec": {"interval": "10m0s"%s}}`
+		release       = `{"kind": "HelmRelease", "spec": {"interval": "1h"%s}}`
+		byKustomize   = `"labels": {"kustomize.toolkit.fluxcd.io/name": "apps", "kustomize.toolkit.fluxcd.io/namespace": "flux-system"}`
+		byHelm        = `"labels": {"helm.toolkit.fluxcd.io/name": "api", "helm.toolkit.fluxcd.io/namespace": "shop"}`
+		ignore        = `, "ignore": [{"paths": ["/spec/replicas", "%s"]}]`
+		drift         = `, "driftDetection": {"mode": "%s"}`
+	)
+	suspend := "To keep it until it is in git: flux suspend kustomization apps -n flux-system"
+	for name, tt := range map[string]struct {
+		metadata, flux string
+		managedBy      string
+		note           string
+	}{
+		"nobody":                  {`"labels": {"app": "api"}`, "", "", ""},
+		"a Kustomization":         {byKustomize, fmt.Sprintf(kustomization, ""), "Kustomization/flux-system/apps", "Flux will undo this within 10m0s, since Kustomization flux-system/apps manages api. " + suspend},
+		"which one can't look at": {byKustomize, "", "Kustomization/flux-system/apps", "Flux will undo this, since Kustomization flux-system/apps manages api. " + suspend},
+		"that is suspended":       {byKustomize, fmt.Sprintf(kustomization, `, "suspend": true`), "Kustomization/flux-system/apps", ""},
+		"that ignores replicas":   {byKustomize, fmt.Sprintf(kustomization, fmt.Sprintf(ignore, "/spec/template/spec/containers/0/resources")), "Kustomization/flux-system/apps", "Flux will undo this within 10m0s, since Kustomization flux-system/apps manages api. " + suspend},
+		"that ignores the image":  {byKustomize, fmt.Sprintf(kustomization, fmt.Sprintf(ignore, "/spec/template/spec/containers/0/image")), "", ""},
+		"that ignores the pods":   {byKustomize, fmt.Sprintf(kustomization, fmt.Sprintf(ignore, "/spec/template")), "", ""},
+		"turned off for it":       {byKustomize + `, "annotations": {"kustomize.toolkit.fluxcd.io/reconcile": "disabled"}`, fmt.Sprintf(kustomization, ""), "", ""},
+		"only to create it":       {byKustomize + `, "annotations": {"kustomize.toolkit.fluxcd.io/ssa": "IfNotPresent"}`, fmt.Sprintf(kustomization, ""), "", ""},
+		"a HelmRelease":           {byHelm, fmt.Sprintf(release, ""), "", ""}, // until the next upgrade
+		"that only warns":         {byHelm, fmt.Sprintf(release, fmt.Sprintf(drift, "warn")), "", ""},
+		"that corrects it":        {byHelm, fmt.Sprintf(release, fmt.Sprintf(drift, "enabled")), "HelmRelease/shop/api", "Flux will undo this within 1h, since HelmRelease shop/api manages api. To keep it until it is in git: flux suspend helmrelease api -n shop"},
+		"but not this one":        {byHelm + `, "annotations": {"helm.toolkit.fluxcd.io/driftDetection": "disabled"}`, fmt.Sprintf(release, fmt.Sprintf(drift, "enabled")), "", ""},
+		"which nobody can say":    {byHelm, "", "", ""},
+	} {
+		t.Run(name, func(t *testing.T) {
+			c, st := newTestBackend(t)
+			kubectl, asked := fakeKubectl(t, "", "echo 'deployment.apps/api rolled back'")
+			for file, text := range map[string]string{
+				"answer": `{"metadata": {"name": "api", "namespace": "shop", ` + tt.metadata + `}, "spec": {"template": {"spec": {"containers": [{"image": "acme/api:1"}]}}}}`,
+				"flux":   tt.flux,
+			} {
+				if err := os.WriteFile(filepath.Join(filepath.Dir(kubectl), file), []byte(text), 0o600); err != nil {
+					t.Fatal(err)
+				}
+			}
+			var stderr strings.Builder
+			if code := Run(t.Context(), c, Options{Env: "prod"}, kubectlArgs(kubectl, "rollout undo deploy/api -n shop --context prod"), io.Discard, &stderr); code != 0 {
+				t.Fatalf("exit code %d", code)
+			}
+			ev := onlyEvent(t, st)
+			if got := flux.ManagedBy(ev); got != tt.managedBy || ev.Artifact != "acme/api:1" {
+				t.Errorf("managed by %q, want %q; %+v", got, tt.managedBy, ev)
+			}
+			want := tt.note
+			if want != "" {
+				want = "wtc wrap: " + want + "\n"
+			}
+			if stderr.String() != want {
+				t.Errorf("said %q, want %q", stderr.String(), want)
+			}
+			if tt.managedBy == "Kustomization/flux-system/apps" && !strings.HasSuffix(asked(), "\nget kustomizations.kustomize.toolkit.fluxcd.io apps -n shop --context prod -n flux-system -o json") {
+				t.Errorf("asked %q", asked())
+			}
+		})
+	}
+}
+
+// What Flux 2.10 and Kubernetes 1.35 really say.
+func TestKubectlOnCapturedFluxObjects(t *testing.T) {
+	read := func(name string) []byte {
+		b, err := os.ReadFile(filepath.Join("..", "..", "testdata", "kubectl", name)) //nolint:gosec // a fixture
+		if err != nil {
+			t.Fatal(err)
+		}
+		return b
+	}
+	found := workloadsIn(read("get_deployment_of_flux.json"))
+	if want := (keeper{"Kustomization", "prod", "api"}); len(found) != 1 || found[0].keeper != want {
+		t.Fatalf("%+v is not managed by %s", found, want)
+	}
+	for name, k := range map[string]keeper{
+		"get_kustomization.json": found[0].keeper,
+		"get_helmrelease.json":   {"HelmRelease", "prod", "web"},
+	} {
+		var object struct{ Spec *keeperSpec }
+		if err := json.Unmarshal(read(name), &object); err != nil {
+			t.Fatal(err)
+		}
+		if note := k.note(object.Spec, []string{"api"}); !k.undoes(object.Spec) || !strings.HasPrefix(note, "Flux will undo this within 1m, since ") {
+			t.Errorf("%s: %q", name, note)
+		}
+	}
+}
+
+// Several workloads of one Kustomization are one thing to know, and one entry for them all
+// has what they have in common.
+func TestKubectlSeveralThatFluxManages(t *testing.T) {
+	const item = `{"metadata": {"name": "%s", "namespace": "shop", "labels": {"kustomize.toolkit.fluxcd.io/name": "%s", "kustomize.toolkit.fluxcd.io/namespace": "shop"}}, "spec": {"containers": [{"image": "acme/%[1]s:1"}]}}`
+	for name, tt := range map[string]struct {
+		service, other string
+		notes          int
+		want           []string
+	}{
+		"of one Kustomization":    {"", "shop", 1, []string{"api Kustomization/shop/shop", "web Kustomization/shop/shop"}},
+		"which are one service":   {"shop", "shop", 1, []string{"shop Kustomization/shop/shop"}},
+		"of several":              {"", "front", 2, []string{"api Kustomization/shop/shop", "web Kustomization/shop/front"}},
+		"of several, one service": {"shop", "front", 2, []string{"shop "}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			c, st := newTestBackend(t)
+			kubectl, asked := fakeKubectl(t, "", "echo 'deployment.apps/api rolled back\ndeployment.apps/web rolled back'")
+			answer := `{"items": [` + fmt.Sprintf(item, "api", "shop") + "," + fmt.Sprintf(item, "web", tt.other) + `]}`
+			if err := os.WriteFile(filepath.Join(filepath.Dir(kubectl), "answer"), []byte(answer), 0o600); err != nil {
+				t.Fatal(err)
+			}
+			var stderr strings.Builder
+			Run(t.Context(), c, Options{Env: "prod", Service: tt.service}, kubectlArgs(kubectl, "rollout undo deploy api web -n shop"), io.Discard, &stderr)
+			events, _, err := st.ListEvents(t.Context(), store.Filter{})
+			if err != nil {
+				t.Fatal(err)
+			}
+			var got []string
+			for _, e := range events {
+				got = append(got, e.Service+" "+flux.ManagedBy(e))
+			}
+			slices.Sort(got)
+			if !slices.Equal(got, tt.want) || strings.Count(stderr.String(), "Flux will undo this") != tt.notes || strings.Count(asked(), "get kustomizations") != tt.notes {
+				t.Errorf("got %q, said %q, asked %q", got, stderr.String(), asked())
+			}
+		})
 	}
 }
 

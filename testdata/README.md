@@ -120,7 +120,9 @@ headers (`raw/` is gitignored). Fixtures here are curated copies:
   rollback, and an upgrade with `--rollback-on-failure`. All values are made up. Helm 3.16
   writes the same fields.
 - `kubectl/` — what `kubectl get -o json` of v1.37 said about workloads in a kind cluster,
-  December 2026: one Deployment, and two with a CronJob. All values are made up.
+  December 2026: one Deployment, and two with a CronJob. `get_deployment_of_flux.json` is one
+  that Flux 2.10 applied, `get_kustomization.json` what applied it, and
+  `get_helmrelease.json` a HelmRelease with drift detection. All values are made up.
 - `terraform/` — what `apply` and `destroy` of Terraform 1.16 and OpenTofu 1.13 wrote to
   stdout, with and without `-json`, December 2026. All resources are `terraform_data`, so
   no provider or account is involved. In `-failed` a provisioner fails after other

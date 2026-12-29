@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -347,6 +348,86 @@ func TestListFilters(t *testing.T) {
 			for i := range got {
 				if got[i] != tt.want[i] {
 					t.Fatalf("got %v, want %v", got, tt.want)
+				}
+			}
+		})
+	}
+}
+
+// Git hosts tell twice of a pull request that was merged: as such, and as a commit. The
+// commit is only listed when it says something that the other doesn't.
+func TestMergedPullRequestIsListedOnce(t *testing.T) {
+	const sha, other = "aaa1111aaa1111aaa1111aaa1111aaa1111aaaa", "bbb2222bbb2222bbb2222bbb2222bbb2222bbbb"
+	base := time.Date(2026, 7, 10, 12, 0, 0, 0, time.UTC)
+	commit := func(set func(*model.Event)) *model.Event {
+		return testEvent("push", base, func(e *model.Event) {
+			e.Source, e.Kind, e.Ref, e.Repo, e.Actor, e.Env = model.SourceGitHub, model.KindPush, sha, "acme/api", "alice", ""
+			set(e)
+		})
+	}
+	merge := func(set func(*model.Event)) *model.Event {
+		return testEvent("merge", base.Add(time.Second), func(e *model.Event) {
+			e.Source, e.Kind, e.Ref, e.Repo, e.Actor, e.Env = model.SourceGitHub, model.KindMerge, sha, "acme/api", "bob", ""
+			set(e)
+		})
+	}
+	same := func(*model.Event) {}
+	inProd := func(e *model.Event) { e.Env, e.Service = "prod", "api" }
+	places := func(e *model.Event) {
+		e.Places = []model.Place{{Env: "prod", Service: "api"}, {Env: "staging", Service: "api"}}
+	}
+	kinds := func(k ...model.Kind) Filter {
+		var f Filter
+		for _, k := range k {
+			f.Kinds = append(f.Kinds, string(k))
+		}
+		return f
+	}
+	for name, tt := range map[string]struct {
+		commit, merge *model.Event
+		filter        Filter
+		want          []string
+	}{
+		"both":                                {commit(same), merge(same), Filter{}, []string{"merge"}},
+		"the pull request says env":           {commit(same), merge(inProd), Filter{}, []string{"merge"}},
+		"both say env":                        {commit(inProd), merge(inProd), Filter{Envs: []string{"prod"}}, []string{"merge"}},
+		"several envs":                        {commit(places), merge(places), Filter{Envs: []string{"prod"}}, []string{"merge"}},
+		"only the commit says env":            {commit(inProd), merge(same), Filter{}, []string{"merge", "push"}},
+		"only it says several":                {commit(places), merge(same), Filter{}, []string{"merge", "push"}},
+		"another commit":                      {commit(func(e *model.Event) { e.Ref = other }), merge(same), Filter{}, []string{"merge", "push"}},
+		"in another repo":                     {commit(func(e *model.Event) { e.Repo = "acme/fork" }), merge(same), Filter{}, []string{"merge", "push"}},
+		"no commit":                           {commit(func(e *model.Event) { e.Ref = "" }), merge(func(e *model.Event) { e.Ref = "" }), Filter{}, []string{"merge", "push"}},
+		"made by Flux":                        {commit(same), merge(func(e *model.Event) { e.Source, e.Kind, e.Ref, e.Repo = model.SourceFlux, model.KindPush, sha[:7], "" }), Filter{}, []string{"merge"}},
+		"asked for commits":                   {commit(same), merge(same), kinds(model.KindPush), []string{"push"}},
+		"asked for commits and builds":        {commit(same), merge(same), kinds(model.KindPush, model.KindBuild), []string{"push"}},
+		"asked for commits and pull requests": {commit(same), merge(same), kinds(model.KindMerge, model.KindPush), []string{"merge"}},
+		"asked for who wrote it":              {commit(same), merge(same), Filter{Actors: []string{"alice"}}, []string{"push"}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			s := openTestStore(t)
+			for _, e := range []*model.Event{tt.commit, tt.merge} {
+				if _, _, err := s.Ingest(t.Context(), e); err != nil {
+					t.Fatal(err)
+				}
+			}
+			keys := func(events []model.Event, err error) []string {
+				if err != nil {
+					t.Fatal(err)
+				}
+				out := []string{}
+				for _, e := range events {
+					out = append(out, e.DedupKey)
+				}
+				slices.Sort(out)
+				return out
+			}
+			events, _, err := s.ListEvents(t.Context(), tt.filter)
+			if got := keys(events, err); !slices.Equal(got, tt.want) {
+				t.Errorf("listed %q, want %q", got, tt.want)
+			}
+			if name == "both" {
+				if got := keys(s.EventsInWindow(t.Context(), base.Add(-time.Hour), time.Time{}, nil)); !slices.Equal(got, tt.want) {
+					t.Errorf("in the window there are %q, want %q", got, tt.want)
 				}
 			}
 		})

@@ -36,12 +36,21 @@ func TestLoadSanity(t *testing.T) {
 			e.Kind = model.KindDeploy
 			e.Status = model.StatusSucceeded
 			e.Artifact = fmt.Sprintf("ghcr.io/acme/%s:sha-%06x", svc, i)
+			if i%5 < 2 { // a pull request and its commit
+				e.Kind, e.Env, e.Artifact = []model.Kind{model.KindPush, model.KindMerge}[i%5], "", ""
+				e.Repo, e.Ref = "acme/shop", fmt.Sprintf("%040x", i/5)
+			}
 		})
 		if _, _, err := s.Ingest(ctx, ev); err != nil {
 			t.Fatalf("seed %d: %v", i, err)
 		}
 	}
 
+	if testdb.Backend() == dsn.Postgres { // it does so by itself within a minute, and guesses until then
+		if _, err := s.writeDB.ExecContext(ctx, "ANALYZE events"); err != nil {
+			t.Fatal(err)
+		}
+	}
 	budget := 100 * time.Millisecond
 	if testdb.Backend() != dsn.SQLite {
 		budget = time.Second // the tests of other packages keep the same server busy
@@ -52,6 +61,10 @@ func TestLoadSanity(t *testing.T) {
 	}{
 		{"log-page", func() error {
 			_, _, err := s.ListEvents(ctx, Filter{Limit: 50})
+			return err
+		}},
+		{"activity", func() error {
+			_, err := s.ActivityStats(ctx, base, base.AddDate(0, 0, 10), "day", AggScope{})
 			return err
 		}},
 		{"log-env-filter", func() error {

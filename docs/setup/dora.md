@@ -26,14 +26,18 @@ A HelmRelease counts with every install and upgrade.
 Ask for one with `env` to see its numbers.
 
 **Change-failure rate** — of these deploys, the fraction that "failed": the
-deploy failed outright, its version stopped working within `--window`, **or** an
-`alert` began in the **same env** within `--window` after it (default `1h`), **or**
-it was rolled back in that time. An alert that was already firing before the deploy doesn't
-count. A rollback, or a merged revert, that names its service counts against the last deploy
-of that service only; one without a service counts like an alert. For alerts, env is the
-correlation key — alerts often carry no clean
-service, so matching on env keeps the signal robust. Tune the window to your
-alerting latency.
+deploy failed outright, its version stopped working within `--window` (default `1h`), an
+`alert` that began in that time counts against it, or it was rolled back in that time. Tune
+the window to your alerting latency.
+
+An alert counts against one deploy: the last one in the same env before it began. If it names
+a service that was deployed there within the window, it is the last deploy of that service.
+Of several clusters, the alert's own comes first. This is a guess, like the likely cause that
+wtc names in a [notification](notifications.md). An alert that was already firing before the
+deploy doesn't count.
+
+A rollback, or a merged revert, that names its service counts against the last deploy of that
+service only. One without a service counts like an alert.
 
 **MTTR** — the mean firing→resolved duration of resolved alerts in the window.
 This comes straight from Alertmanager episodes (`endsAt − startsAt`), so it's

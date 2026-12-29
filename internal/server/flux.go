@@ -124,7 +124,7 @@ func (s *Server) settle(ctx context.Context, ev *model.Event, facts normalize.Fa
 		}
 	}
 	if report.Restores() {
-		if report.Replaced, err = s.replaced(ctx, report.Object, ev.TS); err != nil {
+		if report.Replaced, err = s.replaced(ctx, report, ev.TS); err != nil {
 			return "", err
 		}
 	}
@@ -146,9 +146,9 @@ func (s *Server) settle(ctx context.Context, ev *model.Event, facts normalize.Fa
 }
 
 // replaced finds what an object deployed last, if somebody deployed something else in its
-// place since then. The keys of its entries begin with prefix.
-func (s *Server) replaced(ctx context.Context, prefix string, at time.Time) (*model.Event, error) {
-	entries, err := s.store.RecentByKey(ctx, prefix, at, recentEntries)
+// place since then and the report says that Flux undid that.
+func (s *Server) replaced(ctx context.Context, report flux.Report, at time.Time) (*model.Event, error) {
+	entries, err := s.store.RecentByKey(ctx, report.Object, at, recentEntries)
 	if err != nil {
 		return nil, err
 	}
@@ -157,14 +157,21 @@ func (s *Server) replaced(ctx context.Context, prefix string, at time.Time) (*mo
 		return nil, nil
 	}
 	own := entries[i]
-	since, _, err := s.store.ListEvents(ctx, store.Filter{
+	others, _, err := s.store.ListEvents(ctx, store.Filter{
 		Kinds: []string{string(model.KindDeploy), string(model.KindRollback)}, Statuses: []string{string(model.StatusSucceeded)},
 		Envs: []string{own.Env}, Services: []string{own.Service}, Since: own.TS, Until: at, Limit: recentEntries,
 	})
-	if !slices.ContainsFunc(since, func(e model.Event) bool { return e.Source != own.Source && store.Follows(e, own) }) {
+	if err != nil {
 		return nil, err
 	}
-	return &own, err
+	did, wait := report.Undid(slices.DeleteFunc(others, func(e model.Event) bool { return e.Source == own.Source || !store.Follows(e, own) }))
+	if wait {
+		s.fluxSuppressor.Forget(report.Object)
+	}
+	if !did {
+		return nil, nil
+	}
+	return &own, nil
 }
 
 // recentEntries are more than there can be about a release between two attempts.

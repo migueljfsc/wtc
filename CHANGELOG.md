@@ -54,6 +54,20 @@ Notable changes to wtc. Format loosely follows [Keep a Changelog](https://keepac
 
 ### Fixed
 
+- **wtc notices when Flux undoes a hotfix minutes after a bad deploy.** Flux says nothing
+  about that, since it already sent the same message within the last 5 minutes. wtc went on
+  saying that the hotfix runs, and named the hotfix as the likely cause of the next alert.
+  `wtc wrap` now finds out which Kustomization applies the workload, and the end of its next
+  reconcile is recorded as a deploy. See `docs/setup/flux.md`.
+- **A pull request that releases a version is no longer a change of its own.** `wtc changes`
+  and the board listed its commit as "in progress" for good, next to the change that it
+  released. The same goes for the commits of Flux's image automation.
+- **A merged pull request is listed once.** `wtc log`, `around`, `blast`, `handoff` and the
+  activity chart had it twice, as a merge and as a commit. `--kind push` still lists all
+  commits.
+- **An alert counts against one deploy in DORA.** It counted against every deploy in the
+  environment within the hour before, even if it named the service. See
+  `docs/setup/dora.md`.
 - **After a rollback, wtc says what really runs.** It only looked at deploys, so `wtc diff`,
   the board, `wtc pending` and the metrics went on showing the version that somebody had
   rolled back from. `wtc where`, `wtc changes` and the portal now say where a change was
@@ -114,6 +128,8 @@ Notable changes to wtc. Format loosely follows [Keep a Changelog](https://keepac
 
 ### Added
 
+- **`wtc wrap` warns when Flux will undo a `kubectl set image` or `rollout undo`.** It says
+  how soon, and which command keeps that from happening. See `docs/setup/wrap.md`.
 - **`wtc wrap` says who ran the command.** In GitHub Actions and GitLab CI that is who
   started the pipeline, and on your own machine your login name. It names nobody for
   scheduled pipelines, in containers or for `root`. `--actor` and the new variable

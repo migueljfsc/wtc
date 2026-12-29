@@ -1,0 +1,93 @@
+{
+    "apiVersion": "helm.toolkit.fluxcd.io/v2",
+    "kind": "HelmRelease",
+    "metadata": {
+        "annotations": {
+            "kubectl.kubernetes.io/last-applied-configuration": "{\"apiVersion\":\"helm.toolkit.fluxcd.io/v2\",\"kind\":\"HelmRelease\",\"metadata\":{\"annotations\":{},\"name\":\"web\",\"namespace\":\"prod\"},\"spec\":{\"chart\":{\"spec\":{\"chart\":\"./chart\",\"sourceRef\":{\"kind\":\"GitRepository\",\"name\":\"web\"}}},\"interval\":\"1m\"}}\n"
+        },
+        "creationTimestamp": "2026-12-29T15:39:48Z",
+        "finalizers": [
+            "finalizers.fluxcd.io"
+        ],
+        "generation": 2,
+        "name": "web",
+        "namespace": "prod",
+        "resourceVersion": "3091",
+        "uid": "263997af-62a1-4a31-b90a-2c713be2d142"
+    },
+    "spec": {
+        "chart": {
+            "spec": {
+                "chart": "./chart",
+                "sourceRef": {
+                    "kind": "GitRepository",
+                    "name": "web"
+                }
+            }
+        },
+        "driftDetection": {
+            "mode": "enabled"
+        },
+        "interval": "1m"
+    },
+    "status": {
+        "conditions": [
+            {
+                "lastTransitionTime": "2026-12-29T15:40:55Z",
+                "message": "Helm install succeeded for release prod/web.v1 with chart web@1.0.0",
+                "observedGeneration": 2,
+                "reason": "InstallSucceeded",
+                "status": "True",
+                "type": "Ready"
+            },
+            {
+                "lastTransitionTime": "2026-12-29T15:40:55Z",
+                "message": "No drift detected against the cluster state",
+                "observedGeneration": 2,
+                "reason": "NoDriftDetected",
+                "status": "False",
+                "type": "Drifted"
+            },
+            {
+                "lastTransitionTime": "2026-12-29T15:39:54Z",
+                "message": "Helm install succeeded for release prod/web.v1 with chart web@1.0.0",
+                "observedGeneration": 2,
+                "reason": "InstallSucceeded",
+                "status": "True",
+                "type": "Released"
+            }
+        ],
+        "helmChart": "prod/prod-web",
+        "history": [
+            {
+                "action": "install",
+                "apiVersion": "v2",
+                "chartName": "web",
+                "chartVersion": "1.0.0",
+                "configDigest": "sha256:e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+                "digest": "sha256:653367269e40d1947939f4d59be2868a9e53b8c09e7e3e24ea38cb9e2c205d88",
+                "firstDeployed": "2026-12-29T15:39:49Z",
+                "lastDeployed": "2026-12-29T15:39:49Z",
+                "name": "web",
+                "namespace": "prod",
+                "status": "deployed",
+                "version": 1
+            }
+        ],
+        "inventory": {
+            "entries": [
+                {
+                    "id": "prod_web_apps_Deployment",
+                    "v": "v1"
+                }
+            ]
+        },
+        "lastAttemptedConfigDigest": "sha256:e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "lastAttemptedGeneration": 2,
+        "lastAttemptedReleaseAction": "install",
+        "lastAttemptedReleaseActionDuration": "5.134941669s",
+        "lastAttemptedRevision": "1.0.0",
+        "observedGeneration": 2,
+        "storageNamespace": "prod"
+    }
+}

@@ -1,0 +1,96 @@
+{
+    "apiVersion": "kustomize.toolkit.fluxcd.io/v1",
+    "kind": "Kustomization",
+    "metadata": {
+        "annotations": {
+            "kubectl.kubernetes.io/last-applied-configuration": "{\"apiVersion\":\"kustomize.toolkit.fluxcd.io/v1\",\"kind\":\"Kustomization\",\"metadata\":{\"annotations\":{},\"name\":\"api\",\"namespace\":\"prod\"},\"spec\":{\"interval\":\"1m\",\"path\":\"./infrastructure/overlays/prod\",\"prune\":true,\"sourceRef\":{\"kind\":\"GitRepository\",\"name\":\"api\"},\"timeout\":\"1m\",\"wait\":true}}\n"
+        },
+        "creationTimestamp": "2026-12-29T15:31:56Z",
+        "finalizers": [
+            "finalizers.fluxcd.io"
+        ],
+        "generation": 3,
+        "name": "api",
+        "namespace": "prod",
+        "resourceVersion": "3152",
+        "uid": "26dffd3b-9a14-444f-99fc-9d0c75757d66"
+    },
+    "spec": {
+        "force": false,
+        "interval": "1m",
+        "path": "./infrastructure/overlays/prod",
+        "prune": true,
+        "sourceRef": {
+            "kind": "GitRepository",
+            "name": "api"
+        },
+        "timeout": "1m",
+        "wait": true
+    },
+    "status": {
+        "conditions": [
+            {
+                "lastTransitionTime": "2026-12-29T15:41:07Z",
+                "message": "Applied revision: main@sha1:c49aa204ddba7a6a34405b39db4b2de0ad052ab0",
+                "observedGeneration": 3,
+                "reason": "ReconciliationSucceeded",
+                "status": "True",
+                "type": "Ready"
+            },
+            {
+                "lastTransitionTime": "2026-12-29T15:41:07Z",
+                "message": "Health check passed in 9.940041ms",
+                "observedGeneration": 3,
+                "reason": "Succeeded",
+                "status": "True",
+                "type": "Healthy"
+            }
+        ],
+        "history": [
+            {
+                "digest": "sha256:8e934e3fc6636eadc6091638a099d2099ac1ccbabb9d7755e123aed7bbd01ed7",
+                "firstReconciled": "2026-12-29T15:38:08Z",
+                "lastReconciled": "2026-12-29T15:41:07Z",
+                "lastReconciledDuration": "102.6245ms",
+                "lastReconciledStatus": "ReconciliationSucceeded",
+                "metadata": {
+                    "revision": "main@sha1:c49aa204ddba7a6a34405b39db4b2de0ad052ab0"
+                },
+                "totalReconciliations": 4
+            },
+            {
+                "digest": "sha256:b046ef4f7b299624a3f3b3e3ff95515227e743105add4f25036a8bd796cc4e3f",
+                "firstReconciled": "2026-12-29T15:33:02Z",
+                "lastReconciled": "2026-12-29T15:35:08Z",
+                "lastReconciledDuration": "103.093542ms",
+                "lastReconciledStatus": "ReconciliationSucceeded",
+                "metadata": {
+                    "revision": "main@sha1:614e25f31bf6d7063bba46725dfd42d741558cc8"
+                },
+                "totalReconciliations": 3
+            },
+            {
+                "digest": "sha256:eed3f350ec3b77b11063d4492f40d653c8af8248836bb06c699d31d63eb7a780",
+                "firstReconciled": "2026-12-29T15:32:03Z",
+                "lastReconciled": "2026-12-29T15:32:03Z",
+                "lastReconciledDuration": "5.114853585s",
+                "lastReconciledStatus": "ReconciliationSucceeded",
+                "metadata": {
+                    "revision": "main@sha1:a8d65587c8d1b682329df44f60081d673df3f99e"
+                },
+                "totalReconciliations": 1
+            }
+        ],
+        "inventory": {
+            "entries": [
+                {
+                    "id": "prod_api_apps_Deployment",
+                    "v": "v1"
+                }
+            ]
+        },
+        "lastAppliedRevision": "main@sha1:c49aa204ddba7a6a34405b39db4b2de0ad052ab0",
+        "lastAttemptedRevision": "main@sha1:c49aa204ddba7a6a34405b39db4b2de0ad052ab0",
+        "observedGeneration": 3
+    }
+}

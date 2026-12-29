@@ -262,9 +262,13 @@ func Run(ctx context.Context, c *client.Client, opts Options, args []string, std
 		}
 	}
 	addRelease(ctx, &req, args, sniffed, start)
-	reports := []generic.Request{}
+	var reports []generic.Request
 	if kube != nil {
-		reports = kube.addWorkloads(ctx, &req, args, opts.Service)
+		var notes []string
+		reports, notes = kube.addWorkloads(ctx, &req, args, opts.Service)
+		for _, note := range notes {
+			_, _ = fmt.Fprintln(stderr, "wtc wrap:", note)
+		}
 	}
 
 	// Tried even when the first report failed: the server may be back by now.

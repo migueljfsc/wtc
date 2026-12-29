@@ -169,8 +169,8 @@ func newDoraCmd(flags *clientFlags) *cobra.Command {
 		Use:   "dora",
 		Args:  noArgs,
 		Short: "Deploy-quality metrics: change-failure rate and MTTR, by env and team",
-		Long: `Change-failure rate (deploys that failed, or that were rolled back or followed
-by an alert in the same env within --window) and MTTR (mean alert firing→resolved),
+		Long: `Change-failure rate (deploys that failed, or that were rolled back or the likeliest
+cause of an alert within --window) and MTTR (mean alert firing→resolved),
 overall and grouped by env and owning team, plus lead time (build/merge →
 deploy) per env. What Flux or Argo CD applies only counts as a deploy when it
 brings a version that wasn't there.`,

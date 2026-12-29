@@ -136,6 +136,9 @@ type Report struct {
 	// Replaced is the latest deploy of the object if somebody deployed something else there
 	// since, without Flux. What Flux changes back then is no repetition.
 	Replaced *model.Event
+	// Began is when a Kustomization's reconcile started that worked and didn't say yet
+	// whether it changed anything. Zero for all other events.
+	Began time.Time
 
 	kustomization, source bool
 	drift                 []Change // what somebody changed
@@ -145,6 +148,15 @@ type Report struct {
 
 // finishedIn is what kustomize-controller says about how long it took.
 var finishedIn = regexp.MustCompile(`^Reconciliation finished in ([0-9a-zµ.]+),`)
+
+func finished(message string) (took time.Duration, ok bool) {
+	m := finishedIn.FindStringSubmatch(message)
+	if m == nil {
+		return 0, false
+	}
+	took, err := time.ParseDuration(m[1])
+	return took, err == nil
+}
 
 // Settle decides what an event adds to the ledger, given the latest entry about its
 // object (nil when there is none). False means nothing. Otherwise the event finishes
@@ -196,6 +208,10 @@ func (r Report) Settle(ev, last *model.Event) bool {
 	case r.kustomization && ok && last.Status == model.StatusStarted:
 		// Its outcome got lost. A later commit that works includes what it changed.
 		r.finish(ev, last)
+	case !r.Began.IsZero() && r.Replaced != nil && last.Status == model.StatusSucceeded:
+		ev.Title = r.prefix + "put its own version back"
+		took := ev.TS.Sub(r.Began).Milliseconds()
+		ev.DurationMS = &took
 	case last.Status == ev.Status && same:
 		return false
 	case !ok && sameFailure(ev, last):
@@ -214,7 +230,30 @@ func (r Report) Settle(ev, last *model.Event) bool {
 }
 
 // Restores reports whether the event can be about something that somebody else changed.
-func (r Report) Restores() bool { return len(r.Changes)+len(r.drift) > 0 }
+func (r Report) Restores() bool { return len(r.Changes)+len(r.drift) > 0 || !r.Began.IsZero() }
+
+// Undid tells from what others deployed since, newest first, whether Flux put its own
+// version back. If it says which objects it changed, it did. The notification-controller
+// drops that when it said the same within the last five minutes, though, as after a hotfix
+// for a bad deploy. Then it takes a reconcile that began later, of the Kustomization that is
+// known to apply what was changed. Wait is true when the next one can be that.
+func (r Report) Undid(others []model.Event) (did, wait bool) {
+	if len(others) == 0 || r.Began.IsZero() {
+		return len(others) > 0, false
+	}
+	if !slices.ContainsFunc(others, func(e model.Event) bool { return about(r.Object, ManagedBy(e)) }) {
+		return false, false
+	}
+	did = others[0].TS.Before(r.Began)
+	return did, !did
+}
+
+// ManagedBy is the Flux object that applies what a deploy by hand changed, and so undoes it,
+// as in "Kustomization/shop/api". It is empty if the deploy doesn't say.
+func ManagedBy(e model.Event) string { return said(e).ManagedBy }
+
+// about reports whether the beginning of a dedup key is that of an object, on whatever cluster.
+func about(key, object string) bool { return object != "" && strings.HasSuffix(key, ":"+object+":") }
 
 // Continues reports whether the latest entry about the object is the same reconcile,
 // still under way.
@@ -254,10 +293,8 @@ func (r Report) finish(ev, last *model.Event) {
 	}
 	took := ev.TS.Sub(last.TS)
 	edit(ev, func(p map[string]any) {
-		if m := finishedIn.FindStringSubmatch(said(*ev).Message); m != nil {
-			if d, err := time.ParseDuration(m[1]); err == nil {
-				took = d
-			}
+		if d, ok := finished(said(*ev).Message); ok {
+			took = d
 		}
 		if changes := ChangesOf(*last); len(changes) > 0 {
 			p["changes"] = lines(changes)
@@ -313,6 +350,7 @@ type payload struct {
 	SameCommit bool       `json:"same_commit"` // as the one before it
 	Undone     bool       `json:"undone"`      // what somebody else had changed
 	Repeats    model.Kind `json:"repeats"`     // of the failure that an earlier commit began
+	ManagedBy  string     `json:"managed_by"`  // of a deploy by hand: the Flux object that undoes it
 }
 
 func said(e model.Event) (p payload) {

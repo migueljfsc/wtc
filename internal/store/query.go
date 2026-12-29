@@ -55,7 +55,7 @@ type Filter struct {
 	Services []string
 	Repos    []string
 	Owners   []string
-	Kinds    []string // empty = all but reconciles, which change nothing
+	Kinds    []string // empty = all but reconciles, which change nothing. See also toldTwice
 	Statuses []string
 	Actors   []string
 	Refs     []string // exact git sha / revision set — backs the changeset drill-in
@@ -65,6 +65,23 @@ type Filter struct {
 	Limit    int
 	Cursor   string // opaque, from a previous ListEvents call
 }
+
+// toldTwice is the condition for a commit that is there as a merged pull request, too, or
+// that Flux says it made, by its short sha. These say more, so lists that have them leave the
+// commit out. It stays if only the commit is known to be about some place. Two lookups can
+// each use the index on ref; no server does that for one that looks for either.
+const (
+	toldTwice = `kind = 'push' AND source <> 'flux' AND ref <> '' AND (
+		EXISTS (SELECT 1 FROM events AS told WHERE told.ref = events.ref
+			AND told.kind = 'merge' AND told.repo = events.repo AND ` + tellsMore + `) OR
+		EXISTS (SELECT 1 FROM events AS told WHERE told.ref = substr(events.ref, 1, 7)
+			AND told.kind = 'push' AND told.source = 'flux' AND ` + tellsMore + `))`
+	tellsMore = `(told.places IS NOT NULL OR events.places IS NULL AND events.env IN ('', told.env))`
+)
+
+// listed is the condition for what lists and counts have unless they are asked for certain
+// kinds.
+const listed = `kind <> '` + string(model.KindReconcile) + `' AND NOT (` + toldTwice + `)`
 
 // ListEvents returns events newest-first (ts DESC, id DESC) with cursor
 // pagination. nextCursor is "" when there are no further pages.
@@ -103,6 +120,9 @@ func (s *Store) ListEvents(ctx context.Context, f Filter) (events []model.Event,
 		add("kind <> ?", string(model.KindReconcile))
 	}
 	addIn("kind", f.Kinds)
+	if len(f.Actors) == 0 && (len(f.Kinds) == 0 || slices.Contains(f.Kinds, string(model.KindMerge))) {
+		add("NOT (" + toldTwice + ")") // whoever wrote a commit may not be who opened the pull request
+	}
 	addIn("status", f.Statuses)
 	addIn("actor", f.Actors)
 	addIn("ref", f.Refs)

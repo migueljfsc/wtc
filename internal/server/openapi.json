@@ -64,7 +64,7 @@
           { "name": "service", "in": "query", "description": "Facet OR-set (comma-separated).", "schema": { "type": "string" } },
           { "name": "repo", "in": "query", "description": "Facet OR-set (comma-separated): source repo (owner/name).", "schema": { "type": "string" } },
           { "name": "owner", "in": "query", "description": "Facet OR-set (comma-separated): owning team.", "schema": { "type": "string" } },
-          { "name": "kind", "in": "query", "description": "Facet OR-set (comma-separated). Without it, reconciles are left out.", "schema": { "type": "string" } },
+          { "name": "kind", "in": "query", "description": "Facet OR-set (comma-separated). Without it, reconciles are left out. The commit of a merged pull request is left out where the pull request is listed, too.", "schema": { "type": "string" } },
           { "name": "status", "in": "query", "description": "Facet OR-set (comma-separated).", "schema": { "type": "string" } },
           { "name": "actor", "in": "query", "description": "Facet OR-set (comma-separated).", "schema": { "type": "string" } },
           { "name": "ref", "in": "query", "description": "Exact git sha/revision OR-set (comma-separated) — used to scope the timeline to one changeset.", "schema": { "type": "string" } },
@@ -239,7 +239,7 @@
           { "name": "service", "in": "query", "description": "Service(s), comma-separated.", "schema": { "type": "string" } },
           { "name": "repo", "in": "query", "description": "Repo(s), comma-separated.", "schema": { "type": "string" } },
           { "name": "owner", "in": "query", "description": "Owning team(s), comma-separated.", "schema": { "type": "string" } },
-          { "name": "kind", "in": "query", "description": "Kind(s), comma-separated. Without it, reconciles are left out.", "schema": { "type": "string" } },
+          { "name": "kind", "in": "query", "description": "Kind(s), comma-separated. Without it, reconciles are left out. The commit of a merged pull request is left out where the pull request is listed, too.", "schema": { "type": "string" } },
           { "name": "status", "in": "query", "description": "Status(es), comma-separated.", "schema": { "type": "string" } },
           { "name": "actor", "in": "query", "description": "Actor(s), comma-separated.", "schema": { "type": "string" } },
           { "name": "ref", "in": "query", "description": "Exact git sha / revision OR-set, comma-separated.", "schema": { "type": "string" } },
@@ -1076,7 +1076,7 @@
         "properties": {
           "deploys": { "type": "integer", "description": "Deploys that succeeded or failed. Those reported by Flux or Argo CD only count when they bring another image, or another commit when the image isn't known." },
           "unchanged": { "type": "integer", "description": "What Flux or Argo CD reported without a new version, and isn't counted." },
-          "failures": { "type": "integer", "description": "Deploys that failed or, within the window, were rolled back, reverted or followed by an alert in the same env." },
+          "failures": { "type": "integer", "description": "Deploys that failed or, within the window, were rolled back, reverted or the likeliest cause of an alert." },
           "change_failure_rate": { "type": "number", "description": "failures / deploys; 0 when no deploys." },
           "incidents": { "type": "integer", "description": "Resolved alerts counted for MTTR." },
           "mttr_seconds": { "type": "number", "description": "Mean alert firing→resolved duration; absent when no incident resolved." }
