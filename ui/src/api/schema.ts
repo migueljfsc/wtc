@@ -147,7 +147,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Summarize deploy activity since an instant (shift-handoff view). */
+        /** What whoever takes over should know: what happened since an instant, and what still fires, is broken or rolled back however long ago that began. */
         get: operations["handoff"];
         put?: never;
         post?: never;
@@ -926,32 +926,85 @@ export interface components {
             total: number;
             failed: number;
         };
-        ActorCount: {
-            actor: string;
-            count: number;
-        };
         HandoffReport: {
             /** Format: date-time */
             since: string;
-            deploys_by_env: {
-                [key: string]: components["schemas"]["EnvStats"];
-            };
+            /** Format: date-time */
+            until: string;
+            /** @description Those that fire, whenever they began, and then those that ended in the window. */
+            alerts: components["schemas"]["HandoffAlert"][];
+            /** @description Of deploys, rollbacks and database migrations. First those that nothing followed that worked, whenever they began, and then those repaired in the window. */
+            failures: components["schemas"]["HandoffFailure"][];
+            /** @description First those that nothing replaced, whenever they happened, and then those replaced in the window. */
+            rollbacks: components["schemas"]["HandoffDetour"][];
+            /** @description Deploys by hand of something that Flux manages, in the same order. Flux puts its own version back. */
+            hotfixes: components["schemas"]["HandoffDetour"][];
+            /** @description Where something was deployed in the window, the last stage first. */
+            envs: components["schemas"]["HandoffEnv"][];
             /** @description Deploys to all previews together. They count nowhere else in this report. */
             previews: components["schemas"]["EnvStats"];
-            /** @description Failed deploys in window. */
-            failures?: components["schemas"]["Event"][];
-            /** @description Deploys and database migrations that failed before the window and were tried again in it, unless another one followed there since. */
-            still_failing?: components["schemas"]["Event"][];
-            infra_changes: number;
-            /** @description Runs of a migration tool that changed a database. */
-            schema_changes: number;
-            rollbacks: number;
-            removals: number;
+            /** @description Changes by hand, to configs, infrastructure and databases, and removals. Newest first, 200 at most. */
+            others: components["schemas"]["Event"][];
+            /** @description How many of them were left out. */
+            more_others: number;
             /** @description Events that should have an env and don't. Builds, merges and pushes don't count. */
             unmapped: number;
-            top_actors?: components["schemas"]["ActorCount"][];
             /** @description First ever seen inside the window. */
-            new_services?: string[];
+            new_services: string[];
+        };
+        HandoffAlert: {
+            name: string;
+            /** @description The last time that it fired. */
+            event: components["schemas"]["Event"];
+            firing: boolean;
+            /** @description How often it fired in one place. */
+            times: number;
+            /**
+             * Format: int64
+             * @description Altogether.
+             */
+            lasted_ms: number;
+            cause?: components["schemas"]["Cause"];
+        };
+        HandoffFailure: {
+            /** @description The last one of a run of failures in one place. */
+            event: components["schemas"]["Event"];
+            /** @description What the source said about it. */
+            reason?: string;
+            times: number;
+            /**
+             * Format: date-time
+             * @description The first time. Of what was broken at the beginning already, only the latest try before it counts.
+             */
+            since: string;
+            /**
+             * Format: date-time
+             * @description The last time.
+             */
+            last: string;
+            /** @description What worked there next, or removed it. */
+            fixed?: components["schemas"]["Event"];
+        };
+        HandoffDetour: {
+            event: components["schemas"]["Event"];
+            /** @description The version that ran before. */
+            from?: string;
+            /** @description What replaced it. */
+            until?: components["schemas"]["Event"];
+        };
+        HandoffEnv: {
+            env: string;
+            /** @description Deploys. */
+            total: number;
+            failed: number;
+            /** @description They aren't among the deploys. */
+            rollbacks: number;
+            /** @description The services that run another version than at the beginning. Left out for the environments that changes only pass through, unless env names them. */
+            changed?: components["schemas"]["HandoffService"][];
+        };
+        /** @description A service's step from the version that ran at the beginning to the one that runs now. */
+        HandoffService: components["schemas"]["PendingService"] & {
+            deploy: components["schemas"]["Event"];
         };
         SourceHealth: {
             source: string;
@@ -1436,6 +1489,8 @@ export interface components {
             interval: string;
             window: string;
             slack_webhook: components["schemas"]["MaskedSecret"];
+            /** @description The digest doesn't say why something failed. */
+            omit_reason?: boolean;
         };
         ConfigRetention: {
             enabled: boolean;
@@ -1799,6 +1854,14 @@ export interface operations {
             query?: {
                 /** @description Defaults to 7 days ago. */
                 since?: string;
+                /** @description Scope facet OR-set (comma-separated). */
+                env?: string;
+                /** @description Scope facet OR-set (comma-separated). */
+                cluster?: string;
+                /** @description Scope facet OR-set (comma-separated). */
+                service?: string;
+                /** @description Scope facet OR-set (comma-separated). */
+                owner?: string;
             };
             header?: never;
             path?: never;
@@ -1806,7 +1869,7 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description Activity summary. */
+            /** @description The report. */
             200: {
                 headers: {
                     [name: string]: unknown;
