@@ -8,7 +8,6 @@ import (
 	"errors"
 	"io"
 	"maps"
-	"os/exec"
 	"regexp"
 	"slices"
 	"strconv"
@@ -21,10 +20,6 @@ import (
 	"github.com/migueljfsc/wtc/internal/model"
 	"github.com/migueljfsc/wtc/internal/normalize"
 )
-
-// helmTimeout bounds what Helm is asked after a command, so that a cluster that is gone
-// can't hold up the operation.
-const helmTimeout = 10 * time.Second
 
 // sniffHelm finds the release and what is known of its version before the command runs.
 func sniffHelm(args []string) (s Sniffed, ok bool) {
@@ -119,20 +114,12 @@ func addRelease(ctx context.Context, req *generic.Request, args []string, s Snif
 	if s.Source != "helm" || s.Service == "" || s.Kind == string(model.KindRemoval) {
 		return
 	}
-	ctx, cancel := context.WithTimeout(ctx, helmTimeout)
+	ctx, cancel := context.WithTimeout(ctx, askTimeout)
 	defer cancel()
-	ask := func(query ...string) []byte {
-		cmd := exec.CommandContext(ctx, args[0], append(query, helmConnection(args)...)...) //nolint:gosec // the command that was just run
-		cmd.WaitDelay = time.Second
-		out, err := cmd.Output()
-		if err != nil {
-			return nil // it may not be allowed to look, or have no access any more
-		}
-		return out
-	}
+	askHelm := func(query ...string) []byte { return ask(ctx, args[0], append(query, helmConnection(args)...)...) }
 
 	worked := req.Status == string(model.StatusSucceeded)
-	r := revisionOf(ask("history", s.Service, "--max", "2", "-o", "json"), start, worked)
+	r := revisionOf(askHelm("history", s.Service, "--max", "2", "-o", "json"), start, worked)
 	if r.Revision == 0 {
 		return
 	}
@@ -148,7 +135,7 @@ func addRelease(ctx context.Context, req *generic.Request, args []string, s Snif
 	if chart != "" {
 		req.Details["chart"], req.Artifact = chart, chart
 	}
-	req.Artifacts = imagesIn(ask("get", "manifest", s.Service, "--revision", strconv.Itoa(r.Revision)))
+	req.Artifacts = imagesIn(askHelm("get", "manifest", s.Service, "--revision", strconv.Itoa(r.Revision)))
 	switch image := ownImage(req.Artifacts, []string{req.Service, s.Service, name}, s.ImageTag); {
 	case image != "":
 		req.Artifact = image

@@ -24,6 +24,7 @@ const (
 	SourceFlux         Source = "flux"
 	SourceArgoCD       Source = "argocd"
 	SourceHelm         Source = "helm"
+	SourceKubectl      Source = "kubectl"
 	SourceTerraform    Source = "terraform"
 	SourceManual       Source = "manual"
 	SourceGeneric      Source = "generic"
@@ -32,7 +33,7 @@ const (
 
 var validSources = map[Source]bool{
 	SourceGitHub: true, SourceGitLab: true, SourceFlux: true, SourceArgoCD: true, SourceHelm: true,
-	SourceTerraform: true, SourceManual: true, SourceGeneric: true, SourceAlertmanager: true,
+	SourceKubectl: true, SourceTerraform: true, SourceManual: true, SourceGeneric: true, SourceAlertmanager: true,
 }
 
 // registeredSources holds operator-declared mapping-webhook source names.

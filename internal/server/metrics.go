@@ -60,7 +60,7 @@ func (s *Server) instrument() http.Handler {
 	begin(metrics.Filtered, engines...)
 	begin(metrics.Refused, senders...)
 	begin(metrics.Ingested, senders...)
-	begin(metrics.Ingested, model.SourceHelm, model.SourceTerraform, model.SourceManual) // through /ingest/generic
+	begin(metrics.Ingested, model.SourceHelm, model.SourceKubectl, model.SourceTerraform, model.SourceManual) // through /ingest/generic
 	for name := range s.mappers {
 		for _, c := range []*prometheus.CounterVec{metrics.Refused, metrics.Ingested, metrics.MappingErrors} {
 			begin(c, model.Source(name))
@@ -286,10 +286,10 @@ func (s *Server) deploymentMetrics(ctx context.Context, _ time.Time) ([]promethe
 		if e.Kind == model.KindRemoval || !e.Status.Broken() || s.previews.Match(e.Env) {
 			continue
 		}
-		if e.Cluster == "" && slices.ContainsFunc(outcomes[:i], func(o model.Event) bool {
-			return o.Env == e.Env && o.Service == e.Service && !o.Status.Broken()
+		if slices.ContainsFunc(outcomes[:i], func(o model.Event) bool {
+			return o.Env == e.Env && o.Service == e.Service && (o.Cluster == "" || e.Cluster == "") && !o.Status.Broken()
 		}) {
-			continue // it doesn't say where it failed, and it worked somewhere since
+			continue // one of them doesn't say where, so it can be the same place
 		}
 		if g, err := failed.GetMetricWithLabelValues(e.Env, e.Service); err == nil {
 			g.Set(1)

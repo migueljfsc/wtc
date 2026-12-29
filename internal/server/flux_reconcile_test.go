@@ -250,6 +250,83 @@ func TestChangedBack(t *testing.T) {
 	}
 }
 
+// What somebody deploys with kubectl or Helm runs until Flux puts back its own version.
+// wtc has to know of that every time, or it would say that the other one still runs.
+func TestPutBackAfterADeployByHand(t *testing.T) {
+	byHand := func(s *fluxStory, after time.Duration, cluster string) {
+		t.Helper()
+		ev := &model.Event{
+			ID: model.NewID(), TS: s.start.Add(after), IngestedAt: time.Now(), Source: model.SourceKubectl, Kind: model.KindDeploy,
+			Status: model.StatusSucceeded, Env: "dev", Cluster: cluster, Namespace: "elsewhere", Service: "api", Artifact: "acme/api:hotfix",
+			Title: "kubectl set image deploy/api", DedupKey: "local:" + after.String(),
+		}
+		if _, _, err := s.st.Ingest(t.Context(), ev); err != nil {
+			t.Fatal(err)
+		}
+	}
+	runs := func(s *fluxStory) string {
+		t.Helper()
+		latest, err := s.st.LatestSucceededDeploys(t.Context(), []string{"dev"}, time.Time{}, store.AggScope{})
+		if err != nil || len(latest) != 1 {
+			t.Fatal(latest, err)
+		}
+		return fmt.Sprintf("%s %s %s", latest[0].Source, latest[0].Ref[:min(1, len(latest[0].Ref))], latest[0].Artifact)
+	}
+	const minute = time.Minute
+
+	s := newFluxStory(t, 10*minute)
+	s.post(say{0, kust, "a", "Progressing", changedApi}, say{0, kust, "a", fine, finished})
+	for i := range 3 {
+		at := time.Duration(i+1) * 20 * minute
+		byHand(s, at, "")
+		if got := runs(s); got != "kubectl  acme/api:hotfix" {
+			t.Fatalf("after it was deployed by hand, %s runs", got)
+		}
+		s.post(say{at + minute, kust, "a", "Progressing", changedApi}, say{at + minute, kust, "a", fine, finished})
+		if got := runs(s); got != "flux a " {
+			t.Errorf("after Flux put it back for the %d. time, %s runs", i+1, got)
+		}
+	}
+	byHand(s, 90*minute, "another")
+	s.post(say{91 * minute, kust, "a", "Progressing", changedApi}, say{91 * minute, kust, "a", fine, finished})
+	if got := s.ledger(); len(got) != 8 {
+		t.Errorf("what happens on another cluster doesn't matter here: %q", got)
+	}
+
+	const release, state = "HelmRelease/shop/api", "Cluster state of release shop/api.v2 has "
+	s = newFluxStory(t, 10*minute)
+	s.post(
+		say{0, kust, "a", "Progressing", "HelmRelease/shop/api configured"},
+		say{0, release, "1.0.0", "UpgradeSucceeded", "Helm upgrade succeeded for release shop/api.v2 with chart backend@1.0.0"},
+	)
+	for i := range 3 {
+		at := time.Duration(i+1) * 20 * minute
+		byHand(s, at, "dev")
+		s.post(
+			say{at + minute, release, "", "DriftDetected", state + "drifted from the desired state:\nDeployment/shop/api changed (0 additions, 1 changes, 0 removals)"},
+			say{at + minute, release, "1.0.0", "DriftCorrected", state + "been corrected:\nDeployment/shop/api configured"},
+		)
+		if got := runs(s); got != "flux a api@1.0.0" {
+			t.Errorf("after Flux corrected it for the %d. time, %s runs", i+1, got)
+		}
+	}
+	if got := s.ledger("manual"); len(got) != 3 {
+		t.Errorf("what somebody changed: %q", got)
+	}
+	s.post(say{70 * minute, release, "1.1.0", "UpgradeFailed", "Helm upgrade failed for release shop/api.v3 with chart backend@1.1.0: timed out"})
+	byHand(s, 80*minute, "dev")
+	s.post(
+		say{81 * minute, release, "", "DriftDetected", state + "drifted from the desired state:\nDeployment/shop/api changed (0 additions, 1 changes, 0 removals)"},
+		say{81 * minute, release, "1.0.0", "DriftCorrected", state + "been corrected:\nDeployment/shop/api configured"},
+	)
+	if got := runs(s); got != "flux a api@1.0.0" {
+		t.Errorf("after an upgrade that failed, %s runs", got)
+	}
+	if got := s.ledger("deploy"); len(got) != 11 || got[len(got)-1] != "succeeded a HelmRelease shop/api: Deployment api changed outside of git, undone" {
+		t.Errorf("deploys: %q", got)
+	}
+}
+
 // One change, one entry: a Kustomization that only applies a HelmRelease leaves the rest
 // to it, if wtc hears of HelmReleases there.
 func TestKustomizationOfAHelmRelease(t *testing.T) {

@@ -133,6 +133,9 @@ type Report struct {
 	Gone    string   // the one that says that this very object was deleted
 	Changes []Change // what a Kustomization is applying
 	Action  string   // what helm-controller did, such as UpgradeFailed. It says so once
+	// Replaced is the latest deploy of the object if somebody deployed something else there
+	// since, without Flux. What Flux changes back then is no repetition.
+	Replaced *model.Event
 
 	kustomization, source bool
 	drift                 []Change // what somebody changed
@@ -157,6 +160,10 @@ func (r Report) Settle(ev, last *model.Event) bool {
 		return true
 	}
 	if len(r.drift) > 0 {
+		if r.Replaced != nil {
+			r.putBack(ev)
+			return true
+		}
 		// Something in the cluster may change it again and again. That is news once.
 		return last == nil || !strings.HasPrefix(last.DedupKey, r.Same) || !slices.Equal(ChangesOf(*last), r.drift)
 	}
@@ -179,7 +186,7 @@ func (r Report) Settle(ev, last *model.Event) bool {
 		}
 		// Somebody changed it by hand, or the Kustomization itself is another now. A
 		// tug-of-war with something else in the cluster is news once.
-		if said(*last).SameCommit && slices.Equal(ChangesOf(*last), r.Changes) {
+		if r.Replaced == nil && said(*last).SameCommit && slices.Equal(ChangesOf(*last), r.Changes) {
 			return false
 		}
 		ev.Title += ", at the same commit"
@@ -206,6 +213,9 @@ func (r Report) Settle(ev, last *model.Event) bool {
 	return true
 }
 
+// Restores reports whether the event can be about something that somebody else changed.
+func (r Report) Restores() bool { return len(r.Changes)+len(r.drift) > 0 }
+
 // Continues reports whether the latest entry about the object is the same reconcile,
 // still under way.
 func (r Report) Continues(last *model.Event) bool {
@@ -215,7 +225,22 @@ func (r Report) Continues(last *model.Event) bool {
 // Undoes reports whether the event says that what the latest entry is about was changed
 // back.
 func (r Report) Undoes(last *model.Event) bool {
-	return r.undone && last != nil && strings.HasPrefix(last.DedupKey, r.Same) && slices.Equal(ChangesOf(*last), r.drift) && !said(*last).Undone
+	return r.undone && r.Replaced == nil && last != nil && strings.HasPrefix(last.DedupKey, r.Same) && slices.Equal(ChangesOf(*last), r.drift) && !said(*last).Undone
+}
+
+// putBack makes a deploy of an event about drift that was undone: the version from before
+// runs again.
+func (r Report) putBack(ev *model.Event) {
+	if !r.undone {
+		return
+	}
+	ev.Kind, ev.Ref, ev.Artifact = model.KindDeploy, r.Replaced.Ref, r.Replaced.Artifact
+	chart, manifests := r.Replaced.ChartFromGit()
+	edit(ev, func(p map[string]any) {
+		if chart != "" {
+			p["chart_commit"], p["manifests_commit"] = chart, manifests
+		}
+	})
 }
 
 func (r Report) finish(ev, last *model.Event) {

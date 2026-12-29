@@ -11,7 +11,7 @@ CREATE TABLE events (
   id          TEXT PRIMARY KEY,            -- ULID
   ts          TEXT NOT NULL,               -- RFC3339 UTC, source event time
   ingested_at TEXT NOT NULL,               -- RFC3339 UTC
-  source      TEXT NOT NULL,               -- github | flux | argocd | helm | terraform | manual | generic | alertmanager
+  source      TEXT NOT NULL,               -- github | gitlab | flux | argocd | helm | kubectl | terraform | manual | generic | alertmanager
   kind        TEXT NOT NULL,               -- build | merge | push | deploy | config_change | infra_change | schema_change | rollback | removal | reconcile | alert | manual
   status      TEXT NOT NULL DEFAULT 'unknown', -- started | succeeded | failed | degraded | unknown
   env         TEXT NOT NULL DEFAULT '',    -- prod | staging | dev | pr-123 | '' (unmapped)
@@ -51,11 +51,11 @@ Upsert rule: `INSERT ... ON CONFLICT(dedup_key) DO UPDATE` — only when the inc
 | build | CI produced/attempted an artifact | GH `workflow_run` on app repos |
 | merge | change intent approved; a merged revert is one, too, recognized by its title | GH `pull_request` closed+merged |
 | push | direct commit (incl. flux image-automation bot) | GH `push` on manifests repo |
-| deploy | change applied to a runtime env | Flux reconcile that changed something; `wtc wrap -- helm ...` |
+| deploy | change applied to a runtime env | Flux reconcile that changed something; `wtc wrap -- helm ...` or `kubectl set image ...` |
 | config_change | non-image config edit reaching an env | manifests-repo changes not matching a tag bump |
 | infra_change | cloud/infra mutation | `wtc wrap -- terraform apply`; Crossplane-related manifests |
 | schema_change | migrations of a database | `wtc wrap -- flyway migrate` and the other tools in docs/setup/schema-changes.md |
-| rollback | a service went back to an earlier version where it runs, and that is what runs from then on, as after a deploy | `wtc wrap -- helm rollback ...`; a HelmRelease that Flux rolls back; `wtc record` |
+| rollback | a service went back to an earlier version where it runs, and that is what runs from then on, as after a deploy | `wtc wrap -- helm rollback ...` or `kubectl rollout undo ...`; a HelmRelease that Flux rolls back; `wtc record` |
 | removal | what a deploy brought was taken away; `ref`/`artifact` say what ran until then | Flux uninstall or deleted Kustomization; Argo CD app deleted with its resources; `wtc wrap -- helm uninstall ...`; `wtc gone`, whose one removal names everything that ran in an env or cluster |
 | reconcile | a GitOps engine applied a commit that changed nothing there, or only objects that report themselves, or that fails for the same reason as the commit before (`failed`); or a migration tool had nothing to do. Left out of every list and count unless asked for by kind; kept for 30 days | Flux reconcile without changes; `wtc wrap` of a migration tool |
 | alert | monitoring signal (correlation only) | Alertmanager webhook |
@@ -207,7 +207,7 @@ POST /ingest/flux       HMAC X-Signature (flux generic-hmac)
 POST /ingest/argocd     Static shared secret X-WTC-Token (sources.argocd.webhook_secret), constant-time compare — Argo's notification
                         templates cannot HMAC-sign the body. Body = the canonical shape shipped in docs/setup/argocd-notifications.yaml.
 POST /ingest/generic    Bearer token; body = Event JSON subset (kind, title, env?, service?, cluster?, namespace?, actor?, ts?, ref?, artifact?, artifacts?, files?, status?, duration_ms?, url?, source?, dedup_key?)
-                        source restricted to generic|manual|helm|terraform; dedup_key prefixes gh:/flux:/argocd:/am: rejected (reserved for dedicated ingest paths).
+                        source restricted to generic|manual|helm|kubectl|terraform; dedup_key prefixes gh:/flux:/argocd:/am: rejected (reserved for dedicated ingest paths).
                         Omitting dedup_key ⇒ server generates a random key: the delivery is NOT idempotent — clients needing retry-safety must send a stable key.
 POST /ingest/alertmanager   Bearer token. Alerts with the label origin=wtc are accepted and not stored: they come from the rules about wtc's own metrics
 GET  /healthz
@@ -273,7 +273,7 @@ wtc overdue [--service S] [--owner O] [--exit-code] [--json]
 wtc handoff [--since 7d] [--json]
 wtc record --kind K --env E --service S --title "..." [--ref R] [--artifact A] [--status S] [--ts T]
 wtc gone [--env E] [--cluster C] [--service S] [--title T] [--actor A] [--yes] [--json]   # at least one of the first three; without --yes it only lists
-wtc wrap [--env E] [--service S] -- <command...>
+wtc wrap [--env E] [--cluster C] [--service S] -- <command...>
 wtc doctor [--json]
 wtc config [--json]             # the server's effective configuration, secrets masked
 wtc config check <file> [--json]   # what the rules in a config or Helm values file would change about the stored events
@@ -291,6 +291,8 @@ Client resolution: `--server`/`WTC_SERVER` + `WTC_API_TOKEN`; default `http://lo
    - After an `install`, `upgrade` or `rollback`, wtc asks Helm which release runs now (`helm history`, `helm get manifest`, with the connection flags of the command, 10 s at most): its images become the artifacts, and the payload gets revision, chart and, if it failed, Helm's reason. **Never** store the manifest; only the names of images leave the function that reads it. If Helm doesn't answer, what the arguments say stands.
    - A dry run of any of them is `manual`.
    - `helm uninstall <release>` → kind=removal, service=release, namespace from `-n`. Two releases at once name no service.
+   - `kubectl set image <workload> …` → kind=deploy, `kubectl rollout undo <workload>` → kind=rollback; service=workload, namespace from `-n`. Every kubectl command has source=kubectl. All others are `manual`, and so are dry runs and changes to a Pod or ReplicaSet.
+   - After either of the two, the output says which objects changed: none makes it a `reconcile`; of several, each gets a row of its own (dedup key `local:<ulid>/<name>`), unless `--service` makes them one. wtc asks for their images with `kubectl get -o json` and the connection flags of the command, on the same terms as with Helm. The image named like the workload or the service is the artifact, or else that of the first container. If kubectl failed, its first error is the `message`.
    - `terraform apply|destroy` → kind=infra_change; the resources added, changed and destroyed are counted into the title, from the last line of the output or, when it failed, from those that were done by then; **never** store plan/resource bodies. An apply that changed no resource or was cancelled ends as a `reconcile`.
    - Migration tools (`flyway migrate`, `goose up`, …), also behind `npx`, `docker run` and the like → kind=schema_change. The title is the command without its arguments, plus the migrations that the tool's output names; they are in `changes` of the payload, too, at most 100. If the output says there was nothing to do, the row ends as a `reconcile`. A failed run names the migration that failed, never those before it, which may have been undone. Output that wtc doesn't know leaves a schema_change without names.
    - `--kind` and `--title` override all of it.

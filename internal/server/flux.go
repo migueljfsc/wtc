@@ -10,6 +10,7 @@ import (
 	"github.com/migueljfsc/wtc/internal/ingest/flux"
 	"github.com/migueljfsc/wtc/internal/model"
 	"github.com/migueljfsc/wtc/internal/normalize"
+	"github.com/migueljfsc/wtc/internal/store"
 )
 
 // handleIngestFlux verifies the notification-controller generic-hmac
@@ -122,6 +123,11 @@ func (s *Server) settle(ctx context.Context, ev *model.Event, facts normalize.Fa
 			return entry.ID, s.store.Amend(ctx, entry)
 		}
 	}
+	if report.Restores() {
+		if report.Replaced, err = s.replaced(ctx, report.Object, ev.TS); err != nil {
+			return "", err
+		}
+	}
 	if report.Undoes(last) {
 		last.Title, last.Payload = ev.Title, ev.Payload
 		return last.ID, s.store.Amend(ctx, last)
@@ -137,6 +143,28 @@ func (s *Server) settle(ctx context.Context, ev *model.Event, facts normalize.Fa
 		return "", s.store.Amend(ctx, last)
 	}
 	return "", nil
+}
+
+// replaced finds what an object deployed last, if somebody deployed something else in its
+// place since then. The keys of its entries begin with prefix.
+func (s *Server) replaced(ctx context.Context, prefix string, at time.Time) (*model.Event, error) {
+	entries, err := s.store.RecentByKey(ctx, prefix, at, recentEntries)
+	if err != nil {
+		return nil, err
+	}
+	i := slices.IndexFunc(entries, func(e model.Event) bool { return e.Kind.Deploys() && e.Status == model.StatusSucceeded })
+	if i < 0 || entries[i].Env == "" || entries[i].Service == "" {
+		return nil, nil
+	}
+	own := entries[i]
+	since, _, err := s.store.ListEvents(ctx, store.Filter{
+		Kinds: []string{string(model.KindDeploy), string(model.KindRollback)}, Statuses: []string{string(model.StatusSucceeded)},
+		Envs: []string{own.Env}, Services: []string{own.Service}, Since: own.TS, Until: at, Limit: recentEntries,
+	})
+	if !slices.ContainsFunc(since, func(e model.Event) bool { return e.Source != own.Source && store.Follows(e, own) }) {
+		return nil, err
+	}
+	return &own, err
 }
 
 // recentEntries are more than there can be about a release between two attempts.

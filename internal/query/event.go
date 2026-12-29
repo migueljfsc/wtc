@@ -107,9 +107,7 @@ func previousSuccess(ctx context.Context, st *store.Store, e model.Event) (*mode
 		Envs:     []string{e.Env}, Services: []string{e.Service},
 		Until: e.TS, Limit: 2, // one of them may be e
 	}
-	if e.Cluster != "" {
-		f.Clusters = []string{e.Cluster}
-	}
+	f.Clusters = maybeOn(e.Cluster)
 	found, _, err := st.ListEvents(ctx, f)
 	if err != nil {
 		return nil, fmt.Errorf("earlier deploys: %w", err)

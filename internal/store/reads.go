@@ -98,14 +98,14 @@ func (s *Store) EventsPayloadContaining(ctx context.Context, needle string, kind
 		 ORDER BY ts ASC`, args...)
 }
 
-// EventsArtifactContaining is EventsPayloadContaining over the artifact column and, for Helm
-// releases, the list of their images.
+// EventsArtifactContaining is EventsPayloadContaining over the artifact column and, for what
+// was done with Helm or kubectl, the list of images.
 func (s *Store) EventsArtifactContaining(ctx context.Context, needle string, kinds []model.Kind) ([]model.Event, error) {
 	ph, args := kindPlaceholders(kinds)
 	args = append(args, "%"+escapeLike(needle)+"%", "%"+escapeLike(needle)+"%")
 	return s.queryEvents(ctx,
 		`SELECT `+eventColumns+` FROM events
-		 WHERE kind IN (`+ph+`) AND (artifact LIKE ? ESCAPE '\' OR source = 'helm' AND payload LIKE ? ESCAPE '\')
+		 WHERE kind IN (`+ph+`) AND (artifact LIKE ? ESCAPE '\' OR source IN ('helm', 'kubectl') AND payload LIKE ? ESCAPE '\')
 		 ORDER BY ts ASC`, args...)
 }
 
@@ -386,7 +386,8 @@ func Removed(r, d model.Event) bool { return Follows(r, d) }
 
 // Follows reports whether r happened after d, and to the same thing: the same service or
 // object in the same place. A cluster, namespace or object that one of them doesn't name
-// can't tell them apart.
+// can't tell them apart, and neither can the namespaces of a GitOps engine's object and of
+// what it deploys.
 func Follows(r, d model.Event) bool {
 	if cmp.Or(d.TS.Compare(r.TS), cmp.Compare(d.ID, r.ID)) > 0 || !slices.ContainsFunc(r.Everywhere(), func(p model.Place) bool {
 		return p.Env == d.Env && p.Service == d.Service && (p.Cluster == "" || d.Cluster == "" || p.Cluster == d.Cluster)
@@ -394,8 +395,10 @@ func Follows(r, d model.Event) bool {
 		return false
 	}
 	of, by := objectOf(r), objectOf(d)
-	return (r.Namespace == "" || d.Namespace == "" || r.Namespace == d.Namespace) &&
-		(of == object{} || by == object{} || of == by)
+	if of != by {
+		return of == object{} || by == object{}
+	}
+	return r.Namespace == "" || d.Namespace == "" || r.Namespace == d.Namespace
 }
 
 // EventsInWindow returns every event in [since, until], oldest-first and
@@ -451,7 +454,7 @@ func (s *Store) NextSuccess(ctx context.Context, e model.Event) (*model.Event, e
 	where, args := deploying+` AND status = 'succeeded' AND env = ? AND service = ? AND ts > ?`,
 		[]any{e.Env, e.Service, model.FormatTS(e.TS)}
 	if e.Cluster != "" {
-		where += ` AND cluster = ?`
+		where += ` AND cluster IN (?, '')` // some don't name theirs
 		args = append(args, e.Cluster)
 	}
 	events, err := s.queryEvents(ctx, `SELECT `+eventColumns+` FROM events WHERE `+where+` ORDER BY ts, id LIMIT 1`, args...)

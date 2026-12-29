@@ -123,8 +123,12 @@ objects that Flux says it changed:
 | the first success wtc ever hears of an object | a `deploy` with the title `already running`. It tells what runs where, but counts as no deploy: DORA, `wtc handoff`, `wtc blast`, metrics and notifications leave it out |
 | success after a failure | a `deploy` with the title `recovered`, unless it says what it changed |
 | a failure without any change, such as `BuildFailed` | a failed `deploy`. Later commits that fail for the same reason are a failed `reconcile` each |
-| changed objects at the commit that is there already | a `deploy`, `at the same commit`: somebody had changed them by hand, or the Kustomization itself is another now. If it goes on, it is recorded once |
-| `DriftDetected`, `DriftCorrected` of a HelmRelease | one `manual` change, `undone` if Flux changed it back |
+| changed objects at the commit that is there already | a `deploy`, `at the same commit`: somebody had changed them by hand, or the Kustomization itself is another now. If it goes on, it is recorded once, unless somebody [deployed there](wrap.md) in between |
+| `DriftDetected`, `DriftCorrected` of a HelmRelease | one `manual` change, `undone` if Flux changed it back. After a deploy with `wtc wrap`, the correction is a `deploy`, since the version of the release runs again |
+
+Flux doesn't send the same message about an object twice within 5 minutes
+(`--rate-limit-interval` of the notification-controller). When somebody changes a workload
+twice in that time and Flux undoes both, wtc hears only of the first.
 
 `wtc where <sha>` says in which environments a commit changed nothing, and where something
 still fails that it may have been meant to repair. A `reconcile` is

@@ -18,6 +18,7 @@ var allowedSources = map[model.Source]bool{
 	model.SourceGeneric:   true,
 	model.SourceManual:    true,
 	model.SourceHelm:      true,
+	model.SourceKubectl:   true,
 	model.SourceTerraform: true,
 }
 
@@ -81,7 +82,7 @@ func (r *Request) ToEvent(now time.Time) (*model.Event, error) {
 		ev.Source = model.SourceGeneric
 	}
 	if !allowedSources[ev.Source] {
-		return nil, fmt.Errorf("source %q is reserved for its own ingest path (allowed: generic, manual, helm, terraform)", ev.Source)
+		return nil, fmt.Errorf("source %q is reserved for its own ingest path (allowed: generic, manual, helm, kubectl, terraform)", ev.Source)
 	}
 	if ev.Status == "" {
 		ev.Status = model.StatusUnknown

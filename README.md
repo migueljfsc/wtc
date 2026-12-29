@@ -133,7 +133,7 @@ work. It can only look, never change anything ([set it up](docs/setup/mcp.md)).
 | **Flux** | notification-controller | [flux.md](docs/setup/flux.md) |
 | **Argo CD** | notifications-controller | [argocd.md](docs/setup/argocd.md) |
 | **Alertmanager** | webhook receiver | [alertmanager.md](docs/setup/alertmanager.md) |
-| **Helm, Terraform, scripts** | `wtc wrap -- helm upgrade …` | [wrap.md](docs/setup/wrap.md) |
+| **Helm, kubectl, Terraform, scripts** | `wtc wrap -- helm upgrade …` | [wrap.md](docs/setup/wrap.md) |
 | **Database migrations** | `wtc wrap -- flyway migrate` | [schema-changes.md](docs/setup/schema-changes.md) |
 | **Anything that sends JSON** | a mapping in the config, no code | [mapping-webhook.md](docs/setup/mapping-webhook.md) |
 | **A person** | `wtc record --kind manual …` | |

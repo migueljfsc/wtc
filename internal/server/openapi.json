@@ -582,7 +582,7 @@
           "id": { "type": "string", "description": "ULID." },
           "ts": { "type": "string", "format": "date-time", "description": "Source event time (UTC)." },
           "ingested_at": { "type": "string", "format": "date-time", "description": "When wtc stored it (UTC)." },
-          "source": { "type": "string", "enum": ["github", "flux", "argocd", "helm", "terraform", "manual", "generic", "alertmanager"] },
+          "source": { "type": "string", "description": "github, gitlab, flux, argocd, helm, kubectl, terraform, manual, generic, alertmanager, or the name of a mapping webhook" },
           "kind": { "type": "string", "enum": ["build", "merge", "push", "deploy", "config_change", "infra_change", "schema_change", "rollback", "removal", "reconcile", "alert", "manual"], "description": "removal: what a deploy brought was taken away again; ref and artifact say what ran until then. reconcile: a GitOps engine applied a commit that changed nothing there, or only objects that report themselves; or a migration tool had nothing to do. schema_change: migrations of a database. rollback: a service went back to an earlier version, which runs from then on; a merged revert is a merge." },
           "status": { "type": "string", "enum": ["started", "succeeded", "failed", "degraded", "unknown"] },
           "env": { "type": "string", "description": "Empty string means unmapped (surfaced by doctor)." },

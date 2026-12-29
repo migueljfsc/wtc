@@ -65,6 +65,22 @@ type spot struct {
 	object string
 }
 
+// maybeOn limits a filter to what can have happened on a cluster. An event can lack the
+// name of its own: what is done with Helm or kubectl often does, where Flux gives one.
+func maybeOn(cluster string) []string {
+	if cluster == "" {
+		return nil
+	}
+	return []string{cluster, ""}
+}
+
+// covers reports whether what happened to a spot can have happened to o, which has a
+// cluster or an object where s has none.
+func (s spot) covers(o spot) bool {
+	return s != o && s.env == o.env && s.service == o.service &&
+		(s.cluster == "" || s.cluster == o.cluster) && (s.object == "" || s.object == o.object)
+}
+
 func spotOf(e model.Event) spot {
 	s := spot{target: target{e.Env, e.Cluster, e.Service}}
 	if e.Source == model.SourceFlux || e.Source == model.SourceArgoCD {
@@ -79,6 +95,19 @@ func spotOf(e model.Event) spot {
 type stay struct {
 	times    []time.Time // oldest first
 	rollback bool        // the first was one: it had been there before
+}
+
+// and is a stay at two spots that are the same.
+func (s stay) and(o stay) stay {
+	switch {
+	case len(o.times) == 0:
+		return s
+	case len(s.times) == 0 || o.times[0].Before(s.times[0]):
+		s.rollback = o.rollback
+	}
+	s.times = slices.Concat(s.times, o.times)
+	slices.SortFunc(s.times, time.Time.Compare)
+	return s
 }
 
 // workflow is one of the builds a commit gets. Its runs replace each other; a
@@ -346,6 +375,7 @@ func Changesets(ctx context.Context, st *store.Store, tags *normalize.TagResolve
 	}
 	out := make([]Changeset, 0, len(groups))
 	gotTo := map[string][]string{} // the envs, whether it is still there or not
+	locate(groups)
 	undone := undoneIn(groups)
 	for key, g := range groups {
 		stages := g.stages()
@@ -399,6 +429,40 @@ func Changesets(ctx context.Context, st *store.Store, tags *normalize.TagResolve
 	sort.Slice(out, func(i, j int) bool { return out[i].LastTS.After(out[j].LastTS) })
 
 	return &ChangesetsReport{Since: since.UTC(), Until: until.UTC(), Changesets: out}, nil
+}
+
+// locate moves what happened to a spot that lacks a cluster or an object to the ones that
+// it can have been.
+func locate(groups map[string]*csAccum) {
+	near := map[target][]spot{} // by env and service
+	for _, g := range groups {
+		for at := range g.stays {
+			if k := (target{env: at.env, service: at.service}); !slices.Contains(near[k], at) {
+				near[k] = append(near[k], at)
+			}
+		}
+	}
+	for _, spots := range near {
+		for _, vague := range spots {
+			for _, at := range spots {
+				if !vague.covers(at) {
+					continue
+				}
+				for _, g := range groups {
+					if s, ok := g.stays[vague]; ok {
+						g.stays[at] = g.stays[at].and(s)
+					}
+				}
+			}
+		}
+		for _, vague := range spots {
+			if slices.ContainsFunc(spots, vague.covers) {
+				for _, g := range groups {
+					delete(g.stays, vague)
+				}
+			}
+		}
+	}
 }
 
 // undoneIn finds the envs that each change is gone from because an earlier one runs there

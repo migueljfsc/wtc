@@ -281,6 +281,18 @@ func TestDrift(t *testing.T) {
 }
 
 // A new commit in a repo runs nowhere yet. That it can't be read is worth knowing.
+// The version that Flux puts back is what the release brought, with both of its commits.
+func TestDriftAfterADeployByHand(t *testing.T) {
+	undone, _, report := Normalize(loadEvent(t, "helmrelease_drift_corrected.json"), time.Now())
+	report.Replaced = &model.Event{Ref: "abc1234", Artifact: "booking@6.14.0", Payload: `{"chart_commit":"abc1234","manifests_commit":"def5678"}`}
+	if !report.Settle(undone, nil) || undone.Kind != model.KindDeploy || undone.Ref != "abc1234" || undone.Artifact != "booking@6.14.0" {
+		t.Errorf("%+v", undone)
+	}
+	if chart, manifests := undone.ChartFromGit(); chart != "abc1234" || manifests != "def5678" {
+		t.Errorf("made of %q and %q: %s", chart, manifests, undone.Payload)
+	}
+}
+
 func TestSources(t *testing.T) {
 	var last *model.Event
 	for _, step := range []struct {

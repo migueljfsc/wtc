@@ -34,6 +34,7 @@ func newFluxTestServer(t *testing.T, suppression time.Duration) (*httptest.Serve
 	engine, err := normalize.NewEngine([]normalize.Rule{
 		{Match: normalize.RuleMatch{Source: "flux", Cluster: "dev"}, Set: normalize.RuleSet{Env: "dev"}},
 		{Match: normalize.RuleMatch{Source: "flux", ObjectKind: "Kustomization"}, Set: normalize.RuleSet{Service: "{{ .ObjectName }}"}},
+		{Match: normalize.RuleMatch{Source: "flux", ObjectKind: "HelmRelease"}, Set: normalize.RuleSet{Service: "{{ .ObjectName }}"}},
 	})
 	if err != nil {
 		t.Fatal(err)

@@ -66,6 +66,14 @@ Notable changes to wtc. Format loosely follows [Keep a Changelog](https://keepac
   environments with different tags of `./chart` were "in sync". A failed upgrade says why.
   See `docs/setup/wrap.md`.
 - `helm upgrade --dry-run` is no longer recorded as a deploy.
+- **wtc puts what somebody did by hand and what Flux did together.** Flux names its cluster
+  and its own object, and `wtc wrap` doesn't, so wtc took a rollback with Helm and the
+  deploy by Flux before it for two different things. `wtc where`, `changes`, `show`,
+  `handoff`, `blast` and the metrics now know that one follows the other, and the portal's
+  timeline no longer says that the clusters differ.
+- **After Flux undoes a deploy by hand, wtc says that Flux's version runs again.** It only
+  did the first time, and never for a HelmRelease with drift detection. See
+  `docs/setup/flux.md`.
 - **A merged revert is a merge**, not a rollback: nothing has changed yet where the service
   runs. It still counts for the change failure rate.
 - `wtc diff` compares all images of a deploy that lists several, not only the first.
@@ -106,6 +114,13 @@ Notable changes to wtc. Format loosely follows [Keep a Changelog](https://keepac
 
 ### Added
 
+- **`wtc wrap` understands `kubectl set image` and `kubectl rollout undo`.** The quick fixes
+  of an incident are now a deploy and a rollback of the workload, so `wtc diff`, `where` and
+  the board know what runs. wtc asks kubectl for the images afterwards and keeps only their
+  names. A command that changed nothing stays out of the log, and a failed one says why.
+  `wtc log --source kubectl` lists everything that was done with kubectl through `wtc wrap`.
+  See `docs/setup/wrap.md`.
+- `wtc wrap --cluster` says on which cluster of an environment a command ran.
 - **`wtc gone` says that an environment, a cluster or a service is gone.** Nobody reports a
   cluster that was switched off, so what ran there counted as running for good.
   `wtc gone --cluster eks-1` lists what that means, and `--yes` records it as one entry.

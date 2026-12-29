@@ -87,9 +87,7 @@ func lastQuiet(ctx context.Context, st *store.Store, suspect model.Event, from t
 		Until:    suspect.TS,
 		Limit:    quietDeploys,
 	}
-	if suspect.Cluster != "" {
-		f.Clusters = []string{suspect.Cluster}
-	}
+	f.Clusters = maybeOn(suspect.Cluster)
 	deploys, _, err := st.ListEvents(ctx, f)
 	if err != nil {
 		return nil, fmt.Errorf("earlier deploys: %w", err)

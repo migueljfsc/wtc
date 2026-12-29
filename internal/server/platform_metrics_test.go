@@ -134,6 +134,8 @@ func TestDeploymentMetrics(t *testing.T) {
 	l.put(model.KindRemoval, "prod", "gone", 1*time.Hour)
 	l.put(model.KindDeploy, "prod", "slip", 5*time.Hour, image("1"), failed)
 	l.put(model.KindDeploy, "prod", "slip", 4*time.Hour, image("1"), cluster("eu"))
+	l.put(model.KindDeploy, "prod", "fixed", 5*time.Hour, image("1"), cluster("eu"), failed)
+	l.put(model.KindDeploy, "prod", "fixed", 4*time.Hour, image("2"))
 	l.put(model.KindDeploy, "pr-12", "api", 1*time.Hour, image("x"))
 	l.put(model.KindDeploy, "pr-12", "web", 1*time.Hour, image("x"), failed)
 
@@ -168,6 +170,9 @@ func TestDeploymentMetrics(t *testing.T) {
 		`wtc_deployment_info{env="prod",service="slip",version="1"} 1`,
 		`wtc_deployment_timestamp_seconds{env="prod",service="slip"} `+l.unix(4*time.Hour),
 		`wtc_deployment_failed{env="prod",service="slip"} 0`,
+		`wtc_deployment_info{env="prod",service="fixed",version="2"} 1`,
+		`wtc_deployment_timestamp_seconds{env="prod",service="fixed"} `+l.unix(4*time.Hour),
+		`wtc_deployment_failed{env="prod",service="fixed"} 0`,
 		`wtc_deployment_timestamp_seconds{env="prod",service="stays"} `+l.unix(3*time.Hour),
 		`wtc_deployment_failed{env="prod",service="stays"} 0`,
 	)
@@ -393,7 +398,7 @@ func TestCountersBeginAtZero(t *testing.T) {
 	s := newMetricsLab(t).server(Options{Mappers: map[string]*mapping.Mapper{"jenkins": nil}})
 	var want []string
 	for name, sources := range map[string]string{
-		"wtc_ingested_total":       "github gitlab flux argocd helm terraform manual generic alertmanager jenkins",
+		"wtc_ingested_total":       "github gitlab flux argocd helm kubectl terraform manual generic alertmanager jenkins",
 		"wtc_refused_total":        "github gitlab flux argocd generic alertmanager jenkins",
 		"wtc_suppressed_total":     "flux argocd",
 		"wtc_filtered_total":       "flux argocd",

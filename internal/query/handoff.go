@@ -145,9 +145,7 @@ func deployedSince(ctx context.Context, st *store.Store, deploy model.Event, las
 	if deploy.Kind == model.KindSchemaChange {
 		f.Kinds = []string{string(deploy.Kind), string(model.KindRemoval)}
 	}
-	if deploy.Cluster != "" {
-		f.Clusters = []string{deploy.Cluster}
-	}
+	f.Clusters = maybeOn(deploy.Cluster)
 	later, _, err := st.ListEvents(ctx, f)
 	return len(later) > 0, err
 }

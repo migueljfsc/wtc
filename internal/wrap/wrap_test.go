@@ -102,7 +102,7 @@ func TestSniff(t *testing.T) {
 		},
 		{
 			name: "arbitrary command",
-			args: strings.Fields("kubectl rollout restart deploy/app"),
+			args: strings.Fields("./restart.sh deploy/app"),
 			want: Sniffed{Source: "generic", Kind: "manual"},
 		},
 		{

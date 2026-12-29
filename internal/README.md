@@ -16,7 +16,7 @@ package has a doc comment; this is the map.
 | `server` | HTTP surface: bearer auth (constant-time, fail-closed), GitHub `X-Hub-Signature-256` + Flux `X-Signature` HMAC verification, capture mode (fixture harvesting), all `/api/*` handlers |
 | `query` | The composed queries: `where` (BUILD → INTENT → APPLIED per env with lag), `diff` (latest deploy per service/env, revision-only caveats), `handoff` (markdown digest) |
 | `client` | Thin HTTP client used by every CLI subcommand except serve — **the CLI never opens the DB file** |
-| `wrap` | `wtc wrap`: started→terminal lifecycle around any command, helm/terraform arg sniffers, terraform `-json` change-summary counting, never blocks on a dead server |
+| `wrap` | `wtc wrap`: started→terminal lifecycle around any command, helm/kubectl/terraform arg sniffers, terraform `-json` change-summary counting, never blocks on a dead server |
 
 Invariants worth knowing while reviewing:
 

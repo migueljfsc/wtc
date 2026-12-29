@@ -283,9 +283,7 @@ func wentBack(ctx context.Context, st *store.Store, env string, deploys []model.
 			Envs: []string{env}, Services: []string{at.service}, Kinds: deployKinds,
 			Statuses: []string{string(model.StatusSucceeded)}, Limit: skippedMax,
 		}
-		if at.cluster != "" {
-			f.Clusters = []string{at.cluster}
-		}
+		f.Clusters = maybeOn(at.cluster)
 		worked, _, err := st.ListEvents(ctx, f)
 		if err != nil {
 			return nil, err

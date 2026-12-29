@@ -62,4 +62,8 @@ func TestWhereLooksAtAllImages(t *testing.T) {
 			t.Errorf("%s: %+v, %v", sha, r, err)
 		}
 	}
+	h.deploy("shop", "dev", "", 1, helmed("ghcr.io/acme/web:sha-ccc3333", "ghcr.io/acme/web:sha-ccc3333", "ghcr.io/acme/jobs:sha-ddd4444"), byHand)
+	if r, err := Where(t.Context(), h.st, resolver(t), "ddd4444", nil); err != nil || len(r.Envs) != 1 {
+		t.Errorf("with kubectl: %+v, %v", r, err)
+	}
 }

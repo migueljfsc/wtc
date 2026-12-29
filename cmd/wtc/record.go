@@ -67,7 +67,7 @@ func newRecordCmd(flags *clientFlags) *cobra.Command {
 	f.StringVar(&req.TS, "ts", "", "event time, RFC3339 (default now)")
 	f.StringVar(&req.URL, "url", "", "deep link into the source system")
 	f.StringVar(&req.DedupKey, "dedup-key", "", "stable idempotency key; pass the same value on retries to update instead of duplicate (default: fresh local:<ulid> per invocation)")
-	f.StringVar(&req.Source, "source", "", "event source: manual|generic|helm|terraform (default manual)")
+	f.StringVar(&req.Source, "source", "", "event source: manual|generic|helm|kubectl|terraform (default manual)")
 	f.Int64Var(&durationMS, "duration-ms", 0, "how long the change took, in milliseconds")
 	f.StringSliceVar(&req.Artifacts, "artifacts", nil, "produced artifacts, e.g. registry/app:tag (repeatable)")
 	_ = cmd.MarkFlagRequired("kind")

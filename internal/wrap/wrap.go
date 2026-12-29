@@ -26,6 +26,9 @@ const (
 	// reportTimeout bounds each call to the server, so one that hangs can't
 	// hold up the operation.
 	reportTimeout = 5 * time.Second
+	// askTimeout bounds what a tool is asked after its command, so that a cluster that is
+	// gone can't, either.
+	askTimeout    = 10 * time.Second
 	maxTitleRunes = 120
 )
 
@@ -36,6 +39,7 @@ var outputDelay = 10 * time.Second
 // Options carry operator overrides; sniffed values fill the gaps.
 type Options struct {
 	Env     string
+	Cluster string
 	Service string
 	Title   string
 	Kind    string
@@ -43,7 +47,7 @@ type Options struct {
 
 // Sniffed is what the arg sniffers infer from the wrapped command line.
 type Sniffed struct {
-	Source    string // helm | terraform | generic
+	Source    string // helm | kubectl | terraform | generic
 	Kind      string // deploy | rollback | removal | infra_change | schema_change | manual
 	Title     string // instead of the command line
 	Service   string
@@ -75,9 +79,14 @@ func Sniff(args []string) Sniffed {
 		s.Source = "terraform"
 		s.Kind = "infra_change"
 		s.Terraform = true
+	case "kubectl":
+		if s = sniffKubectl(args); s.Kind != string(model.KindManual) {
+			return s
+		}
+		fallthrough // it can run something else in the cluster
 	default:
 		if tool, command := findMigrator(args); tool != nil {
-			s.Kind = string(model.KindSchemaChange)
+			s.Source, s.Kind = string(model.SourceGeneric), string(model.KindSchemaChange)
 			s.Title = command
 			s.tool = tool
 		}
@@ -169,6 +178,7 @@ func Run(ctx context.Context, c *client.Client, opts Options, args []string, std
 		Kind:      cmp.Or(opts.Kind, sniffed.Kind),
 		Status:    string(model.StatusStarted),
 		Env:       opts.Env,
+		Cluster:   opts.Cluster,
 		Service:   cmp.Or(opts.Service, sniffed.Service),
 		Namespace: sniffed.Namespace,
 		Artifact:  sniffed.Artifact,
@@ -189,6 +199,7 @@ func Run(ctx context.Context, c *client.Client, opts Options, args []string, std
 	// counts are kept, and of migrations the names.
 	var tf *tfLog
 	var log *migrationLog
+	var kube *kubectlLog
 	var readers []*lineWriter
 	reading := func(to io.Writer, line func(string)) io.Writer {
 		r := &lineWriter{line: line}
@@ -203,6 +214,10 @@ func Run(ctx context.Context, c *client.Client, opts Options, args []string, std
 		log = &migrationLog{tool: sniffed.tool, args: args}
 		cmd.Stdout = reading(stdout, func(line string) { log.read(line, true) })
 		cmd.Stderr = reading(stderr, func(line string) { log.read(line, false) })
+	case sniffed.Source == string(model.SourceKubectl) && model.Kind(sniffed.Kind).Deploys():
+		kube = &kubectlLog{}
+		cmd.Stdout = reading(stdout, func(line string) { kube.read(line, true) })
+		cmd.Stderr = reading(stderr, func(line string) { kube.read(line, false) })
 	}
 
 	start := time.Now()
@@ -245,12 +260,31 @@ func Run(ctx context.Context, c *client.Client, opts Options, args []string, std
 		}
 	}
 	addRelease(ctx, &req, args, sniffed, start)
+	reports := []generic.Request{}
+	if kube != nil {
+		reports = kube.addWorkloads(ctx, &req, args, opts.Service)
+	}
 
 	// Tried even when the first report failed: the server may be back by now.
-	if err := report(ctx, c, req); err != nil {
-		_, _ = fmt.Fprintf(stderr, "wtc wrap: failed to report completion: %v\n", err)
+	for _, r := range append(reports, req) {
+		if err := report(ctx, c, r); err != nil {
+			_, _ = fmt.Fprintf(stderr, "wtc wrap: failed to report completion: %v\n", err)
+			break
+		}
 	}
 	return exitCode
+}
+
+// ask runs a query with the tool of a command that has just run. It returns nil when there
+// is no answer: whoever runs it may not be allowed to look, or have no access any more.
+func ask(ctx context.Context, tool string, query ...string) []byte {
+	cmd := exec.CommandContext(ctx, tool, query...) //nolint:gosec // the tool that was just run
+	cmd.WaitDelay = time.Second
+	out, err := cmd.Output()
+	if err != nil {
+		return nil
+	}
+	return out
 }
 
 func report(ctx context.Context, c *client.Client, req generic.Request) error {

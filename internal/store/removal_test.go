@@ -56,6 +56,12 @@ func TestLatestWithoutRemoved(t *testing.T) {
 	add(deploy, 1, "spaces", "v1", of("", "one", ""))
 	add(deploy, 2, "spaces", "v2", of("", "two", ""))
 	add(removal, 3, "spaces", "", of("", "two", ""))
+	// Flux's objects can be in another namespace than what they deploy.
+	add(deploy, 1, "hotfix", "v1", on("eu"), of("HelmRelease", "flux-system", "hotfix"))
+	add(deploy, 2, "hotfix", "v2", of("", "shop", ""))
+	add(removal, 3, "hotfix", "", on("eu"), of("HelmRelease", "flux-system", "hotfix"))
+	add(deploy, 1, "helm", "v1", on("eu"), of("HelmRelease", "flux-system", "helm"))
+	add(removal, 2, "helm", "", of("", "shop", ""))
 	// What the deploy doesn't say can't tell them apart.
 	add(deploy, 1, "vague", "v1")
 	add(removal, 2, "vague", "v1", on("eu"), of("HelmRelease", "apps", "vague"))
@@ -93,7 +99,7 @@ func TestLatestWithoutRemoved(t *testing.T) {
 	}, "prod/api v1", "prod/back v2", "prod/failed v1", "prod/spaces v1", "prod/stays v1", "prod/web v1")
 	check("before the removals", func() ([]model.Event, error) {
 		return s.LatestSucceededPerCluster(t.Context(), both, base.Add(90*time.Minute), AggScope{})
-	}, "dev/stays v1", "prod/api v1", "prod/back v1", "prod/damaged v1", "prod/failed v1", "prod/gone v1", "prod/hand v1", "prod/spaces v1", "prod/stays v1", "prod/vague v1", "prod/web v1")
+	}, "dev/stays v1", "prod/api v1", "prod/back v1", "prod/damaged v1", "prod/failed v1", "prod/gone v1", "prod/hand v1", "prod/helm v1", "prod/hotfix v1", "prod/spaces v1", "prod/stays v1", "prod/vague v1", "prod/web v1")
 	check("of one service", func() ([]model.Event, error) {
 		return s.LatestSucceededDeploys(t.Context(), both, time.Time{}, AggScope{Services: []string{"api"}})
 	}, "prod/api v1")

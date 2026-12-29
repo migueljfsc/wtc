@@ -13,7 +13,11 @@ wtc wrap --env pr-123 -- helm upgrade pr-123 ./chart -n pr-123 --set image.tag=s
 # going back to the version before
 wtc wrap --env prod -- helm rollback api -n shop
 
-# and the end of a release
+# a quick fix during an incident, and undoing it
+wtc wrap --env prod -- kubectl set image deployment/api api=ghcr.io/acme/api:1.4.2 -n shop
+wtc wrap --env prod -- kubectl rollout undo deployment/api -n shop
+
+# the end of a release
 wtc wrap --env pr-123 -- helm uninstall pr-123 -n pr-123
 
 # terraform in CI (kind=infra_change; changes counted, plans never stored)
@@ -36,6 +40,9 @@ as secrets/vars on the job.
 | `helm upgrade\|install <release> <chart>` | deploy | release | `-n`/`--namespace` | the image, else the chart | all images, chart version and revision, see below |
 | `helm rollback <release> [revision]` | rollback | release | `-n`/`--namespace` | the image | the same |
 | `helm uninstall <release>` | removal | release | `-n`/`--namespace` | — | the service no longer counts as running |
+| `kubectl set image <workload> <container>=<image>` | deploy | the workload | the workload's | the image | all images, see below |
+| `kubectl rollout undo <workload>` | rollback | the workload | the workload's | the image | the same |
+| any other `kubectl` command | manual | — | — | — | `--source kubectl` lists them all |
 | `terraform\|tofu apply\|destroy` | infra_change | — | — | — | `(+a ~c -d)` in the title: resources added, changed and destroyed |
 | `flyway migrate`, `goose up` and [others](schema-changes.md) | schema_change | — | — | — | names of the migrations; the arguments aren't stored |
 | anything else | manual | — | — | — | — |
@@ -55,11 +62,43 @@ did. `wtc diff`, `where` and the board then know what runs, also after a rollbac
   say.
 - `--dry-run` changes nothing, so it is recorded as `manual`, not as a deploy.
 
-An apply that changed no resource, or that somebody cancelled, stays out of the log like a
-migration with nothing to do: it is a `reconcile`, which `wtc log --kind reconcile` lists.
-New values of outputs alone count as no change. When an apply fails halfway, the numbers
-are those of the resources that were done by then.
+### What wtc asks kubectl
 
-`--service`, `--env`, `--kind`, `--title` override anything sniffed. Titles and
+`kubectl rollout undo` doesn't say which version that is, and `kubectl set image` names only
+one of the images. So wtc runs `kubectl get` for what the command changed, with the same
+`--context`, `--kubeconfig` and other connection flags, under the same conditions as above:
+it keeps the names of the images, sends nothing else, and waits for at most 10 seconds.
+
+- The image of the container that is named like the workload or the service stands for it,
+  or else that of the first container.
+- A command that changes several workloads, such as `kubectl set image deploy --all …`, is
+  one entry for each, since each is a service. With `--service` it is one for all.
+- `succeeded` means that Kubernetes took the change, not that the new pods work. These
+  commands don't wait for that.
+- If the image was already set, or the workload already ran that revision, nothing changed,
+  and the entry stays out of the log.
+- `--dry-run` and `--local` change nothing, and what is changed on a Pod or ReplicaSet is
+  gone with the next one. All of that is `manual`.
+- `kubectl apply` is `manual`, too: it can change many things at once. To have a deploy in
+  the log, add it with `wtc record --kind deploy --env prod --service api --artifact <image>`.
+
+If Flux or Argo CD manages the workload, they put their own version back sooner or later.
+See [flux.md](flux.md#what-counts-as-a-deploy) for what wtc makes of that. `wtc where` and
+`changes` then say that your version was rolled back, if wtc knows the commit of theirs. For
+a HelmRelease that takes an Alert that covers its Kustomization, too, and `changes` needs
+the commit from GitHub or GitLab.
+
+### Without a change
+
+A `terraform apply` that changed no resource, or that somebody cancelled, stays out of the
+log like a migration with nothing to do: it is a `reconcile`, which `wtc log --kind
+reconcile` lists. New values of outputs alone count as no change. When an apply fails
+halfway, the numbers are those of the resources that were done by then.
+
+### Say it yourself
+
+`--service`, `--env`, `--kind`, `--title` override anything sniffed. If an environment has
+several clusters, `--cluster` says which one it was, with the name that Flux or Argo CD
+events have there. Without it, wtc takes the change for one on any of them. Titles and
 payloads pass the server-side redaction deny-list, so a `--set password=...`
 in the command line is scrubbed before storage.
