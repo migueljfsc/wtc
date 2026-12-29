@@ -105,6 +105,7 @@ func (v SourcesView) Configured() []string {
 // gating (token set AND interval > 0) so clients don't re-derive it; empty
 // Repos with an enabled poller means auto-discovery.
 type GitHubView struct {
+	BaseURL       string   `json:"base_url"`
 	WebhookSecret string   `json:"webhook_secret"`
 	APIToken      string   `json:"api_token"`
 	PollInterval  string   `json:"poll_interval"`
@@ -284,6 +285,7 @@ func NewView(cfg *Config) View {
 			GitHub: GitHubView{
 				WebhookSecret: mask(cfg.Sources.GitHub.WebhookSecret),
 				APIToken:      mask(cfg.Sources.GitHub.APIToken),
+				BaseURL:       cfg.Sources.GitHub.BaseURL,
 				PollInterval:  durString(cfg.Sources.GitHub.PollInterval),
 				// Same gating as serve.go: poller runs with a token and a
 				// positive interval; empty repos = auto-discover.

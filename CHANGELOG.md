@@ -6,6 +6,18 @@ Notable changes to wtc. Format loosely follows [Keep a Changelog](https://keepac
 
 ### Changed
 
+- **A deploy goes by what it brought.** Flux names only the commit of the manifests, so
+  `wtc log`, Slack and the likely cause of an alert said `Kustomization prod/api: Deployment
+  api configured`. They now have the version and the newest pull request in it, as in
+  `103-d129238  Fix the price cache (#6 by bob)`. The same goes for Argo CD and `wtc wrap`,
+  and for `around`, `blast`, `where`, `show`, the feed, the MCP tools, the portal and the
+  embedded page. The API has it as `deployed`.
+- **One message per deploy.** Notifications came when a deploy began and when it ended. Now
+  only the end is sent, unless the subscription has a `status`. `kind: deploy` includes
+  rollbacks. Messages about alerts say "firing" and "resolved", not "started" and
+  "succeeded". See `docs/setup/notifications.md`.
+- `wtc diff` shows the tag of an image and leaves out its name where both sides have the
+  same one.
 - **Rules go for stored events, too**, whether they are saved in the portal or come with a
   changed config file. They used to apply only to what arrived afterwards, so a rule for a
   wrong name left two services in the history. See `docs/setup/onboarding.md`.
@@ -54,6 +66,13 @@ Notable changes to wtc. Format loosely follows [Keep a Changelog](https://keepac
 
 ### Fixed
 
+- **`wtc where` says when a newer version replaced a commit**, and counts the delay to its
+  first arrival. If the version was undone and came back, it used to count to the return.
+- **The last version without alerts is an image tag**, not a commit of the manifests that
+  nobody could deploy.
+- An alert keeps its title when it resolves. Alertmanager's text for that has the last
+  value, which is below the threshold by then.
+- `wtc init flux --cluster staging` suggests a rule for `staging`. It always said `prod`.
 - **wtc notices when Flux undoes a hotfix minutes after a bad deploy.** Flux says nothing
   about that, since it already sent the same message within the last 5 minutes. wtc went on
   saying that the hotfix runs, and named the hotfix as the likely cause of the next alert.
@@ -128,6 +147,10 @@ Notable changes to wtc. Format loosely follows [Keep a Changelog](https://keepac
 
 ### Added
 
+- **`wtc show <alert>` names the likely cause** and the last version without alerts, as the
+  Slack message does.
+- **GitHub Enterprise**, on your own server or with data residency: set
+  `sources.github.base_url` or `WTC_GH_BASE_URL`. See `docs/setup/github-poller.md`.
 - **`wtc wrap` warns when Flux will undo a `kubectl set image` or `rollout undo`.** It says
   how soon, and which command keeps that from happening. See `docs/setup/wrap.md`.
 - **`wtc wrap` says who ran the command.** In GitHub Actions and GitLab CI that is who

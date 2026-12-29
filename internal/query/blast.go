@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/migueljfsc/wtc/internal/model"
+	"github.com/migueljfsc/wtc/internal/normalize"
 	"github.com/migueljfsc/wtc/internal/store"
 )
 
@@ -65,6 +66,7 @@ const DefaultBlastWindow = 2 * time.Hour
 // Env/Service override the anchor's scoring context — required for a bare-ts
 // anchor to enable the same-env signal.
 type BlastInput struct {
+	Tags    *normalize.TagResolver // to name what the suspects brought
 	Anchor  *model.Event
 	TS      time.Time
 	Env     string
@@ -109,7 +111,14 @@ func Blast(ctx context.Context, st *store.Store, in BlastInput) (*BlastReport, e
 			return nil, err
 		}
 	}
-	return r, nil
+	events := []*model.Event{r.Anchor}
+	for i := range r.Suspects {
+		events = append(events, &r.Suspects[i].Event)
+	}
+	if r.LastQuiet != nil {
+		events = append(events, &r.LastQuiet.Event)
+	}
+	return r, nameEach(ctx, st, in.Tags, events...)
 }
 
 func rank(ctx context.Context, st *store.Store, in BlastInput) (*BlastReport, error) {

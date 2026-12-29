@@ -6,6 +6,7 @@ import (
 	"io"
 	"strings"
 	"text/tabwriter"
+	"time"
 
 	"github.com/spf13/cobra"
 
@@ -17,10 +18,11 @@ func newShowCmd(flags *clientFlags) *cobra.Command {
 	var asJSON bool
 	cmd := &cobra.Command{
 		Use:   "show <event-id>",
-		Short: "Show one event: why it failed, and what a deploy brought",
+		Short: "Show one event: why it failed, what a deploy brought, what set an alert off",
 		Long: `Shows one event in full. For one that failed, that includes the reason the source
 gave. For a deploy, it includes the objects that Flux changed, the version that worked
-there before and the pull requests merged between the two.`,
+there before and the pull requests merged between the two. For an alert, it includes the
+change that probably set it off, and the last version without one.`,
 		Example: `  wtc show <Tab>   # offers the newest events
   wtc show 01KXGA0ZP6QQ9M129XYAR1KTSY`,
 		Args: needArgs(1),
@@ -44,6 +46,9 @@ func printEvent(out io.Writer, r *query.EventReport) error {
 	e := r.Event
 	line("%s", e.Title)
 	where := cmp.Or(model.Names(e.Services()), e.Repo)
+	if e.Deployed != nil {
+		where += " " + e.Deployed.Version
+	}
 	if envs := e.Envs(); len(envs) > 0 {
 		where = strings.TrimSpace(where + " in " + model.Names(envs))
 	}
@@ -88,6 +93,7 @@ func printEvent(out io.Writer, r *query.EventReport) error {
 			line("  %s", c)
 		}
 	}
+	printCause(line, r)
 	b := r.Brought
 	if b == nil {
 		return nil
@@ -134,4 +140,34 @@ func printEvent(out io.Writer, r *query.EventReport) error {
 		line("\n%s", strings.ToUpper(n[:1])+n[1:]+".")
 	}
 	return nil
+}
+
+// printCause says what probably set an alert off.
+func printCause(line func(string, ...any), r *query.EventReport) {
+	c := r.Cause
+	if c == nil {
+		return
+	}
+	if c.Event == nil {
+		line("\n%s", c.NoneFor(r.Event))
+		return
+	}
+	e := c.Event
+	what := e.Headline()
+	if e.Deployed != nil {
+		what = fmt.Sprintf("%s %s %s: %s", e.Kind, model.Names(e.Services()), e.Deployed.Version, what)
+		if e.Deployed.Title != "" && c.Brought > 1 {
+			what += fmt.Sprintf(" and %d more", c.Brought-1)
+		}
+	}
+	line("\nLikely cause\n  %s\n  %s\n  %s", what, strings.Join(c.Reasons, " · "), e.ID)
+	switch {
+	case c.Others == 1:
+		line("\n1 other change would fit, see: wtc blast %s", r.Event.ID)
+	case c.Others > 1:
+		line("\n%d other changes would fit, see: wtc blast %s", c.Others, r.Event.ID)
+	}
+	if q := c.LastQuiet; q != nil {
+		line("\nLast version without alerts: %s, ran %s", q.Version, model.Span(time.Duration(q.RanMS)*time.Millisecond))
+	}
 }

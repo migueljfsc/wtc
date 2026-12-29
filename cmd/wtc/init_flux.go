@@ -6,6 +6,7 @@ import (
 	"io"
 	"net/url"
 	"os"
+	"regexp"
 	"strings"
 
 	"github.com/spf13/cobra"
@@ -59,7 +60,7 @@ It runs on this machine only: nothing of the input is sent anywhere.`,
 				return checkFluxAlert(cmd.OutOrStdout(), found, o.Name)
 			}
 			_, _ = fmt.Fprintf(cmd.ErrOrStderr(), "wtc's config needs a rule for the environment of this cluster, such as:\n"+
-				"  - match: { source: flux, cluster: %s }\n    set:   { env: prod }\n", o.Cluster)
+				"  - match: { source: flux, cluster: %s }\n    set:   { env: %s }\n", o.Cluster, envOf(o.Cluster))
 			return found.Alert(cmd.OutOrStdout(), o)
 		},
 	}
@@ -70,6 +71,17 @@ It runs on this machine only: nothing of the input is sent anywhere.`,
 	cmd.Flags().StringArrayVar(&skip, "skip-namespace", nil, "glob of namespaces to leave out, such as those of previews (repeatable)")
 	cmd.Flags().BoolVar(&check, "check", false, "list the objects that the Alerts in the input leave out")
 	return cmd
+}
+
+// envWords are what environments are usually called.
+var envWords = regexp.MustCompile(`(?i)(?:^|[^a-z])(prod|production|staging|stage|preprod|preview|uat|qa|test|dev|development)(?:[^a-z]|$)`)
+
+// envOf guesses which environment a cluster is, for an example.
+func envOf(cluster string) string {
+	if m := envWords.FindStringSubmatch(cluster); m != nil {
+		return m[1]
+	}
+	return cluster
 }
 
 // fluxAddress adds the path to the URL of a wtc server.

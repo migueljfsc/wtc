@@ -77,11 +77,11 @@ func Events(now time.Time, days int, run string) ([]generic.Request, string) {
 	// emit appends a deploy only if it is already in the past — the newest
 	// release's later stages (prod) fall in the future and are naturally
 	// skipped, giving `wtc diff staging prod` real drift to show.
-	emit := func(svc, env, sha, short, artifact string, ts time.Time, actor string, status model.Status) bool {
+	emit := func(svc, env, sha, artifact string, ts time.Time, actor string, status model.Status) bool {
 		if ts.After(now) {
 			return false
 		}
-		d := deploy(run, svc, env, sha, short, artifact, ts, actor)
+		d := deploy(run, svc, env, sha, artifact, ts, actor)
 		if d.Status = string(status); status == model.StatusFailed {
 			d.Details = map[string]any{"message": fmt.Sprintf("health check failed after 5m0s: timeout waiting for: [Deployment/%s/%s status: 'InProgress']\n"+
 				"pod %s-6f9c7d8b5-x2k4q: CrashLoopBackOff, last log line: missing environment variable QUEUE_URL", env, svc, svc)}
@@ -102,8 +102,7 @@ func Events(now time.Time, days int, run string) ([]generic.Request, string) {
 				Add(-6 * time.Hour).
 				Add(-time.Duration(si) * 97 * time.Minute)
 			sha := fakeSHA(run, svc, r)
-			short := sha[:7]
-			artifact := fmt.Sprintf("ghcr.io/acme/%s:sha-%s", svc, short)
+			artifact := fmt.Sprintf("ghcr.io/acme/%s:sha-%s", svc, sha[:7])
 
 			// Every 7th build fails — but never the newest release, so the
 			// tip of each service always has a clean pipeline to inspect.
@@ -128,14 +127,14 @@ func Events(now time.Time, days int, run string) ([]generic.Request, string) {
 
 			// dev auto-reconciles minutes after the build; staging a few hours
 			// later (human merge); prod lags most of a day.
-			emit(svc, "dev", sha, short, artifact, bt.Add(8*time.Minute), "flux-bot", model.StatusSucceeded)
+			emit(svc, "dev", sha, artifact, bt.Add(8*time.Minute), "flux-bot", model.StatusSucceeded)
 			staged := bt.Add(lag(svc, r, 90*time.Minute, 4*time.Hour))
 			by := actors[(r+si)%len(actors)]
 			if svc == "web" && ageDays == 3 {
 				// A rollout that failed, then went through on the second try.
-				emit(svc, "staging", sha, short, artifact, staged.Add(-40*time.Minute), by, model.StatusFailed)
+				emit(svc, "staging", sha, artifact, staged.Add(-40*time.Minute), by, model.StatusFailed)
 			}
-			emit(svc, "staging", sha, short, artifact, staged, by, model.StatusSucceeded)
+			emit(svc, "staging", sha, artifact, staged, by, model.StatusSucceeded)
 			prod := staged.Add(lag(svc, r+days, 7*time.Hour, 18*time.Hour))
 			by = actors[(r+si+1)%len(actors)]
 			if prod.Before(now) {
@@ -144,10 +143,10 @@ func Events(now time.Time, days int, run string) ([]generic.Request, string) {
 			}
 			if svc == "worker" && ageDays == 1 {
 				// One that is stuck: nothing newer has reached prod yet.
-				emit(svc, "prod", sha, short, artifact, prod, by, model.StatusFailed)
+				emit(svc, "prod", sha, artifact, prod, by, model.StatusFailed)
 				continue
 			}
-			if emit(svc, "prod", sha, short, artifact, prod, by, model.StatusSucceeded) {
+			if emit(svc, "prod", sha, artifact, prod, by, model.StatusSucceeded) {
 				lastProd[svc] = prod
 				if svc == "api" {
 					exampleSHA = sha // most-recent api release that reached prod
@@ -162,9 +161,9 @@ func Events(now time.Time, days int, run string) ([]generic.Request, string) {
 
 	// Two previews of pull requests in the last couple of days.
 	reqs = append(reqs,
-		deploy(run, "api", "pr-501", fakeSHA(run, "api-pr", 501), fakeSHA(run, "api-pr", 501)[:7],
+		deploy(run, "api", "pr-501", fakeSHA(run, "api-pr", 501),
 			"ghcr.io/acme/api:pr-501", now.Add(-30*time.Hour), "alice"),
-		deploy(run, "web", "pr-502", fakeSHA(run, "web-pr", 502), fakeSHA(run, "web-pr", 502)[:7],
+		deploy(run, "web", "pr-502", fakeSHA(run, "web-pr", 502),
 			"ghcr.io/acme/web:pr-502", now.Add(-6*time.Hour), "bob"),
 	)
 
@@ -249,7 +248,7 @@ func Events(now time.Time, days int, run string) ([]generic.Request, string) {
 }
 
 // deploy builds a succeeded deploy request for a service into an env.
-func deploy(run, svc, env, sha, short, artifact string, ts time.Time, actor string) generic.Request {
+func deploy(run, svc, env, sha, artifact string, ts time.Time, actor string) generic.Request {
 	return request(run, "deploy-"+env, svc, ts, generic.Request{
 		Source:   string(model.SourceHelm),
 		Kind:     string(model.KindDeploy),
@@ -261,7 +260,7 @@ func deploy(run, svc, env, sha, short, artifact string, ts time.Time, actor stri
 		Actor:    actor,
 		Ref:      sha,
 		Artifact: artifact,
-		Title:    fmt.Sprintf("deploy %s to %s (sha-%s)", svc, env, short),
+		Title:    fmt.Sprintf("helm upgrade --install %s ./chart -n %s", svc, env),
 	})
 }
 
@@ -311,20 +310,19 @@ func repoOf(svc string) string {
 }
 
 // monorepoEvents highlights the monorepo case the `repo` facet is built for:
-// two apps (catalog, checkout) shipped from one repo (acme/storefront), plus two
-// merged PRs. The cross-app PR carries a repo but NO single service — it touched
-// both apps and shared code — exactly the row that reads as "serviceless" until
-// you facet by repo. The single-app PR resolves to checkout.
+// two apps (catalog, checkout) shipped from one repo (acme/storefront). One merged
+// PR carries a repo but NO single service — it touched both apps and shared code —
+// exactly the row that reads as "serviceless" until you facet by repo.
 func monorepoEvents(now time.Time, run string) []generic.Request {
 	const repo = "acme/storefront"
 	var reqs []generic.Request
 
-	// A recent release of each app: build → dev/staging/prod.
+	// A recent release of each app: merge → build → dev/staging/prod.
 	for ai, app := range []string{"catalog", "checkout"} {
 		sha := fakeSHA(run, app, 900)
-		short := sha[:7]
-		artifact := fmt.Sprintf("ghcr.io/acme/storefront/%s:sha-%s", app, short)
+		artifact := fmt.Sprintf("ghcr.io/acme/storefront/%s:sha-%s", app, sha[:7])
 		bt := now.Add(-30 * time.Hour).Add(-time.Duration(ai) * 53 * time.Minute)
+		reqs = append(reqs, merge(run, app, sha, commit(app, 0), 45+ai, bt.Add(-4*time.Minute), actors[ai]))
 		reqs = append(reqs, request(run, "build", app, bt, generic.Request{
 			Source:   string(model.SourceGeneric),
 			Kind:     string(model.KindBuild),
@@ -337,40 +335,24 @@ func monorepoEvents(now time.Time, run string) []generic.Request {
 			Title:    commit(app, 0),
 		}))
 		reqs = append(reqs,
-			deploy(run, app, "dev", sha, short, artifact, bt.Add(8*time.Minute), "flux-bot"),
-			deploy(run, app, "staging", sha, short, artifact, bt.Add(5*time.Hour), "alice"),
-			deploy(run, app, "prod", sha, short, artifact, bt.Add(24*time.Hour), "bob"),
+			deploy(run, app, "dev", sha, artifact, bt.Add(8*time.Minute), "flux-bot"),
+			deploy(run, app, "staging", sha, artifact, bt.Add(5*time.Hour), "alice"),
+			deploy(run, app, "prod", sha, artifact, bt.Add(24*time.Hour), "bob"),
 		)
 	}
 
-	// Two merged PRs on the monorepo. #48 touched both apps + shared design
-	// tokens → no single service (repo carries it); #45 is scoped to one app.
-	reqs = append(reqs,
-		request(run, "pr-48", "storefront", now.Add(-31*time.Hour), generic.Request{
-			Source: string(model.SourceGeneric),
-			Kind:   string(model.KindMerge),
-			Status: string(model.StatusSucceeded),
-			Repo:   repo,
-			Actor:  "carol",
-			Ref:    fakeSHA(run, "sf-48", 48),
-			Files:  []string{"ui/button.tsx"},
-			Title:  "PR #48 merged: feat(ui): restyle shared button component",
-			URL:    "https://github.com/acme/storefront/pull/48",
-		}),
-		request(run, "pr-45", "checkout", now.Add(-40*time.Hour), generic.Request{
-			Source:  string(model.SourceGeneric),
-			Kind:    string(model.KindMerge),
-			Status:  string(model.StatusSucceeded),
-			Repo:    repo,
-			Service: "checkout",
-			Actor:   "alice",
-			Ref:     fakeSHA(run, "sf-45", 45),
-			Files:   []string{"checkout/express.tsx"},
-			Title:   "PR #45 merged: feat(checkout): add express checkout",
-			URL:     "https://github.com/acme/storefront/pull/45",
-		}),
-	)
-	return reqs
+	// #48 touched both apps + shared design tokens → no single service.
+	return append(reqs, request(run, "pr-48", "storefront", now.Add(-31*time.Hour), generic.Request{
+		Source: string(model.SourceGeneric),
+		Kind:   string(model.KindMerge),
+		Status: string(model.StatusSucceeded),
+		Repo:   repo,
+		Actor:  "carol",
+		Ref:    fakeSHA(run, "sf-48", 48),
+		Files:  []string{"ui/button.tsx"},
+		Title:  "PR #48 merged: feat(ui): restyle shared button component",
+		URL:    "https://github.com/acme/storefront/pull/48",
+	}))
 }
 
 // request stamps the timestamp and a stable, run-namespaced dedup key onto a

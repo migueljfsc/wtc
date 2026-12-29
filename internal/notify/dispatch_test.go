@@ -16,6 +16,7 @@ import (
 
 	"github.com/migueljfsc/wtc/internal/metrics"
 	"github.com/migueljfsc/wtc/internal/model"
+	"github.com/migueljfsc/wtc/internal/query"
 )
 
 func TestCompileValidation(t *testing.T) {
@@ -294,21 +295,123 @@ func TestGrafanaAnnotationRequest(t *testing.T) {
 	}
 }
 
-func TestEventSlackText(t *testing.T) {
-	ev := notifyEvent()
-	ev.Title = "deploy <api> & co"
-	text := eventSlackText(ev, true)
-	for _, want := range []string{"*[prod]*", "deploy api", "→", "*succeeded*", "&lt;api&gt; &amp; co", "<https://ci.example.com/run/42|"} {
-		if !strings.Contains(text, want) {
-			t.Fatalf("slack text %q missing %q", text, want)
+func TestSlackNamesWhatWasDeployed(t *testing.T) {
+	deploy := func(change func(*model.Event)) delivery {
+		ev := notifyEvent()
+		ev.Source, ev.Actor, ev.URL = model.SourceFlux, "flux", ""
+		ev.Title = "Kustomization prod/api: Deployment api configured"
+		ev.Deployed = &model.Deployed{Version: "103-d129238", Number: "#6", Title: "Fix the price cache", Author: "bob", URL: "https://github.com/acme/api/pull/6"}
+		change(&ev)
+		return delivery{ev: ev, report: &query.EventReport{Event: ev, Brought: &query.PendingService{Total: 1}}}
+	}
+	several := deploy(func(*model.Event) {})
+	several.report.Brought.Total = 3
+	back := deploy(func(e *model.Event) {
+		e.Kind, e.Actor, e.Deployed.Version = model.KindRollback, "dave", "101-08f50e5"
+	})
+	back.report.Brought = &query.PendingService{Total: 3, Back: true}
+	for name, tc := range map[string]struct {
+		dl   delivery
+		want string
+	}{
+		"by Flux":         {deploy(func(*model.Event) {}), "• *[prod]* deploy api 103-d129238 *succeeded* — <https://github.com/acme/api/pull/6|Fix the price cache (#6 by bob)>"},
+		"several changes": {several, "• *[prod]* deploy api 103-d129238 *succeeded* — <https://github.com/acme/api/pull/6|Fix the price cache (#6 by bob)> and 2 more"},
+		"a rollback":      {back, "• *[prod]* rollback api 101-08f50e5 by dave *succeeded* — <https://github.com/acme/api/pull/6|back to Fix the price cache (#6 by bob)>"},
+		"change unknown": {deploy(func(e *model.Event) { e.Deployed = &model.Deployed{Version: "614e25f"} }),
+			"• *[prod]* deploy api 614e25f *succeeded* — Kustomization prod/api: Deployment api configured"},
+		"nothing known": {delivery{ev: notifyEvent()}, "• *[prod]* deploy api *succeeded* — <https://ci.example.com/run/42|deploy api v1.2.3>"},
+		"somebody's own title": {deploy(func(e *model.Event) {
+			*e = notifyEvent()
+			e.Actor, e.Title, e.Deployed = "alice", "ship <api> & co", &model.Deployed{Version: "1.2.3"}
+		}), "• *[prod]* deploy api 1.2.3 by alice *succeeded* — <https://ci.example.com/run/42|ship &lt;api&gt; &amp; co>"},
+		"several places": {deploy(func(e *model.Event) {
+			e.Deployed, e.Title = nil, "all of it"
+			e.Places = []model.Place{{Env: "prod", Service: "api"}, {Env: "staging", Service: "web"}}
+		}), "• *[prod, staging]* deploy api, web *succeeded* — all of it"},
+		"an alert that is over": {deploy(func(e *model.Event) {
+			e.Kind, e.Source, e.Actor, e.Deployed, e.Title = model.KindAlert, model.SourceAlertmanager, "alertmanager", nil, "HighErrorRate"
+		}), "• *[prod]* alert api *resolved* — HighErrorRate"},
+	} {
+		if got := slackText(tc.dl); got != tc.want {
+			t.Errorf("%s: got\n%s\nwant\n%s", name, got, tc.want)
 		}
 	}
-	ev.Places = []model.Place{{Env: "prod", Service: "api"}, {Env: "staging", Service: "web"}}
-	if text := eventSlackText(ev, false); !strings.Contains(text, "*[prod, staging]* deploy api, web") {
-		t.Errorf("slack text %q leaves places out", text)
+}
+
+// A subscription to deploys hears about each of them once, when it is over.
+func TestWhatIsSent(t *testing.T) {
+	event := func(kind model.Kind, status model.Status) model.Event {
+		e := notifyEvent()
+		e.Kind, e.Status = kind, status
+		return e
 	}
-	if strings.Contains(eventSlackText(ev, false), "→") {
-		t.Fatal("non-transition must not carry the arrow")
+	for name, tc := range map[string]struct {
+		match Match
+		ev    model.Event
+		want  bool
+	}{
+		"begun":                    {Match{Kind: "deploy"}, event(model.KindDeploy, model.StatusStarted), false},
+		"over":                     {Match{Kind: "deploy"}, event(model.KindDeploy, model.StatusSucceeded), true},
+		"failed":                   {Match{Kind: "deploy"}, event(model.KindDeploy, model.StatusFailed), true},
+		"begun, any kind":          {Match{}, event(model.KindBuild, model.StatusStarted), false},
+		"begun, asked for":         {Match{Kind: "deploy", Status: "started"}, event(model.KindDeploy, model.StatusStarted), true},
+		"begun, any status":        {Match{Kind: "deploy", Status: "*"}, event(model.KindDeploy, model.StatusStarted), true},
+		"an alert":                 {Match{Kind: "alert"}, event(model.KindAlert, model.StatusStarted), true},
+		"an alert, any kind":       {Match{}, event(model.KindAlert, model.StatusStarted), true},
+		"a rollback is a deploy":   {Match{Kind: "deploy"}, event(model.KindRollback, model.StatusSucceeded), true},
+		"a deploy is no rollback":  {Match{Kind: "rollback"}, event(model.KindDeploy, model.StatusSucceeded), false},
+		"a rollback":               {Match{Kind: "rollback"}, event(model.KindRollback, model.StatusSucceeded), true},
+		"a rollback is no removal": {Match{Kind: "removal"}, event(model.KindRollback, model.StatusSucceeded), false},
+	} {
+		c, err := Compile([]Subscription{{Match: tc.match, Sink: Sink{Type: SinkSlack, URL: "https://x"}}})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got := c.subs[0].matches(tc.ev); got != tc.want {
+			t.Errorf("%s: %v, want %v", name, got, tc.want)
+		}
+	}
+}
+
+// A poller can report the pull request after Flux has deployed it.
+func TestWaitsForTheNameOfADeploy(t *testing.T) {
+	known := &model.Deployed{Version: "103-d129238", Number: "#6", Title: "Fix the price cache", Author: "bob"}
+	unknown := &model.Deployed{Version: "614e25f", Unknown: true}
+	for name, tc := range map[string]struct {
+		sink     string
+		status   model.Status
+		patience time.Duration
+		learns   int // at which look
+		looks    int
+		want     string
+	}{
+		"known at once": {SinkSlack, model.StatusSucceeded, time.Minute, 1, 1, "Fix the price cache"},
+		"known later":   {SinkSlack, model.StatusSucceeded, time.Minute, 3, 3, "Fix the price cache"},
+		"never known":   {SinkSlack, model.StatusSucceeded, 0, 9, 1, "614e25f"},
+		"it failed":     {SinkSlack, model.StatusFailed, time.Minute, 3, 1, "614e25f"},
+		"for a webhook": {SinkWebhook, model.StatusSucceeded, time.Minute, 3, 1, "614e25f"},
+		"for a graph":   {SinkGrafana, model.StatusSucceeded, time.Minute, 2, 2, "Fix the price cache"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			url, bodies := received(t)
+			d := testDispatcher(t, tc.sink, url)
+			looks := 0
+			ev := notifyEvent()
+			ev.Status, ev.Title = tc.status, "Kustomization prod/api: Deployment api configured"
+			d.Explain(func(context.Context, string) (*query.EventReport, error) {
+				looks++
+				e := ev
+				e.Deployed = unknown
+				if looks >= tc.learns {
+					e.Deployed = known
+				}
+				return &query.EventReport{Event: e}, nil
+			}, "")
+			d.patience, d.lookAgain = tc.patience, time.Millisecond
+			if body := string(deliverOne(t, d, bodies, ev)); !strings.Contains(body, tc.want) || looks != tc.looks {
+				t.Errorf("%d looks, sent %s", looks, body)
+			}
+		})
 	}
 }
 

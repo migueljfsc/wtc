@@ -72,14 +72,20 @@ func newWhereCmd(flags *clientFlags) *cobra.Command {
 					if e.LagMS != nil {
 						lag = fmt.Sprintf("  (lag %s)", (time.Duration(*e.LagMS) * time.Millisecond).Round(time.Second))
 					}
-					_, _ = fmt.Fprintf(out, "    applied  %s  %s  %s%s\n",
-						localTime(e.Applied.TS), e.Applied.Status, e.Applied.Title, lag)
+					_, _ = fmt.Fprintf(out, "    applied  %s  %s  %s  %s%s\n",
+						localTime(e.Applied.TS), e.Applied.Status, versionOf(*e.Applied), e.Applied.Title, lag)
+				}
+				if e.Again != nil {
+					_, _ = fmt.Fprintf(out, "    again    %s  %s  %s\n", localTime(e.Again.TS), versionOf(*e.Again), e.Again.Title)
 				}
 				if e.Removed != nil {
 					_, _ = fmt.Fprintf(out, "    removed  %s\n", localTime(e.Removed.TS))
 				}
 				if e.RolledBack != nil {
-					_, _ = fmt.Fprintf(out, "    undone   %s  %s\n", localTime(e.RolledBack.TS), e.RolledBack.Title)
+					_, _ = fmt.Fprintf(out, "    undone   %s  %s  %s\n", localTime(e.RolledBack.TS), versionOf(*e.RolledBack), e.RolledBack.Headline())
+				}
+				if e.Replaced != nil {
+					_, _ = fmt.Fprintf(out, "    now      %s  %s  %s\n", localTime(e.Replaced.TS), versionOf(*e.Replaced), e.Replaced.Headline())
 				}
 				for _, u := range e.Unknown {
 					_, _ = fmt.Fprintf(out, "    unknown  %s\n", u)
@@ -377,11 +383,11 @@ func newAroundCmd(flags *clientFlags) *cobra.Command {
 				return nil
 			}
 			w := tabwriter.NewWriter(cmd.OutOrStdout(), 2, 4, 2, ' ', 0)
-			_, _ = fmt.Fprintln(w, "TIME\tENV\tKIND\tSTATUS\tSERVICE\tTITLE")
+			_, _ = fmt.Fprintln(w, "TIME\tENV\tKIND\tSTATUS\tSERVICE\tVERSION\tTITLE")
 			for _, ev := range resp.Events {
-				_, _ = fmt.Fprintf(w, "%s\t%s\t%s\t%s\t%s\t%s\n",
+				_, _ = fmt.Fprintf(w, "%s\t%s\t%s\t%s\t%s\t%s\t%s\n",
 					ev.TS.Local().Format("15:04:05"),
-					cmp.Or(model.Names(ev.Envs()), "-"), ev.Kind, ev.Status, cmp.Or(model.Names(ev.Services()), "-"), ev.Title)
+					cmp.Or(model.Names(ev.Envs()), "-"), ev.Kind, ev.Status, cmp.Or(model.Names(ev.Services()), "-"), versionOf(ev), ev.Headline())
 			}
 			return w.Flush()
 		},
@@ -450,19 +456,23 @@ that ran there without an alert on the service: a candidate to go back to.`,
 			}
 			anchor := r.AnchorTS.Local().Format("2006-01-02 15:04:05")
 			if r.Anchor != nil {
-				anchor = fmt.Sprintf("%s (%s)", r.Anchor.Title, anchor)
+				what := r.Anchor.Headline()
+				if r.Anchor.Deployed != nil {
+					what = versionOf(*r.Anchor) + ", " + what
+				}
+				anchor = fmt.Sprintf("%s (%s)", what, anchor)
 			}
 			_, _ = fmt.Fprintf(out, "%s %s — window %s\n", what, anchor, time.Duration(r.WindowMS)*time.Millisecond)
 
 			if len(r.Suspects) > 0 {
 				w := tabwriter.NewWriter(out, 2, 4, 2, ' ', 0)
-				_, _ = fmt.Fprintln(w, "SCORE\tTIME\tENV\tKIND\tSTATUS\tSERVICE\tTITLE\tWHY")
+				_, _ = fmt.Fprintln(w, "SCORE\tTIME\tENV\tKIND\tSTATUS\tSERVICE\tVERSION\tTITLE\tWHY")
 				for _, sp := range r.Suspects {
 					e := sp.Event
-					_, _ = fmt.Fprintf(w, "%d\t%s\t%s\t%s\t%s\t%s\t%s\t%s\n",
+					_, _ = fmt.Fprintf(w, "%d\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\n",
 						sp.Score, e.TS.Local().Format("15:04:05"),
 						cmp.Or(model.Names(e.Envs()), "-"), e.Kind, e.Status, cmp.Or(model.Names(e.Services()), "-"),
-						e.Title, strings.Join(sp.Reasons, " · "))
+						versionOf(e), e.Headline(), strings.Join(sp.Reasons, " · "))
 				}
 				if err := w.Flush(); err != nil {
 					return err

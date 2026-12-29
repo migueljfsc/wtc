@@ -600,7 +600,20 @@
           "dedup_key": { "type": "string" },
           "payload": { "type": "string", "description": "Redacted raw JSON; may be omitted." },
           "facts": { "type": "string", "description": "Redacted ingest-time rule facts + pre-rules snapshot (JSON, for /explain); absent when not recorded." },
-          "places": { "type": "array", "items": { "$ref": "#/components/schemas/Place" }, "description": "Every place the change reaches, its own included. Only for changes that touch more than env, cluster, service and owner can name, such as a pull request for two environments. Filters look at each place." }
+          "places": { "type": "array", "items": { "$ref": "#/components/schemas/Place" }, "description": "Every place the change reaches, its own included. Only for changes that touch more than env, cluster, service and owner can name, such as a pull request for two environments. Filters look at each place." },
+          "deployed": { "description": "What a deploy or rollback brought, as far as it is known.", "allOf": [{ "$ref": "#/components/schemas/Deployed" }] }
+        }
+      },
+      "Deployed": {
+        "type": "object",
+        "description": "What a deploy or rollback brought. A GitOps engine only names the commit of its manifests, so this is looked up in the events around it whenever it is asked for.",
+        "required": ["version"],
+        "properties": {
+          "version": { "type": "string", "description": "The image tag, or the best that is known, such as the short commit." },
+          "number": { "type": "string", "description": "The pull request of the newest change in it (\"#212\", \"!5\"), or a short sha. This and what follows is absent when the change isn't known, or when the event's own title says more." },
+          "title": { "type": "string" },
+          "author": { "type": "string" },
+          "url": { "type": "string" }
         }
       },
       "Place": {
@@ -643,6 +656,18 @@
           "suspects": { "type": "array", "items": { "$ref": "#/components/schemas/BlastSuspect" }, "description": "Ranked best-first. Always an array, never null." },
           "last_quiet_version": { "$ref": "#/components/schemas/QuietVersion" },
           "notes": { "type": "array", "items": { "type": "string" }, "description": "Explicit caveats — disabled signals, truncation, empty windows." }
+        }
+      },
+      "Cause": {
+        "type": "object",
+        "required": ["others", "window_ms"],
+        "properties": {
+          "event": { "description": "The likeliest change; absent when none fits.", "allOf": [{ "$ref": "#/components/schemas/Event" }] },
+          "reasons": { "type": "array", "items": { "type": "string" } },
+          "brought": { "type": "integer", "description": "How many changes came with it, if it is a deploy and that is known." },
+          "others": { "type": "integer", "description": "Further changes that would fit." },
+          "window_ms": { "type": "integer", "format": "int64", "description": "How far back it looked." },
+          "last_quiet_version": { "$ref": "#/components/schemas/QuietVersion" }
         }
       },
       "QuietVersion": {
@@ -721,9 +746,11 @@
         "properties": {
           "env": { "type": "string" },
           "intent": { "allOf": [{ "$ref": "#/components/schemas/Event" }], "nullable": true, "description": "Merge/push that targeted this env." },
-          "applied": { "allOf": [{ "$ref": "#/components/schemas/Event" }], "nullable": true, "description": "Latest deploy carrying the change." },
+          "applied": { "allOf": [{ "$ref": "#/components/schemas/Event" }], "nullable": true, "description": "The deploy with which the change had arrived on every cluster, or the last attempt if none worked." },
+          "again": { "allOf": [{ "$ref": "#/components/schemas/Event" }], "nullable": true, "description": "What brought the change back the last time, after another version had run there." },
           "removed": { "allOf": [{ "$ref": "#/components/schemas/Event" }], "nullable": true, "description": "The removal that ended the change there. Absent while one cluster or object still has it." },
           "rolled_back": { "allOf": [{ "$ref": "#/components/schemas/Event" }], "nullable": true, "description": "The rollback, or deploy of an earlier version, that took its place and runs there now. Absent while one cluster still has the change." },
+          "replaced": { "allOf": [{ "$ref": "#/components/schemas/Event" }], "nullable": true, "description": "The first deploy of the later version that runs there now. Absent while one cluster still has the change." },
           "lag_ms": { "type": "integer", "format": "int64", "nullable": true, "description": "applied.ts - intent.ts." },
           "unknown": { "type": "array", "items": { "type": "string" }, "description": "Explicit gaps, never guessed." }
         }
@@ -836,6 +863,7 @@
           "last_attempt": { "type": "string", "format": "date-time" },
           "last_reason": { "type": "string", "description": "Why the last attempt failed, if for another reason than the first." },
           "changed": { "type": "array", "items": { "type": "string" }, "description": "The objects that a GitOps engine changed, such as \"Deployment/shop/api configured\"." },
+          "cause": { "description": "What probably set an alert off. Only for an alert with an environment or a service.", "allOf": [{ "$ref": "#/components/schemas/Cause" }] },
           "previous": { "description": "The last deploy that worked there before this one.", "allOf": [{ "$ref": "#/components/schemas/Event" }] },
           "later": { "description": "After a failed deploy: the first that worked there again.", "allOf": [{ "$ref": "#/components/schemas/Event" }] },
           "brought": { "description": "From the previous version (current) to this one (next). Its alerts are always empty.", "allOf": [{ "$ref": "#/components/schemas/PendingService" }] }
@@ -1328,8 +1356,9 @@
       },
       "ConfigGitHub": {
         "type": "object",
-        "required": ["webhook_secret", "api_token", "poll_interval", "poller_enabled", "repos", "backfill"],
+        "required": ["base_url", "webhook_secret", "api_token", "poll_interval", "poller_enabled", "repos", "backfill"],
         "properties": {
+          "base_url": { "type": "string", "description": "Of GitHub Enterprise; empty means github.com." },
           "webhook_secret": { "$ref": "#/components/schemas/MaskedSecret" },
           "api_token": { "$ref": "#/components/schemas/MaskedSecret" },
           "poll_interval": { "type": "string" },

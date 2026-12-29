@@ -81,7 +81,7 @@ func suspectIDs(r *BlastReport) []string {
 
 func TestBlastCauses(t *testing.T) {
 	s := seedBlast(t)
-	r, err := Blast(context.Background(), s.st, BlastInput{Anchor: s.alert, TS: s.alert.TS})
+	r, err := Blast(context.Background(), s.st, BlastInput{Tags: defaultTags(t), Anchor: s.alert, TS: s.alert.TS})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -124,7 +124,7 @@ func TestBlastCauses(t *testing.T) {
 
 func TestBlastEffects(t *testing.T) {
 	s := seedBlast(t)
-	r, err := Blast(context.Background(), s.st, BlastInput{Anchor: s.failedProdDeploy, TS: s.failedProdDeploy.TS})
+	r, err := Blast(context.Background(), s.st, BlastInput{Tags: defaultTags(t), Anchor: s.failedProdDeploy, TS: s.failedProdDeploy.TS})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -146,7 +146,7 @@ func TestBlastBareTS(t *testing.T) {
 	s := seedBlast(t)
 
 	// No env context: same-env signal off, and the report says so.
-	r, err := Blast(context.Background(), s.st, BlastInput{TS: bt0})
+	r, err := Blast(context.Background(), s.st, BlastInput{Tags: defaultTags(t), TS: bt0})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -175,7 +175,7 @@ func TestBlastBareTS(t *testing.T) {
 	}
 
 	// With --env prod the prod deploys move back on top.
-	r, err = Blast(context.Background(), s.st, BlastInput{TS: bt0, Env: "prod"})
+	r, err = Blast(context.Background(), s.st, BlastInput{Tags: defaultTags(t), TS: bt0, Env: "prod"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -188,7 +188,7 @@ func TestBlastWindowAndLimit(t *testing.T) {
 	s := seedBlast(t)
 
 	// A 5m window sees only the staging deploy.
-	r, err := Blast(context.Background(), s.st, BlastInput{Anchor: s.alert, TS: s.alert.TS, Window: 5 * time.Minute})
+	r, err := Blast(context.Background(), s.st, BlastInput{Tags: defaultTags(t), Anchor: s.alert, TS: s.alert.TS, Window: 5 * time.Minute})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -197,7 +197,7 @@ func TestBlastWindowAndLimit(t *testing.T) {
 	}
 
 	// Limit truncates after ranking.
-	r, err = Blast(context.Background(), s.st, BlastInput{Anchor: s.alert, TS: s.alert.TS, Limit: 2})
+	r, err = Blast(context.Background(), s.st, BlastInput{Tags: defaultTags(t), Anchor: s.alert, TS: s.alert.TS, Limit: 2})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -206,7 +206,7 @@ func TestBlastWindowAndLimit(t *testing.T) {
 	}
 
 	// An empty window is an answer, not an error.
-	r, err = Blast(context.Background(), s.st, BlastInput{TS: bt0.Add(-24 * time.Hour), Env: "prod", Window: time.Minute})
+	r, err = Blast(context.Background(), s.st, BlastInput{Tags: defaultTags(t), TS: bt0.Add(-24 * time.Hour), Env: "prod", Window: time.Minute})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -247,7 +247,7 @@ func TestBlastEffectsUseWhenAlertsBegan(t *testing.T) {
 	long := resolved("long", deploy.TS.Add(10*time.Minute), 6*time.Hour)
 	edge := resolved("ends at the edge", deploy.TS.Add(100*time.Minute), 20*time.Minute)
 
-	r, err := Blast(context.Background(), s.st, BlastInput{Anchor: deploy, TS: deploy.TS})
+	r, err := Blast(context.Background(), s.st, BlastInput{Tags: defaultTags(t), Anchor: deploy, TS: deploy.TS})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -273,7 +273,7 @@ func TestBlastLooksAtEveryPlace(t *testing.T) {
 	}
 	whole := merge("whole", model.Place{Env: "staging", Service: "api"}, model.Place{Env: "prod", Service: "api"})
 	halves := merge("halves", model.Place{Env: "staging", Service: "api"}, model.Place{Env: "prod", Service: "web"})
-	r, err := Blast(t.Context(), s.st, BlastInput{Anchor: s.alert, TS: s.alert.TS})
+	r, err := Blast(t.Context(), s.st, BlastInput{Tags: defaultTags(t), Anchor: s.alert, TS: s.alert.TS})
 	if err != nil {
 		t.Fatal(err)
 	}

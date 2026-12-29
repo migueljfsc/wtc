@@ -32,7 +32,7 @@ func (d *Dispatcher) sendWebhook(ctx context.Context, dl delivery) error {
 		Transition:   dl.transitioned,
 		Event:        dl.ev,
 
-		Cause:          dl.cause,
+		Cause:          dl.cause(),
 		InvestigateURL: dl.investigate,
 	})
 }
@@ -76,11 +76,14 @@ func (d *Dispatcher) sendGrafanaAnnotation(ctx context.Context, dl delivery) err
 	}
 	tags = append(tags, dl.sub.sink.Tags...)
 
-	text := fmt.Sprintf("%s: %s", ev.Status, ev.Title)
-	if ev.URL != "" {
+	text := verdict(ev) + ": " + plain.headline(ev, dl.brought())
+	if ev.Deployed != nil {
+		text = plain.subject(ev) + " " + text
+	}
+	if url := ev.Link(); url != "" {
 		// Grafana renders sanitized HTML in annotation text; a plain <a> link
 		// survives and gives click-through to the source system.
-		text += fmt.Sprintf(`<br/><a href=%q>details</a>`, ev.URL)
+		text += fmt.Sprintf(`<br/><a href=%q>details</a>`, url)
 	}
 	text += grafanaCause(dl)
 
@@ -112,32 +115,6 @@ func (d *Dispatcher) do(req *http.Request, sink string) error {
 		return fmt.Errorf("%s rejected the notification: HTTP %d: %s", sink, resp.StatusCode, snippet)
 	}
 	return nil
-}
-
-// eventSlackText renders one event as a Slack mrkdwn line, structurally
-// consistent with the digest's bullet style.
-func eventSlackText(ev model.Event, transitioned bool) string {
-	env := model.Names(ev.Envs())
-	if env == "" {
-		env = "(unmapped)"
-	}
-	subject := model.Names(ev.Services())
-	if subject == "" {
-		subject = ev.Repo
-	}
-	if subject != "" {
-		subject = " " + slackEscape(subject)
-	}
-	title := slackEscape(ev.Title)
-	if ev.URL != "" {
-		title = fmt.Sprintf("<%s|%s>", ev.URL, title)
-	}
-	verb := ""
-	if transitioned {
-		verb = " →" // status changed on an existing row vs first sighting
-	}
-	return fmt.Sprintf("• *[%s]* %s%s%s *%s* — %s",
-		slackEscape(env), ev.Kind, subject, verb, ev.Status, title)
 }
 
 // slackEscape escapes the three characters Slack's mrkdwn treats as control

@@ -81,6 +81,9 @@ func (s *Server) handleFeed(w http.ResponseWriter, r *http.Request) {
 		s.queryFailed(w, "feed: list events", err)
 		return
 	}
+	if !s.name(w, r, events) {
+		return
+	}
 
 	updated := time.Now().UTC()
 	if len(events) > 0 {
@@ -120,7 +123,7 @@ func feedEntry(ev model.Event) atomEntry {
 	if subject != "" {
 		title += " " + subject
 	}
-	title += fmt.Sprintf(" %s — %s", ev.Status, ev.Title)
+	title += fmt.Sprintf(" %s — %s", ev.Status, ev.Headline())
 
 	e := atomEntry{
 		Title: title,

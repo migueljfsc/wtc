@@ -2,6 +2,8 @@ package query
 
 import (
 	"context"
+	"fmt"
+	"slices"
 	"testing"
 	"time"
 
@@ -104,7 +106,7 @@ func TestAlertCauseNamesOnlyWhatItCanStandBehind(t *testing.T) {
 			if tt.alert != nil {
 				tt.alert(&alert)
 			}
-			got, err := AlertCause(context.Background(), st, alert)
+			got, err := AlertCause(context.Background(), st, defaultTags(t), alert)
 			if err != nil || got == nil {
 				t.Fatalf("AlertCause = %v, %v", got, err)
 			}
@@ -124,10 +126,35 @@ func TestAlertCauseNamesOnlyWhatItCanStandBehind(t *testing.T) {
 	t.Run("an alert that says nothing about where", func(t *testing.T) {
 		st, alert := ledger(t, deployed("d", 12*min, "v2"))
 		alert.Env, alert.Service = "", ""
-		if got, err := AlertCause(context.Background(), st, alert); got != nil || err != nil {
+		if got, err := AlertCause(context.Background(), st, defaultTags(t), alert); got != nil || err != nil {
 			t.Errorf("AlertCause = %+v, %v; want nothing", got, err)
 		}
 	})
+}
+
+// A deploy brings changes, and a rollback takes them away.
+func TestCauseCountsWhatItBrought(t *testing.T) {
+	h := newHistory(t)
+	h.pr("1", "List orders", "alice", "aaa1111", 20)
+	h.pr("2", "Cache prices", "bob", "bbb2222", 19)
+	h.pr("3", "Sort orders", "bob", "ccc3333", 18)
+	h.deploy("api", "prod", "aaa1111", 10)
+	h.deploy("api", "prod", "ccc3333", 5)
+	h.deploy("api", "prod", "aaa1111", 2)
+	for at, want := range map[float64]int{4.9: 2, 1.9: 0} {
+		h.put("alert", at, model.KindAlert, func(e *model.Event) {
+			e.Env, e.Service, e.DedupKey = "prod", "api", fmt.Sprint(at)
+		})
+		alerts, _, err := h.st.ListEvents(t.Context(), store.Filter{Kinds: []string{"alert"}, Limit: 5})
+		if err != nil {
+			t.Fatal(err)
+		}
+		i := slices.IndexFunc(alerts, func(e model.Event) bool { return e.DedupKey == fmt.Sprint(at) })
+		c, err := AlertCause(t.Context(), h.st, defaultTags(t), alerts[i])
+		if err != nil || c.Event == nil || c.Brought != want {
+			t.Errorf("%v h ago: %+v, %v; want %d changes", at, c, err, want)
+		}
+	}
 }
 
 func TestLastQuietVersion(t *testing.T) {
@@ -175,7 +202,7 @@ func TestLastQuietVersion(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			st, alert := ledger(t, tt.changes...)
-			got, err := AlertCause(context.Background(), st, alert)
+			got, err := AlertCause(context.Background(), st, defaultTags(t), alert)
 			if err != nil || got == nil || got.Event == nil || got.Event.Title != "suspect" {
 				t.Fatalf("AlertCause = %+v, %v; want the suspect", got, err)
 			}
@@ -194,7 +221,7 @@ func TestLastQuietVersion(t *testing.T) {
 			}
 
 			// wtc blast gives the same answer for its first suspect.
-			r, err := Blast(context.Background(), st, BlastInput{Anchor: &alert, TS: alert.TS})
+			r, err := Blast(context.Background(), st, BlastInput{Tags: defaultTags(t), Anchor: &alert, TS: alert.TS})
 			if err != nil || r.LastQuiet == nil || r.LastQuiet.Version != tt.want {
 				t.Errorf("Blast last quiet version = %+v, %v; want %s", r.LastQuiet, err, tt.want)
 			}

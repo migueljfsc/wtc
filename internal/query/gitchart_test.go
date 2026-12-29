@@ -72,7 +72,7 @@ func TestWhereIsAChartFromGit(t *testing.T) {
 	for ref, want := range map[string]string{
 		"c1c1c1c":        "prod c1c1c1c",
 		sha40("c1c1c1c"): "prod c1c1c1c",
-		sha40("c2c2c2c"): "prod d2d2d2d", // still that chart
+		sha40("c2c2c2c"): "prod c2c2c2c", // other values came later
 		sha40("d1d1d1d"): "prod d1d1d1d",
 		sha40("d2d2d2d"): "prod d2d2d2d",
 	} {
@@ -81,7 +81,7 @@ func TestWhereIsAChartFromGit(t *testing.T) {
 		}
 	}
 	r := where(o, sha40("c2c2c2c"))
-	if e := r.Envs[0]; e.Intent == nil || !strings.Contains(e.Intent.Title, "Probes") || !slices.Equal(e.Unknown, []string{"it has this commit's chart; which image it runs is unknown"}) {
+	if e := r.Envs[0]; e.Replaced != nil || e.Intent == nil || !strings.Contains(e.Intent.Title, "Probes") || !slices.Equal(e.Unknown, []string{"it has this commit's chart; which image it runs is unknown"}) {
 		t.Errorf("%+v", e)
 	}
 

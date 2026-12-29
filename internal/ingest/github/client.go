@@ -22,11 +22,31 @@ import (
 
 const apiBase = "https://api.github.com"
 
+// APIAddress is where the API of a GitHub instance is, given where people open it: "" for
+// github.com, a server of one's own, or a subdomain of ghe.com. It takes the address of
+// the API itself, too.
+func APIAddress(base string) string {
+	base = strings.TrimRight(base, "/")
+	u, err := url.Parse(base)
+	if err != nil || u.Host == "" {
+		return apiBase
+	}
+	switch host := u.Hostname(); {
+	case host == "github.com" || host == "www.github.com":
+		return apiBase
+	case base == apiBase, strings.HasSuffix(u.Path, "/api/v3"), strings.HasPrefix(host, "api.") && strings.HasSuffix(host, ".ghe.com"):
+		return base
+	case strings.HasSuffix(host, ".ghe.com"):
+		return "https://api." + host
+	}
+	return base + "/api/v3"
+}
+
 // Client reads the few endpoints of GitHub's REST API that the poller needs.
 type Client struct{ api *poll.API }
 
-// NewClient builds a client; base overrides the API root for tests ("" =
-// api.github.com).
+// NewClient builds a client; base is the address of the API ("" = api.github.com), see
+// APIAddress.
 func NewClient(token, base string) *Client {
 	header := http.Header{"Accept": {"application/vnd.github+json"}, "X-Github-Api-Version": {"2022-11-28"}}
 	if token != "" {

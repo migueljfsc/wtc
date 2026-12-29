@@ -127,6 +127,9 @@ func TestWhatChanged(t *testing.T) {
 		if e.Env != "prod" || e.Kind != "deploy" || e.Owner == "" || e.Time.IsZero() || e.ID == "" {
 			t.Errorf("event %+v", e)
 		}
+		if e.Version == "" || !strings.Contains(e.Title, " (#") || !strings.Contains(e.URL, "/pull/") {
+			t.Errorf("doesn't say what it brought: %+v", e)
+		}
 	}
 	got = ask[eventList](t, s, "what_changed", map[string]any{"since": "7d", "search": "receipts"})
 	if len(got.Events) == 0 || got.More {
@@ -158,6 +161,12 @@ func TestFollowACommitAndCompare(t *testing.T) {
 	where := ask[journey](t, s, "where_is", map[string]any{"ref": deploys.Events[0].Ref})
 	if len(where.Envs) < 3 || len(where.Builds) != 1 {
 		t.Errorf("a prod commit has %d envs and %d builds", len(where.Envs), len(where.Builds))
+	}
+
+	older := ask[eventList](t, s, "what_changed", map[string]any{"since": "7d", "env": "dev", "kind": "deploy", "service": "api"})
+	where = ask[journey](t, s, "where_is", map[string]any{"ref": older.Events[len(older.Events)-1].Ref})
+	if i := slices.IndexFunc(where.Envs, func(a arrival) bool { return a.Env == "dev" }); i < 0 || where.Envs[i].Replaced == nil {
+		t.Errorf("doesn't say that another version runs in dev now: %+v", where.Envs)
 	}
 
 	diff := ask[comparison](t, s, "compare_envs", map[string]any{"a": "staging", "b": "prod"})

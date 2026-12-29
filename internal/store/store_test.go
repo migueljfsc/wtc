@@ -214,6 +214,27 @@ func TestUpsertMergePreservesPayload(t *testing.T) {
 	}
 }
 
+// The number in the title of an alert is the one that set it off, not the last one before
+// it was over. Other events are called what their source calls them in the end.
+func TestTitleOfAnAlertStays(t *testing.T) {
+	s := openTestStore(t)
+	for k, want := range map[model.Kind]string{model.KindAlert: "7% fail", model.KindDeploy: "6% fail"} {
+		var id string
+		for _, now := range []struct {
+			status model.Status
+			title  string
+		}{{model.StatusStarted, "7% fail"}, {model.StatusSucceeded, "6% fail"}} {
+			var err error
+			if id, _, err = s.Ingest(t.Context(), testEvent(string(k), time.Now(), kind(k), status(now.status), func(e *model.Event) { e.Title = now.title })); err != nil {
+				t.Fatal(err)
+			}
+		}
+		if e, err := s.EventByID(t.Context(), id); err != nil || e.Title != want || e.Status != model.StatusSucceeded {
+			t.Errorf("%s: %+v, %v", k, e, err)
+		}
+	}
+}
+
 func TestUpsertStrictRankNoEqualRankFlip(t *testing.T) {
 	s := openTestStore(t)
 	ctx := context.Background()

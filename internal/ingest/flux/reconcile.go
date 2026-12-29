@@ -75,7 +75,7 @@ var drift = map[string]bool{"DriftDetected": true, "DriftCorrected": true}
 func drifted(fe *Event, ev *model.Event, report *Report) {
 	changes := changesIn(fe.Message)
 	report.undone = fe.Reason == "DriftCorrected"
-	what := " outside of git"
+	what := "outside of git"
 	for i, c := range changes {
 		switch c.Action {
 		case "configured":
@@ -85,13 +85,13 @@ func drifted(fe *Event, ev *model.Event, report *Report) {
 		}
 	}
 	if report.undone {
-		what += ", undone"
+		what = model.Undone
 	}
 	if len(changes) == 0 {
 		return // in other words than those we know
 	}
 	ev.Kind, ev.Status, ev.Actor, ev.Artifact = model.KindManual, model.StatusSucceeded, "", ""
-	ev.Title = report.prefix + summary(changes) + what
+	ev.Title = report.prefix + summary(changes) + " " + what
 	edit(ev, func(p map[string]any) { p["changes"], p["undone"] = lines(changes), report.undone })
 	report.Same, report.drift = report.Object+"drift:", changes
 }
@@ -209,7 +209,7 @@ func (r Report) Settle(ev, last *model.Event) bool {
 		// Its outcome got lost. A later commit that works includes what it changed.
 		r.finish(ev, last)
 	case !r.Began.IsZero() && r.Replaced != nil && last.Status == model.StatusSucceeded:
-		ev.Title = r.prefix + "put its own version back"
+		ev.Title = r.prefix + model.PutBack
 		took := ev.TS.Sub(r.Began).Milliseconds()
 		ev.DurationMS = &took
 	case last.Status == ev.Status && same:
@@ -273,7 +273,7 @@ func (r Report) putBack(ev *model.Event) {
 	if !r.undone {
 		return
 	}
-	ev.Kind, ev.Ref, ev.Artifact = model.KindDeploy, r.Replaced.Ref, r.Replaced.Artifact
+	ev.Kind, ev.Ref, ev.Artifact, ev.Actor = model.KindDeploy, r.Replaced.Ref, r.Replaced.Artifact, "flux"
 	chart, manifests := r.Replaced.ChartFromGit()
 	edit(ev, func(p map[string]any) {
 		if chart != "" {

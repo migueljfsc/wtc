@@ -54,12 +54,15 @@ data is gone when you stop it.
 
 ```console
 $ wtc log --env prod --since 14h
-TIME              ENV   KIND    STATUS     SERVICE   TITLE                                  ACTOR
-2026-12-24 06:03  prod  deploy  succeeded  catalog   deploy catalog to prod (sha-546fe97)   bob
-2026-12-24 05:10  prod  deploy  succeeded  checkout  deploy checkout to prod (sha-c871dbd)  bob
-2026-12-24 00:55  prod  alert   started    api       HighErrorRate firing on api (prod)     -
-2026-12-24 00:43  prod  deploy  succeeded  api       deploy api to prod (sha-3899501)       alice
+TIME              ENV   KIND    STATUS     SERVICE   VERSION      TITLE                                         ACTOR
+2026-12-24 06:03  prod  deploy  succeeded  catalog   sha-546fe97  feat: sort products by rating (#45 by alice)  bob
+2026-12-24 05:10  prod  deploy  succeeded  checkout  sha-c871dbd  feat: add express checkout (#46 by bob)       bob
+2026-12-24 00:55  prod  alert   started    api       -            HighErrorRate firing on api (prod)            -
+2026-12-24 00:43  prod  deploy  succeeded  api       sha-3899501  feat: rate limit by API key (#216 by carol)   alice
 ```
+
+A deploy goes by the pull request that it brought, even if the tool that made it only
+knows a commit of the manifests.
 
 In the portal, the same question reads at a glance: one line per service, one dot
 per deploy, red while an alert fires.
@@ -84,8 +87,9 @@ shows the hours around the alert with those causes numbered.
 
 ### Where is this commit?
 
-`wtc where 3899501` follows a commit from build to merge to each environment, and
-says what is missing on the way. It takes a sha, an image tag or a full image name.
+`wtc where 3899501` follows a commit from build to merge to each environment, says what
+is missing on the way, and what has replaced it since. It takes a sha, an image tag or a
+full image name.
 
 ### How do two environments differ?
 

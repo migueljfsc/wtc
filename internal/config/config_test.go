@@ -393,6 +393,24 @@ func TestPortalURL(t *testing.T) {
 	}
 }
 
+func TestBaseURL(t *testing.T) {
+	for _, source := range []string{"github", "gitlab"} {
+		for in, ok := range map[string]bool{"https://git.acme.example": true, "http://localhost:3000/gitlab/": true, "git.acme.example": false} {
+			cfg, err := Load(writeFile(t, "sources:\n  "+source+":\n    base_url: "+in+"\n"), false)
+			if (err == nil) != ok || err != nil && !strings.Contains(err.Error(), "sources."+source+".base_url") {
+				t.Errorf("%s %s: %v", source, in, err)
+			}
+			if ok && !slices.Contains([]string{cfg.Sources.GitHub.BaseURL, cfg.Sources.GitLab.BaseURL}, in) {
+				t.Errorf("%s: %s is gone", source, in)
+			}
+		}
+	}
+	t.Setenv("WTC_GH_BASE_URL", "https://env.example.com")
+	if cfg, err := Load(writeFile(t, "{}\n"), false); err != nil || cfg.Sources.GitHub.BaseURL != "https://env.example.com" {
+		t.Errorf("WTC_GH_BASE_URL: %v", err)
+	}
+}
+
 func TestOverdueIgnore(t *testing.T) {
 	cfg, err := Load(writeFile(t, "overdue:\n  ignore:\n    - {service: docs, check: waiting}\n"), false)
 	if err != nil {

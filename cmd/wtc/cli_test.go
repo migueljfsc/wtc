@@ -199,7 +199,7 @@ func TestShowSaysWhyADeployFailed(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, want := range []string{
-		"deploy bbbbbbb\n", "failed deploy", "api in prod", "https://ci.acme.dev/7", id,
+		"deploy bbbbbbb\n", "failed deploy", "api sha-bbbbbbb in prod", "https://ci.acme.dev/7", id,
 		"\nWhy it failed\n  timed out\n  password=[REDACTED]\n",
 		"\nLast one that worked: sha-aaaaaaa, 24 h before\n", "\nNo deploy has worked there since.\n",
 	} {
@@ -259,6 +259,10 @@ func TestShowListsWhatADeployBrought(t *testing.T) {
 			t.Fatal(err)
 		}
 		return out.String()
+	}
+	r.Event.Deployed = &model.Deployed{Version: "v3"}
+	if out := show(); !strings.Contains(out, "succeeded deploy · api v3 in prod · ") {
+		t.Errorf("no version:\n%s", out)
 	}
 	want := "\nNew in it\n  #12  add retries (2 migrations, 3_a to 4_b)  bob\n  #9   shared code (may not affect api)        -\n  and 3 more\n  https://git.acme.dev/compare\n\nSome note.\n"
 	if out := show(); !strings.HasSuffix(out, want) {
@@ -339,6 +343,48 @@ func TestConfigCheck(t *testing.T) {
 	ts := httptest.NewServer(server.New(st, server.Options{Tokens: []string{"t"}}, slog.New(slog.DiscardHandler)).Handler())
 	t.Cleanup(ts.Close)
 	if got := check(alias, "--server", ts.URL); !strings.Contains(got, "saved in the portal") {
+		t.Error(got)
+	}
+}
+
+func TestShowNamesTheCauseOfAnAlert(t *testing.T) {
+	report := query.EventReport{
+		Event: model.Event{ID: "01ALERT", Title: "HighErrorRate", Kind: model.KindAlert, Status: model.StatusStarted, Env: "prod", Service: "api"},
+		Cause: &query.Cause{
+			Event: &model.Event{
+				ID: "01DEPLOY", Kind: model.KindDeploy, Service: "api", Title: "Deployment api configured",
+				Deployed: &model.Deployed{Version: "102-3daa59b", Number: "#4", Title: "Cache prices", Author: "bob"},
+			},
+			Reasons: []string{"41s before", "same env (prod)"}, Brought: 3, Others: 2, WindowMS: (2 * time.Hour).Milliseconds(),
+			LastQuiet: &query.QuietVersion{Version: "101-08f50e5", RanMS: time.Hour.Milliseconds()},
+		},
+	}
+	show := func() string {
+		var out strings.Builder
+		if err := printEvent(&out, &report); err != nil {
+			t.Fatal(err)
+		}
+		_, about, _ := strings.Cut(out.String(), "\n\n")
+		return about
+	}
+	want := `Likely cause
+  deploy api 102-3daa59b: Cache prices (#4 by bob) and 2 more
+  41s before · same env (prod)
+  01DEPLOY
+
+2 other changes would fit, see: wtc blast 01ALERT
+
+Last version without alerts: 101-08f50e5, ran 60 min
+`
+	if got := show(); got != want {
+		t.Errorf("got\n%s\nwant\n%s", got, want)
+	}
+	report.Cause = &query.Cause{WindowMS: (2 * time.Hour).Milliseconds()}
+	if got := show(); got != "No change to prod in the 2 h before.\n" {
+		t.Error(got)
+	}
+	report.Event.Env = ""
+	if got := show(); got != "No change to api in the 2 h before.\n" {
 		t.Error(got)
 	}
 }

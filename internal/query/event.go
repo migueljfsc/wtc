@@ -26,6 +26,8 @@ type EventReport struct {
 	// The objects that a GitOps engine changed, such as "Deployment/shop/api configured".
 	Changed []string `json:"changed,omitempty"`
 
+	Cause *Cause `json:"cause,omitempty"` // of an alert, unless it has neither env nor service
+
 	// Only for a deploy or rollback of a known service in a known env.
 	Previous *model.Event    `json:"previous,omitempty"` // the last one that worked there before
 	Later    *model.Event    `json:"later,omitempty"`    // after a failed one: the first that worked again
@@ -34,8 +36,11 @@ type EventReport struct {
 
 // LaterVersion is the version that worked again, or "" when none has.
 func (r *EventReport) LaterVersion() string {
-	if r.Later == nil {
+	switch {
+	case r.Later == nil:
 		return ""
+	case r.Later.Deployed != nil:
+		return r.Later.Deployed.Version
 	}
 	return labelOf(*r.Later)
 }
@@ -76,10 +81,17 @@ func AboutEvent(ctx context.Context, st *store.Store, tags *normalize.TagResolve
 	if a := e.Attempts(); a.Times > 1 {
 		r.Attempts, r.LastAttempt, r.LastReason = a.Times, &a.Last, strings.TrimSpace(a.LastMessage)
 	}
-	if !e.Kind.Deploys() || e.Env == "" || e.Service == "" {
+	var err error
+	if e.Kind == model.KindAlert {
+		r.Cause, err = AlertCause(ctx, st, tags, e)
+		return r, err
+	}
+	if !e.Kind.Deploys() {
 		return r, nil
 	}
-	var err error
+	if e.Env == "" || e.Service == "" {
+		return r, r.nameDeploys(ctx, st, tags)
+	}
 	if r.Previous, err = previousSuccess(ctx, st, e); err != nil {
 		return nil, err
 	}
@@ -92,11 +104,35 @@ func AboutEvent(ctx context.Context, st *store.Store, tags *normalize.TagResolve
 			r.Later = withoutBody(*later)
 		}
 	}
-	r.Brought, err = broughtBy(ctx, st, tags, migrations, e, r.Previous)
+	if r.Brought, err = broughtBy(ctx, st, tags, migrations, e, r.Previous); err != nil {
+		return nil, err
+	}
+	if err := r.nameDeploys(ctx, st, tags); err != nil {
+		return nil, err
+	}
 	if r.Previous != nil {
 		r.Previous = withoutBody(*r.Previous) // not sooner: it can hold the commits
 	}
-	return r, err
+	return r, nil
+}
+
+func (r *EventReport) nameDeploys(ctx context.Context, st *store.Store, tags *normalize.TagResolver) error {
+	if err := nameEach(ctx, st, tags, &r.Event, r.Previous, r.Later); err != nil {
+		return err
+	}
+	if r.Event.Deployed == nil || !manifestsOnly(r.Event) {
+		return nil
+	}
+	for _, ref := range madeOf(r.Event) {
+		read, err := st.FilesRead(ctx, ref)
+		if err != nil {
+			return err
+		}
+		if !read { // it may have set another tag
+			r.Event.Deployed.Version, r.Event.Deployed.Unknown = labelOf(r.Event), true
+		}
+	}
+	return nil
 }
 
 // previousSuccess finds the last deploy that worked where e went before it.
@@ -122,7 +158,7 @@ func previousSuccess(ctx context.Context, st *store.Store, e model.Event) (*mode
 
 // broughtBy lists what a deploy changed compared with the one before it.
 func broughtBy(ctx context.Context, st *store.Store, tags *normalize.TagResolver, migrations *normalize.MigrationFiles, e model.Event, previous *model.Event) (*PendingService, error) {
-	p := pending{ctx: ctx, st: st, tags: tags, in: PendingInput{From: e.Env, To: e.Env, Migrations: migrations}, deployed: set{}}
+	p := pending{ctx: ctx, st: st, tags: tags, in: PendingInput{From: e.Env, To: e.Env, Migrations: migrations}, deployed: set{}, few: true}
 	// Unscoped, because telling services of one repo apart needs all of them.
 	neighbours, err := st.LatestSucceededDeploys(ctx, []string{e.Env}, e.TS, store.AggScope{})
 	if err != nil {
@@ -147,7 +183,7 @@ func broughtBy(ctx context.Context, st *store.Store, tags *normalize.TagResolver
 		return nil, err
 	}
 	if previous != nil {
-		if p.img.again(e, current) && !otherChartCommit(e, current) || refsMatch(from.sha, to.sha) && !otherChart(e, current) {
+		if p.sameVersion(e, current, to, from) {
 			return &PendingService{
 				Service: e.Service, Repo: to.repo, Current: p.versionFrom(current, from), Next: p.versionFrom(e, to),
 				Changes: []PendingChange{}, Complete: true, Alerts: []model.Event{}, FailedBuilds: failedBuilds(to.events),

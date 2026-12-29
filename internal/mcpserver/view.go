@@ -22,6 +22,7 @@ type event struct {
 	Kind     model.Kind   `json:"kind"`
 	Status   model.Status `json:"status"`
 	Title    string       `json:"title"`
+	Version  string       `json:"version,omitempty"` // that a deploy brought
 	Env      string       `json:"env,omitempty"`
 	Cluster  string       `json:"cluster,omitempty"`
 	Service  string       `json:"service,omitempty"`
@@ -57,6 +58,8 @@ type arrival struct {
 
 	Removed    *event `json:"not_there_since_removal,omitempty"`
 	RolledBack *event `json:"not_there_since_rollback,omitempty"` // or a deploy of an earlier version
+	Again      *event `json:"brought_back,omitempty"`             // the last time, after another version ran
+	Replaced   *event `json:"replaced_by,omitempty"`              // a later version
 }
 
 type comparison struct {
@@ -186,12 +189,15 @@ func shorten(title string) string {
 
 func viewEvent(e model.Event) event {
 	out := event{
-		ID: e.ID, Time: e.TS, Kind: e.Kind, Status: e.Status, Title: shorten(e.Title),
+		ID: e.ID, Time: e.TS, Kind: e.Kind, Status: e.Status, Title: shorten(e.Headline()),
 		Env: e.Env, Cluster: e.Cluster, Service: e.Service, Repo: e.Repo, Owner: e.Owner,
-		Actor: e.Actor, Ref: e.Ref, Artifact: e.Artifact, URL: e.URL, Source: e.Source, Places: e.Places,
+		Actor: e.Actor, Ref: e.Ref, Artifact: e.Artifact, URL: e.Link(), Source: e.Source, Places: e.Places,
 	}
 	if e.Cluster == e.Env {
 		out.Cluster = ""
+	}
+	if e.Deployed != nil {
+		out.Version = e.Deployed.Version
 	}
 	if e.DurationMS != nil {
 		out.Took = (time.Duration(*e.DurationMS) * time.Millisecond).Round(time.Second).String()
@@ -221,6 +227,7 @@ func viewJourney(r query.WhereReport) journey {
 		out.Envs = append(out.Envs, arrival{
 			Env: e.Env, Deployed: viewEventPtr(e.Applied), Merged: viewEventPtr(e.Intent), Unknown: e.Unknown,
 			Removed: viewEventPtr(e.Removed), RolledBack: viewEventPtr(e.RolledBack),
+			Again: viewEventPtr(e.Again), Replaced: viewEventPtr(e.Replaced),
 		})
 	}
 	return out

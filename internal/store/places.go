@@ -71,7 +71,7 @@ func (a AggScope) conds(d dialect) (own, places string, args []any) {
 		if len(set) == 0 {
 			continue
 		}
-		in := " IN (" + strings.TrimSuffix(strings.Repeat("?,", len(set)), ",") + ")"
+		in := " IN (" + placeholders(len(set)) + ")"
 		columns = append(columns, placeColumns[i]+in)
 		field := fmt.Sprintf("p.value->>%d", i)
 		if d == dialectMySQL {

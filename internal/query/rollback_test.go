@@ -31,7 +31,7 @@ func TestRollbackIsWhatRuns(t *testing.T) {
 	const a, b = "ghcr.io/acme/api:sha-aaa1111", "ghcr.io/acme/api:sha-bbb2222"
 
 	diff, err := Diff(t.Context(), h.st, "staging", "prod", time.Time{}, store.AggScope{})
-	if err != nil || len(diff.Rows) != 1 || diff.Rows[0].InSync || diff.Rows[0].A != b || diff.Rows[0].B != a {
+	if err != nil || len(diff.Rows) != 1 || diff.Rows[0].InSync || diff.Rows[0].A != "sha-bbb2222" || diff.Rows[0].B != "sha-aaa1111" {
 		t.Errorf("diff: %+v, %v", diff, err)
 	}
 	if diff, err = Diff(t.Context(), h.st, "staging", "prod", pnow.Add(-6*time.Hour), store.AggScope{}); err != nil || !diff.Rows[0].InSync {
@@ -77,7 +77,7 @@ func TestWhereKnowsRollbacks(t *testing.T) {
 	}
 
 	h := rolledBack(t)
-	if e := prod(h, "aaa1111"); e.Applied.Kind != model.KindRollback || e.RolledBack != nil {
+	if e := prod(h, "aaa1111"); e.Applied.Kind != model.KindDeploy || e.Again == nil || e.Again.Kind != model.KindRollback || e.RolledBack != nil {
 		t.Errorf("what it went back to: %+v", e)
 	}
 	if e := prod(h, "bbb2222"); e.RolledBack == nil || e.RolledBack.Kind != model.KindRollback {

@@ -23,11 +23,14 @@ var hexRef = regexp.MustCompile(`^[0-9a-f]{7,40}$`)
 type WhereEnv struct {
 	Env     string       `json:"env"`
 	Intent  *model.Event `json:"intent,omitempty"`  // merge/push that targeted this env
-	Applied *model.Event `json:"applied,omitempty"` // latest deploy carrying the change
+	Applied *model.Event `json:"applied,omitempty"` // when the change arrived, or the last attempt at that
 	LagMS   *int64       `json:"lag_ms,omitempty"`  // applied.ts - intent.ts
+	Again   *model.Event `json:"again,omitempty"`   // what brought it back the last time, after another version ran
 	Removed *model.Event `json:"removed,omitempty"` // what ended all of its deploys
-	// The deploy or rollback of an earlier version that runs there now.
+	// What runs there now instead: the deploy or rollback that went back to an earlier
+	// version, or else the first deploy of a later one.
 	RolledBack *model.Event `json:"rolled_back,omitempty"`
+	Replaced   *model.Event `json:"replaced,omitempty"`
 	Unknown    []string     `json:"unknown,omitempty"` // explicit gaps, never guessed
 }
 
@@ -155,7 +158,7 @@ func Where(ctx context.Context, st *store.Store, tags *normalize.TagResolver, in
 	}
 	for env, ds := range byEnv {
 		sort.Slice(ds, func(i, j int) bool { return ds[i].TS.Before(ds[j].TS) })
-		applied := ds[len(ds)-1]
+		applied := arrival(ds)
 		we := WhereEnv{Env: env, Applied: &applied}
 		if env == "" {
 			we.Unknown = append(we.Unknown, "deploy has no env — check rules / wtc doctor")
@@ -163,7 +166,7 @@ func Where(ctx context.Context, st *store.Store, tags *normalize.TagResolver, in
 			return nil, err
 		}
 		if env != "" && we.Removed == nil {
-			if we.RolledBack, err = wentBack(ctx, st, env, ds); err != nil {
+			if err = we.after(ctx, st, ds); err != nil {
 				return nil, err
 			}
 		}
@@ -202,6 +205,9 @@ func Where(ctx context.Context, st *store.Store, tags *normalize.TagResolver, in
 		r.Envs = append(r.Envs, we)
 	}
 	sort.Slice(r.Envs, func(i, j int) bool { return r.Envs[i].Env < r.Envs[j].Env })
+	if err := r.nameDeploys(ctx, st, tags); err != nil {
+		return nil, err
+	}
 
 	services := set{}
 	for _, d := range deploysByID {
@@ -262,57 +268,127 @@ func goneSince(ctx context.Context, st *store.Store, env string, deploys []model
 	return last, nil
 }
 
-// wentBack finds the deploy or rollback of an earlier version that took the place of an
-// env's deploys and runs there now, nil if one of them wasn't replaced like that. They are
-// sorted, oldest first.
-func wentBack(ctx context.Context, st *store.Store, env string, deploys []model.Event) (*model.Event, error) {
-	first, last := map[target]model.Event{}, map[target]model.Event{}
+// perTarget splits up an env's deploys by where they went, each oldest first as before.
+func perTarget(deploys []model.Event) map[target][]model.Event {
+	out := map[target][]model.Event{}
 	for _, d := range deploys {
-		if d.Service == "" {
-			return nil, nil
-		}
-		at := target{env, d.Cluster, d.Service}
-		if _, ok := first[at]; !ok {
-			first[at] = d
-		}
-		last[at] = d
+		at := target{d.Env, d.Cluster, d.Service}
+		out[at] = append(out[at], d)
 	}
-	var latest *model.Event
-	for at := range last {
+	return out
+}
+
+func worked(e model.Event) bool { return e.Status == model.StatusSucceeded }
+
+// arrival is the deploy with which a version had arrived everywhere in an env: the last
+// among the first that worked for each service and cluster. Where none did, it is the last
+// attempt that counts.
+func arrival(deploys []model.Event) model.Event {
+	var latest model.Event
+	for _, ds := range perTarget(deploys) {
+		d := ds[len(ds)-1]
+		if i := slices.IndexFunc(ds, worked); i >= 0 {
+			d = ds[i]
+		}
+		if d.TS.After(latest.TS) {
+			latest = d
+		}
+	}
+	return latest
+}
+
+// after fills in what came after the deploys of a version, which are sorted, oldest first.
+// Another version only counts if it took this one's place for every service and cluster.
+func (we *WhereEnv) after(ctx context.Context, st *store.Store, deploys []model.Event) error {
+	latest := func(a, b *model.Event) *model.Event {
+		if a == nil || b.TS.After(a.TS) {
+			return b
+		}
+		return a
+	}
+	var now *model.Event
+	stays, back := false, true
+	for at, ds := range perTarget(deploys) {
+		if at.service == "" {
+			stays = true
+			continue
+		}
+		first, last := ds[0], ds[len(ds)-1]
 		f := store.Filter{
-			Envs: []string{env}, Services: []string{at.service}, Kinds: deployKinds,
+			Envs: []string{at.env}, Services: []string{at.service}, Kinds: deployKinds,
 			Statuses: []string{string(model.StatusSucceeded)}, Limit: skippedMax,
 		}
 		f.Clusters = maybeOn(at.cluster)
-		worked, _, err := st.ListEvents(ctx, f)
+		all, _, err := st.ListEvents(ctx, f)
 		if err != nil {
-			return nil, err
+			return err
 		}
-		i := slices.IndexFunc(worked, func(e model.Event) bool { return store.Follows(e, last[at]) })
-		if i < 0 || worked[i].ID == last[at].ID {
-			return nil, nil
-		}
-		now := worked[i]
-		img, err := imagesFor(ctx, st, worked, time.Time{})
+		all = slices.DeleteFunc(all, func(e model.Event) bool { return !store.Follows(e, last) && !store.Follows(last, e) })
+		slices.Reverse(all) // oldest first
+		img, err := imagesNear(ctx, st, append(slices.Clone(all), last))
 		if err != nil {
-			return nil, err
+			return err
 		}
-		before, since := false, false
-		for _, e := range worked[i+1:] {
-			if img.again(now, e) {
-				earlier := store.Follows(first[at], e)
-				before, since = before || earlier, since || !earlier
+
+		has := make([]bool, len(all))
+		for i, e := range all {
+			has[i] = img.again(e, last) || slices.ContainsFunc(ds, func(d model.Event) bool { return d.ID == e.ID })
+		}
+		start := func(i int, same func(int) bool) int {
+			for i > 0 && same(i-1) {
+				i--
+			}
+			return i
+		}
+		end := len(all) - 1
+		for end >= 0 && !has[end] {
+			end--
+		}
+		if end >= 0 {
+			if came := start(end, func(i int) bool { return has[i] }); slices.Contains(has[:came], true) {
+				we.Again = latest(we.Again, &all[came])
+			}
+		} else { // it never worked, and this did before
+			for end = len(all) - 1; end >= 0 && !store.Follows(last, all[end]); {
+				end--
+			}
+		}
+		if end == len(all)-1 {
+			stays = true
+			continue
+		}
+
+		newest := all[len(all)-1]
+		since := start(len(all)-1, func(i int) bool { return i > end && img.again(all[i], newest) })
+		now = latest(now, &all[since])
+		before, after := false, false
+		for _, e := range all[:since] {
+			if img.again(newest, e) {
+				earlier := store.Follows(first, e)
+				before, after = before || earlier, after || !earlier
 			}
 		}
 		// The deploy that a rollback goes back to can be too long ago to know.
-		if !before && (since || now.Kind != model.KindRollback) {
-			return nil, nil
-		}
-		if latest == nil || now.TS.After(latest.TS) {
-			latest = &now
-		}
+		back = back && (before || !after && newest.Kind == model.KindRollback)
 	}
-	return latest, nil
+	switch {
+	case stays:
+	case back:
+		we.RolledBack = now
+	default:
+		we.Replaced = now
+	}
+	return nil
+}
+
+// nameDeploys says which versions the deploys brought.
+func (r *WhereReport) nameDeploys(ctx context.Context, st *store.Store, tags *normalize.TagResolver) error {
+	var found []*model.Event
+	for i := range r.Envs {
+		we := &r.Envs[i]
+		found = append(found, we.Applied, we.Again, we.RolledBack, we.Replaced)
+	}
+	return nameEach(ctx, st, tags, found...)
 }
 
 // changedNothing says which of the other environments the commit was applied to, and

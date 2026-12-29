@@ -59,6 +59,19 @@ that doesn't compile fails startup.
 Export `WTC_GH_API_TOKEN` in the serve environment (Kubernetes: a Secret →
 env var). Never write the token into the file.
 
+### GitHub Enterprise
+
+Set the address where you open GitHub, here or as `WTC_GH_BASE_URL`:
+
+```yaml
+sources:
+  github:
+    base_url: https://github.example.com   # or https://your-name.ghe.com
+```
+
+wtc finds the API from it: `/api/v3` on your own server, `api.your-name.ghe.com` with data
+residency. [Webhooks](github-webhook.md) need no address.
+
 ## 3. Verify
 
 ```bash

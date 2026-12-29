@@ -107,9 +107,11 @@ func Diff(ctx context.Context, st *store.Store, envA, envB string, asOf time.Tim
 		switch {
 		case len(p.a) == 0:
 			row.OnlyIn = envB
+			row.B, _ = shortNames(row.B, "", false)
 			row.LastActor = p.b[0].Actor
 		case len(p.b) == 0:
 			row.OnlyIn = envA
+			row.A, _ = shortNames(row.A, "", false)
 			row.LastActor = p.a[0].Actor
 		default:
 			a, b := p.a[0], p.b[0]
@@ -120,6 +122,8 @@ func Diff(ctx context.Context, st *store.Store, envA, envB string, asOf time.Tim
 				row.A, row.B = short(a.Ref), short(b.Ref)
 			case row.Basis == BasisImage && row.A == row.B && !sameImages(a, b):
 				row.A, row.B = apart(a, b)
+			case row.Basis == BasisImage:
+				row.A, row.B = shortNames(row.A, row.B, row.InSync)
 			case row.Basis == BasisChart && row.AChart != "" && row.BChart != "":
 				row.A, row.B = a.Artifact, b.Artifact
 				row.AChart, row.BChart = chartBuild(a), chartBuild(b)
@@ -142,6 +146,15 @@ func Diff(ctx context.Context, st *store.Store, envA, envB string, asOf time.Tim
 
 	sort.Slice(r.Rows, func(i, j int) bool { return r.Rows[i].Service < r.Rows[j].Service })
 	return r, nil
+}
+
+// shortNames leaves only the tags of two images, as long as those say what differs.
+func shortNames(a, b string, same bool) (nameA, nameB string) {
+	nameA, nameB = versionOf(model.Event{Artifact: a}), versionOf(model.Event{Artifact: b})
+	if nameA == nameB && !same {
+		return a, b
+	}
+	return nameA, nameB
 }
 
 func short(sha string) string {

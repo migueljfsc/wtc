@@ -48,6 +48,12 @@ func TestInitFlux(t *testing.T) {
 		t.Errorf("without a scheme: %v", err)
 	}
 
+	for cluster, env := range map[string]string{"staging": "staging", "prod-eu": "prod", "eu_production_1": "production", "falkenstein": "falkenstein", "product": "product"} {
+		if _, notes, _ := initFlux(t, in, "--cluster", cluster); !strings.Contains(notes, "set:   { env: "+env+" }") {
+			t.Errorf("%s: %s", cluster, notes)
+		}
+	}
+
 	alert := `{"kind":"Alert","metadata":{"name":"wtc","namespace":"flux-system"},"spec":{"providerRef":{"name":"wtc"},"eventSources":[{"kind":"Kustomization","name":"*","namespace":"2048"}%s]}}`
 	with := func(more string) string {
 		return strings.Replace(in, `"items": [`, `"items": [`+strings.Replace(alert, "%s", more, 1)+",", 1)

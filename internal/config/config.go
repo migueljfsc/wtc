@@ -110,6 +110,7 @@ type Storage struct {
 // GitHub configures the GitHub ingest paths (SPEC §2). The poller is the
 // primary path for private deployments; webhooks need a public endpoint.
 type GitHub struct {
+	BaseURL       string   `yaml:"base_url"`       // of GitHub Enterprise, where people open it; empty = https://github.com
 	WebhookSecret string   `yaml:"webhook_secret"` // enables /ingest/github HMAC verification
 	APIToken      string   `yaml:"api_token"`      // enables the poller + PR-diff enrichment
 	PollInterval  Duration `yaml:"poll_interval"`  // 0 disables the poller (webhook-only mode)
@@ -138,6 +139,18 @@ type GitLab struct {
 // listed: there is no auto-discovery.
 func (g GitLab) PollerEnabled() bool {
 	return g.APIToken != "" && g.PollInterval.Std() > 0 && len(g.Projects) > 0
+}
+
+// LongestPoll is how often the slowest poller looks, 0 if there is none.
+func (s Sources) LongestPoll() time.Duration {
+	var longest time.Duration
+	if s.GitHub.PollerEnabled() {
+		longest = s.GitHub.PollInterval.Std()
+	}
+	if s.GitLab.PollerEnabled() {
+		longest = max(longest, s.GitLab.PollInterval.Std())
+	}
+	return longest
 }
 
 // Flux configures the notification-controller ingest path (SPEC §2).
@@ -426,10 +439,17 @@ func Load(path string, optional bool) (*Config, error) {
 		return nil, fmt.Errorf("config %s: preview_envs must name previews; an empty entry or \"*\" doesn't", path)
 	}
 
-	if u := cfg.Server.PortalURL; u != "" {
-		parsed, err := url.Parse(u)
+	for _, a := range []struct{ key, url, like string }{
+		{"server.portal_url", cfg.Server.PortalURL, "https://wtc.example.com"},
+		{"sources.github.base_url", cfg.Sources.GitHub.BaseURL, "https://github.example.com"},
+		{"sources.gitlab.base_url", cfg.Sources.GitLab.BaseURL, "https://gitlab.example.com"},
+	} {
+		if a.url == "" {
+			continue
+		}
+		parsed, err := url.Parse(a.url)
 		if err != nil || (parsed.Scheme != "https" && parsed.Scheme != "http") || parsed.Host == "" {
-			return nil, fmt.Errorf("config %s: server.portal_url %q must be a full address like https://wtc.example.com", path, u)
+			return nil, fmt.Errorf("config %s: %s %q must be a full address like %s", path, a.key, a.url, a.like)
 		}
 	}
 
@@ -522,6 +542,7 @@ func applyEnvOverrides(cfg *Config) {
 	if v, ok := os.LookupEnv("WTC_SERVER_CORS_ALLOWED_ORIGINS"); ok {
 		cfg.Server.CORS.AllowedOrigins = splitAndTrim(v)
 	}
+	set(&cfg.Sources.GitHub.BaseURL, "WTC_GH_BASE_URL")
 	set(&cfg.Sources.GitHub.APIToken, "WTC_GH_API_TOKEN")
 	set(&cfg.Sources.GitHub.WebhookSecret, "WTC_GH_WEBHOOK_SECRET")
 	set(&cfg.Sources.GitLab.APIToken, "WTC_GITLAB_API_TOKEN")

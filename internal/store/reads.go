@@ -65,26 +65,42 @@ const ShortRefLen = 7
 // databases accept.
 const shortRefBatch = 500
 
-// EventsByShortRefs returns events of the given kinds whose ref starts with one of
-// the short shas, oldest first. It reads the kinds once for all of them, where
-// EventsByRefPrefix does so for every ref.
+// EventsByShortRefs returns events of the given kinds whose ref starts with one of the
+// short shas, oldest first.
 func (s *Store) EventsByShortRefs(ctx context.Context, short []string, kinds []model.Kind) ([]model.Event, error) {
 	out := []model.Event{}
 	for batch := range slices.Chunk(short, shortRefBatch) {
 		ph, args := kindPlaceholders(kinds)
+		var conds []string
 		for _, ref := range batch {
-			args = append(args, ref)
+			// A range can use the index in every database. No hex digit comes after an f,
+			// however the database sorts.
+			conds = append(conds, "ref >= ? AND ref < ?")
+			args = append(args, ref, ref+"g")
 		}
-		events, err := s.queryEvents(ctx, fmt.Sprintf(
-			`SELECT %s FROM events WHERE kind IN (%s) AND substr(ref, 1, %d) IN (%s) ORDER BY ts ASC`,
-			eventColumns, ph, ShortRefLen, strings.TrimSuffix(strings.Repeat("?,", len(batch)), ",")), args...)
+		events, err := s.queryEvents(ctx,
+			`SELECT `+eventColumns+` FROM `+s.dialect.byRef("events")+` WHERE (`+strings.Join(conds, " OR ")+`) AND kind IN (`+ph+`)`,
+			append(args[len(kinds):], args[:len(kinds)]...)...)
 		if err != nil {
 			return nil, err
 		}
 		out = append(out, events...)
 	}
-	slices.SortStableFunc(out, func(a, b model.Event) int { return a.TS.Compare(b.TS) })
+	slices.SortFunc(out, func(a, b model.Event) int { return cmp.Or(a.TS.Compare(b.TS), cmp.Compare(a.ID, b.ID)) })
 	return out, nil
+}
+
+// FilesRead reports whether the files that a commit changed were read, and with them the
+// image tags that it set. A webhook doesn't tell those, and neither does a list of commits.
+func (s *Store) FilesRead(ctx context.Context, commit string) (bool, error) {
+	var n int
+	err := s.readDB.QueryRowContext(ctx,
+		`SELECT count(*) FROM `+s.dialect.byRef("events")+` WHERE ref >= ? AND ref < ? AND (payload LIKE '%"image_bumps"%' OR kind = ? AND facts LIKE '%"paths":[%')`,
+		commit, commit+"g", model.KindMerge).Scan(&n)
+	if err != nil {
+		return false, fmt.Errorf("files of %s: %w", commit, err)
+	}
+	return n > 0, nil
 }
 
 // EventsPayloadContaining returns events of the given kinds whose payload
@@ -170,12 +186,16 @@ WHERE dedup_key`+collate+` >= ? AND dedup_key`+collate+` < ? AND `+when+` LIMIT 
 
 // ImageBumps returns the merges and pushes that set image tags, oldest first. A
 // push by Flux image automation is one even when its message names no tag. A
-// non-zero until leaves out later ones.
-func (s *Store) ImageBumps(ctx context.Context, until time.Time) ([]model.Event, error) {
+// non-zero since leaves out earlier ones, and until later ones.
+func (s *Store) ImageBumps(ctx context.Context, since, until time.Time) ([]model.Event, error) {
 	ph, args := kindPlaceholders([]model.Kind{model.KindMerge, model.KindPush})
 	cond := ""
+	if !since.IsZero() {
+		cond = ` AND ts >= ?`
+		args = append(args, model.FormatTS(since))
+	}
 	if !until.IsZero() {
-		cond = ` AND ts <= ?`
+		cond += ` AND ts <= ?`
 		args = append(args, model.FormatTS(until))
 	}
 	return s.queryEvents(ctx,
@@ -183,6 +203,28 @@ func (s *Store) ImageBumps(ctx context.Context, until time.Time) ([]model.Event,
 		 WHERE kind IN (`+ph+`)`+cond+` AND status <> 'failed'
 		   AND (source = 'flux' OR payload LIKE '%"image_bumps"%')
 		 ORDER BY ts ASC, id ASC`, args...)
+}
+
+// Deployed returns those of the names that a service was ever deployed under.
+func (s *Store) Deployed(ctx context.Context, names []string) ([]string, error) {
+	var out []string
+	for batch := range slices.Chunk(names, shortRefBatch) {
+		args := make([]any, len(batch))
+		for i, name := range batch {
+			args[i] = name
+		}
+		rows, err := s.readDB.QueryContext(ctx,
+			`SELECT DISTINCT service FROM events WHERE service IN (`+placeholders(len(batch))+`) AND `+deploying, args...)
+		if err != nil {
+			return nil, fmt.Errorf("services by name: %w", err)
+		}
+		found, err := scanNames(rows)
+		if err != nil {
+			return nil, fmt.Errorf("services by name: %w", err)
+		}
+		out = append(out, found...)
+	}
+	return out, nil
 }
 
 // LatestSucceededDeploys returns, for each (env, service) pair in envs, the
@@ -448,6 +490,71 @@ func (s *Store) EventByID(ctx context.Context, id string) (*model.Event, error) 
 	return &events[0], nil
 }
 
+// DeploysBefore finds what worked in the same place before each of the deploys, by the id
+// of the later one. Those that were the first there are left out.
+func (s *Store) DeploysBefore(ctx context.Context, deploys []model.Event) (map[string]model.Event, error) {
+	out := make(map[string]model.Event, len(deploys))
+	for batch := range slices.Chunk(deploys, shortRefBatch) {
+		ids := make([]any, len(batch))
+		for i, d := range batch {
+			ids[i] = d.ID
+		}
+		before, err := s.idsBefore(ctx, ids)
+		if err != nil {
+			return nil, fmt.Errorf("earlier deploys: %w", err)
+		}
+		if len(before) == 0 {
+			continue
+		}
+		earlier := make([]any, 0, len(before))
+		for _, id := range before {
+			earlier = append(earlier, id)
+		}
+		found, err := s.queryEvents(ctx, `SELECT `+eventColumns+` FROM events WHERE id IN (`+placeholders(len(earlier))+`)`, earlier...)
+		if err != nil {
+			return nil, err
+		}
+		byID := make(map[string]model.Event, len(found))
+		for _, e := range found {
+			byID[e.ID] = e
+		}
+		for id, of := range before {
+			if e, ok := byID[of]; ok {
+				out[id] = e
+			}
+		}
+	}
+	return out, nil
+}
+
+func (s *Store) idsBefore(ctx context.Context, ids []any) (map[string]string, error) {
+	rows, err := s.readDB.QueryContext(ctx, `
+SELECT d.id, (
+	SELECT e.id FROM events AS e
+	WHERE e.service = d.service AND e.env = d.env AND e.ts <= d.ts AND (e.ts < d.ts OR e.id < d.id)
+	  AND e.`+deploying+` AND e.status = 'succeeded' AND (d.cluster = '' OR e.cluster IN ('', d.cluster))
+	ORDER BY e.ts DESC, e.id DESC LIMIT 1)
+FROM events AS d WHERE d.env <> '' AND d.service <> '' AND d.id IN (`+placeholders(len(ids))+`)`, ids...)
+	if err != nil {
+		return nil, err
+	}
+	defer func() { _ = rows.Close() }()
+	before := map[string]string{}
+	for rows.Next() {
+		var id string
+		var of sql.NullString
+		if err := rows.Scan(&id, &of); err != nil {
+			return nil, err
+		}
+		if of.Valid {
+			before[id] = of.String
+		}
+	}
+	return before, rows.Err()
+}
+
+func placeholders(n int) string { return strings.TrimSuffix(strings.Repeat("?,", n), ",") }
+
 // NextSuccess returns the first deploy or rollback after e that worked in the same
 // place: its env, service and, if it has one, cluster. It returns nil when none has.
 func (s *Store) NextSuccess(ctx context.Context, e model.Event) (*model.Event, error) {
@@ -476,14 +583,19 @@ ORDER BY service`, model.FormatTS(since))
 	if err != nil {
 		return nil, fmt.Errorf("first-seen services: %w", err)
 	}
+	return scanNames(rows)
+}
+
+// scanNames reads and closes rows of one column.
+func scanNames(rows *sql.Rows) ([]string, error) {
 	defer func() { _ = rows.Close() }()
 	var out []string
 	for rows.Next() {
-		var svc string
-		if err := rows.Scan(&svc); err != nil {
+		var name string
+		if err := rows.Scan(&name); err != nil {
 			return nil, err
 		}
-		out = append(out, svc)
+		out = append(out, name)
 	}
 	return out, rows.Err()
 }

@@ -27,6 +27,9 @@ type Subscription struct {
 // POST-MERGE row, so a lifecycle completion that omits env still matches an
 // `env: prod` subscription via the value the ledger kept.
 //
+// Kind "deploy" includes rollbacks. What has only started isn't sent to a subscription
+// without a status, unless it is an alert, for which that means firing.
+//
 // Kind "overdue", written out, subscribes to things that didn't happen instead.
 type Match struct {
 	Env     string `yaml:"env" json:"env,omitempty"`
@@ -153,7 +156,11 @@ func validateSink(s Sink) error {
 
 func (cs *compiledSub) matches(ev model.Event) bool {
 	check := func(re *regexp.Regexp, val string) bool { return re == nil || re.MatchString(val) }
-	return check(cs.repo, ev.Repo) && check(cs.kind, string(ev.Kind)) && check(cs.status, string(ev.Status)) &&
+	if ev.Status == model.StatusStarted && ev.Kind != model.KindAlert && cs.status == nil {
+		return false // there will be another message when it is over
+	}
+	kind := check(cs.kind, string(ev.Kind)) || ev.Kind == model.KindRollback && check(cs.kind, string(model.KindDeploy))
+	return check(cs.repo, ev.Repo) && kind && check(cs.status, string(ev.Status)) &&
 		slices.ContainsFunc(ev.Everywhere(), func(p model.Place) bool {
 			return check(cs.env, p.Env) && check(cs.service, p.Service) && check(cs.owner, p.Owner)
 		})

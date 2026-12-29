@@ -69,19 +69,27 @@ type Filter struct {
 // toldTwice is the condition for a commit that is there as a merged pull request, too, or
 // that Flux says it made, by its short sha. These say more, so lists that have them leave the
 // commit out. It stays if only the commit is known to be about some place. Two lookups can
-// each use the index on ref, while no server does that for one that looks for either. Some
-// versions of MariaDB have to be told, or they read all merges for every commit.
+// each use the index on ref, while no server does that for one that looks for either.
 func (d dialect) toldTwice() string {
 	const tellsMore = `(told.places IS NOT NULL OR events.places IS NULL AND events.env IN ('', told.env))`
-	told := "events AS told"
-	if d == dialectMySQL {
-		told += " FORCE INDEX (idx_events_ref)"
-	}
+	told := d.byRef("events AS told")
 	return `kind = 'push' AND source <> 'flux' AND ref <> '' AND (
 		EXISTS (SELECT 1 FROM ` + told + ` WHERE told.ref = events.ref
 			AND told.kind = 'merge' AND told.repo = events.repo AND ` + tellsMore + `) OR
 		EXISTS (SELECT 1 FROM ` + told + ` WHERE told.ref = substr(events.ref, 1, 7)
 			AND told.kind = 'push' AND told.source = 'flux' AND ` + tellsMore + `))`
+}
+
+// byRef makes a database use the index on ref for a table. Postgres takes no hints, and
+// finds that out by itself. The others do so until a new version, or another number of refs.
+func (d dialect) byRef(table string) string {
+	switch d {
+	case dialectSQLite:
+		return table + " INDEXED BY idx_events_ref"
+	case dialectMySQL:
+		return table + " FORCE INDEX (idx_events_ref)"
+	}
+	return table
 }
 
 // listed is the condition for what lists and counts have unless they are asked for certain

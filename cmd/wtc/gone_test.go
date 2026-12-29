@@ -28,7 +28,7 @@ func TestGone(t *testing.T) {
 	if strings.Contains(out, "prod") || strings.Contains(out, "recorded 0") {
 		t.Errorf("a look says\n%s", out)
 	}
-	must("diff old prod", "acme/api:1.0")
+	must("diff old prod", "1.0")
 	must("gone --env old --actor ana --yes", "recorded ", "environment old is gone (2 services)")
 	must("log --kind removal", "api, web", "environment old is gone", "ana")
 	must("diff old prod", "only in prod")

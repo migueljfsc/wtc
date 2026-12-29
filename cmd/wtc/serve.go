@@ -126,10 +126,8 @@ func serve(cfg *config.Config, st *store.Store, log *slog.Logger) error {
 		return fmt.Errorf("notifications: %w", err)
 	}
 	if d := notify.NewDispatcher(subs, log); d != nil {
-		d.ExplainAlerts(func(ctx context.Context, alert model.Event) (*query.Cause, error) {
-			return query.AlertCause(ctx, st, alert)
-		}, cfg.Server.PortalURL)
-		d.ExplainFailures(api.AboutEvent)
+		d.Explain(api.AboutEvent, cfg.Server.PortalURL)
+		d.WaitForNames(2 * cfg.Sources.LongestPoll())
 		st.OnChange(d.Enqueue)
 		go d.Run(ctx)
 		if subs.WantOverdue() {
@@ -292,7 +290,7 @@ func serverOptions(cfg *config.Config, log *slog.Logger) (server.Options, error)
 func startPollers(ctx context.Context, cfg *config.Config, st *store.Store, engine *normalize.EngineHolder, images *enrich.PatternsHolder, status *poll.Status, log *slog.Logger) {
 	// repos may be empty — the poller then discovers every repo the token can access.
 	if gh := cfg.Sources.GitHub; gh.PollerEnabled() {
-		p := github.NewPoller(github.NewClient(gh.APIToken, ""), st, engine, gh.Repos,
+		p := github.NewPoller(github.NewClient(gh.APIToken, github.APIAddress(gh.BaseURL)), st, engine, gh.Repos,
 			gh.PollInterval.Std(), gh.Backfill.Std(), cfg.Server.CaptureDir, log)
 		p.Status, p.Images = status, images
 		go p.Run(ctx)

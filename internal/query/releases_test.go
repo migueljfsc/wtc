@@ -26,7 +26,7 @@ func TestDiffLooksAtAllImages(t *testing.T) {
 		a, b          string // "" when they are in sync
 	}{
 		"the same":          {helmed(api, api, "redis:7"), helmed(api, "redis:7", api), "", ""},
-		"another image":     {helmed("ghcr.io/acme/api:1.5", "ghcr.io/acme/api:1.5", "redis:8"), helmed(api, api, "redis:7"), "ghcr.io/acme/api:1.5", api},
+		"another image":     {helmed("ghcr.io/acme/api:1.5", "ghcr.io/acme/api:1.5", "redis:8"), helmed(api, api, "redis:7"), "1.5", "1.4"},
 		"another cache":     {helmed(api, api, "redis:8"), helmed(api, api, "redis:7"), "redis:8", "redis:7"},
 		"no name fits":      {helmed("shop@1.0.0", "ghcr.io/acme/web:3", "ghcr.io/acme/jobs:7"), helmed("shop@1.0.0", "ghcr.io/acme/web:2", "ghcr.io/acme/jobs:6"), "web:3, jobs:7", "web:2, jobs:6"},
 		"one more":          {helmed(api, api, "redis:7"), helmed(api, api), "redis:7", api},

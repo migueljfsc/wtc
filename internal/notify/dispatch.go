@@ -33,11 +33,11 @@ type delivery struct {
 	transitioned bool
 	overdue      *query.OverdueItem // set instead of ev
 
-	// Filled in just before sending, for firing alerts.
-	cause       *query.Cause
-	investigate string
+	since time.Time // when it was queued first
 
-	failure *query.EventReport // likewise, for failed events on their way to Slack
+	// Filled in just before sending.
+	report      *query.EventReport // of a deploy, a failure or a firing alert
+	investigate string             // for a firing alert
 }
 
 // Dispatcher fans stored-event notifications out to configured sinks. One
@@ -51,9 +51,10 @@ type Dispatcher struct {
 	client  *http.Client
 	log     *slog.Logger
 
-	findCause   func(context.Context, model.Event) (*query.Cause, error)
-	findFailure func(ctx context.Context, eventID string) (*query.EventReport, error)
-	portalURL   string
+	find      func(ctx context.Context, eventID string) (*query.EventReport, error)
+	portalURL string
+	patience  time.Duration // see WaitForNames
+	lookAgain time.Duration
 }
 
 // NewDispatcher builds a dispatcher over a compiled subscription set. Returns
@@ -76,8 +77,10 @@ func NewDispatcher(c *Compiled, log *slog.Logger) *Dispatcher {
 		subs:    c,
 		queue:   make(chan delivery, queueSize),
 		backoff: defaultBackoff,
-		client:  &http.Client{Timeout: 15 * time.Second},
-		log:     log,
+
+		lookAgain: 10 * time.Second,
+		client:    &http.Client{Timeout: 15 * time.Second},
+		log:       log,
 	}
 }
 
@@ -88,7 +91,7 @@ func NewDispatcher(c *Compiled, log *slog.Logger) *Dispatcher {
 func (d *Dispatcher) Enqueue(ev model.Event, transitioned bool) {
 	for i := range d.subs.subs {
 		if sub := &d.subs.subs[i]; !sub.overdue && sub.matches(ev) {
-			d.queueUp(delivery{sub: sub, ev: ev, transitioned: transitioned})
+			d.queueUp(delivery{sub: sub, ev: ev, transitioned: transitioned, since: time.Now()})
 		}
 	}
 }
@@ -122,6 +125,11 @@ func (d *Dispatcher) Run(ctx context.Context) {
 			return
 		case dl := <-d.queue:
 			metrics.NotifyWaiting.Set(float64(len(d.queue)))
+			d.explain(ctx, &dl)
+			if d.tooEarly(dl) {
+				time.AfterFunc(d.lookAgain, func() { d.queueUp(dl) })
+				continue
+			}
 			d.deliver(ctx, dl)
 		}
 	}
@@ -131,7 +139,6 @@ func (d *Dispatcher) Run(ctx context.Context) {
 // len(backoff)+1 attempts, then drop with the counter moved. At-least-once:
 // a timeout whose request actually landed can re-send on retry.
 func (d *Dispatcher) deliver(ctx context.Context, dl delivery) {
-	d.explain(ctx, &dl)
 	for attempt := 0; ; attempt++ {
 		err := d.send(ctx, dl)
 		if err == nil {

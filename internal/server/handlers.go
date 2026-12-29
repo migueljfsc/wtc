@@ -195,6 +195,16 @@ func (s *Server) AboutEvent(ctx context.Context, id string) (*query.EventReport,
 	return query.AboutEvent(ctx, s.store, s.tags.Load(), s.migrations, *ev)
 }
 
+// name says what the deploys among the events brought. On failure it writes the error
+// response and returns false.
+func (s *Server) name(w http.ResponseWriter, r *http.Request, events []model.Event) bool {
+	if err := query.NameDeploys(r.Context(), s.store, s.tags.Load(), events); err != nil {
+		s.queryFailed(w, "name deploys", err)
+		return false
+	}
+	return true
+}
+
 // eventByID loads one event, answering 404 when there is none.
 func (s *Server) eventByID(w http.ResponseWriter, r *http.Request, id string) (*model.Event, bool) {
 	ev, err := s.store.EventByID(r.Context(), id)
@@ -252,6 +262,9 @@ func (s *Server) handleAround(w http.ResponseWriter, r *http.Request) {
 		s.queryFailed(w, "around", err)
 		return
 	}
+	if !s.name(w, r, events) {
+		return
+	}
 	s.writeJSON(w, http.StatusOK, EventsResponse{Events: events, NextCursor: next})
 }
 
@@ -273,6 +286,7 @@ func (s *Server) handleBlast(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	report, err := query.Blast(r.Context(), s.store, query.BlastInput{
+		Tags:    s.tags.Load(),
 		Anchor:  anchorEv,
 		TS:      anchorTS,
 		Env:     q.Get("env"),
@@ -375,6 +389,9 @@ func (s *Server) handleListEvents(w http.ResponseWriter, r *http.Request) {
 	}
 	if err != nil {
 		s.queryFailed(w, "list events", err)
+		return
+	}
+	if !s.name(w, r, events) {
 		return
 	}
 	s.writeJSON(w, http.StatusOK, EventsResponse{Events: events, NextCursor: next})

@@ -119,7 +119,9 @@ const mergedColumns = `id, ts, ingested_at, source, kind, status, env, cluster, 
 // source is identity, and so is kind: the first event wins. But what changed nothing in
 // the end becomes a reconcile.
 func (d dialect) upsertSQL() string {
-	set := replace("ts", "title")
+	set := replace("ts")
+	// The number in the title of an alert is the one that set it off.
+	set = append(set, assignment{"title", "(CASE WHEN events.kind = '" + string(model.KindAlert) + "' THEN events.title ELSE excluded.title END)"})
 	set = append(set, assignment{"kind", "(CASE WHEN excluded.kind = '" + string(model.KindReconcile) + "' THEN excluded.kind ELSE events.kind END)"})
 	for _, c := range []string{"duration_ms", "payload", "places"} {
 		set = append(set, assignment{c, "coalesce(excluded." + c + ", events." + c + ")"})

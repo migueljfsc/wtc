@@ -1,40 +1,18 @@
 package notify
 
 import (
-	"context"
 	"fmt"
 	"strings"
 
 	"github.com/migueljfsc/wtc/internal/model"
-	"github.com/migueljfsc/wtc/internal/query"
 )
 
 // maxReason is how much of an error message goes into a chat message.
 const maxReason = 300
 
-// ExplainFailures makes Slack messages about failed events say why, and which
-// version worked before, looked up with find. Call it before Run.
-func (d *Dispatcher) ExplainFailures(find func(ctx context.Context, eventID string) (*query.EventReport, error)) {
-	d.findFailure = find
-}
-
-func (d *Dispatcher) explainFailure(ctx context.Context, dl *delivery) {
-	if d.findFailure == nil || dl.sub.sink.Type != SinkSlack {
-		return
-	}
-	ctx, cancel := context.WithTimeout(ctx, explainTimeout)
-	defer cancel()
-	report, err := d.findFailure(ctx, dl.ev.ID)
-	if err != nil {
-		d.log.Warn("notify: no reason looked up, sending the failure without", "event", dl.ev.ID, "error", err)
-		return
-	}
-	dl.failure = report
-}
-
 func failureLines(dl delivery) []string {
-	r := dl.failure
-	if r == nil {
+	r := dl.report
+	if r == nil || !dl.ev.Status.Broken() {
 		return nil
 	}
 	var lines []string

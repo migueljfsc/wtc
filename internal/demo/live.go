@@ -69,7 +69,7 @@ func Live(now time.Time, run string, step int) generic.Request {
 		if stage != "dev" {
 			actor = actors[n%len(actors)]
 		}
-		r = deploy(run, change.service, stage, sha, sha[:7], artifact, now, actor)
+		r = deploy(run, change.service, stage, sha, artifact, now, actor)
 	}
 	r.Status = string(model.StatusStarted)
 	if step%2 == 1 {

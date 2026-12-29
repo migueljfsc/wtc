@@ -116,8 +116,8 @@ wtc log --kind alert --since 2h
 
 # 2. rank what likely caused it (id from step 1)
 wtc blast <alert-event-id>                  # default --window 2h; Tab lists the newest alerts
-#   SCORE  TIME      ENV   KIND    STATUS     SERVICE  TITLE            WHY
-#   69     01:20:34  prod  deploy  succeeded  api      deploy api ...   30m before · same env (prod) · same service (api) · deploy
+#   SCORE  TIME      ENV   KIND    STATUS     SERVICE  VERSION      TITLE                     WHY
+#   92     01:20:34  prod  deploy  succeeded  api      102-3daa59b  Cache prices (#4 by bob)  12m before · same env (prod) · same service (api) · deploy
 
 # 3. trace the top suspect end to end
 wtc where <suspect-sha-or-tag>
@@ -126,7 +126,8 @@ wtc where <suspect-sha-or-tag>
 wtc blast <deploy-event-id> --window 1h     # alerts that fired after it
 ```
 
-When the first suspect is a deploy, `wtc blast` ends with the last version of that
+`wtc show <alert-event-id>` names only the likely cause. When the first suspect is a
+deploy, `wtc blast` ends with the last version of that
 service that ran there without an alert, a candidate to go back to. To get both
 with the alert itself, see
 [notifications.md](notifications.md#alerts-name-their-likely-cause).

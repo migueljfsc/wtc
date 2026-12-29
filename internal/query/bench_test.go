@@ -39,6 +39,7 @@ func BenchmarkWindowQueries(b *testing.B) {
 			ev.Artifact, ev.Ref, ev.Repo = "", fmt.Sprintf("%07x%033d", i/8+0x800000, 0), "acme/"+ev.Service
 			if i%8 == 6 {
 				ev.Source, ev.Kind = model.SourceGitHub, model.KindMerge
+				ev.Env, ev.Service = envs[(i+1)%3], fmt.Sprintf("svc-%d", (i+1)%20) // of the deploy that follows
 				ev.Payload = fmt.Sprintf(`{"image_bumps":[{"file":"k.yaml","old":"sha-%07x","new":"sha-%07x"}],"raw":%q}`, i/4-1, i/4, body)
 			}
 		}
@@ -55,6 +56,13 @@ func BenchmarkWindowQueries(b *testing.B) {
 		"needed": func() error {
 			_, err := Needed(ctx, st, now.AddDate(0, 0, -15))
 			return err
+		},
+		"log": func() error {
+			events, _, err := st.ListEvents(ctx, store.Filter{Limit: 200})
+			if err != nil {
+				return err
+			}
+			return NameDeploys(ctx, st, tags, events)
 		},
 		"diff": func() error {
 			_, err := Diff(ctx, st, "staging", "prod", time.Time{}, store.AggScope{})

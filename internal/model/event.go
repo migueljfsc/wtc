@@ -194,10 +194,54 @@ type Event struct {
 	Payload    string    `json:"payload,omitempty"` // redacted raw JSON
 	Facts      string    `json:"facts,omitempty"`   // redacted ingest-time rule facts + pre-rules snapshot (for `wtc explain`); "" = not recorded
 	Places     []Place   `json:"places,omitempty"`  // every place it changes, when Env, Cluster, Service and Owner can't name them all
+
+	Deployed *Deployed `json:"deployed,omitempty"` // of a deploy or rollback; never stored, but looked up
 }
 
-// AlreadyRunning is what the title of a deploy ends with that WasThere.
-const AlreadyRunning = "already running"
+// Deployed is what a deploy or rollback brought. A GitOps engine only names the commit of
+// its manifests, so this comes from the events around it.
+type Deployed struct {
+	Version string `json:"version"` // the image tag, or the best that is known
+	// The newest change that came with it, empty when that isn't known or the event's own
+	// title says more.
+	Number string `json:"number,omitempty"` // of the pull request, or the short sha
+	Title  string `json:"title,omitempty"`
+	Author string `json:"author,omitempty"`
+	URL    string `json:"url,omitempty"`
+
+	Unknown bool `json:"-"` // nobody has told of the change yet
+}
+
+// Headline is what to call an event in a list: a deploy by the change that it brought, if
+// that is known.
+func (e *Event) Headline() string {
+	if e.Deployed == nil || e.Deployed.Title == "" {
+		return e.Title
+	}
+	back, by := "", e.Deployed.Number
+	if e.Kind == KindRollback {
+		back = "back to "
+	}
+	if e.Deployed.Author != "" {
+		by += " by " + e.Deployed.Author
+	}
+	return back + e.Deployed.Title + " (" + strings.TrimSpace(by) + ")"
+}
+
+// Link is where to read more about what Headline names.
+func (e *Event) Link() string {
+	if e.Deployed != nil && e.Deployed.Title != "" && e.Deployed.URL != "" {
+		return e.Deployed.URL
+	}
+	return e.URL
+}
+
+// How the title of a Flux deploy ends when it says something that the version doesn't.
+const (
+	AlreadyRunning = "already running" // it WasThere
+	PutBack        = "put its own version back"
+	Undone         = "outside of git, undone"
+)
 
 // WasThere reports whether a deploy only says what ran when wtc first heard of a Flux
 // object. That tells what runs where, but nobody knows when it was deployed.

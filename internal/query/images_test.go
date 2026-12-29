@@ -2,6 +2,7 @@ package query
 
 import (
 	"fmt"
+	"math/rand/v2"
 	"slices"
 	"strings"
 	"testing"
@@ -120,6 +121,9 @@ func TestImageOfADeploy(t *testing.T) {
 			if got := img.tag(deploys[0]); got != c.want {
 				t.Errorf("runs %q, want %q", got, c.want)
 			}
+			if img, err = imagesNear(t.Context(), o.st, deploys); err != nil || img.of(deploys[0]).tag != c.want {
+				t.Errorf("without looking further than needed: %q, %v", img.of(deploys[0]).tag, err)
+			}
 			o.age()
 		})
 	}
@@ -184,7 +188,15 @@ func TestDiffByImage(t *testing.T) {
 			o.bump("aaa1111", "api", "prod", 9, prodFile+"=1.0>sha-abc1234")
 			o.deploy("api", "dev", "abc1234", 8)
 			o.apply("aaa1111", 7, "prod")
-		}, want{true, BasisImage, "ghcr.io/acme/api:sha-abc1234", "sha-abc1234"}},
+		}, want{true, BasisImage, "sha-abc1234", "sha-abc1234"}},
+		"two tags of an image": {func(o overlays) {
+			o.deploy("api", "dev", "abc1234", 8)
+			o.deploy("api", "prod", "aaa1111", 7)
+		}, want{false, BasisImage, "sha-abc1234", "sha-aaa1111"}},
+		"one tag of two images": {func(o overlays) {
+			o.deploy("api", "dev", "abc1234", 8)
+			o.deploy("api", "prod", "abc1234", 7, func(e *model.Event) { e.Artifact = "ghcr.io/acme/fork:sha-abc1234" })
+		}, want{false, BasisImage, "ghcr.io/acme/api:sha-abc1234", "ghcr.io/acme/fork:sha-abc1234"}},
 		"one chart": {func(o overlays) {
 			for _, env := range []string{"dev", "prod"} {
 				o.deploy("api", env, "x", 7, func(e *model.Event) { e.Artifact = "api@1.0.0" })
@@ -422,5 +434,75 @@ func TestImagesNumberedByRun(t *testing.T) {
 	p := h.pending(store.AggScope{})
 	if len(p.Services) != 1 || len(p.Services[0].Changes) != 1 || !strings.Contains(p.Services[0].Changes[0].Title, "logout") {
 		t.Errorf("%+v", p.Services)
+	}
+}
+
+// Looking no further than needed must give the same answers as looking at everything.
+func TestImagesNear(t *testing.T) {
+	random := rand.New(rand.NewPCG(1, 2))
+	oneOf := func(names ...string) string { return names[random.IntN(len(names))] }
+	known, further := 0, 0
+	for round := range 8 {
+		o := overlays{newHistory(t)}
+		var shas []string
+		for n := range 40 {
+			sha := fmt.Sprintf("%03d%04x", n, random.IntN(1<<16))
+			hours := float64(24*100) * (1 - float64(n)/40) // months, so that some are out of reach
+			switch random.IntN(5) {
+			case 0:
+				o.commit(sha, hours)
+			case 1:
+				o.put("push "+sha, hours, model.KindPush, func(e *model.Event) { // by an image automation
+					e.Source, e.Repo, e.Service, e.Env, e.Ref = model.SourceFlux, "", oneOf("api", "apps"), oneOf("prod", ""), sha40(sha)
+				})
+			default:
+				o.bump(sha, oneOf("api", "web", ""), oneOf("prod", "dev", ""), hours, fmt.Sprintf("%s=%d>%d", oneOf(prodFile, devFile), n, n+1))
+			}
+			shas = append(shas, sha)
+		}
+		var deploys []model.Event
+		for n := range 30 {
+			e := model.Event{ID: fmt.Sprint(n), Source: model.SourceFlux, Kind: model.KindDeploy, Service: oneOf("api", "web"), Env: oneOf("prod", "dev"), Ref: sha40(oneOf(shas...))}
+			if random.IntN(4) == 0 { // a chart from git
+				chart := sha40(oneOf(shas...))
+				e.Artifact = "api@1.0.0+" + chart[:12]
+				e.Payload = fmt.Sprintf(`{"chart_commit":%q,"manifests_commit":%q}`, chart, e.Ref)
+			}
+			deploys = append(deploys, e)
+		}
+		for _, name := range []string{"api", "web"} {
+			o.deploy(name, "test", "", 1)
+		}
+		all, err := imagesFor(t.Context(), o.st, deploys, time.Time{})
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, d := range deploys { // each by itself, or one that needs everything decides for all
+			img, err := imagesNear(t.Context(), o.st, []model.Event{d})
+			if err != nil {
+				t.Fatal(err)
+			}
+			if got, want := img.of(d), all.of(d); got != want {
+				t.Errorf("round %d, %s in %s at %s: %+v, want %+v", round, d.Service, d.Env, d.Ref[:7], got, want)
+			}
+			if img.of(d).tag != "" {
+				known++
+				if len(img.bumps) > 1 {
+					further++
+				}
+			}
+		}
+		together, err := imagesNear(t.Context(), o.st, deploys)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, d := range deploys {
+			if got, want := together.of(d), all.of(d); got != want {
+				t.Errorf("round %d, together, %s in %s at %s: %+v, want %+v", round, d.Service, d.Env, d.Ref[:7], got, want)
+			}
+		}
+	}
+	if known < 20 || further < 10 || further == known {
+		t.Errorf("%d images known, %d by looking further: that proves little", known, further)
 	}
 }

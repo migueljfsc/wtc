@@ -70,7 +70,7 @@ func TestRemovalAsCause(t *testing.T) {
 	st, alert := ledger(t,
 		deployed("deploy", 3*time.Hour, "v1"),
 		deployed("removal", 10*time.Minute, "v1").with(func(c *change) { c.kind = model.KindRemoval }))
-	c, err := AlertCause(t.Context(), st, alert)
+	c, err := AlertCause(t.Context(), st, defaultTags(t), alert)
 	if err != nil || c == nil || c.Event == nil || c.Event.Title != "removal" {
 		t.Errorf("%+v, %v", c, err)
 	}

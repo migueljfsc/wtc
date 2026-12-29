@@ -35,7 +35,7 @@ func slackSays(t *testing.T, sink Sink, ev model.Event, report *query.EventRepor
 		t.Fatal(cerr)
 	}
 	d := NewDispatcher(subs, nil)
-	d.ExplainFailures(func(context.Context, string) (*query.EventReport, error) { return report, err })
+	d.Explain(func(context.Context, string) (*query.EventReport, error) { return report, err }, "")
 	var body struct{ Text string }
 	if err := json.Unmarshal(deliverOne(t, d, bodies, ev), &body); err != nil {
 		t.Fatal(err)

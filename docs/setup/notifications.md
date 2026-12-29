@@ -7,6 +7,10 @@ fires a `status: failed` subscription), and never on redeliveries that change
 nothing — idempotency comes from the same rank-guarded upsert that keeps the
 ledger to one row per logical change.
 
+A deploy or build is announced once, when it has ended. To hear when it begins, too,
+subscribe to `status: started` or to `status: "*"`. Alerts are announced when they start
+firing and when they resolve.
+
 ## Subscriptions
 
 ```yaml
@@ -15,7 +19,7 @@ notifications:
   - name: prod-deploys
     match:
       env: prod
-      kind: deploy            # globs: * (one segment), ** (any depth)
+      kind: deploy            # rollbacks, too; `rollback` is only those
     sink:
       type: slack
       url: ${WTC_NOTIFY_SLACK}   # incoming-webhook URL — a secret, use ${VAR}
@@ -52,7 +56,8 @@ notifications:
 ```
 
 - `match` fields (`env`, `service`, `repo`, `kind`, `status`) use the same
-  glob dialect as `rules[].match`. Empty fields are unconstrained; an empty
+  glob dialect as `rules[].match`: `*` is one segment, `**` any depth. Empty fields are
+  unconstrained; an empty
   match subscribes to everything. Matching runs against the **post-merge
   row**, so a lifecycle completion that omits env still matches `env: prod`
   via what the ledger kept. A pull request that changes several environments or
@@ -62,21 +67,38 @@ notifications:
   fails `wtc serve`, never a delivery.
 - Sink URLs and tokens are secrets: masked in `wtc config` and `/api/config`.
 
+## Deploys name what they brought
+
+```
+• [prod] deploy api 103-d129238 succeeded — Fix the price cache (#6 by bob) and 2 more
+• [prod] rollback api 101-08f50e5 by dave succeeded — back to List orders (#1 by alice)
+```
+
+That is the version, the newest pull request in it that wasn't there before, with a link,
+and how many others came with it. If only the manifests changed, it is the pull request to
+those. This works for Flux, Argo CD and `wtc wrap`; a title from `wtc record` or
+`/ingest/generic` stays as you wrote it.
+
+Flux can deploy a pull request before the poller has heard that it was merged. Messages to
+Slack and Grafana about a deploy that went well then wait for it, for two
+`poll_interval`s at most. Failures and webhooks never wait.
+
 ## Alerts name their likely cause
 
 When an alert starts firing, its notification says what changed before it and
 which version ran without trouble:
 
 ```
-• [prod] alert api started — HighErrorRate firing on api (prod)
-> Likely cause: deploy api to prod (sha-7a72708) by alice, 12 min before · same environment, same service
-> Last version without alerts: sha-732a458, ran 3 days
+• [prod] alert api firing — HighErrorRate firing on api (prod)
+> Likely cause: deploy api 102-3daa59b, Cache prices (#4 by bob), 12 min before · same environment, same service
+> Last version without alerts: 101-08f50e5, ran 3 days
 > Investigate
 ```
 
 This needs no setting: every subscription that matches a firing alert gets it.
 Set `server.portal_url` (or `WTC_PORTAL_URL`) to the address where you open the
-portal, and "Investigate" links to the alert there.
+portal, and "Investigate" links to the alert there. `wtc show <alert-id>` says the same in
+the terminal.
 
 - **Likely cause** uses the ranking of
   [`wtc blast`](alertmanager.md#incident-forensics-from-alert-to-cause) over the 2
@@ -98,9 +120,9 @@ It works best when alerts carry a `service` and an environment; see
 When something fails, the Slack message says why, and which version worked before:
 
 ```
-• [prod] deploy worker failed — deploy worker to prod (sha-6e6e3ca)
+• [prod] deploy worker 102-6e6e3ca failed — Batch the exports (#12 by carol)
 > Why: health check failed after 5m0s: timeout waiting for: [Deployment/prod/worker …
-> Last one that worked: sha-1c1b4bc, 23 h before
+> Last one that worked: 101-1c1b4bc, 23 h before
 ```
 
 The reason is what the source sent, put on one line and cut to 300 characters.
@@ -144,7 +166,12 @@ use a channel like `#deploys`.
 
 `transition: true` means a status change on an existing row (vs first
 sighting). `event` is the normalized row without the raw payload; fetch
-`/api/events/<id>` if you need more.
+`/api/events/<id>` if you need more. A deploy or rollback says in `event.deployed` what it
+brought, as far as that is known when it is sent:
+
+```json
+{ "version": "102-3daa59b", "number": "#4", "title": "Cache prices", "author": "bob", "url": "https://github.com/acme/api/pull/4" }
+```
 
 A firing alert also carries `cause`, and `investigate_url` if `server.portal_url` is
 set:
@@ -152,17 +179,19 @@ set:
 ```json
 {
   "cause": {
-    "event": { "id": "01J…", "kind": "deploy", "title": "deploy api to prod (sha-7a72708)", "...": "…" },
+    "event": { "id": "01J…", "kind": "deploy", "deployed": { "version": "102-3daa59b", "...": "…" }, "...": "…" },
+    "brought": 1,
     "reasons": ["12m0s before", "same env (prod)", "same service (api)", "deploy"],
     "others": 0,
     "window_ms": 7200000,
-    "last_quiet_version": { "version": "sha-732a458", "ran_ms": 262800000, "event": { "...": "…" } }
+    "last_quiet_version": { "version": "101-08f50e5", "ran_ms": 262800000, "event": { "...": "…" } }
   },
   "investigate_url": "https://wtc.example.com/timeline?alert=01J…"
 }
 ```
 
-`event` is missing when no change fits, and `cause` when the alert has neither an
+`event` is missing when no change fits, `brought` (the number of changes that came with
+it) when that isn't known, and `cause` when the alert has neither an
 environment nor a service.
 
 **grafana-annotation** — POSTs to Grafana's `POST /api/annotations` so "what

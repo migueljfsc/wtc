@@ -202,6 +202,7 @@ type pending struct {
 	// byShort holds what the ledger knows about a commit, by its short sha.
 	byShort map[string][]model.Event
 	kept    time.Time // there were more events before this, zero when there weren't
+	few     bool      // only the deploys themselves matter
 }
 
 // commit is the app commit a version was built from.
@@ -222,7 +223,12 @@ func (p *pending) loadCommits(deploys []model.Event) error {
 	if p.kept, err = p.st.CompleteSince(p.ctx); err != nil {
 		return err
 	}
-	if p.img, err = imagesFor(p.ctx, p.st, deploys, p.in.At); err != nil {
+	if p.few {
+		p.img, err = imagesNear(p.ctx, p.st, deploys)
+	} else {
+		p.img, err = imagesFor(p.ctx, p.st, deploys, p.in.At)
+	}
+	if err != nil {
 		return err
 	}
 	var manifests []string

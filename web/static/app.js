@@ -112,19 +112,24 @@ function row(ev, ts) {
   r.append(env);
   r.append(el("span", "chip kind", ev.kind + (ev.status === "failed" ? " ✗" : ev.status === "started" ? " …" : ev.status === "degraded" ? " ⚠" : "")));
 
+  // A deploy goes by the change it brought, if the server knows that.
+  const change = ev.deployed && ev.deployed.title ? ev.deployed : null;
+  const text = change ? change.title + (change.number ? " (" + change.number + ")" : "") : ev.title;
+  const url = (change && change.url) || ev.url || "";
+
   const title = el("span", "title");
   // Payloads come from outside: a javascript: link would run with the token.
-  if (/^https?:\/\//i.test(ev.url || "")) {
+  if (/^https?:\/\//i.test(url)) {
     const a = document.createElement("a");
-    a.href = ev.url;
+    a.href = url;
     a.target = "_blank";
     a.rel = "noopener";
-    a.textContent = ev.title;
+    a.textContent = text;
     title.append(a);
   } else {
-    title.textContent = ev.title;
+    title.textContent = text;
   }
-  const meta = [all("service").join(", "), ev.actor].filter(Boolean).join(" · ");
+  const meta = [all("service").join(", "), ev.deployed && ev.deployed.version, ev.actor].filter(Boolean).join(" · ");
   if (meta) title.append(" ", el("span", "meta", meta));
   r.append(title);
   return r;

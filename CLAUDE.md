@@ -91,6 +91,7 @@ docs/                 SPEC.md, PLAN.md, setup/ wiring guides
 - Every query subcommand supports `--json`.
 - Minimal dependencies; justify each new module in its commit message. Conventional commits.
 - Tests open a store with `store.Connect(testdb.New(t))`, so that CI can run them on every database. A query that needs to differ asks for `s.dialect`; try it on MySQL 8.0 and MariaDB, too, which refuse or misread what the others take.
+- Whatever lists deploys calls `query.NameDeploys` and shows `Event.Headline()`: a GitOps tool's own title names only its object. `Deployed` is never stored.
 - Single write goroutine consumes an ingest channel; SQLite opened with `_journal_mode=WAL`, `_busy_timeout=5000`; separate read-only pool for queries.
 
 ## Known traps — respect these while implementing

@@ -156,6 +156,9 @@ func githubDetails(gh config.GitHubView) string {
 	} else if len(gh.Repos) > 0 {
 		d += fmt.Sprintf(" · %d repo(s)", len(gh.Repos))
 	}
+	if gh.BaseURL != "" {
+		d += " · " + gh.BaseURL
+	}
 	return d
 }
 

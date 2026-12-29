@@ -70,7 +70,7 @@ const placedTags = `{"image_bumps":[` +
 func TestPollerPlacesEveryTag(t *testing.T) {
 	p, st := promotionPoller(t)
 	p.Sweep(t.Context())
-	bumps, err := st.ImageBumps(t.Context(), time.Time{})
+	bumps, err := st.ImageBumps(t.Context(), time.Time{}, time.Time{})
 	if err != nil || len(bumps) != 1 || bumps[0].Payload != placedTags || bumps[0].Env != "staging" {
 		t.Errorf("%v %+v", err, bumps)
 	}

@@ -61,12 +61,12 @@ func newLogCmd(flags *clientFlags) *cobra.Command {
 			}
 			// Write errors surface at Flush; per-row errors are redundant.
 			w := tabwriter.NewWriter(cmd.OutOrStdout(), 2, 4, 2, ' ', 0)
-			_, _ = fmt.Fprintln(w, "TIME\tENV\tKIND\tSTATUS\tSERVICE\tTITLE\tACTOR")
+			_, _ = fmt.Fprintln(w, "TIME\tENV\tKIND\tSTATUS\tSERVICE\tVERSION\tTITLE\tACTOR")
 			for _, ev := range resp.Events {
-				_, _ = fmt.Fprintf(w, "%s\t%s\t%s\t%s\t%s\t%s\t%s\n",
+				_, _ = fmt.Fprintf(w, "%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\n",
 					localTime(ev.TS),
 					cmp.Or(model.Names(ev.Envs()), "-"), ev.Kind, ev.Status,
-					cmp.Or(model.Names(ev.Services()), "-"), ev.Title, cmp.Or(ev.Actor, "-"),
+					cmp.Or(model.Names(ev.Services()), "-"), versionOf(ev), ev.Headline(), cmp.Or(ev.Actor, "-"),
 				)
 			}
 			if err := w.Flush(); err != nil {
@@ -87,6 +87,14 @@ func newLogCmd(flags *clientFlags) *cobra.Command {
 	f.IntVar(&limit, "limit", 100, "max events")
 	f.BoolVar(&asJSON, "json", false, "output JSON")
 	return cmd
+}
+
+// versionOf is the version that a deploy brought, in a column.
+func versionOf(ev model.Event) string {
+	if ev.Deployed == nil {
+		return "-"
+	}
+	return ev.Deployed.Version
 }
 
 // localTime renders an instant for the terminal.

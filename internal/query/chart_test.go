@@ -286,7 +286,7 @@ func TestEventOfOneChart(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	c, err := AlertCause(t.Context(), o.st, alerts[0])
+	c, err := AlertCause(t.Context(), o.st, defaultTags(t), alerts[0])
 	if err != nil {
 		t.Fatal(err)
 	}

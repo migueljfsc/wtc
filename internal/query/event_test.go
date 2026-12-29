@@ -105,6 +105,78 @@ func TestAboutAFailedDeploy(t *testing.T) {
 	}
 }
 
+// The deploys around a failed one go by their versions, too, which Flux doesn't name.
+func TestAboutEventNamesItsNeighbours(t *testing.T) {
+	o := overlays{newHistory(t)}
+	for i, tag := range []string{"1-aaa1111", "2-bbb2222", "3-ccc3333"} {
+		commit := []string{"ddd1111", "ddd2222", "ddd3333"}[i]
+		o.bump(commit, "api", "prod", 9-float64(3*i), prodFile+"=x>"+tag)
+		o.deploy("api", "prod", "", 8-float64(3*i), manifests(commit), func(e *model.Event) {
+			if e.Title = tag; i == 1 {
+				e.Status = model.StatusFailed
+			}
+		})
+	}
+	r := o.about("2-bbb2222")
+	if r.Event.Deployed == nil || r.Previous.Deployed == nil || r.Later.Deployed == nil {
+		t.Fatalf("%+v", r)
+	}
+	if got := []string{r.Event.Deployed.Version, r.Previous.Deployed.Version, r.LaterVersion()}; !slices.Equal(got, []string{"2-bbb2222", "1-aaa1111", "3-ccc3333"}) {
+		t.Errorf("%q", got)
+	}
+}
+
+// Until the files of a commit were read, nobody knows which tag it set. A message about
+// the deploy would name the version from before.
+func TestAboutADeployBeforeItsFilesAreRead(t *testing.T) {
+	const paths = `{"facts":{"paths":["infrastructure/overlays/prod/kustomization.yaml"]}}`
+	merge := func(facts, payload string) func(overlays) {
+		return func(o overlays) {
+			o.put("Release api", 3, model.KindMerge, func(e *model.Event) {
+				e.Ref, e.Facts, e.Payload, e.Service, e.Env = sha40("ddd2222"), facts, payload, "api", "prod"
+			})
+		}
+	}
+	for name, tc := range map[string]struct {
+		about   func(overlays)
+		unknown bool
+	}{
+		"never heard of":         {func(overlays) {}, true},
+		"pushed":                 {func(o overlays) { o.commit("ddd2222", 3) }, true},
+		"told by a webhook":      {merge(`{"facts":{"repo":"acme/api"}}`, ""), true},
+		"read, and it set a tag": {merge(paths, `{"image_bumps":[{"file":"`+prodFile+`","old":"1-aaa1111","new":"2-bbb2222"}]}`), false},
+		"read, and it set none":  {merge(paths, ""), false},
+		"by Flux's automation": {func(o overlays) {
+			o.put("push", 3, model.KindPush, func(e *model.Event) {
+				e.Source, e.Ref, e.Payload = model.SourceFlux, sha40("ddd2222"), `{"image_bumps":[{"old":"1-aaa1111","new":"2-bbb2222"}]}`
+			})
+		}, false},
+		"a push that lists files": {func(o overlays) {
+			o.put("push", 3, model.KindPush, func(e *model.Event) { e.Ref, e.Facts = sha40("ddd2222"), paths })
+		}, true},
+	} {
+		t.Run(name, func(t *testing.T) {
+			o := overlays{newHistory(t)}
+			o.bump("ddd1111", "api", "prod", 9, prodFile+"=x>1-aaa1111")
+			o.deploy("api", "prod", "", 8, manifests("ddd1111"))
+			tc.about(o)
+			o.deploy("api", "prod", "", 2, manifests("ddd2222"), func(e *model.Event) { e.Title = "new" })
+			if d := o.about("new").Event.Deployed; d == nil || d.Unknown != tc.unknown || tc.unknown && d.Version != "ddd2222" {
+				t.Errorf("%+v", d)
+			}
+		})
+	}
+	o := overlays{newHistory(t)}
+	o.pr("1", "List orders", "alice", "aaa1111", 3)
+	o.deploy("api", "prod", "aaa1111", 2, func(e *model.Event) { e.Title = "names its image" })
+	o.deploy("api", "prod", "bbb2222", 1, func(e *model.Event) { e.Title = "of an unknown commit" })
+	for title, unknown := range map[string]bool{"names its image": false, "of an unknown commit": true} {
+		if d := o.about(title).Event.Deployed; d == nil || d.Unknown != unknown {
+			t.Errorf("%s: %+v", title, d)
+		}
+	}
+}
+
 func TestAboutChangedObjects(t *testing.T) {
 	h := newHistory(t)
 	h.put("Kustomization infra/cert: Deployment cert configured", 1, model.KindDeploy, func(e *model.Event) {

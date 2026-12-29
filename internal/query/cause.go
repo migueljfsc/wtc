@@ -1,6 +1,7 @@
 package query
 
 import (
+	"cmp"
 	"context"
 	"fmt"
 	"slices"
@@ -8,6 +9,7 @@ import (
 	"time"
 
 	"github.com/migueljfsc/wtc/internal/model"
+	"github.com/migueljfsc/wtc/internal/normalize"
 	"github.com/migueljfsc/wtc/internal/store"
 )
 
@@ -16,8 +18,14 @@ type Cause struct {
 	Event     *model.Event  `json:"event,omitempty"`              // the likeliest change; nil when none fits
 	Reasons   []string      `json:"reasons,omitempty"`            // why, as in BlastSuspect
 	Others    int           `json:"others"`                       // further changes that would fit
+	Brought   int           `json:"brought,omitempty"`            // how many changes a deploy brought, if that is known
 	WindowMS  int64         `json:"window_ms"`                    // how far back it looked
 	LastQuiet *QuietVersion `json:"last_quiet_version,omitempty"` // what to go back to
+}
+
+// NoneFor says that nothing changed before the alert, for a cause without an event.
+func (c *Cause) NoneFor(alert model.Event) string {
+	return fmt.Sprintf("No change to %s in the %s before.", cmp.Or(alert.Env, alert.Service), model.Span(time.Duration(c.WindowMS)*time.Millisecond))
 }
 
 // QuietVersion is a version of a service that ran in an environment without an
@@ -42,7 +50,7 @@ var altersSystems = map[model.Kind]bool{
 // but is stricter, since a message reads as a verdict: the change must have
 // altered what runs, in the alert's environment or, when that is unknown, its
 // service. It returns nil for an alert that has neither.
-func AlertCause(ctx context.Context, st *store.Store, alert model.Event) (*Cause, error) {
+func AlertCause(ctx context.Context, st *store.Store, tags *normalize.TagResolver, alert model.Event) (*Cause, error) {
 	if alert.Env == "" && alert.Service == "" {
 		return nil, nil
 	}
@@ -67,8 +75,18 @@ func AlertCause(ctx context.Context, st *store.Store, alert model.Event) (*Cause
 	if c.Event == nil {
 		return c, nil
 	}
-	c.LastQuiet, err = lastQuiet(ctx, st, *c.Event, alert.Began().Add(-DefaultBlastWindow))
-	return c, err
+	if c.LastQuiet, err = lastQuiet(ctx, st, *c.Event, alert.Began().Add(-DefaultBlastWindow)); err != nil {
+		return nil, err
+	}
+	report, err := AboutEvent(ctx, st, tags, nil, *c.Event)
+	if err != nil {
+		return nil, err
+	}
+	c.Event = withoutBody(report.Event)
+	if b := report.Brought; b != nil && !b.Back {
+		c.Brought = b.Total
+	}
+	return c, nil
 }
 
 // lastQuiet finds the newest version that ran before the suspected deploy without
@@ -142,11 +160,15 @@ func lastQuiet(ctx context.Context, st *store.Store, suspect model.Event, from t
 	}
 	for _, r := range runs[1:] {
 		if !sameVersion(r.deploy, suspect) && !noisy(r) {
-			img, err := imagesFor(ctx, st, []model.Event{r.deploy}, time.Time{})
+			img, err := imagesNear(ctx, st, []model.Event{r.deploy, suspect})
 			if err != nil {
 				return nil, fmt.Errorf("its image: %w", err)
 			}
-			return &QuietVersion{Version: img.label(r.deploy), Event: *withoutBody(r.deploy), RanMS: r.end.Sub(r.start).Milliseconds()}, nil
+			version := img.label(r.deploy)
+			if manifestsOnly(r.deploy) && version == img.label(suspect) { // the manifests make the difference
+				version += ", commit " + short(r.deploy.Ref)
+			}
+			return &QuietVersion{Version: version, Event: *withoutBody(r.deploy), RanMS: r.end.Sub(r.start).Milliseconds()}, nil
 		}
 	}
 	return nil, nil

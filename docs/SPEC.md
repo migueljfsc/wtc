@@ -94,6 +94,7 @@ auth:
 
 sources:
   github:
+    base_url: https://github.com         # where people open GitHub; set for GitHub Enterprise (WTC_GH_BASE_URL)
     webhook_secret: ${WTC_GH_WEBHOOK_SECRET}   # only needed if webhooks are wired (public endpoint)
     api_token: ${WTC_GH_API_TOKEN}       # enables the poller (primary ingest when private) + PR-diff enrichment
     poll_interval: 60s                   # 0 disables the poller (webhook-only mode)
@@ -306,17 +307,19 @@ Client resolution: `--server`/`WTC_SERVER` + `WTC_API_TOKEN`; default `http://lo
 ### `wtc log`
 Filtered scan ordered by `ts desc`. Default `--since 24h`, limit 100. `-q` uses FTS5.
 
+A deploy or rollback goes by what it brought, computed per request and never stored: `deployed` in the API, with the `version` (its image tag, else chart version or commit) and the `number`, `title`, `author` and `url` of the newest change in it that the deploy before it in that place didn't have. That is the pull request of the image's commit, else its push; with the same image as before, the one of the manifests or the chart. Only titles that a tool made up are replaced (Flux, Argo CD, a command from `wtc wrap`), and none of an object that was already running or that Flux put back. The same goes for `around`, `blast`, `show`, `where`, `/feed`, the MCP tools, both UIs and notifications.
+
 ### `wtc where <ref>`
 Composed picture of a change's journey:
 
 1. **BUILD** — events kind=build with `ref = sha` or sha-prefix match, or `artifact/artifacts[]` containing `<ref>`. Image tags resolve to shas through `tag_patterns` (§2), then through what is built in, so `where` accepts either form. Built in is a sha that is a part of the tag by itself, between `-`, `_` or `.`: `sha-abc1234`, `abc1234`, `1.4.2-abc1234`, `102-abc1234`, `main-abc1234-1700000000`, `1.4.2-14-gabc1234`. The last one counts, those with a letter before those without; dates, timestamps and run ids don't.
 2. **INTENT** — merge/push events whose payload references the sha or the image tag produced by step 1 (tag set comes from build-event `artifacts[]`; enrichment in §7 makes this reliable).
-3. **APPLIED** — deploy events per env whose `ref` equals the manifest-repo revision(s) from step 2, or whose `artifact` matches a step-1 tag. `removed` is the `removal` that ended them, once none of the objects and clusters has the change any more. `rolled_back` is the rollback or deploy with which an earlier version took its place, by the same measure.
+3. **APPLIED** — deploy events per env whose `ref` equals the manifest-repo revision(s) from step 2, or whose `artifact` matches a step-1 tag. `removed` is the `removal` that ended them, once none of the objects and clusters has the change any more. `rolled_back` is the rollback or deploy with which an earlier version took its place, by the same measure, and `replaced` the deploy with which a newer one did. `applied` is the first arrival, on every cluster if there are several, and what the lag counts to; `again` is the latest one, if it was undone in between.
 
 Output: staged tree grouped BUILD → per-env (INTENT ts, APPLIED ts/status), with explicit `unknown` markers and intent→applied lag. A preview needs no INTENT, since it is deployed before its pull request is merged. Accepts an image tag as input (skips step 1). Envs with only a `reconcile` of the commit itself are listed as `unchanged`, or their objects as `still_failing`.
 
 ### `wtc show <event-id>`
-One event. If it is failed or degraded: the reason, which is `message` in its payload (Flux, Argo CD, `wtc record --reason`, or `details.message` on `/ingest/generic`), else the exit code from `wtc wrap`. For a Flux Kustomization, the objects it changed. For a deploy or rollback with an env and a service, also the newest succeeded one before it (same cluster, if it has one), the changes between the two versions as in `wtc pending`, and for a broken one the first that succeeded after it. API: `GET /api/events/{id}`.
+One event. If it is failed or degraded: the reason, which is `message` in its payload (Flux, Argo CD, `wtc record --reason`, or `details.message` on `/ingest/generic`), else the exit code from `wtc wrap`. For a Flux Kustomization, the objects it changed. For a deploy or rollback with an env and a service, also the newest succeeded one before it (same cluster, if it has one), the changes between the two versions as in `wtc pending`, and for a broken one the first that succeeded after it. For an alert, `cause`: the change that probably set it off, as in the notification about it. API: `GET /api/events/{id}`.
 
 ### `wtc diff <a> <b>`
 Per service present in either env: latest `deploy` or `rollback` with status=succeeded in each that no later `removal` ended (of the same Flux or Argo CD object, if both name one, since a service can have several); compare images, all of them if an event lists several (fallback `ref`). Columns: service, a-artifact, b-artifact, drift age (ts delta), last actor. Flag services deployed in exactly one env. When the clusters of an env run different versions, the row says so and lists them.

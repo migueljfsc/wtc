@@ -34,6 +34,7 @@ type images struct {
 	services set                      // names that deploys are known by
 	byName   map[string][][]*bumped   // the bumps that matter to a service
 	found    map[imageKey]image
+	unclear  bool // what came before a deploy didn't tell its tag, so it takes all bumps
 
 	needed map[string]bool // collects the ids of the events that decide, unless nil
 }
@@ -48,6 +49,69 @@ type image struct {
 
 // imagesFor looks up what it takes to tell the images of deploys.
 func imagesFor(ctx context.Context, st *store.Store, deploys []model.Event, until time.Time) (*images, error) {
+	about, err := aboutDeploys(ctx, st, deploys)
+	if err != nil || about == nil {
+		return nil, err
+	}
+	return newImages(ctx, st, about, until)
+}
+
+// near is how long before a commit imagesNear looks for what set its tags.
+const near = 30 * 24 * time.Hour
+
+// imagesNear is imagesFor where only the images of these deploys matter, and not what else
+// was ever set for their services. Reading that takes longer than all the rest, and mostly
+// a deploy's own commit sets its tag.
+func imagesNear(ctx context.Context, st *store.Store, deploys []model.Event) (*images, error) {
+	about, err := aboutDeploys(ctx, st, deploys)
+	if err != nil || about == nil {
+		return nil, err
+	}
+	i := imagesOf(about)
+	var open []model.Event
+	var first, last time.Time
+	for _, d := range deploys {
+		if !manifestsOnly(d) {
+			continue
+		}
+		if commits := i.commits(d.Ref); keyOf(d).chart == "" { // else there are those of the chart as well
+			i.look(slices.DeleteFunc(commits, func(e model.Event) bool {
+				return e.Status == model.StatusFailed || e.Source != model.SourceFlux && len(e.ImageBumps()) == 0
+			}))
+			if i.of(d); !i.unclear {
+				continue
+			}
+			delete(i.found, keyOf(d))
+		}
+		open = append(open, d)
+		for _, ref := range madeOf(d) {
+			if at, _ := i.merged(ref); !at.IsZero() {
+				if first.IsZero() || at.Before(first) {
+					first = at
+				}
+				if at.After(last) {
+					last = at
+				}
+			}
+		}
+	}
+	if len(open) == 0 {
+		return i, nil
+	}
+	if err := i.load(ctx, st, first.Add(-near), last); err != nil {
+		return nil, err
+	}
+	for _, d := range open {
+		if i.of(d); i.unclear {
+			return newImages(ctx, st, about, time.Time{})
+		}
+	}
+	return i, nil
+}
+
+// aboutDeploys are the deploys and what is known about their commits, nil when they all
+// name an image themselves.
+func aboutDeploys(ctx context.Context, st *store.Store, deploys []model.Event) ([]model.Event, error) {
 	refs := set{}
 	charts := false
 	for _, d := range deploys {
@@ -65,7 +129,7 @@ func imagesFor(ctx context.Context, st *store.Store, deploys []model.Event, unti
 	if err != nil {
 		return nil, err
 	}
-	return newImages(ctx, st, append(about, deploys...), until)
+	return append(about, deploys...), nil
 }
 
 // imagesAmong is imagesFor for the events of a period, most of whose deploys have the
@@ -99,7 +163,44 @@ func imagesAmong(ctx context.Context, st *store.Store, events []model.Event, unt
 
 // newImages takes the deploys and all that is known about their commits.
 func newImages(ctx context.Context, st *store.Store, events []model.Event, until time.Time) (*images, error) {
-	i := &images{about: map[string][]model.Event{}, services: set{}, byName: map[string][][]*bumped{}, found: map[imageKey]image{}}
+	i := imagesOf(events)
+	if i == nil {
+		return nil, nil
+	}
+	return i, i.load(ctx, st, time.Time{}, until)
+}
+
+// load searches the merges and pushes of a period that set tags.
+func (i *images) load(ctx context.Context, st *store.Store, since, until time.Time) error {
+	bumps, err := st.ImageBumps(ctx, since, until)
+	if err != nil {
+		return err
+	}
+	i.look(bumps)
+	automations := set{}
+	for _, e := range bumps {
+		if e.Source == model.SourceFlux && !i.services[e.Service] {
+			automations.add(e.Service)
+		}
+	}
+	services, err := st.Deployed(ctx, automations.sorted())
+	for _, s := range services {
+		i.services.add(s)
+	}
+	return err
+}
+
+// look makes these the merges and pushes to search for tags, oldest first.
+func (i *images) look(commits []model.Event) {
+	i.bumps, i.byName, i.unclear = nil, map[string][][]*bumped{}, false
+	for n := range commits {
+		i.bumps = append(i.bumps, bumpedPlaces(&commits[n]))
+	}
+}
+
+// imagesOf is newImages before anything is known of the tags, nil when no deploy needs that.
+func imagesOf(events []model.Event) *images {
+	i := &images{about: map[string][]model.Event{}, services: set{}, found: map[imageKey]image{}}
 	gitops := false
 	for _, e := range events {
 		if e.Kind.Deploys() {
@@ -111,13 +212,9 @@ func newImages(ctx context.Context, st *store.Store, events []model.Event, until
 		}
 	}
 	if !gitops {
-		return nil, nil
+		return nil
 	}
-	bumps, err := st.ImageBumps(ctx, until)
-	for n := range bumps {
-		i.bumps = append(i.bumps, bumpedPlaces(&bumps[n]))
-	}
-	return i, err
+	return i
 }
 
 // manifestsOnly reports whether a deploy names the commit of its manifests, but no
@@ -198,17 +295,21 @@ func (i *images) of(d model.Event) image {
 	if i == nil || !manifestsOnly(d) || d.Service == "" || d.Env == "" {
 		return image{}
 	}
+	key := keyOf(d)
+	img, ok := i.found[key]
+	if !ok {
+		img = i.find(d, key.manifests, key.chart)
+		i.found[key] = img
+	}
+	return img
+}
+
+func keyOf(d model.Event) imageKey {
 	chart, manifests := d.ChartFromGit()
 	if chart == "" {
 		manifests = d.Ref
 	}
-	key := imageKey{d.Service, d.Env, manifests, chart}
-	img, ok := i.found[key]
-	if !ok {
-		img = i.find(d, manifests, chart)
-		i.found[key] = img
-	}
-	return img
+	return imageKey{d.Service, d.Env, manifests, chart}
 }
 
 // merged is a commit's place in history. A deploy can be much younger, when it goes
@@ -264,10 +365,12 @@ func (i *images) find(d model.Event, manifests, chart string) image {
 		}
 		bumps, next = slices.Concat(there, later), len(there)
 	}
-	if tag, b := i.nearest(slices.Backward(bumps[:next]), d, repos, introduced, replaced); tag != "" {
+	tag, b := i.nearest(slices.Backward(bumps[:next]), d, repos, introduced, replaced)
+	if tag != "" {
 		return image{tag, b.TS, b.Ref}
 	}
-	tag, _ := i.nearest(slices.All(bumps[next:]), d, repos, replaced, introduced)
+	i.unclear = true
+	tag, _ = i.nearest(slices.All(bumps[next:]), d, repos, replaced, introduced)
 	return image{tag: tag}
 }
 
@@ -480,12 +583,7 @@ func (i *images) again(d, before model.Event) bool {
 
 // label is what to call a deploy's version where another one with the same chart may be
 // named as well.
-func (i *images) label(d model.Event) string {
-	if tag := i.tag(d); chart(d) != "" && tag != "" {
-		return tag
-	}
-	return labelOf(d)
-}
+func (i *images) label(d model.Event) string { return cmp.Or(i.tag(d), labelOf(d)) }
 
 // labelOf is label without knowing the image.
 func labelOf(d model.Event) string {
