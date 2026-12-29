@@ -11,9 +11,10 @@ const PATHS: Record<string, string> = {
 
 /**
  * Source system mark for timeline rows: github/gitlab/flux/argocd at a
- * glance. Sources without a known mark (generic, manual, helm, terraform,
- * mapping webhooks) render nothing — an invented glyph would imply meaning
- * we don't have. Decorative: the source name stays in text/tooltips.
+ * glance. Sources without a known mark (generic, manual, helm, kubectl,
+ * terraform, mapping webhooks) render nothing — an invented glyph would
+ * imply meaning we don't have. Decorative: the source name stays in
+ * text/tooltips.
  */
 export function SourceIcon({ source, className }: { source: string; className?: string }) {
   const d = PATHS[source];

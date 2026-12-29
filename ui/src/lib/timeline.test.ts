@@ -176,6 +176,10 @@ test("clusters running different versions are told apart", () => {
   const split = rowsOf([ev({ h: 1, artifact: img("a"), cluster: "eu" }), ev({ h: 2, artifact: img("b"), cluster: "us" })]);
   assert.equal(split[0].differs, true);
   assert.deepEqual(split[0].clusters, ["eu", "us"]);
+  const byHand = ev({ h: 3, artifact: img("c") });
+  const flux = [ev({ h: 1, artifact: img("a"), cluster: "eu" }), ev({ h: 4, artifact: img("a"), cluster: "eu" })];
+  assert.equal(rowsOf([flux[0], byHand])[0].differs, false, "a hotfix that doesn't name the cluster");
+  assert.equal(rowsOf([...flux, byHand])[0].differs, false, "Flux put it back");
   const charts = (eu?: string, us?: string) =>
     rowsOf([ev({ h: 1, artifact: "api@2.0.0", ref: eu, cluster: "eu" }), ev({ h: 1.1, artifact: "api@2.0.0", ref: us, cluster: "us" })])[0];
   assert.equal(charts("aaa1111", "bbb2222").differs, true, "one chart with the values of two commits");

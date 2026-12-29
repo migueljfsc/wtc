@@ -178,7 +178,13 @@ export function serviceRows<E extends TimelineEvent>({ events, alerts, before, e
     const stays = (d: Cell & { cluster?: string }) => !removals.some((r) => removes(r, d));
     const landed = versions.filter((e) => e.status === "succeeded" && stays(e));
     const running = landed[landed.length - 1] ?? (g.before && stays(g.before) ? g.before : undefined);
-    const perCluster = new Map(landed.map((e) => [e.cluster ?? "", e]));
+    // Who names no cluster, as with kubectl, can have changed any that is named.
+    const perCluster = new Map<string, E>();
+    for (const e of landed) {
+      if (e.cluster) perCluster.delete("");
+      else perCluster.clear();
+      perCluster.set(e.cluster ?? "", e);
+    }
     return {
       service,
       deploys: deploysOf(deploys),

@@ -539,8 +539,8 @@ export interface components {
              * @description When wtc stored it (UTC).
              */
             ingested_at: string;
-            /** @enum {string} */
-            source: "github" | "flux" | "argocd" | "helm" | "terraform" | "manual" | "generic" | "alertmanager";
+            /** @description github, gitlab, flux, argocd, helm, kubectl, terraform, manual, generic, alertmanager, or the name of a mapping webhook */
+            source: string;
             /**
              * @description removal: what a deploy brought was taken away again; ref and artifact say what ran until then. reconcile: a GitOps engine applied a commit that changed nothing there, or only objects that report themselves; or a migration tool had nothing to do. schema_change: migrations of a database. rollback: a service went back to an earlier version, which runs from then on; a merged revert is a merge.
              * @enum {string}
