@@ -6,6 +6,7 @@ test("a page offers only the filters it uses", () => {
   assert.deepEqual(pageFilters("/")?.filters, ["q", "env", "cluster", "owner", "repo", "service"]);
   assert.deepEqual(pageFilters("/timeline"), pageFilters("/"));
   assert.deepEqual(pageFilters("/diff"), { filters: ["owner", "repo", "service"], time: "moment" });
+  assert.deepEqual(pageFilters("/handoff"), { filters: ["env", "cluster", "owner", "repo", "service"], time: "since" });
   assert.deepEqual(pageFilters("/services/")?.filters, ["env", "owner", "repo", "service"]);
   assert.deepEqual(pageFilters("/insights")?.filters, ["env", "cluster", "owner", "repo", "service"]);
   assert.equal(pageFilters("/configuration"), undefined);

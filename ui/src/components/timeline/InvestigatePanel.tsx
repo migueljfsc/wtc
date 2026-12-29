@@ -1,5 +1,6 @@
 import { X } from "lucide-react";
 import type { components } from "@/api/schema";
+import { EndAlert } from "@/components/EndAlert";
 import { StatusBadge } from "@/components/StatusBadge";
 import { Button } from "@/components/ui/button";
 import { dateTime, duration } from "@/lib/format";
@@ -41,15 +42,16 @@ export function InvestigatePanel({ alert, start, causes, lookBack, onLookBack, t
       </div>
       <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1">
         <StatusBadge kind={alert.kind} status={alert.status} />
-        <span className="text-muted-foreground">Since {dateTime(new Date(start).toISOString())}</span>
+        <span className="text-muted-foreground">{alert.status === "succeeded" ? "Began" : "Since"} {dateTime(new Date(start).toISOString())}</span>
       </div>
       <p className="mt-1 text-muted-foreground">{place}</p>
-      <p className="mt-1 flex gap-4 font-medium text-primary">
+      <div className="mt-1 flex flex-wrap gap-x-4 font-medium text-primary">
         <button type="button" onClick={() => onSelect(alert)} className="underline-offset-4 hover:underline">Show details</button>
         {alert.url && (
           <a href={alert.url} target="_blank" rel="noreferrer" className="underline-offset-4 hover:underline">Open the alert</a>
         )}
-      </p>
+        <EndAlert key={alert.id} alert={alert} />
+      </div>
 
       <div className="mt-6 mb-1 flex flex-wrap items-center justify-between gap-2">
         <h3 className="font-semibold">Likely causes</h3>

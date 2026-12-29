@@ -214,6 +214,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/events/{id}/resolve": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Say that an alert is over, after its source reported no end.
+         * @description If the source reports later that the alert still fires, or when it ended, that counts instead.
+         */
+        post: operations["resolveAlert"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/explain/{id}": {
         parameters: {
             query?: never;
@@ -935,7 +955,7 @@ export interface components {
             alerts: components["schemas"]["HandoffAlert"][];
             /** @description Of deploys, rollbacks and database migrations. First those that nothing followed that worked, whenever they began, and then those repaired in the window. */
             failures: components["schemas"]["HandoffFailure"][];
-            /** @description First those that nothing replaced, whenever they happened, and then those replaced in the window. */
+            /** @description First those that nothing replaced, whenever they happened, and then those replaced in the window. One that a failure led to is in its rolled_back. */
             rollbacks: components["schemas"]["HandoffDetour"][];
             /** @description Deploys by hand of something that Flux manages, in the same order. Flux puts its own version back. */
             hotfixes: components["schemas"]["HandoffDetour"][];
@@ -964,6 +984,8 @@ export interface components {
              * @description Altogether.
              */
             lasted_ms: number;
+            /** @description Nobody knows when one of the times ended, so lasted_ms leaves it out. */
+            unsure?: boolean;
             cause?: components["schemas"]["Cause"];
         };
         HandoffFailure: {
@@ -984,6 +1006,8 @@ export interface components {
             last: string;
             /** @description What worked there next, or removed it. */
             fixed?: components["schemas"]["Event"];
+            /** @description The rollback that it led to, for as long as nothing else is deployed. There is no fixed then, since the version that somebody wanted doesn't work. */
+            rolled_back?: components["schemas"]["Event"];
         };
         HandoffDetour: {
             event: components["schemas"]["Event"];
@@ -1970,6 +1994,48 @@ export interface operations {
                 };
             };
             401: components["responses"]["Unauthorized"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    resolveAlert: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Event id of the alert. */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /**
+                     * Format: date-time
+                     * @description When it ended. Left out if nobody knows: then the alert has no duration, and doesn't count for the time to recover.
+                     */
+                    at?: string;
+                    actor?: string;
+                };
+            };
+        };
+        responses: {
+            /** @description The alert is over. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @description False if it was over before. */
+                        resolved: boolean;
+                        event: components["schemas"]["Event"];
+                    };
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
             404: components["responses"]["NotFound"];
         };
     };

@@ -20,6 +20,7 @@ const NAV = [
   { to: "/", label: "Board" },
   { to: "/timeline", label: "Timeline" },
   { to: "/diff", label: "Diff" },
+  { to: "/handoff", label: "Handoff" },
   { to: "/services", label: "Services" },
   { to: "/insights", label: "Insights" },
 ];

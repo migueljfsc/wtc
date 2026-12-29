@@ -6,8 +6,8 @@ export type FilterKey = "q" | "env" | "cluster" | "owner" | "repo" | "service";
 
 export interface PageFilters {
   filters: FilterKey[];
-  /** A page that shows one state asks for a moment instead of a period. */
-  time: "range" | "moment";
+  /** A page that shows one state asks for a moment instead of a period, and one that ends now only for its beginning. */
+  time: "range" | "moment" | "since";
 }
 
 const EVERYTHING: PageFilters = { filters: ["q", "env", "cluster", "owner", "repo", "service"], time: "range" };
@@ -16,6 +16,7 @@ const PAGES: Record<string, PageFilters> = {
   "/": EVERYTHING,
   "/timeline": EVERYTHING,
   "/diff": { filters: ["owner", "repo", "service"], time: "moment" }, // picks its envs itself
+  "/handoff": { filters: ["env", "cluster", "owner", "repo", "service"], time: "since" },
   "/services": { filters: ["env", "owner", "repo", "service"], time: "range" },
   "/insights": { filters: ["env", "cluster", "owner", "repo", "service"], time: "range" },
 };

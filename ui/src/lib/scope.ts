@@ -9,9 +9,10 @@ import { scopeSearch } from "@/lib/scopeParams";
  * comma-joined OR-sets (matching the events API); the time range resolves to
  * a since/until window (`custom` reads explicit since/until params).
  */
-export type RangePreset = "24h" | "7d" | "30d" | "90d" | "custom";
+export type RangePreset = "8h" | "24h" | "7d" | "30d" | "90d" | "custom";
 
 export const RANGE_PRESETS: { key: Exclude<RangePreset, "custom">; label: string; days: number }[] = [
+  { key: "8h", label: "8h", days: 1 / 3 }, // a shift
   { key: "24h", label: "24h", days: 1 },
   { key: "7d", label: "7d", days: 7 },
   { key: "30d", label: "30d", days: 30 },

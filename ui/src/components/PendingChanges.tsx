@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { Link } from "react-router-dom";
 import type { components } from "@/api/schema";
-import { Migrations } from "@/components/Migrations";
+import { ChangeList } from "@/components/ChangeList";
 import { Notice, SectionTitle } from "@/components/Page";
 import { Button } from "@/components/ui/button";
 import { copyText } from "@/lib/clipboard";
@@ -87,23 +87,7 @@ function Step({ step: s, from, to, now }: { step: Service; from: string; to: str
       {s.back && (
         <p className="mt-1.5 font-medium">{from} runs an older version than {to}, so this would undo these changes{s.with_migrations > 0 && ", but not the migrations that have run"}.</p>
       )}
-      <ul className="mt-2">
-        {s.changes.map((c) => (
-          <li key={c.ref} className="grid grid-cols-[4.5rem_minmax(0,1fr)] gap-x-3 py-1 sm:grid-cols-[4.5rem_minmax(0,1fr)_auto]">
-            {c.url ? (
-              <a href={c.url} target="_blank" rel="noreferrer" className="text-muted-foreground underline-offset-4 hover:underline">{c.number}</a>
-            ) : (
-              <span className="text-muted-foreground">{c.number}</span>
-            )}
-            <span className="min-w-0 break-words">
-              <Link to={link("/", { change: c.ref })} className="underline-offset-4 hover:underline">{c.title}</Link>
-              {c.unsure && <span className="text-muted-foreground"> (may not affect {s.service})</span>}
-              <Migrations names={c.migrations} />
-            </span>
-            <span className="col-start-2 text-[13px] text-muted-foreground sm:col-start-3">{c.actor}</span>
-          </li>
-        ))}
-      </ul>
+      <ChangeList changes={s.changes} service={s.service} />
 
       <ul className="mt-1 text-[13px]">
         {s.alerts.map((a) => (

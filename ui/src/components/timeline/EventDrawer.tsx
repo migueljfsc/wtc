@@ -3,11 +3,13 @@ import type { components } from "@/api/schema";
 import { Drawer } from "@/components/Drawer";
 import { StatusBadge } from "@/components/StatusBadge";
 import { WhatHappened } from "@/components/WhatHappened";
+import { endOf } from "@/lib/alerts";
 import { changeRef } from "@/lib/board";
 import { WhereJourney } from "@/components/timeline/WhereJourney";
 import { isBroken } from "@/lib/failure";
+import { began } from "@/lib/handoff";
 import { envsOf, servicesOf } from "@/lib/places";
-import { useWhere } from "@/lib/queries";
+import { useEvent, useWhere } from "@/lib/queries";
 import { useScopedLink } from "@/lib/useScopedLink";
 import { kindLabel } from "@/lib/status";
 import { dateTime } from "@/lib/format";
@@ -20,6 +22,17 @@ function Field({ label, children }: { label: string; children: React.ReactNode }
       <dt className="text-muted-foreground">{label}</dt>
       <dd className="min-w-0 break-words">{children}</dd>
     </div>
+  );
+}
+
+/** An alert that is over has the time of its end, and only the whole event says who ended it. */
+function AlertTimes({ alert }: { alert: Event }) {
+  const end = endOf(useEvent(alert.id).data?.event ?? alert);
+  return (
+    <>
+      <Field label="Began">{dateTime(began(alert))}</Field>
+      {end && <Field label="Ended">{end}</Field>}
+    </>
   );
 }
 
@@ -47,11 +60,12 @@ export function EventDrawer({ event, onClose }: { event: Event | null; onClose: 
           <div className="space-y-6">
             <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
               <StatusBadge kind={event.kind} status={event.status} />
-              <span className="text-muted-foreground">{dateTime(event.ts)}</span>
+              {event.kind !== "alert" && <span className="text-muted-foreground">{dateTime(event.ts)}</span>}
             </div>
             {broken && <WhatHappened key={event.id} event={event} />}
             <dl>
               <Field label="Kind">{kindLabel(event.kind)}</Field>
+              {event.kind === "alert" && <AlertTimes alert={event} />}
               {envs.length > 0 && <Field label="Env">{envs.join(", ")}</Field>}
               {services.length > 0 && <Field label="Service">{services.join(", ")}</Field>}
               {event.deployed && (

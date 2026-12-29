@@ -21,6 +21,8 @@ from the server's OpenAPI spec.
   filters, search and saved filters. An alert opens here, with its likely causes
   numbered; it has its own URL too.
 - **Diff**: which environments run the same version, and which are behind.
+- **Handoff**: what needs a look now, what is new in prod and what else happened, for
+  whoever takes over.
 - **Services**: one service's versions, deploys and alerts on a time axis, delivery
   time, what is waiting, and history.
 - **Insights**: health per environment, activity and delivery metrics (DORA).

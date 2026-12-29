@@ -11,6 +11,7 @@ const Board = lazy(() => import("@/pages/Board").then((m) => ({ default: m.Board
 const Insights = lazy(() => import("@/pages/Insights").then((m) => ({ default: m.Insights })));
 const Timeline = lazy(() => import("@/pages/Timeline").then((m) => ({ default: m.Timeline })));
 const Diff = lazy(() => import("@/pages/Diff").then((m) => ({ default: m.Diff })));
+const Handoff = lazy(() => import("@/pages/Handoff").then((m) => ({ default: m.Handoff })));
 const Services = lazy(() => import("@/pages/Services").then((m) => ({ default: m.Services })));
 const Configuration = lazy(() => import("@/pages/Configuration").then((m) => ({ default: m.Configuration })));
 const Settings = lazy(() => import("@/pages/Settings").then((m) => ({ default: m.Settings })));
@@ -48,6 +49,7 @@ export function App() {
           <Route path="changes" element={<ToBoard />} />
           <Route path="where" element={<ToBoard />} />
           <Route path="diff" element={<Suspense fallback={<PageFallback />}><Diff /></Suspense>} />
+          <Route path="handoff" element={<Suspense fallback={<PageFallback />}><Handoff /></Suspense>} />
           <Route path="services" element={<Suspense fallback={<PageFallback />}><Services /></Suspense>} />
           <Route path="configuration" element={<Suspense fallback={<PageFallback />}><Configuration /></Suspense>} />
           <Route path="settings" element={<Suspense fallback={<PageFallback />}><Settings /></Suspense>} />

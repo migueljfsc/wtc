@@ -133,6 +133,26 @@ export function useOpenAlerts(env: string, service: string) {
 
 const PAGE = 50;
 
+/** Says that an alert is over, and when that was if somebody knows. */
+export async function resolveAlert(id: string, at?: string): Promise<void> {
+  const { error } = await api.POST("/api/v1/events/{id}/resolve", { params: { path: { id } }, body: { at } });
+  if (error) throw new Error(error.error ?? "the alert stays open");
+}
+
+/** What whoever takes over should know: what is still wrong, and what happened since. */
+export function useHandoff(sinceISO: string, scope?: AggScope) {
+  return useQuery({
+    queryKey: ["handoff", sinceISO, scope],
+    queryFn: async () => {
+      const { data, error } = await api.GET("/api/v1/handoff", {
+        params: { query: { since: sinceISO, ...scopeQuery(scope) } },
+      });
+      if (error) throw new Error("handoff request failed");
+      return data;
+    },
+  });
+}
+
 /** Cursor-paginated events for the timeline (infinite scroll). */
 export function useEventsInfinite(filters: EventFilters) {
   const query = clean(filters);

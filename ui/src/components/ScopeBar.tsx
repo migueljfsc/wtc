@@ -110,13 +110,13 @@ export function ScopeBar({ page }: { page: PageFilters }) {
         </button>
       )}
 
-      {page.time === "moment" ? <Moment /> : <Period />}
+      {page.time === "moment" ? <Moment /> : <Period endsNow={page.time === "since"} />}
     </div>
   );
 }
 
-/** A stretch of time. Custom takes both ends, and one that ends in the past shows pages as of then. */
-function Period() {
+/** A stretch of time. Custom takes both ends, unless it ends now, and one that ends in the past shows pages as of then. */
+function Period({ endsNow }: { endsNow: boolean }) {
   const { scope, setScope } = useScope();
   return (
     <div className="flex flex-wrap items-center gap-1.5 min-[621px]:ml-auto min-[621px]:justify-end">
@@ -153,19 +153,23 @@ function Period() {
         <div className="flex flex-wrap items-center gap-1.5 text-[13px] text-muted-foreground">
           <input
             type="datetime-local"
-            aria-label="From"
+            aria-label={endsNow ? "Since" : "From"}
             value={toLocalInput(scope.since)}
             onChange={(e) => e.target.value && setScope({ range: "custom", since: fromLocalInput(e.target.value) })}
             className="h-8 min-w-0 rounded-lg bg-band px-2 text-foreground [&::-webkit-calendar-picker-indicator]:cursor-pointer"
           />
-          <span>to</span>
-          <input
-            type="datetime-local"
-            aria-label="To"
-            value={toLocalInput(scope.until)}
-            onChange={(e) => e.target.value && setScope({ range: "custom", until: fromLocalInput(e.target.value) })}
-            className="h-8 min-w-0 rounded-lg bg-band px-2 text-foreground [&::-webkit-calendar-picker-indicator]:cursor-pointer"
-          />
+          {!endsNow && (
+            <>
+              <span>to</span>
+              <input
+                type="datetime-local"
+                aria-label="To"
+                value={toLocalInput(scope.until)}
+                onChange={(e) => e.target.value && setScope({ range: "custom", until: fromLocalInput(e.target.value) })}
+                className="h-8 min-w-0 rounded-lg bg-band px-2 text-foreground [&::-webkit-calendar-picker-indicator]:cursor-pointer"
+              />
+            </>
+          )}
         </div>
       )}
     </div>
