@@ -137,6 +137,7 @@ function Sources({ cfg }: { cfg: ConfigResponse }) {
         modes={[gh.poller_enabled && "poller", gh.webhook_secret && "webhook"].filter(Boolean) as string[]}
         health={healthBy.get("github")}
       >
+        {gh.base_url && <KV k="base url" v={gh.base_url} />}
         <KV k="api token" v={gh.api_token} />
         <KV k="webhook secret" v={gh.webhook_secret} />
         {gh.poller_enabled && <KV k="poll interval" v={gh.poll_interval} />}

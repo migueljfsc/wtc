@@ -132,7 +132,7 @@ export function ServiceDetail({ service, scope }: { service: string; scope: Serv
               <ul className="-mx-3">
                 {events.slice(0, HISTORY).map((e) => {
                   const ref = changeRef(e);
-                  const title = mine.find((c) => c.refs.includes(e.ref ?? ""))?.title;
+                  const title = e.deployed?.title || mine.find((c) => c.refs.includes(e.ref ?? ""))?.title;
                   const tone = eventTone(e.kind, e.status);
                   return (
                     <li
@@ -144,7 +144,7 @@ export function ServiceDetail({ service, scope }: { service: string; scope: Serv
                     >
                       <AgePill ts={e.ts} now={now} tone={tone === "failed" ? "failed" : undefined} />
                       <span className="w-20 shrink-0 truncate font-medium" title={e.env}>{e.env || "No env"}</span>
-                      <span className="w-24 shrink-0 truncate" title={e.artifact || e.ref || e.title}>
+                      <span className="w-24 shrink-0 truncate" title={e.deployed?.version || e.artifact || e.ref || e.title}>
                         {ref ? (
                           <Link to={link("/", { change: ref })} className="after:absolute after:inset-0 after:rounded-lg">
                             {versionLabel(e)}

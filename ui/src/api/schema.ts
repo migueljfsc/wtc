@@ -573,6 +573,18 @@ export interface components {
             facts?: string;
             /** @description Every place the change reaches, its own included. Only for changes that touch more than env, cluster, service and owner can name, such as a pull request for two environments. Filters look at each place. */
             places?: components["schemas"]["Place"][];
+            /** @description What a deploy or rollback brought, as far as it is known. */
+            deployed?: components["schemas"]["Deployed"];
+        };
+        /** @description What a deploy or rollback brought. A GitOps engine only names the commit of its manifests, so this is looked up in the events around it whenever it is asked for. */
+        Deployed: {
+            /** @description The image tag, or the best that is known, such as the short commit. */
+            version: string;
+            /** @description The pull request of the newest change in it ("#212", "!5"), or a short sha. This and what follows is absent when the change isn't known, or when the event's own title says more. */
+            number?: string;
+            title?: string;
+            author?: string;
+            url?: string;
         };
         /** @description Somewhere a change reaches. A missing field is unknown. */
         Place: {
@@ -617,6 +629,21 @@ export interface components {
             last_quiet_version?: components["schemas"]["QuietVersion"];
             /** @description Explicit caveats — disabled signals, truncation, empty windows. */
             notes?: string[];
+        };
+        Cause: {
+            /** @description The likeliest change; absent when none fits. */
+            event?: components["schemas"]["Event"];
+            reasons?: string[];
+            /** @description How many changes came with it, if it is a deploy and that is known. */
+            brought?: number;
+            /** @description Further changes that would fit. */
+            others: number;
+            /**
+             * Format: int64
+             * @description How far back it looked.
+             */
+            window_ms: number;
+            last_quiet_version?: components["schemas"]["QuietVersion"];
         };
         /** @description When the first suspect is a deploy: the newest earlier version of that service that ran in the environment without an alert on the service beginning. Absent when there is none. Nobody checked that it was good. */
         QuietVersion: {
@@ -692,12 +719,16 @@ export interface components {
             env: string;
             /** @description Merge/push that targeted this env. */
             intent?: components["schemas"]["Event"] | null;
-            /** @description Latest deploy carrying the change. */
+            /** @description The deploy with which the change had arrived on every cluster, or the last attempt if none worked. */
             applied?: components["schemas"]["Event"] | null;
+            /** @description What brought the change back the last time, after another version had run there. */
+            again?: components["schemas"]["Event"] | null;
             /** @description The removal that ended the change there. Absent while one cluster or object still has it. */
             removed?: components["schemas"]["Event"] | null;
             /** @description The rollback, or deploy of an earlier version, that took its place and runs there now. Absent while one cluster still has the change. */
             rolled_back?: components["schemas"]["Event"] | null;
+            /** @description The first deploy of the later version that runs there now. Absent while one cluster still has the change. */
+            replaced?: components["schemas"]["Event"] | null;
             /**
              * Format: int64
              * @description applied.ts - intent.ts.
@@ -833,6 +864,8 @@ export interface components {
             last_reason?: string;
             /** @description The objects that a GitOps engine changed, such as "Deployment/shop/api configured". */
             changed?: string[];
+            /** @description What probably set an alert off. Only for an alert with an environment or a service. */
+            cause?: components["schemas"]["Cause"];
             /** @description The last deploy that worked there before this one. */
             previous?: components["schemas"]["Event"];
             /** @description After a failed deploy: the first that worked there again. */
@@ -1320,6 +1353,8 @@ export interface components {
             read_tokens: components["schemas"]["MaskedSecret"][];
         };
         ConfigGitHub: {
+            /** @description Of GitHub Enterprise; empty means github.com. */
+            base_url: string;
             webhook_secret: components["schemas"]["MaskedSecret"];
             api_token: components["schemas"]["MaskedSecret"];
             poll_interval: string;

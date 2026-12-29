@@ -3,6 +3,7 @@ import { AgePill } from "@/components/AgePill";
 import { orderEnvs } from "@/lib/envOrder";
 import { duration, relativeTime } from "@/lib/format";
 import { step } from "@/lib/steps";
+import { versionLabel } from "@/lib/versions";
 
 type WhereReport = components["schemas"]["WhereReport"];
 
@@ -48,6 +49,10 @@ export function WhereJourney({ report }: { report: WhereReport }) {
                   ? `Removed ${relativeTime(e.removed.ts)}`
                   : e.rolled_back
                   ? `Rolled back ${relativeTime(e.rolled_back.ts)}`
+                  : e.replaced
+                  ? `Replaced ${relativeTime(e.replaced.ts)}${e.replaced.deployed ? ` by ${versionLabel(e.replaced)}` : ""}`
+                  : e.again
+                  ? `Brought back ${relativeTime(e.again.ts)}`
                   : step("deploy", e.applied.status).state !== "done"
                     ? step("deploy", e.applied.status).label
                     : typeof e.lag_ms === "number" && `${duration(e.lag_ms)} after merge`}

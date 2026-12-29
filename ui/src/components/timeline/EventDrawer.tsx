@@ -41,7 +41,7 @@ export function EventDrawer({ event, onClose }: { event: Event | null; onClose: 
   const broken = !!event && event.kind !== "alert" && isBroken(event.status);
 
   return (
-    <Drawer open={!!event} onClose={onClose} title={event?.title ?? ""}>
+    <Drawer open={!!event} onClose={onClose} title={event?.deployed?.title || (event?.title ?? "")}>
       {event && (
         <div className="space-y-6">
           <div className="space-y-6">
@@ -54,6 +54,24 @@ export function EventDrawer({ event, onClose }: { event: Event | null; onClose: 
               <Field label="Kind">{kindLabel(event.kind)}</Field>
               {envs.length > 0 && <Field label="Env">{envs.join(", ")}</Field>}
               {services.length > 0 && <Field label="Service">{services.join(", ")}</Field>}
+              {event.deployed && (
+                <Field label="Version"><span className="break-all">{event.deployed.version}</span></Field>
+              )}
+              {event.deployed?.title && (
+                <>
+                  <Field label="Change">
+                    {event.deployed.url ? (
+                      <a href={event.deployed.url} target="_blank" rel="noreferrer" className="text-primary underline-offset-4 hover:underline">
+                        {event.deployed.number || "Open"}
+                      </a>
+                    ) : (
+                      event.deployed.number
+                    )}
+                    {event.deployed.author && ` by ${event.deployed.author}`}
+                  </Field>
+                  <Field label="Reported as">{event.title}</Field>
+                </>
+              )}
               {event.owner && <Field label="Owner">{event.owner}</Field>}
               {event.repo && <Field label="Repo">{event.repo}</Field>}
               {event.cluster && <Field label="Cluster">{event.cluster}</Field>}

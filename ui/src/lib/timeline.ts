@@ -25,6 +25,7 @@ export interface TimelineEvent {
   actor?: string;
   source?: string;
   duration_ms?: number | null;
+  deployed?: { version: string; number?: string; title?: string };
 }
 
 const DEPLOYS = ["deploy", "rollback"];
@@ -64,6 +65,17 @@ export function titleIndex(changes: TitledChange[]): (e: { ref?: string; artifac
     const ref = changeRef(e);
     return ref && bySha.get(ref.slice(0, 7).toLowerCase())?.find((c) => isSameSha(c.sha, ref))?.title;
   };
+}
+
+/** The change behind a deploy: as the server names it, or by the title of its commit. */
+export function whatItBrought(e: TimelineEvent, commitTitle: ReturnType<typeof titleIndex>): string | undefined {
+  return DEPLOYS.includes(e.kind) ? e.deployed?.title || commitTitle(e) : undefined;
+}
+
+/** An event in words: for a deploy its change, unless Flux says how it came to it. */
+export function titleOf(e: TimelineEvent, commitTitle: ReturnType<typeof titleIndex>): string {
+  const says = e.source === "flux" && e.deployed && !e.deployed.title;
+  return (!says && whatItBrought(e, commitTitle)) || e.title;
 }
 
 // ── Rows ────────────────────────────────────────────────────────────────────
@@ -357,6 +369,6 @@ export function matcher(f: EventFilter): ((e: TimelineEvent, title?: string) => 
   if (keys.length === 0 && !q && !refs?.length) return undefined;
   return (e, title) =>
     keys.every((k) => f[k]!.split(",").includes(e[k] ?? "")) &&
-    (!q || [e.title, title, e.service, e.actor, e.artifact, e.ref].some((t) => t?.toLowerCase().includes(q))) &&
+    (!q || [e.title, title, e.service, e.actor, e.artifact, e.ref, e.deployed?.version, e.deployed?.number].some((t) => t?.toLowerCase().includes(q))) &&
     (!refs?.length || refs.some((r) => [e.ref, changeRef(e)].some((s) => !!s && isSameSha(s, r))));
 }

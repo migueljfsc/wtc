@@ -78,7 +78,7 @@ export function InvestigatePanel({ alert, start, causes, lookBack, onLookBack, t
           <li key={e.id} onMouseEnter={() => onHover(e.id)} onMouseLeave={() => onHover()} className="py-2.5">
             <button type="button" onClick={() => onSelect(e)} className="flex w-full gap-1.5 text-left font-medium underline-offset-4 hover:underline">
               <span>{i + 1}.</span>
-              <span className="min-w-0 flex-1 break-words">{[listed(servicesOf(e)), titleOf(e)].filter(Boolean).join(": ")}</span>
+              <span className="min-w-0 flex-1 break-words">{[[listed(servicesOf(e)), e.deployed?.version].filter(Boolean).join(" "), titleOf(e)].filter(Boolean).join(": ")}</span>
               <span title="How strongly this change is linked to the alert">{score}</span>
             </button>
             <div aria-hidden className="my-1.5 h-1 overflow-hidden rounded-full bg-border">

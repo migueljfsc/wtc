@@ -9,6 +9,7 @@ import { isBroken } from "@/lib/failure";
 import { dateTime, duration, shortSha } from "@/lib/format";
 import { listed } from "@/lib/places";
 import { useAlertsAfter, useWhere } from "@/lib/queries";
+import { alertSpan } from "@/lib/timeline";
 import { investigate, useScopedLink } from "@/lib/useScopedLink";
 
 type Changeset = components["schemas"]["Changeset"];
@@ -38,7 +39,7 @@ function AlertsAfter({ deploys }: { deploys: Event[] }) {
               <span className="block font-medium">{a.title}</span>
               <span className="text-[13px] text-alert-text">
                 {a.status === "succeeded" ? "Resolved" : "Still firing"}, fired{" "}
-                {duration(Date.parse(a.ts) - Date.parse(deploy.ts))} after the {deploy.status === "failed" ? "failed " : ""}{deploy.env} deploy
+                {duration(alertSpan(a, 0).start - Date.parse(deploy.ts))} after the {deploy.status === "failed" ? "failed " : ""}{deploy.env} deploy
               </span>
             </Link>
           </li>

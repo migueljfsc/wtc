@@ -197,10 +197,11 @@ function shaIn(artifact: string): string | undefined {
 
 /**
  * What to open for an event. A deploy's ref can be the manifest commit that
- * bumped the image, so the commit in the image tag is the better answer.
+ * bumped the image, so the commit in the image tag is the better answer. The server knows
+ * that tag when the deploy doesn't name it.
  */
-export function changeRef(e: { ref?: string; artifact?: string }): string | undefined {
-  return shaIn(e.artifact ?? "") ?? (e.ref || undefined);
+export function changeRef(e: { ref?: string; artifact?: string; deployed?: { version: string } }): string | undefined {
+  return shaIn(e.artifact ?? "") ?? shaIn(e.deployed?.version ?? "") ?? (e.ref || undefined);
 }
 
 /** The change a sha, image tag or manifest commit belongs to. */

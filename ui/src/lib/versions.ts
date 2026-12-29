@@ -15,6 +15,8 @@ export interface Cell {
   chart?: string;
   /** What identifies the version. Absent on events. */
   basis?: string;
+  /** What an event says about the version, which can be more than its commit or image do. */
+  deployed?: { version: string; title?: string };
   /** What each cluster runs, when they don't all run the same. */
   clusters?: { cluster: string; id: string; version: string; ts: string }[];
 }
@@ -96,6 +98,7 @@ const TAG_SHA = /^(?:sha-([0-9a-f]{7,40})|(?:.+-)?(?=\d*[a-f])([0-9a-f]{7,40})(?
 /** Short form for display: the sha when the tag carries one, else the tag. */
 export function versionLabel(cell: Cell): string {
   const { ref } = cell;
+  if (cell.deployed) return nameLabel(cell.deployed.version);
   const artifact = artifactOf(cell);
   if (!artifact) {
     if (!ref) return "Unknown";

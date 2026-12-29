@@ -4,6 +4,7 @@ import type { Change } from "@/lib/board";
 import { isPreview, orderEnvs } from "@/lib/envOrder";
 import { dateTime, duration, relativeTime } from "@/lib/format";
 import { step } from "@/lib/steps";
+import { versionLabel } from "@/lib/versions";
 import { cn } from "@/lib/utils";
 
 type WhereReport = components["schemas"]["WhereReport"];
@@ -15,6 +16,8 @@ interface Leg {
   ts?: string;
   url?: string;
   notes: string[];
+  /** What became of it there. */
+  since?: string;
   /** The merge that asked for this deploy. */
   merge?: { text: string; url: string };
 }
@@ -41,7 +44,7 @@ function legs(report: WhereReport, change?: Pick<Change, "build" | "stages">, wa
   const byEnv = new Map((report.envs ?? []).map((e) => [e.env, e]));
   const names = [...byEnv.keys()];
   for (const env of [...orderEnvs(names.filter((e) => !isPreview(e))), ...names.filter(isPreview).sort()]) {
-    const { applied, intent, removed, rolled_back: back, lag_ms: lag } = byEnv.get(env)!;
+    const { applied, intent, removed, rolled_back: back, replaced, again, lag_ms: lag } = byEnv.get(env)!;
     const now = change?.stages?.find((s) => s.env === env) ?? applied;
     if (!now) {
       out.push({
@@ -61,18 +64,24 @@ function legs(report: WhereReport, change?: Pick<Change, "build" | "stages">, wa
     }
     const { label, state } = step("deploy", now.status);
     const previous = out.filter((l) => l.state !== "missing" && l.ts).pop();
-    const gap = previous?.ts && now.ts ? Date.parse(now.ts) - Date.parse(previous.ts) : -1;
+    // The board's time is that of the latest deploy, and the route is about the first.
+    const ts = (state === "done" && applied?.ts) || now.ts;
+    const gap = previous?.ts && ts ? Date.parse(ts) - Date.parse(previous.ts) : -1;
     const merged = typeof lag === "number" && lag >= 0 && `${duration(lag)} after its merge`;
     out.push({
       key: env,
       label: label === "Degraded" || label === "Deploy failed" ? `${label} in ${env}` : `${label} to ${env}`,
       state,
-      ts: now.ts,
+      ts,
       url: now.url || applied?.url,
       notes: [
         gap >= 0 && `${duration(gap)} after ${previous!.key === "build" ? "the build" : previous!.key}`,
         merged && !intent?.url && merged,
       ].filter((n): n is string => !!n),
+      since: [
+        again && `Brought back ${relativeTime(again.ts)}`,
+        replaced && `${again ? "replaced" : "Replaced"} ${relativeTime(replaced.ts)}${replaced.deployed ? ` by ${versionLabel(replaced)}` : ""}`,
+      ].filter(Boolean).join(", "),
       merge: intent?.url ? { text: merged || "Its merge", url: intent.url } : undefined,
     });
   }
@@ -138,6 +147,7 @@ export function Journey({ report, change, waitingFor }: {
                 )}
               </p>
             )}
+            {leg.since && <p className="text-[13px] text-muted-foreground">{leg.since}</p>}
           </div>
           {leg.ts && (
             <time dateTime={leg.ts} title={dateTime(leg.ts)} className="shrink-0 text-[13px] text-muted-foreground">

@@ -226,5 +226,7 @@ test("an event links to the commit in its image tag, else to its ref", () => {
   assert.equal(changeRef({ ref: "feed0011", artifact: "ghcr.io/acme/api:sha-abcdef1" }), "abcdef1");
   assert.equal(changeRef({ ref: "feed0011", artifact: "chart-20261224" }), "feed0011");
   assert.equal(changeRef({ ref: "feed0011" }), "feed0011");
+  assert.equal(changeRef({ ref: "feed0011", deployed: { version: "103-abcdef1" } }), "abcdef1");
+  assert.equal(changeRef({ ref: "feed0011", deployed: { version: "1.4.0" } }), "feed0011");
   assert.equal(changeRef({}), undefined);
 });

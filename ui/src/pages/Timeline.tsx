@@ -26,7 +26,8 @@ import {
   type SavedFilter,
 } from "@/lib/savedFilters";
 import {
-  alertSpan, chooseEnv, daySummary, matcher, serviceRows, timelineTitle, titleIndex, zoomOut, zoomTo,
+  alertSpan, chooseEnv, daySummary, matcher, serviceRows, timelineTitle, titleIndex, titleOf, whatItBrought, zoomOut,
+  zoomTo,
   type Period, type ServiceRow,
 } from "@/lib/timeline";
 import { useAggScope } from "@/lib/useAggScope";
@@ -101,12 +102,8 @@ export function Timeline() {
   const changes = useChangesets(builtSince, until);
 
   const commitTitle = useMemo(() => titleIndex(changes.data?.changesets ?? []), [changes.data]);
-  const nameOf = useCallback((e: Cell | Event) => commitTitle(e) ?? versionLabel(e), [commitTitle]);
-  /** An event in words: for a deploy the commit it brought, if known. */
-  const titleOf = useCallback(
-    (e: Event) => ((e.kind === "deploy" || e.kind === "rollback") && commitTitle(e)) || e.title,
-    [commitTitle],
-  );
+  const nameOf = useCallback((e: Cell | Event) => e.deployed?.title || (commitTitle(e) ?? versionLabel(e)), [commitTitle]);
+  const titled = useCallback((e: Event) => titleOf(e, commitTitle), [commitTitle]);
 
   const from = Date.parse(scope.since);
   // A preset range ends when its events were last fetched, so new ones fit in.
@@ -126,7 +123,7 @@ export function Timeline() {
     [deploys.data, alerts.data, start.data, env, from, to, now],
   );
   const test = useMemo(() => matcher({ ...advanced, ref, q: scope.q }), [advanced, ref, scope.q]);
-  const matches = useMemo(() => (test ? (e: Event) => test(e, commitTitle(e)) : undefined), [test, commitTitle]);
+  const matches = useMemo(() => (test ? (e: Event) => test(e, whatItBrought(e, commitTitle)) : undefined), [test, commitTitle]);
   // A filter leaves only the services it finds something in.
   const rows = useMemo(
     () =>
@@ -399,7 +396,7 @@ export function Timeline() {
             causes={causes}
             lookBack={lookBack}
             onLookBack={setLookBack}
-            titleOf={titleOf}
+            titleOf={titled}
             onSelect={setSelected}
             onHover={setHovered}
             onClose={() => patchParams((p) => p.delete("alert"))}
@@ -463,7 +460,7 @@ export function Timeline() {
                   <EventRow
                     key={e.id}
                     event={e}
-                    title={titleOf(e)}
+                    title={titled(e)}
                     rank={ranks.get(e.id)}
                     active={hovered === e.id}
                     onSelect={onSelect}

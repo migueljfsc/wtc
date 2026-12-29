@@ -162,6 +162,9 @@ test("compares images when the deploys only name a commit", () => {
   assert.equal(joined(applied(x), applied(y)), false);
   assert.equal(versionLabel(applied(x, "1.2")), "1.2");
   assert.equal(versionLabel(applied(x, "sha-667ed69")), "667ed69");
+  assert.equal(versionLabel({ ...applied(x), deployed: { version: "103-d129238" } }), "d129238");
+  assert.equal(versionLabel({ ...applied(x), deployed: { version: "1.4.0" } }), "1.4.0");
+  assert.equal(versionLabel({ ...applied(x), artifact: "api@2.0.0", deployed: { version: "api@2.0.0, commit 3333333" } }), "api@2.0.0, commit 3333333");
   assert.equal(whereRef(applied(x, "sha-667ed69")), "667ed69");
   assert.equal(whereRef(applied(x, "1.2")), x);
 });

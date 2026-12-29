@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
   alertSpan, chooseEnv, daySummary, deployCount, investigateRange, matcher, serviceRows, spread,
-  timelineTitle, titleIndex, whatHappened, zoomOut, zoomTo, type TimelineEvent,
+  timelineTitle, titleIndex, titleOf, whatHappened, whatItBrought, zoomOut, zoomTo, type TimelineEvent,
 } from "./timeline.ts";
 
 const H = 3_600_000;
@@ -25,6 +25,23 @@ test("commit titles are found by the sha in the image, or by a manifest commit",
   assert.equal(title({ artifact: img("a") }), "feat: rate limit");
   assert.equal(title({ ref: "f".repeat(40) }), "feat: rate limit");
   assert.equal(title({ artifact: img("b") }), undefined);
+});
+
+test("a deploy is called what it brought", () => {
+  const flux = ev({ h: 1, source: "flux", title: "Kustomization prod/api: Deployment api configured", ref: "f".repeat(40) });
+  const named = { ...flux, deployed: { version: "103-d129238", title: "Fix the price cache", number: "#6", author: "bob" } };
+  const none = () => undefined;
+  assert.equal(whatItBrought(named, none), "Fix the price cache");
+  assert.equal(whatItBrought(named, () => "Release api to prod"), "Fix the price cache");
+  assert.equal(whatItBrought({ ...flux, deployed: { version: "103-d129238" } }, () => "Found by its commit"), "Found by its commit");
+  assert.equal(whatItBrought(flux, none), undefined);
+  assert.equal(whatItBrought({ ...named, kind: "manual" }, () => "Something"), undefined);
+  assert.equal(titleOf(named, none), "Fix the price cache");
+  assert.equal(titleOf(flux, () => "Found by its commit"), "Found by its commit");
+  const back = { ...flux, title: "Kustomization prod/api: put its own version back", deployed: { version: "103-d129238" } };
+  assert.equal(titleOf(back, () => "Found by its commit"), back.title);
+  assert.equal(matcher({ q: "103-d1" })!(named), true);
+  assert.equal(matcher({ q: "#6" })!(named), true);
 });
 
 test("titles that don't say what changed are not used", () => {
