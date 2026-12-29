@@ -127,7 +127,7 @@ cronjob.batch/report image updated'`)
 		}
 		var out []string
 		for _, e := range events {
-			if e.Status != model.StatusSucceeded || e.Namespace != "shop" || e.DurationMS == nil {
+			if e.Status != model.StatusSucceeded || e.Namespace != "shop" || e.DurationMS == nil || e.Actor != "alice" {
 				t.Errorf("%+v", e)
 			}
 			out = append(out, e.Service+" "+e.Artifact)
@@ -144,7 +144,7 @@ cronjob.batch/report image updated'`)
 
 	// Somebody said that they are one service.
 	c, st = newTestBackend(t)
-	runAs(t, c, Options{Env: "prod", Cluster: "prod-us", Service: "web"}, args)
+	runAs(t, c, Options{Actor: "alice", Env: "prod", Cluster: "prod-us", Service: "web"}, args)
 	if got, want := runs(st), []string{"web ghcr.io/acme/web:3"}; !slices.Equal(got, want) {
 		t.Errorf("got %q, want %q", got, want)
 	}

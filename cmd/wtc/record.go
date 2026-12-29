@@ -32,6 +32,7 @@ func newRecordCmd(flags *clientFlags) *cobra.Command {
 			if req.DedupKey == "" {
 				req.DedupKey = generic.LocalKey + model.NewID()
 			}
+			req.Actor = actorOf(cmd, "")
 			if reason != "" {
 				req.Details = map[string]any{"message": reason}
 			}
@@ -59,7 +60,7 @@ func newRecordCmd(flags *clientFlags) *cobra.Command {
 	f.StringVar(&req.Service, "service", "", "service name")
 	f.StringVar(&req.Cluster, "cluster", "", "cluster name")
 	f.StringVar(&req.Namespace, "namespace", "", "kubernetes namespace")
-	f.StringVar(&req.Actor, "actor", "", "who made the change (default: nobody)")
+	f.String("actor", "", "who made the change (default: WTC_ACTOR, or nobody)")
 	f.StringVar(&req.Ref, "ref", "", "git sha / revision")
 	f.StringVar(&req.Artifact, "artifact", "", "primary artifact, e.g. registry/app:tag")
 	f.StringVar(&req.Status, "status", "", "started|succeeded|failed|unknown (default unknown)")

@@ -43,6 +43,7 @@ type Options struct {
 	Service string
 	Title   string
 	Kind    string
+	Actor   string // nobody if empty, see Actor
 }
 
 // Sniffed is what the arg sniffers infer from the wrapped command line.
@@ -181,6 +182,7 @@ func Run(ctx context.Context, c *client.Client, opts Options, args []string, std
 		Cluster:   opts.Cluster,
 		Service:   cmp.Or(opts.Service, sniffed.Service),
 		Namespace: sniffed.Namespace,
+		Actor:     opts.Actor,
 		Artifact:  sniffed.Artifact,
 		Title:     title,
 		DedupKey:  dedupKey,

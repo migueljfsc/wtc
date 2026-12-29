@@ -95,6 +95,27 @@ log like a migration with nothing to do: it is a `reconcile`, which `wtc log --k
 reconcile` lists. New values of outputs alone count as no change. When an apply fails
 halfway, the numbers are those of the resources that were done by then.
 
+### Who ran it
+
+The entry names who ran the command, so that `wtc log`, `wtc handoff` and the portal can
+tell. wtc takes the first of these that it finds:
+
+| | actor |
+|---|---|
+| `--actor alice` | that name |
+| `WTC_ACTOR=alice` in the environment | that name, for `wtc record` and `wtc gone`, too |
+| GitHub Actions, also Gitea and Forgejo | who started the workflow, or ran it again |
+| GitLab CI | who started the pipeline, or the job if it is a manual one |
+| a scheduled workflow or pipeline | nobody. GitHub and GitLab do name somebody there, but that is only who set it up |
+| any other CI, a container or a pod | nobody, since the user there is that of an agent or an image. Pass the name on, such as `WTC_ACTOR="$BUILD_USER_ID"` in Jenkins with the user vars plugin |
+| your own machine | your login name, also behind `sudo`. Never `root`, which can be anybody |
+
+**A login name is sent to your wtc server and stored there.** Whoever can read the log sees
+it, and it can end up in Slack: with an alert that names the change as a likely cause, and
+with a digest from `wtc handoff`, which lists the busiest people. To leave it out, set `WTC_ACTOR` to nothing, as in `export WTC_ACTOR=`, or use
+`--actor ""` once. To have the same name as in the entries from GitHub, set it to your login
+there.
+
 ### Say it yourself
 
 `--service`, `--env`, `--kind`, `--title` override anything sniffed. If an environment has

@@ -273,7 +273,7 @@ wtc overdue [--service S] [--owner O] [--exit-code] [--json]
 wtc handoff [--since 7d] [--json]
 wtc record --kind K --env E --service S --title "..." [--ref R] [--artifact A] [--status S] [--ts T]
 wtc gone [--env E] [--cluster C] [--service S] [--title T] [--actor A] [--yes] [--json]   # at least one of the first three; without --yes it only lists
-wtc wrap [--env E] [--cluster C] [--service S] -- <command...>
+wtc wrap [--env E] [--cluster C] [--service S] [--actor A] -- <command...>
 wtc doctor [--json]
 wtc config [--json]             # the server's effective configuration, secrets masked
 wtc config check <file> [--json]   # what the rules in a config or Helm values file would change about the stored events
@@ -281,6 +281,7 @@ wtc completion bash|zsh|fish|powershell   # Tab also completes the ledger's name
 ```
 
 Client resolution: `--server`/`WTC_SERVER` + `WTC_API_TOKEN`; default `http://localhost:8484`.
+`--actor`/`WTC_ACTOR` is the actor of `wrap`, `record` and `gone`; either can be empty for nobody.
 
 ### `wtc wrap` behavior
 
@@ -296,6 +297,7 @@ Client resolution: `--server`/`WTC_SERVER` + `WTC_API_TOKEN`; default `http://lo
    - `terraform apply|destroy` → kind=infra_change; the resources added, changed and destroyed are counted into the title, from the last line of the output or, when it failed, from those that were done by then; **never** store plan/resource bodies. An apply that changed no resource or was cancelled ends as a `reconcile`.
    - Migration tools (`flyway migrate`, `goose up`, …), also behind `npx`, `docker run` and the like → kind=schema_change. The title is the command without its arguments, plus the migrations that the tool's output names; they are in `changes` of the payload, too, at most 100. If the output says there was nothing to do, the row ends as a `reconcile`. A failed run names the migration that failed, never those before it, which may have been undone. Output that wtc doesn't know leaves a schema_change without names.
    - `--kind` and `--title` override all of it.
+   - The actor is, without `--actor` and `WTC_ACTOR`: in GitHub Actions `GITHUB_TRIGGERING_ACTOR`, in GitLab CI `GITLAB_USER_LOGIN`, but nobody on a schedule; nobody in any other CI (`CI`), a container or a pod; else `SUDO_USER` or the login name, except `root`.
    - The payload has `run`, the title without the outcome. A `schema_change` that fails like the last run of the same command in the same place, and began at most 15 minutes after it, is counted on that row (`attempts`, `last_attempt`, title `…, 3 times`), and its own `started` row is removed.
 3. If the server is unreachable: print a warning, still run the command, exit with the command's code. wtc must never block operations.
 

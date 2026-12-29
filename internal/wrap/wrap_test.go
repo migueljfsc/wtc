@@ -214,7 +214,7 @@ func runWithin(t *testing.T, limit time.Duration, c *client.Client, args []strin
 	done := make(chan int, 1)
 	go func() {
 		var out, errBuf bytes.Buffer
-		done <- Run(context.Background(), c, Options{}, args, &out, &errBuf)
+		done <- Run(context.Background(), c, Options{Actor: "alice"}, args, &out, &errBuf)
 	}()
 	select {
 	case code := <-done:

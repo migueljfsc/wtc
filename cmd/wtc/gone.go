@@ -33,11 +33,12 @@ What gets deployed there later counts as running again.`,
 		filter[name] = cmd.Flags().String(name, "", dimensions[name].help+" that are gone; comma-separated")
 	}
 	cmd.Flags().StringVar(&req.Title, "title", "", `description (default such as "environment old is gone")`)
-	cmd.Flags().StringVar(&req.Actor, "actor", "", "who removed it (default: nobody)")
+	cmd.Flags().String("actor", "", "who removed it (default: WTC_ACTOR, or nobody)")
 	cmd.Flags().BoolVar(&yes, "yes", false, "record it")
 	cmd.Flags().BoolVar(&asJSON, "json", false, "output JSON")
 
 	cmd.RunE = func(cmd *cobra.Command, _ []string) error {
+		req.Actor = actorOf(cmd, "")
 		req.Envs, req.Clusters, req.Services = splitList(*filter["env"]), splitList(*filter["cluster"]), splitList(*filter["service"])
 		if len(req.Envs)+len(req.Clusters)+len(req.Services) == 0 {
 			return errors.New("say what is gone: --env, --cluster or --service")

@@ -21,7 +21,7 @@ helm rollback/uninstall, kubectl set image, kubectl rollout undo and terraform
 apply/destroy are recognized and enriched (service, namespace, chart, images, change
 counts). So are the usual tools for database migrations, such as flyway, liquibase, goose,
 alembic, prisma and rails: the event is a schema_change that names the migrations. A run
-that changed nothing stays out of the log. A dead wtc server never blocks the command.`,
+that changed nothing stays out of the log. The event names who ran the command. A dead wtc server never blocks the command.`,
 		Example: `  wtc wrap --env pr-123 -- helm upgrade pr-123 ./chart -n pr-123
   wtc wrap --env prod -- kubectl rollout undo deployment/api -n shop
   wtc wrap --env prod -- terraform apply -auto-approve
@@ -39,6 +39,7 @@ that changed nothing stays out of the log. A dead wtc server never blocks the co
 			if dash := cmd.ArgsLenAtDash(); dash >= 0 {
 				args = args[dash:]
 			}
+			opts.Actor = actorOf(cmd, wrap.Actor())
 			code := wrap.Run(cmd.Context(), flags.resolve(), opts, args, os.Stdout, os.Stderr)
 			if code != 0 {
 				// Propagate the wrapped command's exit code transparently.
@@ -53,5 +54,6 @@ that changed nothing stays out of the log. A dead wtc server never blocks the co
 	f.StringVar(&opts.Service, "service", "", "override the sniffed service name")
 	f.StringVar(&opts.Kind, "kind", "", "override the event kind, e.g. schema_change for a tool that isn't recognized")
 	f.StringVar(&opts.Title, "title", "", "override the event title (default: the command line)")
+	f.String("actor", "", "who runs it, empty for nobody (default: WTC_ACTOR, or who started the pipeline or is logged in)")
 	return cmd
 }

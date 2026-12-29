@@ -114,6 +114,11 @@ Notable changes to wtc. Format loosely follows [Keep a Changelog](https://keepac
 
 ### Added
 
+- **`wtc wrap` says who ran the command.** In GitHub Actions and GitLab CI that is who
+  started the pipeline, and on your own machine your login name. It names nobody for
+  scheduled pipelines, in containers or for `root`. `--actor` and the new variable
+  `WTC_ACTOR` set another name, or none if they are empty. See `docs/setup/wrap.md`.
+- `WTC_ACTOR` also sets who `wtc record` and `wtc gone` name.
 - **`wtc wrap` understands `kubectl set image` and `kubectl rollout undo`.** The quick fixes
   of an incident are now a deploy and a rollback of the workload, so `wtc diff`, `where` and
   the board know what runs. wtc asks kubectl for the images afterwards and keeps only their
