@@ -5,7 +5,6 @@ import (
 	"log/slog"
 	"time"
 
-	"github.com/migueljfsc/wtc/internal/model"
 	"github.com/migueljfsc/wtc/internal/notify"
 	"github.com/migueljfsc/wtc/internal/query"
 	"github.com/migueljfsc/wtc/internal/store"
@@ -15,35 +14,43 @@ import (
 // ticker, not cron — a low-traffic self-hosted tool doesn't need calendar
 // scheduling, and it keeps the dependency list minimal.
 type DigestScheduler struct {
-	store    *store.Store
-	webhook  string
-	interval time.Duration
-	window   time.Duration
-	previews model.Previews
-	log      *slog.Logger
+	report HandoffFunc
+	Digest
+	log *slog.Logger
+}
+
+// HandoffFunc makes the report, such as Server.Handoff.
+type HandoffFunc func(ctx context.Context, since time.Time, scope store.AggScope) (*query.HandoffReport, error)
+
+// Digest says where to post which digest, and when.
+type Digest struct {
+	Webhook    string
+	Interval   time.Duration
+	Window     time.Duration // the interval if not set
+	OmitReason bool          // why something failed can name what not everybody in the channel should see
 }
 
 // NewDigestScheduler returns nil (disabled) unless both webhook and a
 // positive interval are configured.
-func NewDigestScheduler(st *store.Store, webhook string, interval, window time.Duration, previews model.Previews, log *slog.Logger) *DigestScheduler {
-	if webhook == "" || interval <= 0 {
+func NewDigestScheduler(report HandoffFunc, d Digest, log *slog.Logger) *DigestScheduler {
+	if d.Webhook == "" || d.Interval <= 0 {
 		return nil
 	}
-	if window <= 0 {
-		window = interval
+	if d.Window <= 0 {
+		d.Window = d.Interval
 	}
 	if log == nil {
 		log = slog.Default()
 	}
-	return &DigestScheduler{store: st, webhook: webhook, interval: interval, window: window, previews: previews, log: log}
+	return &DigestScheduler{report: report, Digest: d, log: log}
 }
 
 // Run posts a digest every interval until ctx is cancelled. It does NOT fire
 // immediately on start (avoids a digest on every restart); the first one
 // lands one interval in.
 func (d *DigestScheduler) Run(ctx context.Context) {
-	d.log.Info("digest scheduler started", "interval", d.interval, "window", d.window)
-	ticker := time.NewTicker(d.interval)
+	d.log.Info("digest scheduler started", "interval", d.Interval, "window", d.Window)
+	ticker := time.NewTicker(d.Interval)
 	defer ticker.Stop()
 	for {
 		select {
@@ -56,12 +63,12 @@ func (d *DigestScheduler) Run(ctx context.Context) {
 }
 
 func (d *DigestScheduler) post(ctx context.Context) {
-	report, err := query.Handoff(ctx, d.store, time.Now().Add(-d.window), d.previews)
+	report, err := d.report(ctx, time.Now().Add(-d.Window), store.AggScope{})
 	if err != nil {
 		d.log.Error("digest: build report", "error", err)
 		return
 	}
-	if err := notify.Slack(ctx, d.webhook, report.SlackText()); err != nil {
+	if err := notify.Slack(ctx, d.Webhook, report.SlackText(!d.OmitReason)); err != nil {
 		d.log.Error("digest: post to slack", "error", err)
 		return
 	}

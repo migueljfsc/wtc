@@ -217,7 +217,7 @@ func Events(now time.Time, days int, run string) ([]generic.Request, string) {
 			Status:     string(model.StatusSucceeded), // resolved
 			Env:        "prod",
 			Service:    "worker",
-			Title:      "QueueBacklog resolved on worker (prod)",
+			Title:      "QueueBacklog: 1240 jobs wait for worker",
 			URL:        "https://alerts.acme.dev/QueueBacklog",
 			DurationMS: &ms,
 		}))
@@ -236,7 +236,7 @@ func Events(now time.Time, days int, run string) ([]generic.Request, string) {
 			Status:  string(model.StatusStarted),
 			Env:     "prod",
 			Service: "api",
-			Title:   "HighErrorRate firing on api (prod)",
+			Title:   "HighErrorRate: api answers 6% of its requests with an error",
 			URL:     "https://alerts.acme.dev/HighErrorRate",
 		}))
 	} else {

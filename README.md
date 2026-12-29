@@ -57,7 +57,7 @@ $ wtc log --env prod --since 14h
 TIME              ENV   KIND    STATUS     SERVICE   VERSION      TITLE                                         ACTOR
 2026-12-24 06:03  prod  deploy  succeeded  catalog   sha-546fe97  feat: sort products by rating (#45 by alice)  bob
 2026-12-24 05:10  prod  deploy  succeeded  checkout  sha-c871dbd  feat: add express checkout (#46 by bob)       bob
-2026-12-24 00:55  prod  alert   started    api       -            HighErrorRate firing on api (prod)            -
+2026-12-24 00:55  prod  alert   started    api       -            HighErrorRate: 6% of requests to api fail     -
 2026-12-24 00:43  prod  deploy  succeeded  api       sha-3899501  feat: rate limit by API key (#216 by carol)   alice
 ```
 
@@ -113,6 +113,12 @@ who made them, which ones bring a database migration, and how they have done in 
 finished, versions that wait longer than usual and sources that went quiet. It learns
 what is usual by itself, and can [tell you in Slack](docs/setup/overdue.md#get-told).
 
+### What do I hand over?
+
+`wtc handoff --since 8h` says what still fires, is broken or rolled back, what is new in
+prod and who changed something by hand. The server can
+[post it to Slack](docs/setup/handoff.md#post-it-to-slack) every day.
+
 ### How is this service doing?
 
 Versions, deploys and alerts on one time axis, delivery time, and what is still
@@ -144,7 +150,7 @@ work. It can only look, never change anything ([set it up](docs/setup/mcp.md)).
 
 It sends changes on, too: to Slack, webhooks and Grafana annotations
 ([notifications](docs/setup/notifications.md)), a
-[Slack digest](docs/setup/slack-digest.md), an Atom feed and
+[Slack digest](docs/setup/handoff.md#post-it-to-slack), an Atom feed and
 [Prometheus metrics](docs/setup/metrics.md) about your deploys and wtc itself, with
 Grafana dashboards and alert rules.
 
@@ -195,7 +201,7 @@ Every command that reads data takes `--json`.
 | `changes` | builds and deploys grouped into one line per commit |
 | `around`, `blast` | what happened before a moment or an alert, and the likely causes |
 | `dora` | change failure rate, time to recover and lead time |
-| `handoff` | a summary of a shift, in Markdown |
+| `handoff` | what to look at, and what happened, for whoever takes over |
 | `record`, `wrap` | add a change by hand, or by running a command |
 | `gone` | mark an environment, cluster or service that doesn't exist any more |
 | `show` | one event: why it failed, and what a deploy brought |

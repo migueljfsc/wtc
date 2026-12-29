@@ -438,4 +438,4 @@ prod` and the portal's env matrix then compare what's actually running per env.
 - [backup.md](backup.md) (snapshots + litestream) · [export.md](export.md)
   (audit CSV/NDJSON)
 - [retention.md](retention.md) · [alertmanager.md](alertmanager.md) (alert
-  correlation) · [slack-digest.md](slack-digest.md)
+  correlation) · [handoff.md](handoff.md)

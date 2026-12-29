@@ -72,7 +72,7 @@ func (s *Store) Emptied(ctx context.Context, column string, asOf time.Time) (map
 	// Something else can still run there.
 	envs := slices.Collect(maps.Keys(gone))
 	if column != "env" {
-		if envs, err = s.envs(ctx, asOf); err != nil {
+		if envs, err = s.Envs(ctx, asOf); err != nil {
 			return nil, err
 		}
 	}

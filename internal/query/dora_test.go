@@ -300,31 +300,6 @@ func TestDORALeavesOutPreviews(t *testing.T) {
 	}
 }
 
-func TestHandoffSumsUpPreviews(t *testing.T) {
-	st := doraStore(t)
-	for i, e := range []model.Event{
-		{Kind: model.KindDeploy, Status: model.StatusSucceeded, Env: "prod"},
-		{Kind: model.KindDeploy, Status: model.StatusSucceeded, Env: "pr-12"},
-		{Kind: model.KindDeploy, Status: model.StatusFailed, Env: "pr-13"},
-		{Kind: model.KindRemoval, Status: model.StatusSucceeded, Env: "pr-12"},
-	} {
-		e.TS, e.Source, e.Service, e.DedupKey = pnow.Add(time.Duration(i)*time.Minute), model.SourceFlux, "shop", string(e.Kind)+e.Env
-		ingestEv(t, st, &e)
-	}
-	r, err := Handoff(t.Context(), st, pnow.Add(-time.Hour), model.DefaultPreviews)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if len(r.DeploysByEnv) != 1 || r.DeploysByEnv["prod"].Total != 1 || len(r.Failures) != 0 || r.Removals != 0 || r.Previews != (EnvStats{Total: 2, Failed: 1}) {
-		t.Errorf("%+v", r)
-	}
-	for name, text := range map[string]string{"Slack": r.SlackText(), "Markdown": r.Markdown()} {
-		if !strings.Contains(text, "2 deploys to previews, 1 failed") || strings.Contains(text, "pr-1") {
-			t.Errorf("%s: %s", name, text)
-		}
-	}
-}
-
 // Nobody knows how long that took to get there, so it is no lead time.
 func TestLeadTimeLeavesOutWhatWasThere(t *testing.T) {
 	st := doraStore(t)

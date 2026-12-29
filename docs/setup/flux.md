@@ -333,7 +333,7 @@ the same way.
 - If no commit is known, attempts with the same chart version and the same reason count as
   one deploy. Another image that fails in the same way is taken for a retry then.
 - When Helm tests fail, every round is listed, since the new version did run each time.
-- `wtc handoff` names what broke before its period and still fails.
+- `wtc handoff` names what is still broken, however long ago that began.
 
 ### Manifests from an OCI registry
 

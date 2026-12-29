@@ -201,6 +201,7 @@ type Digest struct {
 	Interval     Duration `yaml:"interval"`      // e.g. 24h; 0 disables
 	Window       Duration `yaml:"window"`        // how far back each digest looks (default = interval)
 	SlackWebhook string   `yaml:"slack_webhook"` // incoming-webhook URL (secret; use ${VAR})
+	OmitReason   bool     `yaml:"omit_reason"`   // leaves out why something failed, as for notifications
 }
 
 // Retention configures the prune job (SPEC §8). Opt-in: the whole job is

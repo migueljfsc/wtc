@@ -6,6 +6,13 @@ Notable changes to wtc. Format loosely follows [Keep a Changelog](https://keepac
 
 ### Changed
 
+- **`wtc handoff` begins with what needs a look**: alerts that fire, what is broken, and what
+  somebody rolled back or deployed by hand past Flux, however long ago that was. It used to
+  be mostly numbers. Now it also names the pull requests that are new in prod, what was
+  resolved and how, and what was changed by hand. `--env`, `--cluster`, `--service` and
+  `--owner` narrow it down. It prints plain text, and Markdown with `--markdown`. The Slack
+  digest says the same, and why something failed unless `digest.omit_reason` is set. The
+  list of the busiest people is gone. See `docs/setup/handoff.md`.
 - **A deploy goes by what it brought.** Flux names only the commit of the manifests, so
   `wtc log`, Slack and the likely cause of an alert said `Kustomization prod/api: Deployment
   api configured`. They now have the version and the newest pull request in it, as in
@@ -110,6 +117,8 @@ Notable changes to wtc. Format loosely follows [Keep a Changelog](https://keepac
 - **A merged revert is a merge**, not a rollback: nothing has changed yet where the service
   runs. It still counts for the change failure rate.
 - `wtc diff` compares all images of a deploy that lists several, not only the first.
+- Titles with `<`, `>` or `&` come out right in the Slack digest.
+- Retention keeps alerts that still fire.
 - "Did you mean" takes two swapped letters for one mistake, so it suggests `prod` for `pord`.
 - **Retention keeps what still runs.** `retention.keep` deleted the last deploy of every
   service that hadn't been deployed for that long, and `wtc diff`, the board and the metrics

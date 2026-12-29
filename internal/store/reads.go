@@ -342,18 +342,12 @@ func withoutRemoved(events, removals []model.Event) []model.Event {
 
 // Standing returns what is still the case, however long ago it happened: the latest
 // deploy that worked of everything that wasn't removed since, and the deploys and database
-// migrations that failed without another one since.
-func (s *Store) Standing(ctx context.Context) ([]model.Event, error) {
+// migrations that failed without another one since. A non-zero asOf asks for what was the
+// case then.
+func (s *Store) Standing(ctx context.Context, asOf time.Time) ([]model.Event, error) {
+	until, args := untilSQL(asOf)
 	latest := func(group, what string) ([]model.Event, error) {
-		return s.latestPer(ctx, group, what+` AND env != '' AND service != ''`, nil)
-	}
-	removals, err := latest(s.perObject(), `kind = 'removal' AND status = 'succeeded'`)
-	if err != nil {
-		return nil, err
-	}
-	placed, err := s.placedRemovals(ctx, time.Time{})
-	if err != nil {
-		return nil, err
+		return s.latestPer(ctx, group, what+` AND env != '' AND service != ''`+until, args)
 	}
 	out, err := latest(s.perObject(), deploying+` AND status = 'succeeded'`)
 	if err != nil {
@@ -373,6 +367,36 @@ func (s *Store) Standing(ctx context.Context) ([]model.Event, error) {
 		}
 	}
 
+	return s.withoutGone(ctx, out, asOf)
+}
+
+// Firing returns the alerts that nobody reported the end of, newest first. What was
+// removed since doesn't fire any more, and neither does anything in an env that is gone.
+func (s *Store) Firing(ctx context.Context) ([]model.Event, error) {
+	alerts, err := s.queryEvents(ctx, `SELECT `+eventColumns+` FROM events
+		WHERE kind = 'alert' AND status = 'started' ORDER BY ts DESC, id DESC`)
+	if err != nil || len(alerts) == 0 {
+		return nil, err
+	}
+	gone, err := s.Emptied(ctx, "env", time.Time{})
+	if err != nil {
+		return nil, err
+	}
+	alerts = slices.DeleteFunc(alerts, func(a model.Event) bool { return gone[a.Env].After(a.TS) })
+	return s.withoutGone(ctx, alerts, time.Time{})
+}
+
+// withoutGone leaves out what was removed since, up to a moment if that is set.
+func (s *Store) withoutGone(ctx context.Context, events []model.Event, asOf time.Time) ([]model.Event, error) {
+	until, args := untilSQL(asOf)
+	removals, err := s.latestPer(ctx, s.perObject(), `kind = 'removal' AND status = 'succeeded' AND env != '' AND service != ''`+until, args)
+	if err != nil {
+		return nil, err
+	}
+	placed, err := s.placedRemovals(ctx, asOf)
+	if err != nil {
+		return nil, err
+	}
 	gone := map[[2]string][]model.Event{}
 	for _, r := range append(removals, placed...) {
 		for _, p := range r.Everywhere() {
@@ -380,7 +404,7 @@ func (s *Store) Standing(ctx context.Context) ([]model.Event, error) {
 			gone[at] = append(gone[at], r)
 		}
 	}
-	return slices.DeleteFunc(out, func(d model.Event) bool {
+	return slices.DeleteFunc(events, func(d model.Event) bool {
 		return slices.ContainsFunc(gone[[2]string{d.Env, d.Service}], func(r model.Event) bool { return Removed(r, d) })
 	}), nil
 }
@@ -429,7 +453,7 @@ func Removed(r, d model.Event) bool { return Follows(r, d) }
 // Follows reports whether r happened after d, and to the same thing: the same service or
 // object in the same place. A cluster, namespace or object that one of them doesn't name
 // can't tell them apart, and neither can the namespaces of a GitOps engine's object and of
-// what it deploys.
+// what it deploys. Without a service, only the object tells that it is the same.
 func Follows(r, d model.Event) bool {
 	if cmp.Or(d.TS.Compare(r.TS), cmp.Compare(d.ID, r.ID)) > 0 || !slices.ContainsFunc(r.Everywhere(), func(p model.Place) bool {
 		return p.Env == d.Env && p.Service == d.Service && (p.Cluster == "" || d.Cluster == "" || p.Cluster == d.Cluster)
@@ -437,8 +461,11 @@ func Follows(r, d model.Event) bool {
 		return false
 	}
 	of, by := objectOf(r), objectOf(d)
-	if of != by {
-		return of == object{} || by == object{}
+	switch {
+	case d.Service == "" && by == object{}:
+		return false
+	case of != by:
+		return d.Service != "" && (of == object{} || by == object{})
 	}
 	return r.Namespace == "" || d.Namespace == "" || r.Namespace == d.Namespace
 }
@@ -449,6 +476,11 @@ func Follows(r, d model.Event) bool {
 // end. Events come without facts, and few but merges and pushes carry their payload.
 func (s *Store) EventsInWindow(ctx context.Context, since, until time.Time, kinds []model.Kind) ([]model.Event, error) {
 	return s.eventsInWindow(ctx, aggColumns, `ts >= ?`, []any{model.FormatTS(since)}, until, kinds)
+}
+
+// WholeEventsInWindow is EventsInWindow with everything that is known of the events.
+func (s *Store) WholeEventsInWindow(ctx context.Context, since, until time.Time, kinds []model.Kind) ([]model.Event, error) {
+	return s.eventsInWindow(ctx, eventColumns, `ts >= ?`, []any{model.FormatTS(since)}, until, kinds)
 }
 
 // RepoEventsInWindow is EventsInWindow for the events of one repo, with the facts of

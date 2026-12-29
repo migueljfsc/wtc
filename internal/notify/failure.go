@@ -2,9 +2,9 @@ package notify
 
 import (
 	"fmt"
-	"strings"
 
 	"github.com/migueljfsc/wtc/internal/model"
+	"github.com/migueljfsc/wtc/internal/query"
 )
 
 // maxReason is how much of an error message goes into a chat message.
@@ -16,21 +16,12 @@ func failureLines(dl delivery) []string {
 		return nil
 	}
 	var lines []string
-	if reason := onOneLine(r.Reason, maxReason); reason != "" && !dl.sub.sink.OmitReason {
-		lines = append(lines, "*Why:* "+slackEscape(reason))
+	if reason := query.Slack.Reason(r.Reason, maxReason); reason != "" && !dl.sub.sink.OmitReason {
+		lines = append(lines, "*Why:* "+reason)
 	}
 	if r.Previous != nil && r.Brought != nil && r.Brought.Current != "" {
 		lines = append(lines, fmt.Sprintf("*Last one that worked:* %s, %s before",
-			slackEscape(r.Brought.Current), model.Span(r.Event.TS.Sub(r.Previous.TS))))
+			query.Slack.Escape(r.Brought.Current), model.Span(r.Event.TS.Sub(r.Previous.TS))))
 	}
 	return lines
-}
-
-// onOneLine joins the lines of s and cuts it to at most limit characters.
-func onOneLine(s string, limit int) string {
-	line := []rune(strings.Join(strings.Fields(s), " "))
-	if len(line) > limit {
-		return string(line[:limit-1]) + "…"
-	}
-	return string(line)
 }

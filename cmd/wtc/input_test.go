@@ -30,6 +30,7 @@ func TestMistakesAreExplained(t *testing.T) {
 		{"log --kind deploy,merg", `"merg" is not a kind; did you mean merge?`},
 		{"log --status xyzzy", `"xyzzy" is not a status; use one of degraded, failed, started, succeeded, unknown`},
 		{"export --kind deplpy", "did you mean deploy?"},
+		{"handoff --since lastweek", `--since: "lastweek" is not a time`},
 		{"log --since lastweek", `--since: "lastweek" is not a time; use 2h, 7d, yesterday, 2026-07-01 or 2026-07-01T15:04:05Z`},
 		{"export --until soon", `--until: "soon" is not a time`},
 		{"diff staging prod --at then", `--at: "then" is not a time`},
@@ -60,13 +61,14 @@ func TestUnknownNamesGetAHint(t *testing.T) {
 		{"pending stagin prod", `no environment is called "stagin"; did you mean staging?`},
 		{"pending staging prdo", `no environment is called "prdo"; did you mean prod?`},
 		{"overdue --service chekout", `no service is called "chekout"; did you mean checkout?`},
+		{"handoff --env prdo", `no environment is called "prdo"; did you mean prod?`},
 	} {
 		out, err := run(strings.Fields(c.args)...)
 		if err != nil || !strings.Contains(out, c.want) {
 			t.Errorf("wtc %s: %v\n%s\nwant %q", c.args, err, out, c.want)
 		}
 	}
-	for _, args := range []string{"log --env prdo --json", "log --env prod", "diff staging prod", "pending staging prod"} {
+	for _, args := range []string{"log --env prdo --json", "log --env prod", "diff staging prod", "pending staging prod", "handoff --env prod", "handoff --env prdo --json"} {
 		if out, err := run(strings.Fields(args)...); err != nil || strings.Contains(out, "is called") {
 			t.Errorf("wtc %s: %v, want no hint\n%s", args, err, out)
 		}
@@ -75,7 +77,7 @@ func TestUnknownNamesGetAHint(t *testing.T) {
 
 func TestEmptyLedgerSaysWhatToDo(t *testing.T) {
 	run := cli(t)
-	for _, args := range []string{"log", "changes", "diff staging prod", "pending staging prod"} {
+	for _, args := range []string{"log", "changes", "diff staging prod", "pending staging prod", "handoff"} {
 		if out, err := run(strings.Fields(args)...); err != nil || !strings.Contains(out, "wtc demo") {
 			t.Errorf("wtc %s: %v\n%s", args, err, out)
 		}

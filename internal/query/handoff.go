@@ -3,33 +3,47 @@ package query
 import (
 	"cmp"
 	"context"
-	"fmt"
-	"maps"
 	"slices"
 	"strings"
 	"time"
 
 	"github.com/migueljfsc/wtc/internal/model"
+	"github.com/migueljfsc/wtc/internal/normalize"
 	"github.com/migueljfsc/wtc/internal/store"
 )
 
-// HandoffReport is the digest for `wtc handoff` (SPEC §6).
-type HandoffReport struct {
-	Since         time.Time           `json:"since"`
-	DeploysByEnv  map[string]EnvStats `json:"deploys_by_env"`
-	Previews      EnvStats            `json:"previews"`                // deploys to all previews, which count nowhere else
-	Failures      []model.Event       `json:"failures,omitempty"`      // failed deploys and rollbacks in window
-	StillFailing  []model.Event       `json:"still_failing,omitempty"` // deploys and migrations that failed before it, were tried again in it, and nothing followed
-	InfraChanges  int                 `json:"infra_changes"`
-	SchemaChanges int                 `json:"schema_changes"`
-	Rollbacks     int                 `json:"rollbacks"`
-	Removals      int                 `json:"removals"`
-	Unmapped      int                 `json:"unmapped"`
-	TopActors     []ActorCount        `json:"top_actors,omitempty"`
-	NewServices   []string            `json:"new_services,omitempty"` // first ever seen inside the window
+// HandoffInput asks what whoever takes over should know.
+type HandoffInput struct {
+	Since, Now time.Time
+	Scope      store.AggScope
+	EnvOrder   []string // promotion order; empty = well-known names
+	Previews   model.Previews
+	Migrations *normalize.MigrationFiles // nil knows the usual ones
 }
 
-// EnvStats counts one env's deploys.
+// HandoffReport is what happened since a moment, and what is still the case however long
+// ago it happened: alerts that fire, deploys that failed, and versions that somebody went
+// back to.
+type HandoffReport struct {
+	Since time.Time `json:"since"`
+	Until time.Time `json:"until"`
+
+	Alerts    []HandoffAlert   `json:"alerts"`    // those that fire first
+	Failures  []HandoffFailure `json:"failures"`  // of deploys, rollbacks and migrations; the open ones first
+	Rollbacks []HandoffDetour  `json:"rollbacks"` // likewise
+	Hotfixes  []HandoffDetour  `json:"hotfixes"`  // deployed by hand past the GitOps engine that manages the service, likewise
+
+	Envs     []HandoffEnv `json:"envs"`     // where something was deployed, the one that changes head to first
+	Previews EnvStats     `json:"previews"` // deploys to all previews, which count nowhere else
+
+	Others     []model.Event `json:"others"`      // changes by hand, to configs, infrastructure and databases, and removals; newest first
+	MoreOthers int           `json:"more_others"` // others is cut at 200
+
+	Unmapped    int      `json:"unmapped"`
+	NewServices []string `json:"new_services"` // first ever seen inside the window
+}
+
+// EnvStats counts deploys.
 type EnvStats struct {
 	Total  int `json:"total"`
 	Failed int `json:"failed"`
@@ -42,218 +56,455 @@ func (s *EnvStats) add(deploy model.Event) {
 	}
 }
 
-// ActorCount is one leaderboard entry.
-type ActorCount struct {
-	Actor string `json:"actor"`
-	Count int    `json:"count"`
+// HandoffAlert is an alert, however often it fired.
+type HandoffAlert struct {
+	Name     string      `json:"name"`
+	Event    model.Event `json:"event"` // the last time
+	Firing   bool        `json:"firing"`
+	Times    int         `json:"times"`
+	LastedMS int64       `json:"lasted_ms"` // altogether
+	Cause    *Cause      `json:"cause,omitempty"`
 }
 
-// handoffTopActors is how many of the busiest people a handoff names.
-const handoffTopActors = 5
+// HandoffFailure is a run of failures in one place.
+type HandoffFailure struct {
+	Event  model.Event  `json:"event"` // the last one
+	Reason string       `json:"reason,omitempty"`
+	Times  int          `json:"times"`
+	Since  time.Time    `json:"since"` // of what was still broken at the beginning, only the latest try before it counts
+	Last   time.Time    `json:"last"`
+	Fixed  *model.Event `json:"fixed,omitempty"` // what worked there next, or removed it
+}
 
-// Handoff aggregates the window's activity.
-func Handoff(ctx context.Context, st *store.Store, since time.Time, previews model.Previews) (*HandoffReport, error) {
-	all, err := st.EventsInWindow(ctx, since, time.Time{}, nil)
+// HandoffDetour is a deploy or rollback that led away from the latest version.
+type HandoffDetour struct {
+	Event model.Event  `json:"event"`
+	From  string       `json:"from,omitempty"`  // the version that ran before
+	Until *model.Event `json:"until,omitempty"` // what replaced it
+}
+
+// HandoffEnv is what was deployed to an environment.
+type HandoffEnv struct {
+	Env string `json:"env"`
+	EnvStats
+	Rollbacks int `json:"rollbacks"`
+	// The services that run another version than at the beginning. Left out for the
+	// environments that changes only pass through, unless they were asked for by name.
+	Changed []HandoffService `json:"changed,omitzero"`
+}
+
+// HandoffService is a service's step from the version that ran at the beginning.
+type HandoffService struct {
+	PendingService
+	Deploy model.Event `json:"deploy"` // what brought the version that runs now
+}
+
+// preview reports whether an env is one of a pull request that nobody asked for by name.
+func (in HandoffInput) preview(env string) bool {
+	return in.Previews.Match(env) && !slices.Contains(in.Scope.Envs, env)
+}
+
+const (
+	handoffMaxOthers = 200
+	handoffMaxCauses = 5 // each takes a few queries
+)
+
+// handoffKinds are the kinds that a handoff is about.
+var handoffKinds = []model.Kind{
+	model.KindDeploy, model.KindRollback, model.KindRemoval, model.KindAlert, model.KindManual,
+	model.KindConfigChange, model.KindInfraChange, model.KindSchemaChange,
+}
+
+// Handoff sums up what happened since a moment, for whoever takes over.
+func Handoff(ctx context.Context, st *store.Store, tags *normalize.TagResolver, in HandoffInput) (*HandoffReport, error) {
+	r := &HandoffReport{Since: in.Since.UTC(), Until: in.Now.UTC(), Others: []model.Event{}, NewServices: []string{}}
+	all, err := st.WholeEventsInWindow(ctx, in.Since, time.Time{}, handoffKinds)
 	if err != nil {
 		return nil, err
 	}
-
-	r := &HandoffReport{Since: since.UTC(), DeploysByEnv: map[string]EnvStats{}}
-	actorCounts := map[string]int{}
-	for _, ev := range slices.Backward(all) { // newest failures first
-		if ev.Actor != "" {
-			actorCounts[ev.Actor]++
+	all = slices.DeleteFunc(all, func(e model.Event) bool {
+		if !within(in.Scope, e) {
+			return true
 		}
-		if ev.Env == "" && !slices.Contains(model.NoEnvKinds, ev.Kind) {
+		if in.preview(e.Env) {
+			if e.Kind == model.KindDeploy {
+				r.Previews.add(e)
+			}
+			return true
+		}
+		if e.Env == "" {
 			r.Unmapped++
 		}
-		if ev.WasThere() {
-			continue
-		}
-		if previews.Match(ev.Env) {
-			if ev.Kind == model.KindDeploy {
-				r.Previews.add(ev)
-			}
-			continue
-		}
-		switch ev.Kind {
-		case model.KindDeploy:
-			s := r.DeploysByEnv[ev.Env]
-			s.add(ev)
-			if ev.Status == model.StatusFailed {
-				r.Failures = append(r.Failures, ev)
-			}
-			r.DeploysByEnv[ev.Env] = s
-		case model.KindInfraChange:
-			r.InfraChanges++
-		case model.KindSchemaChange:
-			r.SchemaChanges++
-		case model.KindRollback:
-			r.Rollbacks++
-			if ev.Status == model.StatusFailed {
-				r.Failures = append(r.Failures, ev)
-			}
-		case model.KindRemoval:
-			r.Removals++
-		}
-	}
-
-	retried, err := st.RetriedSince(ctx, since)
-	if err != nil {
-		return nil, err
-	}
-	for _, ev := range retried {
-		if previews.Match(ev.Env) {
-			continue
-		}
-		replaced, err := deployedSince(ctx, st, ev, ev.Attempts().Last)
-		if err != nil {
-			return nil, err
-		}
-		if !replaced {
-			r.StillFailing = append(r.StillFailing, *withoutBody(ev))
-		}
-	}
-
-	for actor, n := range actorCounts {
-		r.TopActors = append(r.TopActors, ActorCount{Actor: actor, Count: n})
-	}
-	slices.SortFunc(r.TopActors, func(a, b ActorCount) int {
-		return cmp.Or(cmp.Compare(b.Count, a.Count), cmp.Compare(a.Actor, b.Actor))
+		return false
 	})
-	r.TopActors = r.TopActors[:min(len(r.TopActors), handoffTopActors)]
 
-	newSvcs, err := st.ServicesFirstSeenSince(ctx, since)
+	ended, err := endedBefore(ctx, st, in)
 	if err != nil {
 		return nil, err
 	}
-	r.NewServices = newSvcs
-	return r, nil
+	for _, e := range all {
+		tried := e.Kind.Deploys() || e.Kind == model.KindSchemaChange
+		if e.Status == model.StatusSucceeded && (tried || e.Kind == model.KindRemoval) || e.Status.Broken() && tried {
+			ended = append(ended, e)
+		}
+	}
+	r.Failures = failuresOf(ended, in.Since)
+	r.Rollbacks = detoursOf(ended, in.Since, func(e model.Event) bool { return e.Kind == model.KindRollback })
+	r.Hotfixes = detoursOf(ended, in.Since, func(e model.Event) bool { return e.Kind == model.KindDeploy && e.ManagedBy() != "" })
+
+	if err := r.addAlerts(ctx, st, tags, in, all); err != nil {
+		return nil, err
+	}
+	if err := r.addEnvs(ctx, st, tags, in, all); err != nil {
+		return nil, err
+	}
+	if err := r.nameDeploys(ctx, st, tags); err != nil {
+		return nil, err
+	}
+	r.addOthers(all)
+	return r, r.addNewServices(ctx, st, in, all)
 }
 
-// deployedSince reports whether anything happened to a deploy's service in its place after
-// a moment. After a migration, that is another one, or the end of the service.
-func deployedSince(ctx context.Context, st *store.Store, deploy model.Event, last time.Time) (bool, error) {
-	if deploy.Env == "" || deploy.Service == "" {
-		return false, nil
+// endedBefore returns, oldest first, what was the case at the beginning, and what was
+// tried since although it had failed before.
+func endedBefore(ctx context.Context, st *store.Store, in HandoffInput) ([]model.Event, error) {
+	out, err := st.Standing(ctx, in.Since)
+	if err != nil {
+		return nil, err
 	}
-	f := store.Filter{
-		Kinds: append([]string{string(model.KindRemoval)}, deployKinds...),
-		Envs:  []string{deploy.Env}, Services: []string{deploy.Service},
-		Since: last.Add(time.Millisecond), Limit: 1,
+	retried, err := st.RetriedSince(ctx, in.Since)
+	if err != nil {
+		return nil, err
 	}
-	if deploy.Kind == model.KindSchemaChange {
-		f.Kinds = []string{string(deploy.Kind), string(model.KindRemoval)}
-	}
-	f.Clusters = maybeOn(deploy.Cluster)
-	later, _, err := st.ListEvents(ctx, f)
-	return len(later) > 0, err
+	seen := set{}
+	out = slices.DeleteFunc(append(out, retried...), func(e model.Event) bool {
+		known := seen[e.ID]
+		seen.add(e.ID)
+		return known || !e.TS.Before(in.Since) || in.preview(e.Env) || !within(in.Scope, e)
+	})
+	slices.SortStableFunc(out, func(a, b model.Event) int { return cmp.Or(a.TS.Compare(b.TS), cmp.Compare(a.ID, b.ID)) })
+	return out, nil
 }
 
-// SlackText renders the digest as Slack mrkdwn (which is not CommonMark:
-// *bold*, no headers, `-` bullets render fine). Kept structurally parallel
-// to Markdown so the two don't drift.
-func (r *HandoffReport) SlackText() string {
-	var b strings.Builder
-	fmt.Fprintf(&b, "*Change handoff — since %s*\n", r.Since.Local().Format("2006-01-02 15:04"))
-
-	fmt.Fprintf(&b, "\n*Deploys*\n")
-	if len(r.DeploysByEnv) == 0 {
-		b.WriteString("_no deploys in window_\n")
-	}
-	for _, env := range sortedEnvs(r.DeploysByEnv) {
-		s := r.DeploysByEnv[env]
-		name := env
-		if name == "" {
-			name = "(unmapped)"
+// addOthers lists what is neither a deploy nor an alert, nor among the failures.
+func (r *HandoffReport) addOthers(all []model.Event) {
+	for _, e := range slices.Backward(all) {
+		if e.Kind.Deploys() || e.Kind == model.KindAlert || e.Kind == model.KindSchemaChange && e.Status.Broken() {
+			continue
 		}
-		warn := ""
-		if s.Failed > 0 {
-			warn = " :warning:"
+		if len(r.Others) == handoffMaxOthers {
+			r.MoreOthers++
+			continue
 		}
-		fmt.Fprintf(&b, "• *%s*: %d deploys, %d failed%s\n", name, s.Total, s.Failed, warn)
+		r.Others = append(r.Others, *withoutBody(e))
 	}
-	if r.Previews.Total > 0 {
-		fmt.Fprintf(&b, "_%d deploys to previews, %d failed_\n", r.Previews.Total, r.Previews.Failed)
-	}
-	if len(r.Failures) > 0 {
-		b.WriteString("\n*Failures*\n")
-		for _, ev := range r.Failures {
-			fmt.Fprintf(&b, "• [%s] %s\n", ev.Env, ev.Title)
-		}
-	}
-	if len(r.StillFailing) > 0 {
-		b.WriteString("\n*Still failing*\n")
-		for _, ev := range r.StillFailing {
-			fmt.Fprintf(&b, "• [%s] %s\n", ev.Env, ev.Title)
-		}
-	}
-	fmt.Fprintf(&b, "\n_infra %d · schema %d · rollbacks %d · removals %d · unmapped %d_\n", r.InfraChanges, r.SchemaChanges, r.Rollbacks, r.Removals, r.Unmapped)
-	if len(r.TopActors) > 0 {
-		var parts []string
-		for _, a := range r.TopActors {
-			parts = append(parts, fmt.Sprintf("%s (%d)", a.Actor, a.Count))
-		}
-		fmt.Fprintf(&b, "*Top actors:* %s\n", strings.Join(parts, ", "))
-	}
-	if len(r.NewServices) > 0 {
-		fmt.Fprintf(&b, "*First-seen:* %s\n", strings.Join(r.NewServices, ", "))
-	}
-	return b.String()
 }
 
-func sortedEnvs(m map[string]EnvStats) []string {
-	return slices.Sorted(maps.Keys(m))
+// within reports whether one of the places of an event is in scope.
+func within(scope store.AggScope, e model.Event) bool {
+	return slices.ContainsFunc(e.Everywhere(), func(p model.Place) bool {
+		return scope.Match(p.Env, p.Cluster, p.Service, p.Owner)
+	})
 }
 
-// Markdown renders the digest for terminals.
-func (r *HandoffReport) Markdown() string {
-	var b strings.Builder
-	fmt.Fprintf(&b, "# Change handoff — since %s\n\n", r.Since.Local().Format("2006-01-02 15:04"))
+// settles reports whether e decides how things are where f failed: another try, or the
+// end of the service. For a migration, only another one is.
+func settles(e, f model.Event) bool {
+	if e.Kind != model.KindRemoval && e.Kind.Deploys() != f.Kind.Deploys() {
+		return false
+	}
+	return f.Env != "" && store.Follows(e, f)
+}
 
-	fmt.Fprintf(&b, "## Deploys\n\n")
-	if len(r.DeploysByEnv) == 0 {
-		b.WriteString("no deploys in window\n")
-	}
-	for _, env := range sortedEnvs(r.DeploysByEnv) {
-		s := r.DeploysByEnv[env]
-		name := env
-		if name == "" {
-			name = "(unmapped)"
+// failuresOf joins the failures in one place that nothing that worked came between. Events
+// are oldest first. It leaves out what was repaired before since.
+func failuresOf(events []model.Event, since time.Time) []HandoffFailure {
+	out := []HandoffFailure{}
+	var open []int
+	for _, e := range events {
+		broken, known := e.Status.Broken(), false
+		open = slices.DeleteFunc(open, func(i int) bool {
+			f := &out[i]
+			if !settles(e, f.Event) || !broken && !e.TS.After(f.Last) { // it was tried again afterwards
+				return false
+			}
+			if !broken {
+				f.Fixed = &e
+				return true
+			}
+			f.add(e)
+			known = true
+			return false
+		})
+		if broken && !known {
+			f := HandoffFailure{Since: e.TS}
+			f.add(e)
+			open, out = append(open, len(out)), append(out, f)
 		}
-		fmt.Fprintf(&b, "- **%s**: %d deploys, %d failed\n", name, s.Total, s.Failed)
 	}
-	if r.Previews.Total > 0 {
-		fmt.Fprintf(&b, "\n%d deploys to previews, %d failed\n", r.Previews.Total, r.Previews.Failed)
+	out = slices.DeleteFunc(out, func(f HandoffFailure) bool { return f.Fixed != nil && f.Fixed.TS.Before(since) })
+	slices.SortStableFunc(out, func(a, b HandoffFailure) int {
+		return cmp.Or(openFirst(a.Fixed, b.Fixed), b.Last.Compare(a.Last))
+	})
+	return out
+}
+
+// add counts another failure, which can stand for several attempts.
+func (f *HandoffFailure) add(e model.Event) {
+	f.Event, f.Reason, f.Last = e, Reason(e), e.TS
+	a := e.Attempts()
+	f.Times += max(1, a.Times)
+	if a.Last.After(f.Last) {
+		f.Last = a.Last
 	}
-	if len(r.Failures) > 0 {
-		fmt.Fprintf(&b, "\n### Failures\n\n")
-		for _, ev := range r.Failures {
-			fmt.Fprintf(&b, "- [%s] %s (%s)\n", ev.Env, ev.Title, ev.TS.Local().Format("Jan 2 15:04"))
+}
+
+// detoursOf finds the events that led away from the latest version, and what replaced them.
+// Events are oldest first. It leaves out what was replaced before since.
+func detoursOf(events []model.Event, since time.Time, is func(model.Event) bool) []HandoffDetour {
+	out := []HandoffDetour{}
+	for i, e := range events {
+		if e.Status != model.StatusSucceeded || !is(e) {
+			continue
+		}
+		d := HandoffDetour{Event: e}
+		for _, later := range events[i+1:] {
+			if later.Status == model.StatusSucceeded && settles(later, e) {
+				d.Until = &later
+				break
+			}
+		}
+		if d.Until == nil || !d.Until.TS.Before(since) {
+			out = append(out, d)
+		}
+	}
+	slices.SortStableFunc(out, func(a, b HandoffDetour) int {
+		return cmp.Or(openFirst(a.Until, b.Until), b.Event.TS.Compare(a.Event.TS))
+	})
+	return out
+}
+
+// openFirst sorts what has no end before what has.
+func openFirst(a, b *model.Event) int {
+	switch {
+	case a == nil && b != nil:
+		return -1
+	case a != nil && b == nil:
+		return 1
+	}
+	return 0
+}
+
+// addAlerts sums up the alerts that ended since the beginning, and those that still fire.
+func (r *HandoffReport) addAlerts(ctx context.Context, st *store.Store, tags *normalize.TagResolver, in HandoffInput, all []model.Event) error {
+	firing, err := st.Firing(ctx)
+	if err != nil {
+		return err
+	}
+	type key struct{ name, env, cluster, service string }
+	at := map[key]int{}
+	r.Alerts = []HandoffAlert{}
+	add := func(e model.Event) {
+		if in.preview(e.Env) || !within(in.Scope, e) {
+			return
+		}
+		name, _, _ := strings.Cut(firstLine(e.Title), ": ")
+		k := key{name, e.Env, e.Cluster, e.Service}
+		i, known := at[k]
+		if !known {
+			i = len(r.Alerts)
+			at[k] = i
+			r.Alerts = append(r.Alerts, HandoffAlert{Name: name, Event: *withoutBody(e)})
+		}
+		a := &r.Alerts[i]
+		a.Times++
+		if e.Status == model.StatusSucceeded {
+			a.LastedMS += e.TS.Sub(e.Began()).Milliseconds()
+		} else {
+			a.Firing = true
+			a.LastedMS += in.Now.Sub(e.TS).Milliseconds()
+		}
+	}
+	for _, e := range firing {
+		add(e)
+	}
+	for _, e := range slices.Backward(all) {
+		if e.Kind == model.KindAlert && e.Status == model.StatusSucceeded {
+			add(e)
+		}
+	}
+	for i := range r.Alerts[:min(len(r.Alerts), handoffMaxCauses)] {
+		a := &r.Alerts[i]
+		if a.Cause, err = AlertCause(ctx, st, tags, a.Event); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// addEnvs counts the deploys per environment, and says what runs now where changes head to.
+func (r *HandoffReport) addEnvs(ctx context.Context, st *store.Store, tags *normalize.TagResolver, in HandoffInput, all []model.Event) error {
+	found := map[string]*HandoffEnv{}
+	changed := map[string]set{} // services by env
+	r.Envs = []HandoffEnv{}
+	for _, e := range all {
+		if !e.Kind.Deploys() || e.WasThere() {
+			continue
+		}
+		env := found[e.Env]
+		if env == nil {
+			env = &HandoffEnv{Env: e.Env}
+			found[e.Env], changed[e.Env] = env, set{}
+		}
+		if e.Kind == model.KindRollback {
+			env.Rollbacks++
+		} else {
+			env.add(e)
+		}
+		if e.Status == model.StatusSucceeded && e.Env != "" && e.Service != "" {
+			changed[e.Env].add(e.Service)
 		}
 	}
 
-	if len(r.StillFailing) > 0 {
-		fmt.Fprintf(&b, "\n### Still failing\n\n")
-		for _, ev := range r.StillFailing {
-			fmt.Fprintf(&b, "- [%s] %s (since %s)\n", ev.Env, ev.Title, ev.TS.Local().Format("Jan 2 15:04"))
-		}
+	known, err := st.Envs(ctx, time.Time{})
+	if err != nil {
+		return err
 	}
+	stages := Stages(known, in.EnvOrder)
+	for _, env := range found {
+		i := slices.Index(stages, env.Env)
+		if i < 0 || i == len(stages)-1 || slices.Contains(in.Scope.Envs, env.Env) {
+			if env.Changed, err = changedSince(ctx, st, tags, in, env.Env, changed[env.Env], all); err != nil {
+				return err
+			}
+		}
+		r.Envs = append(r.Envs, *env)
+	}
+	slices.SortFunc(r.Envs, func(a, b HandoffEnv) int {
+		return cmp.Or(headedTo(a, stages)-headedTo(b, stages), cmp.Compare(a.Env, b.Env))
+	})
+	return nil
+}
 
-	fmt.Fprintf(&b, "\n## Other changes\n\n- infra changes: %d\n- schema changes: %d\n- rollbacks: %d\n- removals: %d\n- unmapped events: %d\n",
-		r.InfraChanges, r.SchemaChanges, r.Rollbacks, r.Removals, r.Unmapped)
+// headedTo sorts the last stage first, then the environments that are none, and then the
+// earlier stages.
+func headedTo(e HandoffEnv, stages []string) int {
+	switch i := slices.Index(stages, e.Env); i {
+	case len(stages) - 1:
+		return 0
+	case -1:
+		return 1
+	default:
+		return len(stages) - i
+	}
+}
 
-	if len(r.TopActors) > 0 {
-		fmt.Fprintf(&b, "\n## Top actors\n\n")
-		for _, a := range r.TopActors {
-			fmt.Fprintf(&b, "- %s (%d)\n", a.Actor, a.Count)
+// changedSince compares what runs in an env with what ran at the beginning.
+func changedSince(ctx context.Context, st *store.Store, tags *normalize.TagResolver, in HandoffInput, env string, services set, all []model.Event) ([]HandoffService, error) {
+	if len(services) == 0 {
+		return []HandoffService{}, nil
+	}
+	p := pending{
+		ctx: ctx, st: st, tags: tags, deployed: set{}, few: true,
+		in: PendingInput{From: env, To: env, ChangesOnly: true, Migrations: in.Migrations, Scope: store.AggScope{Owners: in.Scope.Owners}},
+	}
+	run := func(at time.Time) (map[string]model.Event, error) {
+		latest, err := st.LatestSucceededDeploys(ctx, []string{env}, at, store.AggScope{Clusters: in.Scope.Clusters})
+		out := map[string]model.Event{}
+		for _, d := range latest {
+			p.deployed.add(d.Service) // all, because telling services of one repo apart needs them
+			if services[d.Service] {
+				out[d.Service] = d
+			}
+		}
+		return out, err
+	}
+	before, err := run(in.Since)
+	if err != nil {
+		return nil, err
+	}
+	now, err := run(time.Time{})
+	if err != nil {
+		return nil, err
+	}
+	for _, e := range all { // what wtc first heard of since then ran before
+		if _, there := before[e.Service]; !there && e.WasThere() && e.Env == env {
+			before[e.Service] = e
 		}
 	}
-	if len(r.NewServices) > 0 {
-		fmt.Fprintf(&b, "\n## First-seen services\n\n")
-		for _, s := range r.NewServices {
-			fmt.Fprintf(&b, "- %s\n", s)
+	var report PendingReport
+	if err := p.compare(&report, now, before); err != nil {
+		return nil, err
+	}
+	out := make([]HandoffService, len(report.Services))
+	for i, s := range report.Services {
+		out[i] = HandoffService{PendingService: s, Deploy: now[s.Service]}
+	}
+	return out, nil
+}
+
+// nameDeploys says which versions the deploys brought, and which ran before. Nobody needs
+// their payloads after that.
+func (r *HandoffReport) nameDeploys(ctx context.Context, st *store.Store, tags *normalize.TagResolver) error {
+	var named []*model.Event
+	for i := range r.Failures {
+		named = append(named, &r.Failures[i].Event, r.Failures[i].Fixed)
+	}
+	for i := range r.Envs {
+		for n := range r.Envs[i].Changed {
+			named = append(named, &r.Envs[i].Changed[n].Deploy)
 		}
 	}
-	return b.String()
+	var away []model.Event
+	var detours []*HandoffDetour
+	for _, list := range [][]HandoffDetour{r.Rollbacks, r.Hotfixes} {
+		for i := range list {
+			detours, away = append(detours, &list[i]), append(away, list[i].Event)
+			named = append(named, &list[i].Event, list[i].Until)
+		}
+	}
+	before, err := st.DeploysBefore(ctx, away)
+	if err != nil {
+		return err
+	}
+	earlier := make([]*model.Event, len(detours))
+	for i, d := range detours {
+		if e, ok := before[d.Event.ID]; ok {
+			earlier[i] = &e
+		}
+	}
+	if err := nameEach(ctx, st, tags, slices.Concat(named, earlier)...); err != nil {
+		return err
+	}
+	for i, d := range detours {
+		if e := earlier[i]; e != nil && e.Deployed != nil {
+			d.From = e.Deployed.Version
+		}
+	}
+	for _, e := range named {
+		if e != nil {
+			*e = *withoutBody(*e)
+		}
+	}
+	return nil
+}
+
+func (r *HandoffReport) addNewServices(ctx context.Context, st *store.Store, in HandoffInput, all []model.Event) error {
+	services, err := st.ServicesFirstSeenSince(ctx, in.Since)
+	if err != nil {
+		return err
+	}
+	seen := set{}
+	for _, e := range all {
+		for _, s := range e.Services() {
+			seen.add(s)
+		}
+	}
+	scoped := len(in.Scope.Envs)+len(in.Scope.Clusters)+len(in.Scope.Services)+len(in.Scope.Owners) > 0
+	for _, s := range services {
+		if !scoped || seen[s] {
+			r.NewServices = append(r.NewServices, s)
+		}
+	}
+	return nil
 }

@@ -134,9 +134,9 @@ tell. wtc takes the first of these that it finds:
 
 **A login name is sent to your wtc server and stored there.** Whoever can read the log sees
 it, and it can end up in Slack: with an alert that names the change as a likely cause, and
-with a digest from `wtc handoff`, which lists the busiest people. To leave it out, set `WTC_ACTOR` to nothing, as in `export WTC_ACTOR=`, or use
-`--actor ""` once. To have the same name as in the entries from GitHub, set it to your login
-there.
+with the [handoff](handoff.md), which names whoever changed something by hand. To leave it
+out, set `WTC_ACTOR` to nothing, as in `export WTC_ACTOR=`, or use `--actor ""` once. To
+have the same name as in the entries from GitHub, set it to your login there.
 
 ### Say it yourself
 

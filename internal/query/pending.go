@@ -112,8 +112,8 @@ var mergedTitle = regexp.MustCompile(`^(?:PR (#\d+)|MR (!\d+)) merged: (.*)`)
 // what was merged to the service's repo after the commit running in To, up to the
 // one running in From.
 func Pending(ctx context.Context, st *store.Store, tags *normalize.TagResolver, in PendingInput) (*PendingReport, error) {
-	p := pending{ctx: ctx, st: st, tags: tags, in: in}
-	r := &PendingReport{From: in.From, To: in.To, AsOf: in.At, Services: []PendingService{}, Same: []string{}, SameCommit: []string{}, SameChart: []string{}, OnlyInTo: []string{}}
+	p := pending{ctx: ctx, st: st, tags: tags, in: in, deployed: set{}}
+	r := &PendingReport{From: in.From, To: in.To, AsOf: in.At}
 	if r.AsOf.IsZero() {
 		r.AsOf = in.Now
 	}
@@ -124,7 +124,6 @@ func Pending(ctx context.Context, st *store.Store, tags *normalize.TagResolver, 
 		return nil, err
 	}
 	next, current := map[string]model.Event{}, map[string]model.Event{}
-	p.deployed = set{}
 	for _, d := range latest {
 		p.deployed.add(d.Service)
 		if d.Env == in.From {
@@ -133,7 +132,14 @@ func Pending(ctx context.Context, st *store.Store, tags *normalize.TagResolver, 
 			current[d.Service] = d
 		}
 	}
+	return r, p.compare(r, next, current)
+}
 
+// compare fills in the services of a report from the deploys that run in one place and
+// those that run in the other, or did before, by service.
+func (p *pending) compare(r *PendingReport, next, current map[string]model.Event) error {
+	in := p.in
+	r.Services, r.Same, r.SameCommit, r.SameChart, r.OnlyInTo = []PendingService{}, []string{}, []string{}, []string{}, []string{}
 	var services []string
 	var running []model.Event
 	for _, svc := range p.deployed.sorted() {
@@ -151,7 +157,7 @@ func Pending(ctx context.Context, st *store.Store, tags *normalize.TagResolver, 
 		}
 	}
 	if err := p.loadCommits(running); err != nil {
-		return nil, err
+		return err
 	}
 
 	for _, svc := range services {
@@ -163,7 +169,7 @@ func Pending(ctx context.Context, st *store.Store, tags *normalize.TagResolver, 
 		}
 		to, from, err := p.commitsOf(n, c, there)
 		if err != nil {
-			return nil, err
+			return err
 		}
 		if there {
 			switch same, basis := p.img.same(n, c); {
@@ -180,16 +186,16 @@ func Pending(ctx context.Context, st *store.Store, tags *normalize.TagResolver, 
 		}
 		s, err := p.step(n, to, c, from, there)
 		if err != nil {
-			return nil, err
+			return err
 		}
 		if !in.ChangesOnly {
 			if err := p.signals(&s, n); err != nil {
-				return nil, err
+				return err
 			}
 		}
 		r.Services = append(r.Services, s)
 	}
-	return r, nil
+	return nil
 }
 
 type pending struct {

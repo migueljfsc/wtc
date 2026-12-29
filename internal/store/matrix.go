@@ -44,7 +44,7 @@ type Matrix struct {
 func (s *Store) Matrix(ctx context.Context, envs []string, asOf time.Time, scope AggScope, previews model.Previews) (*Matrix, error) {
 	if len(envs) == 0 {
 		var err error
-		if envs, err = s.envs(ctx, asOf); err != nil {
+		if envs, err = s.Envs(ctx, asOf); err != nil {
 			return nil, err
 		}
 		gone, err := s.Emptied(ctx, "env", asOf)
@@ -88,9 +88,9 @@ func (s *Store) Matrix(ctx context.Context, envs []string, asOf time.Time, scope
 	return &Matrix{Envs: envs, Services: out}, nil
 }
 
-// envs lists the environments that something is recorded about, up to asOf if that is
+// Envs lists the environments that something is recorded about, up to asOf if that is
 // set: a grid of the past has no column for an env that did not exist yet.
-func (s *Store) envs(ctx context.Context, asOf time.Time) ([]string, error) {
+func (s *Store) Envs(ctx context.Context, asOf time.Time) ([]string, error) {
 	q, args := `SELECT DISTINCT env FROM events WHERE env != ''`, []any{}
 	if !asOf.IsZero() {
 		q += ` AND ts <= ?`

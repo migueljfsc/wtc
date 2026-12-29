@@ -54,7 +54,7 @@ func TestRemovalOfSeveralPlaces(t *testing.T) {
 		if got := titles(s.LatestOutcomes(t.Context())); got != outcomes {
 			t.Errorf("%s, the outcomes are %s; want %s", when, got, outcomes)
 		}
-		if got := titles(s.Standing(t.Context())); got != standing {
+		if got := titles(s.Standing(t.Context(), time.Time{})); got != standing {
 			t.Errorf("%s, %s stands; want %s", when, got, standing)
 		}
 		m, err := s.Matrix(t.Context(), nil, time.Time{}, AggScope{}, nil)

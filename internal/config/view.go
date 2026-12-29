@@ -177,6 +177,7 @@ type DigestView struct {
 	Interval     string `json:"interval"`
 	Window       string `json:"window"`
 	SlackWebhook string `json:"slack_webhook"`
+	OmitReason   bool   `json:"omit_reason,omitempty"`
 }
 
 // RetentionView mirrors config.Retention (opt-in: disabled unless keep set).
@@ -372,6 +373,7 @@ func digestView(d Digest) DigestView {
 		Interval:     durString(d.Interval),
 		Window:       durString(window),
 		SlackWebhook: mask(d.SlackWebhook),
+		OmitReason:   d.OmitReason,
 	}
 }
 

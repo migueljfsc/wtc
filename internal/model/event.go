@@ -249,6 +249,16 @@ func (e *Event) WasThere() bool {
 	return e.Source == SourceFlux && strings.HasSuffix(e.Title, ": "+AlreadyRunning)
 }
 
+// ManagedBy is the Flux object that applies what a deploy by hand changed, and so undoes it,
+// as in "Kustomization/shop/api". It is empty if the deploy doesn't say.
+func (e *Event) ManagedBy() string {
+	var said struct {
+		ManagedBy string `json:"managed_by"`
+	}
+	_ = json.Unmarshal([]byte(e.Payload), &said) // others may use the word for something else
+	return said.ManagedBy
+}
+
 // Artifacts are all the images that a deploy brought or a build made, empty when it doesn't
 // say.
 func (e *Event) Artifacts() []string {

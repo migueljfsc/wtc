@@ -1,7 +1,6 @@
 package query
 
 import (
-	"strings"
 	"testing"
 	"time"
 
@@ -18,15 +17,5 @@ func TestSchemaChange(t *testing.T) {
 	}
 	if cause == nil || cause.Event == nil || cause.Event.Title != migration.name {
 		t.Errorf("cause = %+v, want the migration", cause)
-	}
-	r, err := Handoff(t.Context(), st, bt0.Add(-time.Hour), model.Previews{})
-	if err != nil {
-		t.Fatal(err)
-	}
-	if r.SchemaChanges != 1 || r.InfraChanges != 1 {
-		t.Errorf("%d schema changes, %d of infra", r.SchemaChanges, r.InfraChanges)
-	}
-	if !strings.Contains(r.Markdown(), "schema changes: 1") || !strings.Contains(r.SlackText(), "schema 1") {
-		t.Errorf("not in the report:\n%s\n%s", r.Markdown(), r.SlackText())
 	}
 }

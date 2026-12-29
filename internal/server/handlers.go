@@ -9,7 +9,6 @@ import (
 	"strings"
 	"time"
 
-	"github.com/migueljfsc/wtc/internal/ingest/flux"
 	"github.com/migueljfsc/wtc/internal/ingest/generic"
 	"github.com/migueljfsc/wtc/internal/model"
 	"github.com/migueljfsc/wtc/internal/normalize"
@@ -78,7 +77,7 @@ func (s *Server) handleIngestGeneric(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if id, deduped, ok := s.storeEvent(w, r, string(ev.Source), ev); ok {
-		if object := flux.ManagedBy(*ev); object != "" {
+		if object := ev.ManagedBy(); object != "" {
 			s.fluxSuppressor.ForgetObject(object) // its next reconcile undoes this, and only says that it finished
 		}
 		s.writeStored(w, id, deduped)
@@ -129,12 +128,19 @@ func (s *Server) handleHandoff(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	report, err := query.Handoff(r.Context(), s.store, since, s.previews)
+	report, err := s.Handoff(r.Context(), since, scopeFrom(r))
 	if err != nil {
 		s.queryFailed(w, "handoff", err)
 		return
 	}
 	s.writeJSON(w, http.StatusOK, report)
+}
+
+// Handoff is what the endpoint answers, for the digest.
+func (s *Server) Handoff(ctx context.Context, since time.Time, scope store.AggScope) (*query.HandoffReport, error) {
+	return query.Handoff(ctx, s.store, s.tags.Load(), query.HandoffInput{
+		Since: since, Now: time.Now(), Scope: scope, EnvOrder: s.configView.EnvOrder, Previews: s.previews, Migrations: s.migrations,
+	})
 }
 
 // handleDORA reports change-failure rate and MTTR over a window (overall, per

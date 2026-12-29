@@ -241,16 +241,12 @@ func (r Report) Undid(others []model.Event) (did, wait bool) {
 	if len(others) == 0 || r.Began.IsZero() {
 		return len(others) > 0, false
 	}
-	if !slices.ContainsFunc(others, func(e model.Event) bool { return about(r.Object, ManagedBy(e)) }) {
+	if !slices.ContainsFunc(others, func(e model.Event) bool { return about(r.Object, e.ManagedBy()) }) {
 		return false, false
 	}
 	did = others[0].TS.Before(r.Began)
 	return did, !did
 }
-
-// ManagedBy is the Flux object that applies what a deploy by hand changed, and so undoes it,
-// as in "Kustomization/shop/api". It is empty if the deploy doesn't say.
-func ManagedBy(e model.Event) string { return said(e).ManagedBy }
 
 // about reports whether the beginning of a dedup key is that of an object, on whatever cluster.
 func about(key, object string) bool { return object != "" && strings.HasSuffix(key, ":"+object+":") }
@@ -350,7 +346,6 @@ type payload struct {
 	SameCommit bool       `json:"same_commit"` // as the one before it
 	Undone     bool       `json:"undone"`      // what somebody else had changed
 	Repeats    model.Kind `json:"repeats"`     // of the failure that an earlier commit began
-	ManagedBy  string     `json:"managed_by"`  // of a deploy by hand: the Flux object that undoes it
 }
 
 func said(e model.Event) (p payload) {

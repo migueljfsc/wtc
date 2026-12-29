@@ -89,7 +89,7 @@ When an alert starts firing, its notification says what changed before it and
 which version ran without trouble:
 
 ```
-• [prod] alert api firing — HighErrorRate firing on api (prod)
+• [prod] alert api firing — HighErrorRate: 6% of requests to api fail
 > Likely cause: deploy api 102-3daa59b, Cache prices (#4 by bob), 12 min before · same environment, same service
 > Last version without alerts: 101-08f50e5, ran 3 days
 > Investigate

@@ -148,12 +148,16 @@
     "/api/v1/handoff": {
       "get": {
         "operationId": "handoff",
-        "summary": "Summarize deploy activity since an instant (shift-handoff view).",
+        "summary": "What whoever takes over should know: what happened since an instant, and what still fires, is broken or rolled back however long ago that began.",
         "parameters": [
-          { "name": "since", "in": "query", "description": "Defaults to 7 days ago.", "schema": { "type": "string", "format": "date-time" } }
+          { "name": "since", "in": "query", "description": "Defaults to 7 days ago.", "schema": { "type": "string", "format": "date-time" } },
+          { "name": "env", "in": "query", "description": "Scope facet OR-set (comma-separated).", "schema": { "type": "string" } },
+          { "name": "cluster", "in": "query", "description": "Scope facet OR-set (comma-separated).", "schema": { "type": "string" } },
+          { "name": "service", "in": "query", "description": "Scope facet OR-set (comma-separated).", "schema": { "type": "string" } },
+          { "name": "owner", "in": "query", "description": "Scope facet OR-set (comma-separated).", "schema": { "type": "string" } }
         ],
         "responses": {
-          "200": { "description": "Activity summary.", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/HandoffReport" } } } },
+          "200": { "description": "The report.", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/HandoffReport" } } } },
           "400": { "$ref": "#/components/responses/BadRequest" },
           "401": { "$ref": "#/components/responses/Unauthorized" }
         }
@@ -914,31 +918,74 @@
           "failed": { "type": "integer" }
         }
       },
-      "ActorCount": {
-        "type": "object",
-        "required": ["actor", "count"],
-        "properties": {
-          "actor": { "type": "string" },
-          "count": { "type": "integer" }
-        }
-      },
       "HandoffReport": {
         "type": "object",
-        "required": ["since", "deploys_by_env", "previews", "infra_changes", "schema_changes", "rollbacks", "removals", "unmapped"],
+        "required": ["since", "until", "alerts", "failures", "rollbacks", "hotfixes", "envs", "previews", "others", "more_others", "unmapped", "new_services"],
         "properties": {
           "since": { "type": "string", "format": "date-time" },
-          "deploys_by_env": { "type": "object", "additionalProperties": { "$ref": "#/components/schemas/EnvStats" } },
+          "until": { "type": "string", "format": "date-time" },
+          "alerts": { "type": "array", "items": { "$ref": "#/components/schemas/HandoffAlert" }, "description": "Those that fire, whenever they began, and then those that ended in the window." },
+          "failures": { "type": "array", "items": { "$ref": "#/components/schemas/HandoffFailure" }, "description": "Of deploys, rollbacks and database migrations. First those that nothing followed that worked, whenever they began, and then those repaired in the window." },
+          "rollbacks": { "type": "array", "items": { "$ref": "#/components/schemas/HandoffDetour" }, "description": "First those that nothing replaced, whenever they happened, and then those replaced in the window." },
+          "hotfixes": { "type": "array", "items": { "$ref": "#/components/schemas/HandoffDetour" }, "description": "Deploys by hand of something that Flux manages, in the same order. Flux puts its own version back." },
+          "envs": { "type": "array", "items": { "$ref": "#/components/schemas/HandoffEnv" }, "description": "Where something was deployed in the window, the last stage first." },
           "previews": { "allOf": [{ "$ref": "#/components/schemas/EnvStats" }], "description": "Deploys to all previews together. They count nowhere else in this report." },
-          "failures": { "type": "array", "items": { "$ref": "#/components/schemas/Event" }, "description": "Failed deploys in window." },
-          "still_failing": { "type": "array", "items": { "$ref": "#/components/schemas/Event" }, "description": "Deploys and database migrations that failed before the window and were tried again in it, unless another one followed there since." },
-          "infra_changes": { "type": "integer" },
-          "schema_changes": { "type": "integer", "description": "Runs of a migration tool that changed a database." },
-          "rollbacks": { "type": "integer" },
-          "removals": { "type": "integer" },
+          "others": { "type": "array", "items": { "$ref": "#/components/schemas/Event" }, "description": "Changes by hand, to configs, infrastructure and databases, and removals. Newest first, 200 at most." },
+          "more_others": { "type": "integer", "description": "How many of them were left out." },
           "unmapped": { "type": "integer", "description": "Events that should have an env and don't. Builds, merges and pushes don't count." },
-          "top_actors": { "type": "array", "items": { "$ref": "#/components/schemas/ActorCount" } },
           "new_services": { "type": "array", "items": { "type": "string" }, "description": "First ever seen inside the window." }
         }
+      },
+      "HandoffAlert": {
+        "type": "object",
+        "required": ["name", "event", "firing", "times", "lasted_ms"],
+        "properties": {
+          "name": { "type": "string" },
+          "event": { "description": "The last time that it fired.", "allOf": [{ "$ref": "#/components/schemas/Event" }] },
+          "firing": { "type": "boolean" },
+          "times": { "type": "integer", "description": "How often it fired in one place." },
+          "lasted_ms": { "type": "integer", "format": "int64", "description": "Altogether." },
+          "cause": { "$ref": "#/components/schemas/Cause" }
+        }
+      },
+      "HandoffFailure": {
+        "type": "object",
+        "required": ["event", "times", "since", "last"],
+        "properties": {
+          "event": { "description": "The last one of a run of failures in one place.", "allOf": [{ "$ref": "#/components/schemas/Event" }] },
+          "reason": { "type": "string", "description": "What the source said about it." },
+          "times": { "type": "integer" },
+          "since": { "type": "string", "format": "date-time", "description": "The first time. Of what was broken at the beginning already, only the latest try before it counts." },
+          "last": { "type": "string", "format": "date-time", "description": "The last time." },
+          "fixed": { "description": "What worked there next, or removed it.", "allOf": [{ "$ref": "#/components/schemas/Event" }] }
+        }
+      },
+      "HandoffDetour": {
+        "type": "object",
+        "required": ["event"],
+        "properties": {
+          "event": { "$ref": "#/components/schemas/Event" },
+          "from": { "type": "string", "description": "The version that ran before." },
+          "until": { "description": "What replaced it.", "allOf": [{ "$ref": "#/components/schemas/Event" }] }
+        }
+      },
+      "HandoffEnv": {
+        "type": "object",
+        "required": ["env", "total", "failed", "rollbacks"],
+        "properties": {
+          "env": { "type": "string" },
+          "total": { "type": "integer", "description": "Deploys." },
+          "failed": { "type": "integer" },
+          "rollbacks": { "type": "integer", "description": "They aren't among the deploys." },
+          "changed": { "type": "array", "items": { "$ref": "#/components/schemas/HandoffService" }, "description": "The services that run another version than at the beginning. Left out for the environments that changes only pass through, unless env names them." }
+        }
+      },
+      "HandoffService": {
+        "description": "A service's step from the version that ran at the beginning to the one that runs now.",
+        "allOf": [
+          { "$ref": "#/components/schemas/PendingService" },
+          { "type": "object", "required": ["deploy"], "properties": { "deploy": { "$ref": "#/components/schemas/Event" } } }
+        ]
       },
       "SourceHealth": {
         "type": "object",
@@ -1461,7 +1508,8 @@
           "enabled": { "type": "boolean" },
           "interval": { "type": "string" },
           "window": { "type": "string" },
-          "slack_webhook": { "$ref": "#/components/schemas/MaskedSecret" }
+          "slack_webhook": { "$ref": "#/components/schemas/MaskedSecret" },
+          "omit_reason": { "type": "boolean", "description": "The digest doesn't say why something failed." }
         }
       },
       "ConfigRetention": {

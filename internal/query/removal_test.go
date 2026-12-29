@@ -1,7 +1,6 @@
 package query
 
 import (
-	"strings"
 	"testing"
 	"time"
 
@@ -103,17 +102,4 @@ func TestRemovedServiceIsNotOverdue(t *testing.T) {
 	h.remove("api", "prod", 11)
 	h.promote("api", "prod", "fff1111", "ddd1111", 10)
 	expect(t, h.overdue(), "not_deployed api")
-}
-
-func TestHandoffCountsRemovals(t *testing.T) {
-	h := newHistory(t)
-	h.deploy("api", "prod", "aaaaaaa", 3)
-	h.remove("api", "prod", 2)
-	r, err := Handoff(t.Context(), h.st, pnow.Add(-24*time.Hour), nil)
-	if err != nil || r.Removals != 1 || r.DeploysByEnv["prod"].Total != 1 {
-		t.Errorf("%+v, %v", r, err)
-	}
-	if md, slack := r.Markdown(), r.SlackText(); !strings.Contains(md, "- removals: 1\n") || !strings.Contains(slack, "removals 1") {
-		t.Errorf("%s\n%s", md, slack)
-	}
 }

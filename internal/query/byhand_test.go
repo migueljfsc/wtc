@@ -170,11 +170,7 @@ func TestHandoffKnowsWhatWasDoneByHand(t *testing.T) {
 	})
 	failing := func() int {
 		t.Helper()
-		r, err := Handoff(t.Context(), h.st, pnow.Add(-8*time.Hour), nil)
-		if err != nil {
-			t.Fatal(err)
-		}
-		return len(r.StillFailing)
+		return len(slices.DeleteFunc(h.handoff(8).Failures, func(f HandoffFailure) bool { return f.Fixed != nil }))
 	}
 	if n := failing(); n != 1 {
 		t.Fatalf("%d are still failing, want 1", n)

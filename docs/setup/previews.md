@@ -8,7 +8,7 @@ with the pull request. wtc keeps these apart from the environments that last:
 | Timeline, `wtc log`, `wtc where` | included |
 | Portal | in a line or group of their own |
 | Environment matrix, `wtc overdue` | left out |
-| `wtc handoff` and the Slack digest | one line for all previews |
+| `wtc handoff` and the Slack digest | one number for all previews, unless you ask for one with `--env` |
 | `wtc dora` | left out, unless you ask for one with `env` |
 
 What counts as a preview goes by the environment's name:

@@ -12,7 +12,6 @@ import (
 	"time"
 
 	"github.com/migueljfsc/wtc/internal/client"
-	"github.com/migueljfsc/wtc/internal/ingest/flux"
 	"github.com/migueljfsc/wtc/internal/model"
 	"github.com/migueljfsc/wtc/internal/store"
 )
@@ -258,7 +257,7 @@ func TestKubectlOnWhatFluxManages(t *testing.T) {
 				t.Fatalf("exit code %d", code)
 			}
 			ev := onlyEvent(t, st)
-			if got := flux.ManagedBy(ev); got != tt.managedBy || ev.Artifact != "acme/api:1" {
+			if got := ev.ManagedBy(); got != tt.managedBy || ev.Artifact != "acme/api:1" {
 				t.Errorf("managed by %q, want %q; %+v", got, tt.managedBy, ev)
 			}
 			want := tt.note
@@ -331,7 +330,7 @@ func TestKubectlSeveralThatFluxManages(t *testing.T) {
 			}
 			var got []string
 			for _, e := range events {
-				got = append(got, e.Service+" "+flux.ManagedBy(e))
+				got = append(got, e.Service+" "+e.ManagedBy())
 			}
 			slices.Sort(got)
 			if !slices.Equal(got, tt.want) || strings.Count(stderr.String(), "Flux will undo this") != tt.notes || strings.Count(asked(), "get kustomizations") != tt.notes {

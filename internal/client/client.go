@@ -265,10 +265,9 @@ func (c *Client) Download(ctx context.Context, path string, w io.Writer) (int64,
 	return n, nil
 }
 
-// Handoff fetches the activity digest since the given instant.
-func (c *Client) Handoff(ctx context.Context, since string) (query.HandoffReport, error) {
+// Handoff fetches what whoever takes over should know.
+func (c *Client) Handoff(ctx context.Context, params url.Values) (query.HandoffReport, error) {
 	var out query.HandoffReport
-	params := url.Values{"since": {since}}
 	err := c.do(ctx, http.MethodGet, "/api/handoff?"+params.Encode(), nil, &out)
 	return out, err
 }

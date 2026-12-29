@@ -239,8 +239,8 @@ func TestWhatRanBeforeCountsNowhere(t *testing.T) {
 		t.Errorf("stats: %+v", stats.Envs)
 	}
 	var handoff query.HandoffReport
-	if get("handoff?"+since, &handoff); len(handoff.DeploysByEnv) != 0 {
-		t.Errorf("handoff: %+v", handoff.DeploysByEnv)
+	if get("handoff?"+since, &handoff); len(handoff.Envs) != 0 {
+		t.Errorf("handoff: %+v", handoff.Envs)
 	}
 	var blast query.BlastReport
 	if get("blast?env=dev&ts="+s.start.Add(5*time.Minute).UTC().Format(time.RFC3339), &blast); len(blast.Suspects) != 0 {
@@ -254,7 +254,7 @@ func TestWhatRanBeforeCountsNowhere(t *testing.T) {
 	if get("stats/deploys?"+since, &stats); len(stats.Envs) != 1 || stats.Envs[0].Total != 1 {
 		t.Errorf("stats with a deploy: %+v", stats.Envs)
 	}
-	if get("handoff?"+since, &handoff); handoff.DeploysByEnv["dev"].Total != 1 {
-		t.Errorf("handoff with a deploy: %+v", handoff.DeploysByEnv)
+	if get("handoff?"+since, &handoff); len(handoff.Envs) != 1 || handoff.Envs[0].Total != 1 {
+		t.Errorf("handoff with a deploy: %+v", handoff.Envs)
 	}
 }

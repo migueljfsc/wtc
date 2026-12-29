@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"net/url"
 	"regexp"
 	"slices"
 	"strings"
@@ -498,37 +499,51 @@ that ran there without an alert on the service: a candidate to go back to.`,
 
 func newHandoffCmd(flags *clientFlags) *cobra.Command {
 	var since, slackWebhook string
-	var asJSON bool
+	var asJSON, asMarkdown bool
+	var filter filters
 	cmd := &cobra.Command{
 		Use:   "handoff",
 		Args:  noArgs,
-		Short: "Digest of everything that changed in a window (markdown)",
+		Short: "What whoever takes over should know: what fires or is broken, what was deployed and by whom",
+		Example: `  wtc handoff --since 8h
+  wtc handoff --since yesterday --env prod --owner shop
+  wtc handoff --since 7d --markdown > handoff.md`,
 		RunE: func(cmd *cobra.Command, _ []string) error {
-			ts, err := parseWhen(since, time.Now())
-			if err != nil {
-				return fmt.Errorf("--since: %w", err)
+			params := url.Values{}
+			if err := cmp.Or(setWhen(params, "since", since), filter.apply(params)); err != nil {
+				return err
 			}
-			r, err := flags.resolve().Handoff(cmd.Context(), model.FormatTS(ts))
+			r, err := flags.resolve().Handoff(cmd.Context(), params)
 			if err != nil {
 				return err
 			}
+			out := cmd.OutOrStdout()
 			switch {
 			case slackWebhook != "":
-				if err := notify.Slack(cmd.Context(), slackWebhook, r.SlackText()); err != nil {
+				if err := notify.Slack(cmd.Context(), slackWebhook, r.SlackText(true)); err != nil {
 					return err
 				}
-				_, _ = fmt.Fprintln(cmd.OutOrStdout(), "digest posted to slack")
+				_, _ = fmt.Fprintln(out, "posted to Slack")
+				return nil
 			case asJSON:
 				return jsonOut(cmd, r)
+			case asMarkdown:
+				_, _ = fmt.Fprint(out, r.Markdown())
 			default:
-				_, _ = fmt.Fprint(cmd.OutOrStdout(), r.Markdown())
+				_, _ = fmt.Fprint(out, r.Text())
+			}
+			if len(r.Alerts)+len(r.Failures)+len(r.Envs)+len(r.Others) == 0 {
+				explainNothing(cmd, flags, filter.values())
 			}
 			return nil
 		},
 	}
+	filter = addFilters(cmd, "env", "cluster", "service", "owner")
 	cmd.Flags().StringVar(&since, "since", "7d", "window start: 2h, 7d, yesterday, 2026-07-01")
-	cmd.Flags().StringVar(&slackWebhook, "slack-webhook", "", "post the digest to this Slack incoming-webhook URL instead of printing")
+	cmd.Flags().StringVar(&slackWebhook, "slack-webhook", "", "post it to this Slack incoming-webhook URL instead of printing it")
+	cmd.Flags().BoolVar(&asMarkdown, "markdown", false, "output Markdown")
 	cmd.Flags().BoolVar(&asJSON, "json", false, "output JSON")
+	cmd.MarkFlagsMutuallyExclusive("slack-webhook", "markdown", "json")
 	return cmd
 }
 

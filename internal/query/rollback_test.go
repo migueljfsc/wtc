@@ -56,10 +56,6 @@ func TestFailedRollbackChangesNothing(t *testing.T) {
 	if err != nil || len(diff.Rows) != 1 || !diff.Rows[0].InSync {
 		t.Errorf("diff: %+v, %v", diff, err)
 	}
-	r, err := Handoff(t.Context(), h.st, pnow.Add(-7*time.Hour), nil)
-	if err != nil || r.Rollbacks != 1 || len(r.Failures) != 1 {
-		t.Errorf("handoff: %+v, %v", r, err)
-	}
 }
 
 func TestWhereKnowsRollbacks(t *testing.T) {

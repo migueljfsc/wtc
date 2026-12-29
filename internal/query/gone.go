@@ -30,7 +30,7 @@ type GoneItem struct {
 // item without a service.
 func Gone(ctx context.Context, st *store.Store, scope store.AggScope) (*GoneReport, error) {
 	r := &GoneReport{Title: goneTitle(scope), Items: []GoneItem{}}
-	standing, err := st.Standing(ctx)
+	standing, err := st.Standing(ctx, time.Time{})
 	if err != nil {
 		return nil, err
 	}

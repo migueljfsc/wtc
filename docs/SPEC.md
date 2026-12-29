@@ -181,6 +181,7 @@ digest:                                  # optional serve-side Slack digest
   interval: 24h                          # 0/unset disables
   window: 24h                            # lookback per digest (default = interval)
   slack_webhook: ${WTC_SLACK_WEBHOOK}
+  omit_reason: false                     # true: leave out why something failed
 ```
 
 Env expansion `${VAR}` at load. `WTC_SERVER_LISTEN`-style overrides win over file values. A key that no setting has is a startup error that names its line and the likely one: ignored, a condition that is misspelled would match everything.
@@ -224,7 +225,7 @@ handlers, registered from one table so the two can't drift:
 GET /api/v1/events?env=&service=&kind=&status=&actor=&since=&until=&q=&limit=&cursor=
 GET /api/v1/where/{ref}          # ref = full/short sha or image tag
 GET /api/v1/diff?a=staging&b=prod
-GET /api/v1/handoff?since=168h
+GET /api/v1/handoff?since=<rfc3339>&env=&cluster=&service=&owner=
 GET /api/v1/gone?env=&cluster=&service=       # what would be gone; POST with {envs, clusters, services, title, actor} records it
 GET /api/v1/around?ts=&id=&window=30m       # changes in the window before an instant or event
 GET /api/v1/doctor
@@ -271,7 +272,7 @@ wtc where <sha|tag> [--json]
 wtc diff <envA> <envB> [--json]
 wtc pending <from> <to> [--service S] [--owner O] [--at T] [--markdown|--json]
 wtc overdue [--service S] [--owner O] [--exit-code] [--json]
-wtc handoff [--since 7d] [--json]
+wtc handoff [--since 7d] [--env E] [--cluster C] [--service S] [--owner O] [--markdown|--json] [--slack-webhook URL]
 wtc record --kind K --env E --service S --title "..." [--ref R] [--artifact A] [--status S] [--ts T]
 wtc gone [--env E] [--cluster C] [--service S] [--title T] [--actor A] [--yes] [--json]   # at least one of the first three; without --yes it only lists
 wtc wrap [--env E] [--cluster C] [--service S] [--actor A] -- <command...>
@@ -336,7 +337,7 @@ Computed per request, never stored as events. Four checks over the last 30 days:
 For what disappears without a source saying so. Lists what stands in the given envs, clusters and services: their latest deploys that weren't removed, and what failed there last. `--yes` records one `removal` with all of that as its `places`, each of which it ends. An env or cluster where wtc knows no service can be gone, too, but not one it never heard of. An env is gone once its last removal is newer than any deploy or reconcile there, and nothing runs in it: the matrix leaves it out by default, and `gone` in the facets says since when. API: `GET /api/gone` lists, `POST /api/gone` records.
 
 ### `wtc handoff --since 7d`
-Digest: deploys per env (count, failures list), infra_changes, schema_changes, rollbacks, removals, unmapped-event count (as in `wtc doctor`), top actors, first-seen services, alerts. Markdown to stdout (pipeable to Slack later).
+For whoever takes over. First what is the case now, whenever it began: alerts that fire, deploys and migrations that nothing that worked followed (a run of failures in one place is one entry), rollbacks and deploys by hand past Flux that nothing replaced. Then, per env, the deploys, and for the last stage of `env_order` and envs that are no stage, or for those asked for, the services that run another version than at the beginning, with the changes in between (as in `pending`). Then what was resolved meanwhile, other changes by hand, to configs, infrastructure and databases, removals, first-seen services and the unmapped-event count (as in `wtc doctor`). Alerts come with their likely cause, five at most. Text, Markdown and Slack messages are written by the same code ([details](setup/handoff.md)).
 
 ### `wtc doctor`
 Per source: last event age and 24h counts, including sources that are set up and have sent nothing yet; pollers that fail, since when and why; deliveries refused or incomplete in the last day (wrong key or token, source not configured, unreadable body, outdated Argo CD template) with the latest reason, kept in memory; Flux objects that a Kustomization changed over an hour ago and that never reported (`unheard`: the Alert leaves out their namespace, unless `scope` does); services that Flux deploys in several namespaces to one env (`conflicts`); services whose repo has another name for them (`aliases`: the commits of the current deploys, of manifests and image, lead to a repo that nothing else is deployed from, and whose latest builds and merges the current rules all give one other name; not if that name is deployed too, if another repo builds the service, or if the deployed name only adds the env), with the rule that joins them; unmapped (`env=""`) counts with 3 sample titles (builds, merges and pushes normally have no env and don't count), events dated more than 10 minutes in the future with the sources that sent them, db size, retention stats. Exit non-zero if any source silent > threshold.

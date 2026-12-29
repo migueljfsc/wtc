@@ -4,9 +4,7 @@ import (
 	"cmp"
 	"context"
 	"fmt"
-	"html"
 	"net/url"
-	"slices"
 	"strings"
 	"time"
 
@@ -74,41 +72,6 @@ func (dl delivery) brought() int {
 	return dl.report.Brought.Total
 }
 
-// markup is how a sink writes text.
-type markup struct {
-	escape func(string) string
-	link   func(url, text string) string // both are escaped
-}
-
-var (
-	mrkdwn = markup{slackEscape, func(url, text string) string { return fmt.Sprintf("<%s|%s>", url, text) }}
-	plain  = markup{html.EscapeString, func(_, text string) string { return text }}
-)
-
-// subject is what happened to what: "deploy api 103-d129238 by dave".
-func (m markup) subject(ev model.Event) string {
-	words := []string{string(ev.Kind), cmp.Or(model.Names(ev.Services()), ev.Repo)}
-	if ev.Deployed != nil {
-		words = append(words, ev.Deployed.Version)
-	}
-	if ev.Actor != "" && ev.Actor != string(ev.Source) {
-		words = append(words, "by "+ev.Actor)
-	}
-	return m.escape(strings.Join(slices.DeleteFunc(words, func(w string) bool { return w == "" }), " "))
-}
-
-// headline names what a deploy brought, which can be several changes, or else is the title.
-func (m markup) headline(ev model.Event, brought int) string {
-	text := m.escape(ev.Headline())
-	if url := ev.Link(); url != "" {
-		text = m.link(url, text)
-	}
-	if ev.Deployed != nil && ev.Deployed.Title != "" && brought > 1 {
-		text += fmt.Sprintf(" and %d more", brought-1)
-	}
-	return text
-}
-
 // verdict is an event's status, in the words that people use for an alert.
 func verdict(ev model.Event) string {
 	switch {
@@ -127,39 +90,16 @@ func investigateURL(portal string, alert model.Event) string {
 	return strings.TrimRight(portal, "/") + "/timeline?alert=" + url.QueryEscape(alert.ID)
 }
 
-// causeLine says in one line what probably set the alert off.
-func (m markup) causeLine(alert model.Event, c *query.Cause) string {
-	e := c.Event
-	what := m.headline(*e, c.Brought)
-	if e.Deployed != nil {
-		what = m.subject(*e) + ", " + what
-	} else if e.Actor != "" {
-		what += " by " + m.escape(e.Actor)
-	}
-	when := model.Span(alert.Began().Sub(e.TS)) + " before"
-	if e.Status == model.StatusFailed || e.Status == model.StatusDegraded {
-		when = string(e.Status) + " " + when
-	}
-	var why []string
-	if slices.Contains(e.Envs(), alert.Env) {
-		why = append(why, "same environment")
-	}
-	if slices.Contains(e.Services(), alert.Service) {
-		why = append(why, "same service")
-	}
-	return fmt.Sprintf("%s, %s · %s", what, when, strings.Join(why, ", "))
-}
-
 // slackText is an event's line, followed by quoted lines on why something failed or where
 // an alert came from.
 func slackText(dl delivery) string {
 	env := cmp.Or(model.Names(dl.ev.Envs()), "(unmapped)")
-	first := fmt.Sprintf("• *[%s]* %s *%s* — %s", slackEscape(env), mrkdwn.subject(dl.ev), verdict(dl.ev), mrkdwn.headline(dl.ev, dl.brought()))
+	first := fmt.Sprintf("• *[%s]* %s *%s* — %s", query.Slack.Escape(env), query.Slack.Subject(dl.ev), verdict(dl.ev), query.Slack.Headline(dl.ev, dl.brought()))
 	lines := append([]string{first}, failureLines(dl)...)
 	if c := dl.cause(); c != nil && c.Event == nil {
-		lines = append(lines, slackEscape(c.NoneFor(dl.ev)))
+		lines = append(lines, query.Slack.Escape(c.NoneFor(dl.ev)))
 	} else if c != nil {
-		lines = append(lines, "*Likely cause:* "+mrkdwn.causeLine(dl.ev, c))
+		lines = append(lines, "*Likely cause:* "+query.Slack.CauseLine(dl.ev, c))
 		switch {
 		case c.Others == 1:
 			lines = append(lines, "1 other change in that time")
@@ -168,7 +108,7 @@ func slackText(dl delivery) string {
 		}
 		if q := c.LastQuiet; q != nil {
 			lines = append(lines, fmt.Sprintf("*Last version without alerts:* %s, ran %s",
-				slackEscape(q.Version), model.Span(time.Duration(q.RanMS)*time.Millisecond)))
+				query.Slack.Escape(q.Version), model.Span(time.Duration(q.RanMS)*time.Millisecond)))
 		}
 	}
 	if dl.investigate != "" {
@@ -182,8 +122,8 @@ func grafanaCause(dl delivery) string {
 	case c == nil:
 		return ""
 	case c.Event == nil:
-		return "<br/>" + html.EscapeString(c.NoneFor(dl.ev))
+		return "<br/>" + query.HTML.Escape(c.NoneFor(dl.ev))
 	default:
-		return "<br/>Likely cause: " + plain.causeLine(dl.ev, c)
+		return "<br/>Likely cause: " + query.HTML.CauseLine(dl.ev, c)
 	}
 }

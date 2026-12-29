@@ -44,7 +44,7 @@ func (s *Store) Retain(ctx context.Context, now time.Time, keep, previewKeep tim
 		return res, fmt.Errorf("retain: keep must be positive, got %s", keep)
 	}
 
-	envs, err := s.envs(ctx, time.Time{})
+	envs, err := s.Envs(ctx, time.Time{})
 	if err != nil {
 		return res, err
 	}

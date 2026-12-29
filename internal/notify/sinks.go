@@ -76,9 +76,9 @@ func (d *Dispatcher) sendGrafanaAnnotation(ctx context.Context, dl delivery) err
 	}
 	tags = append(tags, dl.sub.sink.Tags...)
 
-	text := verdict(ev) + ": " + plain.headline(ev, dl.brought())
+	text := verdict(ev) + ": " + query.HTML.Headline(ev, dl.brought())
 	if ev.Deployed != nil {
-		text = plain.subject(ev) + " " + text
+		text = query.HTML.Subject(ev) + " " + text
 	}
 	if url := ev.Link(); url != "" {
 		// Grafana renders sanitized HTML in annotation text; a plain <a> link
@@ -115,12 +115,4 @@ func (d *Dispatcher) do(req *http.Request, sink string) error {
 		return fmt.Errorf("%s rejected the notification: HTTP %d: %s", sink, resp.StatusCode, snippet)
 	}
 	return nil
-}
-
-// slackEscape escapes the three characters Slack's mrkdwn treats as control
-// characters in text (per api.slack.com/reference/surfaces/formatting).
-func slackEscape(s string) string {
-	s = strings.ReplaceAll(s, "&", "&amp;")
-	s = strings.ReplaceAll(s, "<", "&lt;")
-	return strings.ReplaceAll(s, ">", "&gt;")
 }

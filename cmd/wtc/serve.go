@@ -137,7 +137,7 @@ func serve(cfg *config.Config, st *store.Store, log *slog.Logger) error {
 	startPollers(ctx, cfg, st, opts.Engine, opts.Images, opts.Polls, log)
 	go func() {
 		api.Relabel(ctx)
-		startJobs(ctx, cfg, st, log) // retention goes by the environment
+		startJobs(ctx, cfg, st, api, log) // retention goes by the environment
 	}()
 
 	main := newHTTPServer(cfg.Server.Listen, api.Handler())
@@ -311,9 +311,10 @@ func startPollers(ctx context.Context, cfg *config.Config, st *store.Store, engi
 
 // startJobs starts the scheduled jobs that are configured: the Slack digest and
 // the retention prune.
-func startJobs(ctx context.Context, cfg *config.Config, st *store.Store, log *slog.Logger) {
-	if ds := server.NewDigestScheduler(st, cfg.Digest.SlackWebhook,
-		cfg.Digest.Interval.Std(), cfg.Digest.Window.Std(), cfg.PreviewEnvs, log); ds != nil {
+func startJobs(ctx context.Context, cfg *config.Config, st *store.Store, api *server.Server, log *slog.Logger) {
+	if ds := server.NewDigestScheduler(api.Handoff, server.Digest{
+		Webhook: cfg.Digest.SlackWebhook, Interval: cfg.Digest.Interval.Std(), Window: cfg.Digest.Window.Std(), OmitReason: cfg.Digest.OmitReason,
+	}, log); ds != nil {
 		go ds.Run(ctx)
 	}
 	ret := cfg.Retention.Effective()
