@@ -145,8 +145,9 @@ Webhooks get no reason; they can fetch `/api/events/<id>`.
 ## Things that didn't happen
 
 `kind: overdue` subscribes to promotions that never arrived, runs that never finished,
-what Flux can't fetch, Kustomizations that stopped reconciling, versions that wait too long
-and sources that went quiet, instead of to events. See [overdue.md](overdue.md).
+what Flux can't fetch, image tags that it can't update, Kustomizations that stopped
+reconciling, versions that wait too long and sources that went quiet, instead of to events.
+See [overdue.md](overdue.md).
 
 ## Sinks
 

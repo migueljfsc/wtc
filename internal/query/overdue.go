@@ -19,13 +19,14 @@ const (
 	CheckNotDeployed = "not_deployed" // merged, never deployed
 	CheckNotFinished = "not_finished" // started, never finished
 	CheckNotFetched  = "not_fetched"  // a source that Flux can't fetch
+	CheckNotUpdated  = "not_updated"  // image tags that Flux can't commit
 	CheckStopped     = "stopped"      // a Flux object that doesn't reconcile any more
 	CheckWaiting     = "waiting"      // in one environment, not in the next
 	CheckQuiet       = "quiet"        // a source that stopped reporting
 )
 
 // OverdueChecks lists the checks in the order they are shown.
-var OverdueChecks = []string{CheckNotDeployed, CheckNotFinished, CheckNotFetched, CheckStopped, CheckWaiting, CheckQuiet}
+var OverdueChecks = []string{CheckNotDeployed, CheckNotFinished, CheckNotFetched, CheckNotUpdated, CheckStopped, CheckWaiting, CheckQuiet}
 
 // OverdueTitle is a check's heading.
 func OverdueTitle(check string) string {
@@ -36,6 +37,8 @@ func OverdueTitle(check string) string {
 		return "Started, never finished"
 	case CheckNotFetched:
 		return "Can't be fetched"
+	case CheckNotUpdated:
+		return "Can't update image tags"
 	case CheckStopped:
 		return "Stopped reconciling"
 	case CheckWaiting:
@@ -119,7 +122,7 @@ type OverdueItem struct {
 	Owner   string    `json:"owner,omitempty"`
 	Ref     string    `json:"ref,omitempty"` // a commit to look it up by
 	URL     string    `json:"url,omitempty"`
-	Object  string    `json:"object,omitempty"` // what stopped or can't be fetched, such as Kustomization/shop/api, if that is why
+	Object  string    `json:"object,omitempty"` // what stopped or fails, such as Kustomization/shop/api, if that is why
 }
 
 // OverdueIgnore leaves out the items that match all of its fields, with the globs
@@ -212,7 +215,7 @@ func Overdue(ctx context.Context, st *store.Store, tags *normalize.TagResolver, 
 	if err != nil {
 		return nil, err
 	}
-	unfetched, err := o.notFetched(ctx, st)
+	failing, err := o.failing(ctx, st)
 	if err != nil {
 		return nil, err
 	}
@@ -220,7 +223,7 @@ func Overdue(ctx context.Context, st *store.Store, tags *normalize.TagResolver, 
 	if err != nil {
 		return nil, err
 	}
-	items := slices.Concat(missing, o.notFinished(), unfetched, stopped)
+	items := slices.Concat(missing, o.notFinished(), failing, stopped)
 	waiting, err := o.waiting(ctx, st)
 	if err != nil {
 		return nil, err

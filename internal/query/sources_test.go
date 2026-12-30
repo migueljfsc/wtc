@@ -32,6 +32,49 @@ func forGood(e *model.Event) {
 	e.DedupKey = strings.Replace(e.DedupKey, "GitOperationFailed", "URLInvalid", 1)
 }
 
+func TestOverdueNotUpdated(t *testing.T) {
+	const shop = "ImageUpdateAutomation/flux-system/shop"
+	talking := func(in *OverdueInput) { in.Heard = map[Stream]time.Time{{"flux", "dev"}: pnow} }
+
+	h := newHistory(t)
+	h.source("dev", shop, 3, 0.1, func(e *model.Event) { e.Service = "shop" })
+	items := h.overdue(talking)
+	expect(t, items, "not_updated shop")
+	if i := items[0]; i.What != "ImageUpdateAutomation flux-system/shop" || i.Detail != "failing for 3 h" || i.Env != "dev" || i.Object != shop || i.Reason == "" {
+		t.Errorf("%+v", i)
+	}
+	h.put("push", 0.05, model.KindPush, func(e *model.Event) {
+		e.Source, e.Cluster, e.Env, e.Service, e.DedupKey = model.SourceFlux, "dev", "dev", "shop", "flux:dev:"+shop+":af10abe:Succeeded:"+model.FormatTS(e.TS)
+	})
+	for _, i := range h.overdue(talking) {
+		if i.Check == CheckNotUpdated {
+			t.Errorf("it pushed something: %+v", i)
+		}
+	}
+
+	h = newHistory(t) // it is no reason for a promotion that doesn't arrive
+	h.flux("shop", "dev", "aaa1111", 50)
+	h.source("dev", shop, 3, 0.1, func(e *model.Event) { e.Service = "shop" })
+	h.promote("shop", "dev", "fff1111", "ddd1111", 2)
+	items = h.overdue(talking)
+	expect(t, items, "not_deployed shop", "not_updated shop")
+	if items[0].Note != "" {
+		t.Errorf("note %q", items[0].Note)
+	}
+
+	because := func(reason string) func(*model.Event) {
+		return func(e *model.Event) {
+			e.Service, e.DedupKey = reason, strings.Replace(e.DedupKey, "GitOperationFailed", reason, 1)
+		}
+	}
+	h = newHistory(t)
+	h.source("dev", shop+"-1", 9, 9, because("RemovedTemplateField")) // Flux waits for a change of these
+	h.source("dev", shop+"-2", 8, 8, because("AccessDenied"))
+	h.source("dev", shop+"-3", 7, 6) // and somebody deleted this
+	h.source("dev", "ImagePolicy/flux-system/shop", 5, 4, because("AccessDenied"))
+	expect(t, h.overdue(talking), "not_updated RemovedTemplateField", "not_updated AccessDenied")
+}
+
 func TestOverdueNotFetched(t *testing.T) {
 	const repo = "GitRepository/shop/api"
 	as := func(svc string) func(*model.Event) { return func(e *model.Event) { e.Service = svc } }

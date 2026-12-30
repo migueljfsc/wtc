@@ -17,10 +17,10 @@ import (
 // is up to 15 minutes.
 const fetchSilence = time.Hour
 
-// notFetched finds the sources that Flux has not been able to fetch for a while. Whatever
-// it deploys from them stays as it is, and nothing else says why: a HelmRelease whose chart
-// version doesn't exist just waits.
-func (o *overdue) notFetched(ctx context.Context, st *store.Store) ([]OverdueItem, error) {
+// failing finds the sources that Flux has not been able to fetch for a while, and the image
+// automations that haven't worked for as long. Whatever it deploys stays as it is then, and
+// nothing else says why: a HelmRelease whose chart version doesn't exist just waits.
+func (o *overdue) failing(ctx context.Context, st *store.Store) ([]OverdueItem, error) {
 	since := o.in.Now.Add(-overdueWindow)
 	failed, err := st.FluxFailures(ctx, since, o.in.Now)
 	if err != nil || len(failed) == 0 {
@@ -35,7 +35,11 @@ func (o *overdue) notFetched(ctx context.Context, st *store.Store) ([]OverdueIte
 	for _, e := range failed { // newest first
 		cluster, object, ok := fluxObject(e)
 		kind, name, _ := strings.Cut(object, "/")
-		if !ok || !model.IsFluxSource(kind) || seen[cluster+":"+object] {
+		check := CheckNotFetched
+		if kind == model.FluxImageAutomation {
+			check = CheckNotUpdated
+		}
+		if !ok || check == CheckNotFetched && !model.IsFluxSource(kind) || seen[cluster+":"+object] {
 			continue
 		}
 		seen.add(cluster + ":" + object)
@@ -70,14 +74,14 @@ func (o *overdue) notFetched(ctx context.Context, st *store.Store) ([]OverdueIte
 		if e.Env != "" && !o.lasting(e.Env) || o.removed[p].After(e.TS) || o.goneEnvs[p.env].After(e.TS) || o.goneClusters[e.Cluster].After(e.TS) {
 			continue
 		}
-		i := o.item(CheckNotFetched, e, e.TS, lateFloor)
+		i := o.item(check, e, e.TS, lateFloor)
 		i.Object, i.What = object, strings.Replace(object, "/", " ", 1)
 		if i.Env == "" && cluster != "" {
 			i.What += " in " + cluster
 		}
 		i.Detail = "failing for " + o.ago(e.TS)
 		i.Reason = cmp.Or(strings.TrimSpace(e.Attempts().LastMessage), Reason(e))
-		if _, stopped := o.halted[p]; !stopped {
+		if _, stopped := o.halted[p]; !stopped && check == CheckNotFetched {
 			o.halted[p] = i
 		}
 		out = append(out, i)
@@ -105,10 +109,12 @@ func (o *overdue) latestOf(ctx context.Context, st *store.Store, cluster string,
 }
 
 // givesUp matches the key of a failure that Flux doesn't try again after, since only a change
-// of the object can repair it.
-var givesUp = regexp.MustCompile(`:(?:\w*Invalid\w*|UnsupportedSourceKind|ValuesFilesError|MetadataPatchError|IntervalNotConfigured):[0-9]{4}-[0-9T:.Z-]+$`)
+// of the object can repair it. An ImagePolicy that is denied access does try again.
+var givesUp = regexp.MustCompile(`(?:ImageUpdateAutomation/[^:]+::AccessDenied|` +
+	`:(?:\w*Invalid\w*|UnsupportedSourceKind|ValuesFilesError|MetadataPatchError|IntervalNotConfigured|RemovedTemplateField))` +
+	`:[0-9]{4}-[0-9T:.Z-]+$`)
 
-// fellSilent reports whether a source doesn't repeat its failure any more, although others in
+// fellSilent reports whether something doesn't repeat its failure any more, although others in
 // its cluster still report. Flux doesn't say when one was suspended or deleted.
 func (o *overdue) fellSilent(e model.Event) bool {
 	if givesUp.MatchString(e.DedupKey) {

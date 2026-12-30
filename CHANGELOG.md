@@ -23,6 +23,9 @@ Notable changes to wtc. Format loosely follows [Keep a Changelog](https://keepac
   rule (`FluxSourceFailing`). The Alert has to cover the sources, as the template and `wtc init
   flux` now do; `wtc init flux --check` lists the ones that it leaves out. See
   `docs/setup/flux.md`.
+- **`wtc overdue` finds image automations that fail**, for example because the deploy key may
+  only read: nothing else says why new images don't get to an environment. The handoff and
+  the portal have it, too, and there is an alert rule (`FluxImageUpdateFailing`).
 - **The handoff names what is overdue**: promotions that were merged and never deployed, runs
   that never finished and Kustomizations that stopped. If somebody deployed by hand and Flux
   may be suspended there, it says so.
@@ -104,8 +107,12 @@ Notable changes to wtc. Format loosely follows [Keep a Changelog](https://keepac
   `kind: overdue` for that.
 - **`wtc where` said that an environment had applied a commit, which changed nothing there**,
   when Flux had only fetched it. Fetched commits aren't stored any more.
-- Flux objects that only fetch charts or pass commits on are no services: not in the list of
-  new ones in the handoff, nor in the filters, nor among those without an owner.
+- Flux objects that only fetch charts, pass commits on or update image tags are no services:
+  not in the list of new ones in the handoff, nor in the filters, nor among those without an
+  owner.
+- **An image automation that failed was a failed push for good**: wtc said nothing when it
+  worked again without anything to push. Both are a `reconcile` now. If a notification for
+  failed pushes told you about it, use `kind: overdue` for that.
 - **Titles of Flux objects and Argo CD applications whose names end in `token` or `secret`**
   said `[REDACTED]` instead of what happened to them.
 - **`storage.dsn` without `storage.backend` is an error.** wtc ignored the address and wrote

@@ -304,6 +304,7 @@ func TestReportMetrics(t *testing.T) {
 	expectLines(t, got,
 		`wtc_overdue{check="not_deployed",env="",service="",source=""} 0`,
 		`wtc_overdue{check="not_fetched",env="",service="",source=""} 0`,
+		`wtc_overdue{check="not_updated",env="",service="",source=""} 0`,
 		`wtc_overdue{check="not_finished",env="",service="",source=""} 0`,
 		`wtc_overdue{check="not_finished",env="prod",service="api",source="generic"} 1`,
 		`wtc_overdue{check="quiet",env="",service="",source=""} 0`,

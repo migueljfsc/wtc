@@ -142,9 +142,6 @@ func TestHelmActionsAreNews(t *testing.T) {
 }
 
 func TestImageAutomation(t *testing.T) {
-	if ev, _, _ := Normalize(loadEvent(t, "image_automation_up_to_date.json"), testNow); ev != nil {
-		t.Errorf("nothing happened, got %+v", ev)
-	}
 	fe := loadEvent(t, "image_automation_pushed.json")
 	ev, facts, _ := Normalize(fe, testNow)
 	if err := ev.Validate(); err != nil {
@@ -170,9 +167,47 @@ func TestImageAutomation(t *testing.T) {
 		}
 	}
 
-	fe.Severity, fe.Reason, fe.Message = "error", "GitOperationFailed", "failed to push"
-	if ev, _, _ := Normalize(fe, testNow); ev.Kind != model.KindPush || ev.Status != model.StatusFailed {
-		t.Errorf("%s %s", ev.Kind, ev.Status)
+}
+
+// It pushed nothing, whether it failed or had nothing to do.
+func TestImageAutomationWithoutACommit(t *testing.T) {
+	const later = "2026-12-30T15:00:00Z"
+	var last *model.Event
+	for i, step := range []struct {
+		fixture, at string
+		news        bool
+		attempts    int
+	}{
+		{"image_automation_up_to_date.json", "", false, 0}, // what a new one says first
+		{"image_automation_failed.json", "", true, 0},
+		{"image_automation_failed.json", later, false, 2},
+		{"image_automation_up_to_date.json", later, true, 0},
+		{"image_automation_up_to_date.json", later, false, 0},
+		{"image_automation_failed.json", later, true, 0},
+		{"image_automation_pushed.json", later, true, 0},
+		{"image_automation_up_to_date.json", later, false, 0},
+		{"image_automation_failed.json", later, true, 0},
+	} {
+		fe := loadEvent(t, step.fixture)
+		if step.at != "" {
+			fe.Timestamp, _ = time.Parse(time.RFC3339, step.at)
+			fe.Timestamp = fe.Timestamp.Add(time.Duration(i) * time.Minute)
+		}
+		ev, _, report := Normalize(fe, testNow)
+		if news := report.Settle(ev, last); news != step.news {
+			t.Errorf("%d %s: news %v", i, step.fixture, news)
+		}
+		if pushed := step.fixture == "image_automation_pushed.json"; (ev.Kind == model.KindPush) != pushed || (ev.Ref != "") != pushed || !pushed && ev.Kind != model.KindReconcile {
+			t.Errorf("%d %s: %s of %q", i, step.fixture, ev.Kind, ev.Ref)
+		}
+		if step.news {
+			last = ev
+		} else if report.FailsAgain(ev, last) {
+			AddAttempt(last, ev)
+		}
+		if last != nil && last.Attempts().Times != step.attempts {
+			t.Errorf("%d %s: tried %+v", i, step.fixture, last.Attempts())
+		}
 	}
 }
 

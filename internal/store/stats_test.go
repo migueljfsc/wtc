@@ -12,6 +12,7 @@ import (
 )
 
 func kind(k model.Kind) func(*model.Event)     { return func(e *model.Event) { e.Kind = k } }
+func fromFlux(e *model.Event)                  { e.Source = model.SourceFlux }
 func status(s model.Status) func(*model.Event) { return func(e *model.Event) { e.Status = s } }
 func env(v string) func(*model.Event)          { return func(e *model.Event) { e.Env = v } }
 func service(v string) func(*model.Event)      { return func(e *model.Event) { e.Service = v } }
@@ -113,6 +114,7 @@ func TestFacets(t *testing.T) {
 		testEvent("f:3", now, env("prod"), service("api"), repo("acme/api"), actor("alice")), // dupes collapse
 		testEvent("f:4", now, env(""), service(""), repo(""), actor("")),                     // empties excluded
 		testEvent("f:5", now, env("prod"), service("charts"), repo("acme/api"), actor("alice"), kind(model.KindReconcile)),
+		testEvent("f:6", now, env("dev"), service("flux-system"), repo("acme/web"), actor("bob"), kind(model.KindPush), fromFlux),
 	}
 	for _, e := range seed {
 		if _, _, err := s.Ingest(ctx, e); err != nil {
@@ -284,7 +286,7 @@ func TestFacetsKeepEnvsThatLast(t *testing.T) {
 }
 
 // A rule can name a service after each object of Flux, also after one that only fetches charts.
-func TestReconcilesNameNoServices(t *testing.T) {
+func TestFluxObjectsAreNoServices(t *testing.T) {
 	s := openTestStore(t)
 	now := time.Now().UTC()
 	owned := func(e *model.Event) { e.Owner = "core" }
@@ -292,12 +294,14 @@ func TestReconcilesNameNoServices(t *testing.T) {
 		testEvent("s:1", now, service("api"), owned),
 		testEvent("s:2", now, service("web")),
 		testEvent("s:3", now, service("charts"), kind(model.KindReconcile)),
+		testEvent("s:4", now, service("flux-system"), kind(model.KindPush), fromFlux), // an image automation
+		testEvent("s:5", now, service("jobs"), kind(model.KindPush), owned),
 	} {
 		if _, _, err := s.Ingest(t.Context(), e); err != nil {
 			t.Fatal(err)
 		}
 	}
-	if got, err := s.ServicesFirstSeenSince(t.Context(), now.Add(-time.Hour)); err != nil || !slices.Equal(got, []string{"api", "web"}) {
+	if got, err := s.ServicesFirstSeenSince(t.Context(), now.Add(-time.Hour)); err != nil || !slices.Equal(got, []string{"api", "jobs", "web"}) {
 		t.Errorf("first seen: %q, %v", got, err)
 	}
 	if r, err := s.Doctor(t.Context(), now); err != nil || !slices.Equal(r.UnownedServices, []string{"web"}) {

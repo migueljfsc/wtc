@@ -49,7 +49,7 @@ What was sent is only kept in memory. After a restart, nothing that was already 
 is sent again, so something that became overdue while the server was down shows in the
 list but isn't sent.
 
-Slack gets the error of what can't be fetched, unless the sink has `omit_reason: true`.
+Slack gets the error of what can't be fetched or updated, unless the sink has `omit_reason: true`.
 Webhooks don't get it.
 
 ## When something counts as overdue
@@ -63,6 +63,7 @@ that time, and twice that is overdue.
 | **Merged, never deployed**: an image bump for an environment, and no deploy there after it | 15 min | 1 h |
 | **Started, never finished**: builds, deploys and infrastructure runs | 15 min | 1 h |
 | **Can't be fetched**: a Flux source that keeps failing, such as a `GitRepository` or a `HelmChart` | 15 min | the same |
+| **Can't update image tags**: a Flux `ImageUpdateAutomation` that keeps failing | 15 min | the same |
 | **Stopped reconciling**: a Flux Kustomization that reports no more runs, while others in its cluster do | 1 h and three of its intervals | the same |
 | **Waiting longer than usual**: the newest version of one environment that the next one never had | 1 day | 7 days |
 | **Gone quiet**: a source, per cluster, silent for half again its longest silence | 1 h | not judged |
@@ -79,13 +80,14 @@ Flux can fetch the source again or deletes it. Flux repeats a failure every 15 m
 latest, so if that stops for an hour while others in the cluster still report, somebody
 suspended or deleted the source. Some errors Flux doesn't retry, such as a chart version that
 doesn't exist or an invalid URL. These stay in the list until the source is changed, and for
-30 days at most.
+30 days at most. All of this goes for an `ImageUpdateAutomation`, too. While one fails, for
+example because its deploy key may only read, new images don't get to its environment.
 
 Flux doesn't say when somebody suspends an object. But a Kustomization says after each run
 when the next one is due, so wtc notices when it doesn't come. The item goes away with the
 next run, once a removal is recorded ([`wtc gone`](retention.md#when-something-is-gone)), and
-after 30 days. HelmReleases and sources report only what changes, so wtc can't tell when one
-of those is suspended. The same goes for a Kustomization whose Alert leaves out the messages
+after 30 days. HelmReleases, sources and image automations report only what changes, so wtc
+can't tell when one of those is suspended. The same goes for a Kustomization whose Alert leaves out the messages
 about runs that changed nothing (`exclusionList`).
 
 Not listed:
@@ -113,9 +115,9 @@ overdue:
 ```
 
 An entry hides what matches all of its fields: `check` (`not_deployed`,
-`not_finished`, `not_fetched`, `stopped`, `waiting`, `quiet`), `env` (the one where it's
-missing), `service`, `repo`, `owner`, `source` and `cluster`, with the same globs as
-`notifications`.
+`not_finished`, `not_fetched`, `not_updated`, `stopped`, `waiting`, `quiet`), `env` (the one
+where it's missing), `service`, `repo`, `owner`, `source` and `cluster`, with the same globs
+as `notifications`.
 
 ## When to doubt it
 

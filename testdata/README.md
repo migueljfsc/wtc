@@ -23,7 +23,8 @@ headers (`raw/` is gitignored). Fixtures here are curated copies:
   From Flux v2.10: `helmrelease_upgrade_v8.json` and `_v9.json` (two upgrades to other
   values of the same chart version), `image_automation_up_to_date.json` and
   `image_automation_pushed.json` (the text after the first line is the commit message,
-  which `messageTemplate` decides on).
+  which `messageTemplate` decides on), and `image_automation_failed.json` (a repository that
+  allows only reading).
   From Flux v2.10 in a kind cluster, to link HelmReleases to commits:
   `kustomization_changed_release.json`, `_changed_values.json` (a ConfigMap that holds a
   release's values), `_deleted_release.json` and `_changed_release_partly.json` (a quota

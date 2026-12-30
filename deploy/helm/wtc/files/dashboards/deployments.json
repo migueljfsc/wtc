@@ -440,18 +440,23 @@
                         "index": 3,
                         "color": "#f18a59"
                       },
+                      "not_updated": {
+                        "text": "Can't update image tags",
+                        "index": 4,
+                        "color": "#f18a59"
+                      },
                       "stopped": {
                         "text": "Stopped reconciling",
-                        "index": 4,
+                        "index": 5,
                         "color": "#f18a59"
                       },
                       "waiting": {
                         "text": "Waiting longer than usual",
-                        "index": 5
+                        "index": 6
                       },
                       "quiet": {
                         "text": "Gone quiet",
-                        "index": 6,
+                        "index": 7,
                         "color": "#f18a59"
                       }
                     }

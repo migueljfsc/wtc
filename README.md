@@ -110,9 +110,9 @@ who made them, which ones bring a database migration, and how they have done in 
 ### What didn't happen?
 
 `wtc overdue` lists promotions that were merged but never deployed, runs that never
-finished, repositories and charts that Flux can't fetch, Kustomizations that somebody may
-have left suspended, versions that wait longer than usual and sources that went quiet. It
-learns what is usual by itself, and can
+finished, repositories and charts that Flux can't fetch, image tags that it can't update,
+Kustomizations that somebody may have left suspended, versions that wait longer than usual
+and sources that went quiet. It learns what is usual by itself, and can
 [tell you in Slack](docs/setup/overdue.md#get-told).
 
 ### What do I hand over?

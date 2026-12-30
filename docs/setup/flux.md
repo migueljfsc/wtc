@@ -439,8 +439,9 @@ a bad pattern or an all-empty entry fails `wtc serve` at startup.
   upgrade.
 - `DependencyNotReady` and a `Progressing` that lists no objects are skipped: the outcome
   follows.
-- An `ImageUpdateAutomation` is recorded when it pushes a commit, as a `push`. If its
-  commit message lists the changes, wtc also knows the image tags:
+- An `ImageUpdateAutomation` is recorded when it pushes a commit, as a `push`. While it
+  fails, it is [overdue](overdue.md), with the error, and new images don't get to its
+  environment. If its commit message lists the changes, wtc also knows the image tags:
 
   ```yaml
   spec:

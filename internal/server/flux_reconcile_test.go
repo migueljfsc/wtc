@@ -481,6 +481,30 @@ func TestChangesOutOfScope(t *testing.T) {
 }
 
 // A source that fails is no failed deploy, and what comes of it deploys something itself.
+func TestAnImageAutomationThatFails(t *testing.T) {
+	const shop, why = "ImageUpdateAutomation/shop/api-token", "failed to update source: failed to push to remote: authorization failed"
+	for _, window := range []time.Duration{0, 10 * time.Minute} {
+		s := newFluxStory(t, window)
+		s.post(
+			say{0, shop, "", "Succeeded", "repository up-to-date"},
+			say{time.Second, shop, "", "GitOperationFailed", why},
+			say{2 * time.Minute, shop, "", "GitOperationFailed", why},
+			say{3 * time.Minute, shop, "", "Succeeded", "repository up-to-date"},
+			say{4 * time.Minute, shop, "", "GitOperationFailed", why},
+			say{5 * time.Minute, shop, "", "Succeeded", "pushed commit 'af10abe' to branch 'main'\nupdate"},
+			say{6 * time.Minute, shop, "", "Succeeded", "pushed commit 'bf10abe' to branch 'main'\nupdate"},
+		)
+		s.want("what it did", "succeeded a Image automation pushed af10abe", "succeeded b Image automation pushed bf10abe")
+		if got := s.ledger("reconcile"); !slices.Equal(got, []string{
+			"failed  ImageUpdateAutomation shop/api-token: GitOperationFailed, 2 times",
+			"succeeded  ImageUpdateAutomation shop/api-token: Succeeded",
+			"failed  ImageUpdateAutomation shop/api-token: GitOperationFailed",
+		}) {
+			t.Errorf("asked for: %q", got)
+		}
+	}
+}
+
 func TestASourceThatFails(t *testing.T) {
 	const repo, why = "GitRepository/shop/api", "failed to checkout and determine revision: "
 	for _, window := range []time.Duration{0, 10 * time.Minute} {

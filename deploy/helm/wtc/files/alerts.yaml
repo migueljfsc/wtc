@@ -40,6 +40,14 @@ groups:
           summary: "Flux can't fetch a source{{ with $labels.service }} of {{ . }}{{ end }}{{ with $labels.env }} in {{ . }}{{ end }}, so nothing new gets there."
           description: "wtc overdue names the source and says why."
 
+      - alert: FluxImageUpdateFailing
+        expr: max by (env, service) (wtc_overdue{check="not_updated"}) > 0
+        keep_firing_for: 5m
+        labels: {severity: warning, origin: wtc}
+        annotations:
+          summary: "Flux can't update image tags{{ with $labels.env }} for {{ . }}{{ end }}, so new images don't get there."
+          description: "wtc overdue names the image automation and says why."
+
       - alert: FluxStoppedReconciling
         expr: max by (env, service) (wtc_overdue{check="stopped"}) > 0
         keep_firing_for: 5m

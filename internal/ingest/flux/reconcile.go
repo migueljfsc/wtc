@@ -134,10 +134,11 @@ type Report struct {
 	// whether it changed anything. Zero for all other events.
 	Began time.Time
 
-	kustomization, source bool
-	drift                 []Change // what somebody changed
-	undone                bool     // and Flux changed back
-	prefix                string   // of titles
+	kustomization bool
+	idle          bool     // it is about a source, or an image automation that pushed nothing
+	drift         []Change // what somebody changed
+	undone        bool     // and Flux changed back
+	prefix        string   // of titles
 }
 
 // finishedIn is what kustomize-controller says about how long it took.
@@ -174,7 +175,7 @@ func (r Report) Settle(ev, last *model.Event) bool {
 		return last == nil || !strings.HasPrefix(last.DedupKey, r.Same) || !slices.Equal(ChangesOf(*last), r.drift)
 	}
 	ok := ev.Status == model.StatusSucceeded
-	if r.source { // which fetches something new all the time
+	if r.idle { // only whether it works is news
 		failing := last != nil && last.Status == model.StatusFailed
 		return failing && ok || !failing && ev.Status == model.StatusFailed
 	}
@@ -225,16 +226,16 @@ func (r Report) Settle(ev, last *model.Event) bool {
 }
 
 // Counted reports whether each repetition of the event counts: Helm's actions, and failures of
-// a source.
+// a source or an image automation.
 func (r Report) Counted(ev *model.Event) bool {
-	return r.Action != "" || r.source && ev.Status == model.StatusFailed
+	return r.Action != "" || r.idle && ev.Status == model.StatusFailed
 }
 
-// FailsAgain reports whether a source still fails after the latest entry about it, which
+// FailsAgain reports whether one of these still fails after the latest entry about it, which
 // then counts another attempt. That is how to tell one that was suspended or deleted since:
 // Flux doesn't report that, but it does repeat the failures.
 func (r Report) FailsAgain(ev, last *model.Event) bool {
-	return r.source && ev.Status == model.StatusFailed && last != nil && last.Status == ev.Status &&
+	return r.idle && ev.Status == model.StatusFailed && last != nil && last.Status == ev.Status &&
 		ev.TS.After(last.TS) && ev.TS.After(last.Attempts().Last)
 }
 

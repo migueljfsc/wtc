@@ -23,6 +23,9 @@ var FluxSources = []string{
 	"ArtifactGenerator", "ExternalArtifact", "ImageRepository", "ImagePolicy",
 }
 
+// FluxImageAutomation is the kind of the Flux objects that commit new image tags to git.
+const FluxImageAutomation = "ImageUpdateAutomation"
+
 // IsFluxSource reports whether the kind is one of them.
 func IsFluxSource(kind string) bool { return slices.Contains(FluxSources, kind) }
 

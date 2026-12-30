@@ -267,8 +267,9 @@ const MaxFacetValues = 500
 const maxFacetLinks = 5000
 
 // isService is the condition for events whose service is one. A rule can name it after each
-// object of a GitOps engine, also after one that only fetches charts or passes commits on.
-const isService = `kind <> 'reconcile'`
+// object of a GitOps engine, also after one that only fetches charts, passes commits on or
+// commits new image tags.
+const isService = `(kind <> 'reconcile' AND NOT (kind = 'push' AND source = 'flux'))`
 
 // Facets returns the sorted distinct non-empty source/env/cluster/service/repo/owner/actor values.
 // One pass over the events finds them all; each on its own would take one as well.

@@ -28,7 +28,7 @@ Prometheus asks, at most once a minute, and less often if that takes more than 3
 | `wtc_environment_order` | `env` | Place in the promotion order, from 1. To sort by; environments without a place come last |
 | `wtc_pending_changes` | `from`, `to`, `service` | Changes in one environment that the next one lacks, as in `wtc pending`. Missing when wtc doesn't know the commits, or the service was never deployed to the next one |
 | `wtc_pending_oldest_timestamp_seconds` | `from`, `to`, `service` | When the oldest of them was merged |
-| `wtc_overdue` | `check`, `env`, `service`, `source` | What should have happened by now, as in [`wtc overdue`](overdue.md): `not_deployed`, `not_finished`, `not_fetched`, `stopped`, `waiting`, `quiet` |
+| `wtc_overdue` | `check`, `env`, `service`, `source` | What should have happened by now, as in [`wtc overdue`](overdue.md): `not_deployed`, `not_finished`, `not_fetched`, `not_updated`, `stopped`, `waiting`, `quiet` |
 | `wtc_dora_deployments` | `env` | Deploys of the last 30 days that brought another version |
 | `wtc_dora_change_failure_ratio` | `env` | Share of them that failed or caused trouble, 0 to 1 |
 | `wtc_dora_time_to_restore_seconds` | `env` | Average time that an alert fired, last 30 days |
@@ -209,6 +209,7 @@ for both kinds of metrics:
 | `DeployMissing` | a version was merged for an environment and not deployed in the usual time |
 | `RunNeverFinished` | a build or deploy takes much longer than usual |
 | `FluxSourceFailing` (warning) | Flux can't fetch a source for over 15 minutes, so nothing new gets deployed from it |
+| `FluxImageUpdateFailing` (warning) | A Flux `ImageUpdateAutomation` has failed for over 15 minutes, so new images don't get there |
 | `FluxStoppedReconciling` (info) | a Kustomization reports no more runs, so it may be suspended |
 | `PromotionOverdue` (info) | the newest version waits for the next environment for longer than usual |
 | `ChangeFailureRateHigh` (info) | over 30 % of at least 10 production deploys in 30 days went wrong |

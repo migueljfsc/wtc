@@ -17,7 +17,7 @@ import (
 )
 
 // reporters are the kinds of objects that say what they change.
-var reporters = []string{"Kustomization", "HelmRelease", "ImageUpdateAutomation"}
+var reporters = []string{"Kustomization", "HelmRelease", model.FluxImageAutomation}
 
 // alertOrder is how an Alert lists the kinds: those that change something, then the sources.
 var alertOrder = slices.Concat(reporters, model.FluxSources)
