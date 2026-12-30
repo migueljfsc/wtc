@@ -112,6 +112,24 @@ func TestOnlySetup(t *testing.T) {
 	}
 }
 
+// Kubernetes gives up on a rollout after 10 minutes, and Flux has other words for it then.
+func TestStillUnhealthy(t *testing.T) {
+	fails := func(message string) *model.Event {
+		return &model.Event{Status: model.StatusFailed, Payload: mustPayload(map[string]any{"message": message})}
+	}
+	first := fails("health check failed after 30.015928763s: timeout waiting for: [Deployment/shop/api status: 'InProgress']")
+	for message, want := range map[string]bool{
+		"health check failed after 10.034041ms: failed early due to stalled resources: [Deployment/shop/api status: 'Failed']": true,
+		"health check failed after 30.007779639s: timeout waiting for: [Deployment/shop/api status: 'InProgress']":             true,
+		"health check failed after 1m0.5s: timeout waiting for: [Deployment/shop/web status: 'InProgress']":                    false,
+		"kustomize build failed: accumulating resources":                                                                       false,
+	} {
+		if got := sameFailure(fails(message), first); got != want {
+			t.Errorf("%q: %t, want %t", message, got, want)
+		}
+	}
+}
+
 func TestSettle(t *testing.T) {
 	load := func(fixture string) (*model.Event, Report) {
 		ev, _, report := Normalize(loadEvent(t, fixture), testNow)

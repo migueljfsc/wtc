@@ -346,9 +346,11 @@ func (r Report) Amend(e *model.Event) bool {
 // brokeAs is the kind of the entry that a failure was first recorded with.
 func brokeAs(e *model.Event) model.Kind { return cmp.Or(said(*e).Repeats, e.Kind) }
 
-// beside the reason of a failure, there are the action and the log of Helm, the time it
-// took, and the name of a temporary folder.
-var beside = regexp.MustCompile(`(?s)^Helm \w+ failed for release \S+ with chart \S+: |\n\nLast Helm logs:.*|[0-9]+`)
+// beside the reason of a failure, there are the action and the log of Helm, whether Flux still
+// waited for something unhealthy or Kubernetes had given up on it, the time it took, and the
+// name of a temporary folder.
+var beside = regexp.MustCompile(`(?s)^Helm \w+ failed for release \S+ with chart \S+: |\n\nLast Helm logs:.*|` +
+	`^health check failed after \S+: (?:timeout waiting for|failed early due to stalled resources): | status: '\w+'|[0-9]+`)
 
 // sameFailure reports whether two failures have the same reason. One that is stored has
 // lost its secrets already.

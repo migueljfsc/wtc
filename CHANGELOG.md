@@ -116,6 +116,9 @@ Notable changes to wtc. Format loosely follows [Keep a Changelog](https://keepac
 - **A commit that only changes Flux's image automation or its alerts is no deploy.** It is a
   `config_change`, as for sources. A commit that only changes a Crossplane `Bucket` is one: it
   was taken for a source of Flux, which has a kind of the same name.
+- **A Kustomization that stays unhealthy for over 10 minutes is one failed deploy.** Kubernetes
+  gives up on a rollout then and Flux words the failure differently, so the next commit
+  counted as another one.
 - **Titles of Flux objects and Argo CD applications whose names end in `token` or `secret`**
   said `[REDACTED]` instead of what happened to them.
 - **`storage.dsn` without `storage.backend` is an error.** wtc ignored the address and wrote
