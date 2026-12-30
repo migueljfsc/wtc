@@ -7,6 +7,10 @@ on:
   push:
     branches: [main]
   workflow_dispatch:
+    inputs:
+      ref:
+        description: What to build. A version tag (v1.2.3) publishes the image of that version again.
+        default: main
 
 permissions:
   contents: read
@@ -29,7 +33,7 @@ jobs:
     steps:
       - uses: actions/checkout@v7
         with:
-          ref: main
+          ref: ${{ inputs.ref || 'main' }}
           fetch-depth: 0   # cz needs history + tags
           # PAT must be the checkout credential (persisted as http.extraheader,
           # which overrides any push-URL token) so the bump bypasses the ruleset.
@@ -52,13 +56,20 @@ jobs:
           fi
 
       - name: bump version
-        id: cz
         if: steps.changed.outputs.wtc == 'true'
         uses: commitizen-tools/commitizen-action@0.27.1
         continue-on-error: true   # no bumpable commits since last tag = no-op
         with:
           github_token: ${{ secrets.CZ_TOKEN }}
           changelog: false        # CHANGELOG.md is curated by hand
+
+      # Asks the tag and not the bump: when the push of an image fails, the version
+      # is out already, and a rerun has nothing to bump.
+      - name: version of this commit
+        id: version
+        run: |
+          tag=$(git tag --points-at HEAD --list 'v[0-9]*')
+          echo "version=${tag#v}" >> "$GITHUB_OUTPUT"
 
       - uses: docker/setup-buildx-action@v4.4.1
       - uses: docker/login-action@v4.8.0
@@ -71,11 +82,12 @@ jobs:
         with:
           images: ghcr.io/${{ github.repository_owner }}/wtc
           tags: |
-            type=sha,priority=1000
-            # semver tags when a bump happened this run
-            type=raw,value=${{ steps.cz.outputs.version }},enable=${{ steps.cz.outputs.version != '' }}
-            type=raw,value=v${{ steps.cz.outputs.version }},enable=${{ steps.cz.outputs.version != '' }}
-            type=raw,value=latest
+            # a version that is published again must not take over latest and main's commit
+            type=sha,priority=1000,enable=${{ (inputs.ref || 'main') == 'main' }}
+            # semver tags when this commit is a version
+            type=raw,value=${{ steps.version.outputs.version }},enable=${{ steps.version.outputs.version != '' }}
+            type=raw,value=v${{ steps.version.outputs.version }},enable=${{ steps.version.outputs.version != '' }}
+            type=raw,value=latest,enable=${{ (inputs.ref || 'main') == 'main' }}
       - uses: docker/build-push-action@v7.4.0
         with:
           context: .
@@ -86,4 +98,4 @@ jobs:
           cache-from: type=gha,scope=wtc
           cache-to: type=gha,mode=max,scope=wtc
           build-args: |
-            VERSION=${{ steps.cz.outputs.version != '' && format('v{0}', steps.cz.outputs.version) || format('sha-{0}', github.sha) }}
+            VERSION=${{ steps.version.outputs.version != '' && format('v{0}', steps.version.outputs.version) || format('sha-{0}', github.sha) }}
