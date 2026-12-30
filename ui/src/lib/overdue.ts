@@ -6,6 +6,7 @@ const TITLES: Record<Check, string> = {
   not_deployed: "Merged, never deployed",
   not_finished: "Started, never finished",
   not_fetched: "Can’t be fetched",
+  not_updated: "Can’t update image tags",
   stopped: "Stopped reconciling",
   waiting: "Waiting longer than usual",
   quiet: "Gone quiet",
