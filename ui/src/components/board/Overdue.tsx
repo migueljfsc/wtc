@@ -1,4 +1,5 @@
 import { Link } from "react-router-dom";
+import { ErrorText } from "@/components/ErrorText";
 import { checkTitle, explain, inEnvs, overdueTitle } from "@/lib/overdue";
 import { useOverdue } from "@/lib/queries";
 import { useScopedLink } from "@/lib/useScopedLink";
@@ -45,6 +46,7 @@ export function Overdue({ env, service, owner }: { env: string; service: string;
                 </>
               )}
             </div>
+            <ErrorText>{i.reason}</ErrorText>
           </li>
         ))}
       </ul>

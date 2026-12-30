@@ -1,8 +1,11 @@
-export type Check = "not_deployed" | "not_finished" | "stopped" | "waiting" | "quiet";
+import type { components } from "../api/schema";
+
+export type Check = components["schemas"]["OverdueItem"]["check"];
 
 const TITLES: Record<Check, string> = {
   not_deployed: "Merged, never deployed",
   not_finished: "Started, never finished",
+  not_fetched: "Can’t be fetched",
   stopped: "Stopped reconciling",
   waiting: "Waiting longer than usual",
   quiet: "Gone quiet",

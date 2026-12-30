@@ -1,6 +1,7 @@
 import { Link } from "react-router-dom";
 import type { components } from "@/api/schema";
 import { EndAlert } from "@/components/EndAlert";
+import { ErrorText } from "@/components/ErrorText";
 import { alertState, began, failureState, headline, hotfixNote } from "@/lib/handoff";
 import { duration, relativeTime } from "@/lib/format";
 import { checkTitle, explain, whereMissing } from "@/lib/overdue";
@@ -50,9 +51,7 @@ export function NeedsALook({ open, now, onSelect }: { open: Entries; now: number
             onSelect={onSelect}
           >
             <p className="mt-1 break-words">{headline(f.event)}</p>
-            {f.reason && (
-              <p tabIndex={0} className="mt-1.5 max-h-40 overflow-auto text-[13px] break-words whitespace-pre-wrap text-failed">{f.reason}</p>
-            )}
+            <ErrorText>{f.reason}</ErrorText>
           </Strip>
         ))}
         {open.rollbacks.map((d) => (
@@ -67,7 +66,7 @@ export function NeedsALook({ open, now, onSelect }: { open: Entries; now: number
           </Strip>
         ))}
         {open.overdue.map((i) => (
-          <Bar key={i.key} state={checkTitle(i.check)} where={whereMissing(i)} title={<Missing item={i} to={i.ref ? link("/", { change: i.ref }) : undefined} />}>
+          <Bar key={i.key} tone={i.reason ? "failed" : undefined} state={checkTitle(i.check)} where={whereMissing(i)} title={<Missing item={i} to={i.ref ? link("/", { change: i.ref }) : undefined} />}>
             <p className="mt-1 break-words text-muted-foreground">
               {explain(i)}
               {i.url && (
@@ -77,6 +76,7 @@ export function NeedsALook({ open, now, onSelect }: { open: Entries; now: number
                 </>
               )}
             </p>
+            <ErrorText>{i.reason}</ErrorText>
           </Bar>
         ))}
       </ul>
