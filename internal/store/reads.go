@@ -144,6 +144,15 @@ WHERE source = ? AND kind = ? AND status = ? AND ts >= ? AND ts <= ? AND dedup_k
 ORDER BY ts DESC, id DESC`, string(model.SourceFlux), string(model.KindReconcile), string(model.StatusFailed), model.FormatTS(since), model.FormatTS(until))
 }
 
+// FailedKustomizations returns the failures of a cluster's Kustomizations between two moments,
+// newest first.
+func (s *Store) FailedKustomizations(ctx context.Context, cluster string, since, until time.Time) ([]model.Event, error) {
+	return s.queryEvents(ctx, `
+SELECT `+eventColumns+` FROM events
+WHERE source = ? AND cluster = ? AND status = ? AND ts >= ? AND ts <= ? AND dedup_key LIKE '%:Kustomization/%'
+ORDER BY ts DESC, id DESC`, string(model.SourceFlux), cluster, string(model.StatusFailed), model.FormatTS(since), model.FormatTS(until))
+}
+
 // FluxDeletions returns the events since a moment in which Flux says that it deleted
 // something.
 func (s *Store) FluxDeletions(ctx context.Context, since time.Time) ([]model.Event, error) {

@@ -17,6 +17,22 @@ type Reconciler struct {
 	Expected time.Time
 }
 
+// BlockedSilence is how long something can be silent and still be blocked. Flux says so every
+// 5 minutes, and one message can get lost. It can't be much longer, since a HelmRelease that
+// goes on and has nothing to change says nothing at all.
+const BlockedSilence = 11 * time.Minute
+
+// Blocked is an object in a cluster that waits until others are ready.
+type Blocked struct {
+	Cluster string
+	Object  string // such as Kustomization/shop/api
+	Reason  string // which one it waits for, if it says so
+	Since   time.Time
+	Heard   time.Time // the last time it said that it waits
+
+	Env, Service, Owner string // as the rules tell
+}
+
 // FluxSources are the kinds of Flux objects that only fetch or find what others apply.
 var FluxSources = []string{
 	"GitRepository", "OCIRepository", "HelmRepository", "HelmChart", "Bucket",

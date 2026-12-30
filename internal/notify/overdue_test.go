@@ -47,6 +47,10 @@ func TestOverdueReachesOnlyWhoAsked(t *testing.T) {
 	if got := names(); got != "asked, asked for prod" {
 		t.Errorf("overdue goes to %q", got)
 	}
+	d.EnqueueOverdue(query.OverdueItem{Env: "prod", Places: []model.Place{{Env: "prod", Service: "web", Owner: "shop"}, {Env: "prod", Service: "api", Owner: "core"}}})
+	if got := names(); got != "asked, asked for prod" {
+		t.Errorf("one of several services goes to %q", got)
+	}
 	d.Enqueue(model.Event{Kind: model.KindDeploy, Env: "prod", Owner: "core"}, false)
 	if got := names(); got != "everything, any kind" {
 		t.Errorf("a deploy goes to %q", got)

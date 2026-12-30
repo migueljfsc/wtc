@@ -20,13 +20,14 @@ const (
 	CheckNotFinished = "not_finished" // started, never finished
 	CheckNotFetched  = "not_fetched"  // a source that Flux can't fetch
 	CheckNotUpdated  = "not_updated"  // image tags that Flux can't commit
+	CheckBlocked     = "blocked"      // Flux objects that wait for a dependency
 	CheckStopped     = "stopped"      // a Flux object that doesn't reconcile any more
 	CheckWaiting     = "waiting"      // in one environment, not in the next
 	CheckQuiet       = "quiet"        // a source that stopped reporting
 )
 
 // OverdueChecks lists the checks in the order they are shown.
-var OverdueChecks = []string{CheckNotDeployed, CheckNotFinished, CheckNotFetched, CheckNotUpdated, CheckStopped, CheckWaiting, CheckQuiet}
+var OverdueChecks = []string{CheckNotDeployed, CheckNotFinished, CheckNotFetched, CheckNotUpdated, CheckBlocked, CheckStopped, CheckWaiting, CheckQuiet}
 
 // OverdueTitle is a check's heading.
 func OverdueTitle(check string) string {
@@ -39,6 +40,8 @@ func OverdueTitle(check string) string {
 		return "Can't be fetched"
 	case CheckNotUpdated:
 		return "Can't update image tags"
+	case CheckBlocked:
+		return "Held up by a dependency"
 	case CheckStopped:
 		return "Stopped reconciling"
 	case CheckWaiting:
@@ -122,7 +125,18 @@ type OverdueItem struct {
 	Owner   string    `json:"owner,omitempty"`
 	Ref     string    `json:"ref,omitempty"` // a commit to look it up by
 	URL     string    `json:"url,omitempty"`
-	Object  string    `json:"object,omitempty"` // what stopped or fails, such as Kustomization/shop/api, if that is why
+	Object  string    `json:"object,omitempty"` // what stopped, fails or waits, such as Kustomization/shop/api, if that is why
+
+	Objects []string      `json:"objects,omitempty"` // instead of Object, if they are several
+	Places  []model.Place `json:"places,omitempty"`  // instead of Service and Owner, if theirs differ
+}
+
+// Everywhere lists the places that it is about.
+func (i OverdueItem) Everywhere() []model.Place {
+	if len(i.Places) > 0 {
+		return i.Places
+	}
+	return []model.Place{{Env: i.Env, Cluster: i.Cluster, Service: i.Service, Owner: i.Owner}}
 }
 
 // OverdueIgnore leaves out the items that match all of its fields, with the globs
@@ -219,22 +233,22 @@ func Overdue(ctx context.Context, st *store.Store, tags *normalize.TagResolver, 
 	if err != nil {
 		return nil, err
 	}
+	blocked, err := o.blocked(ctx, st, stopped)
+	if err != nil {
+		return nil, err
+	}
 	missing, err := o.notDeployed(ctx, st)
 	if err != nil {
 		return nil, err
 	}
-	items := slices.Concat(missing, o.notFinished(), failing, stopped)
+	items := slices.Concat(missing, o.notFinished(), failing, blocked, stopped)
 	waiting, err := o.waiting(ctx, st)
 	if err != nil {
 		return nil, err
 	}
 	items = slices.Concat(items, waiting, quiet)
 
-	scoped := len(in.Scope.Services)+len(in.Scope.Owners) > 0
-	items = slices.DeleteFunc(items, func(i OverdueItem) bool {
-		return in.Ignore.match(i) ||
-			scoped && (!anyIn(in.Scope.Services, []string{i.Service}) || !anyIn(in.Scope.Owners, []string{i.Owner}))
-	})
+	items = slices.DeleteFunc(items, o.leftOut)
 	slices.SortStableFunc(items, func(a, b OverdueItem) int {
 		return cmp.Or(
 			cmp.Compare(slices.Index(OverdueChecks, a.Check), slices.Index(OverdueChecks, b.Check)),
@@ -242,6 +256,13 @@ func Overdue(ctx context.Context, st *store.Store, tags *normalize.TagResolver, 
 		)
 	})
 	return &OverdueReport{AsOf: in.Now, Items: append([]OverdueItem{}, items...)}, nil
+}
+
+// leftOut reports whether an item is ignored or not asked for.
+func (o *overdue) leftOut(i OverdueItem) bool {
+	return o.in.Ignore.match(i) || !slices.ContainsFunc(i.Everywhere(), func(p model.Place) bool {
+		return anyIn(o.in.Scope.Services, []string{p.Service}) && anyIn(o.in.Scope.Owners, []string{p.Owner})
+	})
 }
 
 // place is where a service runs.
@@ -261,7 +282,7 @@ type overdue struct {
 	brings map[string][]promotion // by short manifests revision
 	made   map[string]time.Time   // short app commit → when it was merged or built
 	quiet  map[Stream]bool
-	halted map[place]OverdueItem // why nothing new gets there: what stopped or can't be fetched
+	halted map[place]OverdueItem // why nothing new gets there: what stopped, waits or can't be fetched
 	coming map[place]bool        // a merged promotion hasn't arrived
 }
 
@@ -566,10 +587,7 @@ func (o *overdue) stopped(ctx context.Context, st *store.Store) ([]OverdueItem, 
 		i := o.item(CheckStopped, *last, r.Heard, after)
 		i.Key = strings.Join([]string{CheckStopped, r.Cluster, r.Object, model.FormatTS(r.Heard)}, "|")
 		i.Due, i.Object = r.Expected.Add(after), r.Object
-		i.What = strings.Replace(r.Object, "/", " ", 1)
-		if i.Env == "" && r.Cluster != "" {
-			i.What += " in " + r.Cluster
-		}
+		i.What = i.at(spokenObject(r.Object))
 		i.Detail = fmt.Sprintf("last heard of %s ago, runs every %s", o.ago(r.Heard), model.Span(r.Every))
 		i.Note = "it may be suspended or deleted, which Flux doesn't report"
 		o.halted[p] = i
@@ -768,11 +786,15 @@ func (o *overdue) goneQuiet() []OverdueItem {
 func (o *overdue) excuse(i *OverdueItem, p place) {
 	if h, ok := o.halted[p]; ok {
 		i.Object = h.Object
-		if h.Check == CheckNotFetched {
-			i.Note = fmt.Sprintf("Flux has not been able to fetch %s for %s", h.What, o.ago(h.Since))
-			return
+		what, ago := spokenObject(h.Object), o.ago(h.Since)
+		switch h.Check {
+		case CheckNotFetched:
+			i.Note = fmt.Sprintf("Flux has not been able to fetch %s for %s", what, ago)
+		case CheckBlocked:
+			i.Note = fmt.Sprintf("%s has been waiting for a dependency for %s", what, ago)
+		default:
+			i.Note = fmt.Sprintf("%s was last heard of %s ago, so it may be suspended", what, ago)
 		}
-		i.Note = fmt.Sprintf("%s was last heard of %s ago, so it may be suspended", h.What, o.ago(h.Since))
 		return
 	}
 	ds := o.deploys[p]
@@ -784,6 +806,9 @@ func (o *overdue) excuse(i *OverdueItem, p place) {
 		i.Note = quietNote(s)
 	}
 }
+
+// spokenObject writes an object such as Kustomization/shop/api for people.
+func spokenObject(object string) string { return strings.Replace(object, "/", " ", 1) }
 
 func quietNote(s Stream) string {
 	return fmt.Sprintf("%s has gone quiet too, so wtc may just not have heard", s)

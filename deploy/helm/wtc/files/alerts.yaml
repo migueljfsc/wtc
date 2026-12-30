@@ -48,6 +48,14 @@ groups:
           summary: "Flux can't update image tags{{ with $labels.env }} for {{ . }}{{ end }}, so new images don't get there."
           description: "wtc overdue names the image automation and says why."
 
+      - alert: FluxDependencyNotReady
+        expr: max by (env, service) (wtc_overdue{check="blocked"}) > 0
+        keep_firing_for: 5m
+        labels: {severity: warning, origin: wtc}
+        annotations:
+          summary: "Flux holds back {{ with $labels.service }}{{ . }}{{ else }}several objects{{ end }}{{ with $labels.env }} in {{ . }}{{ end }}, since a dependency isn't ready."
+          description: "Nothing new gets there meanwhile. wtc overdue names what waits, and what may be behind it."
+
       - alert: FluxStoppedReconciling
         expr: max by (env, service) (wtc_overdue{check="stopped"}) > 0
         keep_firing_for: 5m

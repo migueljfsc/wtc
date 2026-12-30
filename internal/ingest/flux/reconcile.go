@@ -143,6 +143,10 @@ type Report struct {
 	// Began is when a Kustomization's reconcile started that worked and didn't say yet
 	// whether it changed anything. Zero for all other events.
 	Began time.Time
+	// Blocked is set if the object waits for another. That is no entry of the ledger.
+	Blocked *model.Blocked
+	// Frees is the reason of the HelmReleases that waited for this one, which works now.
+	Frees string
 
 	kustomization bool
 	idle          bool     // it is about a source, or an image automation that pushed nothing

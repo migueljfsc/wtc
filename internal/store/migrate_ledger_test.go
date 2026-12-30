@@ -52,6 +52,9 @@ func TestMigrateLedger(t *testing.T) {
 	if err := src.NoteReconciler(ctx, "prod", "Kustomization/shop/api", time.Minute, now); err != nil {
 		t.Fatal(err)
 	}
+	if err := src.NoteBlocked(ctx, model.Blocked{Cluster: "prod", Object: "Kustomization/shop/web", Heard: now}); err != nil {
+		t.Fatal(err)
+	}
 	if _, err := src.Retain(ctx, now, 24*time.Hour, 0, nil, nil); err != nil { // deletes "gone"
 		t.Fatal(err)
 	}
@@ -108,6 +111,9 @@ func TestMigrateLedger(t *testing.T) {
 	}
 	if all, err := dst.Reconcilers(ctx); err != nil || len(all) != 1 || all[0].Every != time.Minute {
 		t.Errorf("migrated reconcilers = %+v err=%v", all, err)
+	}
+	if all, err := dst.Blocked(ctx); err != nil || len(all) != 1 || all[0].Object != "Kustomization/shop/web" {
+		t.Errorf("migrated blocked = %+v err=%v", all, err)
 	}
 }
 

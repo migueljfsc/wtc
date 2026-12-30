@@ -29,7 +29,7 @@ func (c *Compiled) WantOverdue() bool {
 // EnqueueOverdue queues a message about one overdue thing to every subscription that
 // asks for them and matches it. Like Enqueue, it never blocks.
 func (d *Dispatcher) EnqueueOverdue(i query.OverdueItem) {
-	ev := model.Event{Kind: kindOverdue, Env: i.Env, Service: i.Service, Repo: i.Repo, Owner: i.Owner}
+	ev := model.Event{Kind: kindOverdue, Env: i.Env, Service: i.Service, Repo: i.Repo, Owner: i.Owner, Places: i.Places}
 	for n := range d.subs.subs {
 		if sub := &d.subs.subs[n]; sub.overdue && sub.matches(ev) {
 			d.queueUp(delivery{sub: sub, overdue: &i})

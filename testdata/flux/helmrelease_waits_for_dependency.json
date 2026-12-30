@@ -1,0 +1,20 @@
+{
+  "involvedObject": {
+    "kind": "HelmRelease",
+    "namespace": "flux-system",
+    "name": "shop",
+    "uid": "5bf7c3c2-7396-4632-ba40-3a26596dfb9f",
+    "apiVersion": "helm.toolkit.fluxcd.io/v2",
+    "resourceVersion": "1145"
+  },
+  "severity": "info",
+  "timestamp": "2026-12-30T18:23:37Z",
+  "message": "dependency 'flux-system/redis' is not ready",
+  "reason": "DependencyNotReady",
+  "action": "CheckDependencies",
+  "metadata": {
+    "cluster": "prod"
+  },
+  "reportingController": "helm-controller",
+  "reportingInstance": "helm-controller-774c675b6-vcwv8"
+}

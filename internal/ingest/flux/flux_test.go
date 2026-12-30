@@ -106,12 +106,44 @@ func TestGoldenHelmReleaseRolledBack(t *testing.T) {
 func TestProgressingDropped(t *testing.T) {
 	// Reason string observed live on the demo stack; payload shape identical
 	// to the captured success fixture.
-	for _, reason := range []string{"Progressing", "DependencyNotReady"} {
+	for _, reason := range []string{"Progressing", "ProgressingWithRetry"} {
 		fe := loadEvent(t, "kustomization_reconcile_succeeded.json")
 		fe.Reason = reason
 		if ev, _, _ := Normalize(fe, testNow); ev != nil {
 			t.Fatalf("%s must be dropped, got %+v", reason, ev)
 		}
+	}
+}
+
+func TestWaitsForDependency(t *testing.T) {
+	for fixture, want := range map[string]model.Blocked{
+		"kustomization_waits_for_dependency.json": {Object: "Kustomization/flux-system/waits"}, // it doesn't say for which
+		"helmrelease_waits_for_dependency.json":   {Object: "HelmRelease/flux-system/shop", Reason: "dependency 'flux-system/redis' is not ready"},
+		"helmrelease_dependency_missing.json": {
+			Object: "HelmRelease/flux-system/orphan",
+			Reason: `unable to get 'flux-system/rediss' dependency: helmreleases.helm.toolkit.fluxcd.io "rediss" not found`,
+		},
+		"kustomization_reconcile_succeeded.json": {},
+	} {
+		ev, facts, report := Normalize(loadEvent(t, fixture), testNow)
+		if want.Object == "" {
+			if report.Blocked != nil {
+				t.Errorf("%s: %+v", fixture, report.Blocked)
+			}
+			continue
+		}
+		want.Cluster = "prod"
+		if report.Blocked == nil || *report.Blocked != want {
+			t.Errorf("%s: %+v, want %+v", fixture, report.Blocked, want)
+		}
+		if ev.Kind != model.KindReconcile || facts.ObjectName == "" || facts.Reason != "DependencyNotReady" {
+			t.Errorf("%s: %+v, %+v", fixture, ev, facts)
+		}
+	}
+	fe := loadEvent(t, "helmrelease_waits_for_dependency.json")
+	fe.Message += ", password=hunter2"
+	if _, _, report := Normalize(fe, testNow); strings.Contains(report.Blocked.Reason, "hunter2") {
+		t.Errorf("not redacted: %q", report.Blocked.Reason)
 	}
 }
 

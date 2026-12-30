@@ -858,11 +858,11 @@
         "required": ["key", "check", "subject", "what", "detail", "since", "due"],
         "properties": {
           "key": { "type": "string", "description": "Stays the same for as long as this is overdue." },
-          "check": { "type": "string", "enum": ["not_deployed", "not_finished", "not_fetched", "not_updated", "stopped", "waiting", "quiet"] },
+          "check": { "type": "string", "enum": ["not_deployed", "not_finished", "not_fetched", "not_updated", "blocked", "stopped", "waiting", "quiet"] },
           "subject": { "type": "string", "description": "The service, repo or source it is about." },
           "what": { "type": "string", "description": "For example \"sha-6118df8 to prod\"." },
           "detail": { "type": "string", "description": "Since when, and what is usual." },
-          "note": { "type": "string", "description": "A reason to doubt it." },
+          "note": { "type": "string", "description": "What may be behind it, or a reason to doubt it." },
           "reason": { "type": "string", "description": "The error, for what can't be fetched or updated." },
           "since": { "type": "string", "format": "date-time" },
           "due": { "type": "string", "format": "date-time", "description": "When it became overdue." },
@@ -875,7 +875,9 @@
           "owner": { "type": "string" },
           "ref": { "type": "string", "description": "The commit to look it up by." },
           "url": { "type": "string" },
-          "object": { "type": "string", "description": "The Flux object that stopped reconciling or keeps failing, such as Kustomization/shop/api, if that is what is wrong or may be the cause." }
+          "object": { "type": "string", "description": "The Flux object that stopped reconciling, keeps failing or waits, such as Kustomization/shop/api, if that is what is wrong or may be the cause." },
+          "objects": { "type": "array", "items": { "type": "string" }, "description": "Instead of object, when several wait for the same." },
+          "places": { "type": "array", "items": { "$ref": "#/components/schemas/Place" }, "description": "The places of these objects, instead of service and owner, when they differ." }
         }
       },
       "PendingReport": {

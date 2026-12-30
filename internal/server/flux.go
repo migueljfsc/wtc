@@ -68,6 +68,14 @@ func (s *Server) handleIngestFlux(w http.ResponseWriter, r *http.Request) {
 	if !s.permitted(w, "flux", s.fluxScope, ef) {
 		return
 	}
+	if err := s.noteBlocked(r.Context(), ef, report); err != nil {
+		s.fluxFailed(w, err)
+		return
+	}
+	if report.Blocked != nil {
+		s.writeStatus(w, "ignored")
+		return
+	}
 	key := report.Object
 	if report.Counted(ev) {
 		key = ev.DedupKey                      // two of them are no repeat, however alike
@@ -280,6 +288,28 @@ func (s *Server) noteSchedule(ctx context.Context, k *flux.Schedule, now time.Ti
 		}
 	}
 	return s.store.NoteReconciler(ctx, k.Cluster, k.Object, k.Every, now)
+}
+
+// noteBlocked remembers that an object waits for another, or that it goes on. Any other word
+// about it means the latter, also one that is no news. What waited for a HelmRelease that works
+// now goes on, too, and says nothing if it has nothing to change.
+func (s *Server) noteBlocked(ctx context.Context, ef normalize.EventFacts, report flux.Report) error {
+	if report.Frees != "" {
+		if err := s.store.UnblockReason(ctx, ef.Event.Cluster, report.Frees); err != nil {
+			return err
+		}
+	}
+	if report.Blocked == nil {
+		return s.store.Unblock(ctx, ef.Event.Cluster, ef.Facts.ObjectKind+"/"+ef.Facts.Namespace+"/"+ef.Facts.ObjectName)
+	}
+	b := *report.Blocked
+	return s.engine.Use(func(rules *normalize.Engine) error {
+		if err := rules.Apply(ef.Event, ef.Facts); err != nil {
+			s.log.Error("rules apply", "object", b.Object, "error", err)
+		}
+		b.Env, b.Service, b.Owner, b.Heard = ef.Event.Env, ef.Event.Service, ef.Event.Owner, time.Now()
+		return s.store.NoteBlocked(ctx, b)
+	})
 }
 
 // noteApplied remembers which commit a Kustomization's HelmReleases are at. It counts

@@ -139,7 +139,7 @@ func (s *Server) handleHandoff(w http.ResponseWriter, r *http.Request) {
 // Handoff is what the endpoint answers, for the digest.
 func (s *Server) Handoff(ctx context.Context, since time.Time, scope store.AggScope) (*query.HandoffReport, error) {
 	now := time.Now().UTC()
-	late, err := s.overdue(ctx, now, store.AggScope{}) // the handoff has more kinds of filters
+	late, err := s.overdue(ctx, now, store.AggScope{Services: scope.Services, Owners: scope.Owners}) // it has no other filters
 	if err != nil {
 		return nil, err
 	}

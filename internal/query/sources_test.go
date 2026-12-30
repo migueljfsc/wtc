@@ -40,7 +40,7 @@ func TestOverdueNotUpdated(t *testing.T) {
 	h.source("dev", shop, 3, 0.1, func(e *model.Event) { e.Service = "shop" })
 	items := h.overdue(talking)
 	expect(t, items, "not_updated shop")
-	if i := items[0]; i.What != "ImageUpdateAutomation flux-system/shop" || i.Detail != "failing for 3 h" || i.Env != "dev" || i.Object != shop || i.Reason == "" {
+	if i := items[0]; i.What != "ImageUpdateAutomation flux-system/shop in dev" || i.Detail != "failing for 3 h" || i.Env != "dev" || i.Object != shop || i.Reason == "" {
 		t.Errorf("%+v", i)
 	}
 	h.put("push", 0.05, model.KindPush, func(e *model.Event) {
@@ -88,7 +88,7 @@ func TestOverdueNotFetched(t *testing.T) {
 		items := h.overdue(talking)
 		expect(t, items, "not_fetched api")
 		i := items[0]
-		if i.What != "GitRepository shop/api" || i.Detail != "failing for 3 h" || i.Reason != `couldn't find remote ref "refs/heads/nope"` || i.Note != "" {
+		if i.What != "GitRepository shop/api in prod" || i.Detail != "failing for 3 h" || i.Reason != `couldn't find remote ref "refs/heads/nope"` || i.Note != "" {
 			t.Errorf("%+v", i)
 		}
 		if i.Env != "prod" || i.Cluster != "prod" || i.Source != "flux" || i.Object != repo || !i.Since.Equal(pnow.Add(-3*time.Hour)) || !i.Due.Equal(i.Since.Add(15*time.Minute)) {
@@ -231,7 +231,7 @@ func TestOverdueChartOfARelease(t *testing.T) {
 	h.source("prod", chart, 3, 3, named, forGood)
 	items := h.overdue()
 	expect(t, items, "not_fetched api")
-	if i := items[0]; i.Service != "api" || i.Owner != "core" || i.Env != "prod" || i.What != "HelmChart flux-system/shop-eu-api" || i.Ref != "" {
+	if i := items[0]; i.Service != "api" || i.Owner != "core" || i.Env != "prod" || i.What != "HelmChart flux-system/shop-eu-api in prod" || i.Ref != "" {
 		t.Errorf("%+v", i)
 	}
 
@@ -250,7 +250,7 @@ func TestHandoffNamesWhatCantBeFetched(t *testing.T) {
 	h := newHistory(t)
 	h.source("prod", "GitRepository/shop/api", 3, 0.1, func(e *model.Event) { e.Service = "api" })
 	r := h.handoff(8, h.late)
-	want := "\nNeeds a look\n- [prod] Can't be fetched: api, GitRepository shop/api, failing for 3 h\n  Why: couldn't find remote ref \"refs/heads/nope\"\n"
+	want := "\nNeeds a look\n- [prod] Can't be fetched: api, GitRepository shop/api in prod, failing for 3 h\n  Why: couldn't find remote ref \"refs/heads/nope\"\n"
 	if text := r.Text(); !strings.Contains(text, want) {
 		t.Errorf("got\n%s\nwant\n%s", text, want)
 	}

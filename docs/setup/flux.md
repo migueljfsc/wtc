@@ -437,8 +437,10 @@ a bad pattern or an all-empty entry fails `wtc serve` at startup.
 - Flux doesn't send the same message twice within five minutes. A release that you
   install, uninstall and install again faster than that counts as removed until its next
   upgrade.
-- `DependencyNotReady` and a `Progressing` that lists no objects are skipped: the outcome
-  follows.
+- A `Progressing` that lists no objects is skipped: the outcome follows.
+- `DependencyNotReady` is no entry either, but an object that waits for over 15 minutes is
+  [overdue](overdue.md). Flux repeats the message every 5 minutes, so don't put it into the
+  Alert's `exclusionList`.
 - An `ImageUpdateAutomation` is recorded when it pushes a commit, as a `push`. While it
   fails, it is [overdue](overdue.md), with the error, and new images don't get to its
   environment. If its commit message lists the changes, wtc also knows the image tags:

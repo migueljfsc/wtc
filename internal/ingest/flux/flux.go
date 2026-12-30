@@ -125,7 +125,14 @@ func Key(cluster, kind, namespace, name string) string {
 
 // noOutcome are reasons of events that come before an outcome, which follows as an
 // event of its own.
-var noOutcome = map[string]bool{"Progressing": true, "ProgressingWithRetry": true, "DependencyNotReady": true}
+var noOutcome = map[string]bool{"Progressing": true, "ProgressingWithRetry": true}
+
+// notReady is the reason of an event about an object that waits until others are ready. It
+// comes every 5 minutes. That of a HelmRelease names the other one, that of a Kustomization
+// only says when it looks again.
+const notReady = "DependencyNotReady"
+
+const lookAgain = "Dependencies do not meet ready condition, retrying in "
 
 // helmAction matches the reasons of what helm-controller does to a release. It
 // reports each action once; everything else is a state, reported again and again.
@@ -264,11 +271,21 @@ func Normalize(fe *Event, now time.Time) (*model.Event, normalize.Facts, Report)
 			ev.DedupKey = report.Gone
 		}
 	}
+	if fe.Reason == notReady {
+		ev.Kind = model.KindReconcile
+		report.Blocked = &model.Blocked{Cluster: cluster, Object: obj.Kind + "/" + obj.Namespace + "/" + obj.Name}
+		if !strings.HasPrefix(fe.Message, lookAgain) {
+			report.Blocked.Reason = normalize.Redact(fe.Message)
+		}
+	}
 	if !fe.Timestamp.IsZero() {
 		ev.DedupKey += ":" + fe.Timestamp.UTC().Format(time.RFC3339)
 	}
 	if obj.Kind == "HelmRelease" && helmAction.MatchString(fe.Reason) {
 		report.Action = fe.Reason
+		if fe.Reason == "InstallSucceeded" || fe.Reason == "UpgradeSucceeded" {
+			report.Frees = normalize.Redact("dependency '" + obj.Namespace + "/" + obj.Name + "' is not ready")
+		}
 	}
 	facts := normalize.Facts{
 		Source:     "flux",

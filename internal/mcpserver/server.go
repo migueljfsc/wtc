@@ -58,7 +58,7 @@ func New(wtc *client.Client, version string) *mcp.Server {
 	add(s, "handoff", "Handoff",
 		"What whoever takes over should know: what needs a look now, however long ago it began (alerts that fire, failed deploys and why, rollbacks, hotfixes, what is overdue), and what happened since a moment: new versions with their changes, what was resolved, other changes.", t.handoff)
 	add(s, "overdue", "Overdue",
-		"What should have happened by now and didn't: promotions merged but never deployed, runs that never finished, sources that Flux can't fetch or image tags that it can't update and why, Kustomizations that stopped reconciling, versions waiting longer than usual, sources gone quiet. wtc may also just not have heard.", t.overdue)
+		"What should have happened by now and didn't: promotions merged but never deployed, runs that never finished, sources that Flux can't fetch or image tags that it can't update and why, Flux objects held up by a dependency, Kustomizations that stopped reconciling, versions waiting longer than usual, sources gone quiet. wtc may also just not have heard.", t.overdue)
 	add(s, "delivery_metrics", "Delivery metrics",
 		"DORA metrics per environment and team: change failure rate, time to recover, lead time.", t.deliveryMetrics)
 	add(s, "source_health", "Source health",

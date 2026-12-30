@@ -26,6 +26,10 @@ Notable changes to wtc. Format loosely follows [Keep a Changelog](https://keepac
 - **`wtc overdue` finds image automations that fail**, for example because the deploy key may
   only read: nothing else says why new images don't get to an environment. The handoff and
   the portal have it, too, and there is an alert rule (`FluxImageUpdateFailing`).
+- **`wtc overdue` finds what is held up by a dependency.** A Kustomization or HelmRelease with
+  `dependsOn` waits for good if the other one fails, is suspended or doesn't exist, and nothing
+  said so. All that wait in one environment are one item, which names what fails there. There
+  is an alert rule for it, too (`FluxDependencyNotReady`). See `docs/setup/overdue.md`.
 - **The handoff names what is overdue**: promotions that were merged and never deployed, runs
   that never finished and Kustomizations that stopped. If somebody deployed by hand and Flux
   may be suspended there, it says so.
@@ -113,6 +117,7 @@ Notable changes to wtc. Format loosely follows [Keep a Changelog](https://keepac
 - **An image automation that failed was a failed push for good**: wtc said nothing when it
   worked again without anything to push. Both are a `reconcile` now. If a notification for
   failed pushes told you about it, use `kind: overdue` for that.
+- What `wtc overdue` and Slack say about a Flux object now names its environment.
 - **A commit that only changes Flux's image automation or its alerts is no deploy.** It is a
   `config_change`, as for sources. A commit that only changes a Crossplane `Bucket` is one: it
   was taken for a source of Flux, which has a kind of the same name.

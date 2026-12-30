@@ -42,7 +42,7 @@ func TestOverdueStoppedReconciling(t *testing.T) {
 		items := setup(t, 3).overdue()
 		expect(t, items, "stopped api")
 		i := items[0]
-		if i.What != "Kustomization shop/api" || i.Detail != "last heard of 3 h ago, runs every 10 min" || !strings.Contains(i.Note, "suspended or deleted") {
+		if i.What != "Kustomization shop/api in prod" || i.Detail != "last heard of 3 h ago, runs every 10 min" || !strings.Contains(i.Note, "suspended or deleted") {
 			t.Errorf("%+v", i)
 		}
 		if i.Env != "prod" || i.Cluster != "prod" || i.Source != "flux" || i.Object != "Kustomization/shop/api" || !i.Since.Equal(pnow.Add(-3*time.Hour)) || !i.Due.Equal(i.Since.Add(90*time.Minute)) {
@@ -90,7 +90,7 @@ func TestOverdueStoppedReconciling(t *testing.T) {
 	for name, c := range map[string]struct {
 		env, where string
 		scope      store.AggScope
-	}{"environment": {"qa", "", store.AggScope{Envs: []string{"qa"}}}, "cluster": {"", " in prod", store.AggScope{Clusters: []string{"prod"}}}} {
+	}{"environment": {"qa", "qa", store.AggScope{Envs: []string{"qa"}}}, "cluster": {"", "prod", store.AggScope{Clusters: []string{"prod"}}}} {
 		t.Run("without a deploy, in a gone "+name, func(t *testing.T) {
 			h := setup(t, 0)
 			h.flux("api", "qa", "aaa1111", 50)
@@ -100,7 +100,7 @@ func TestOverdueStoppedReconciling(t *testing.T) {
 			h.runs("prod", "Kustomization/shop/base", every, 8, 3)
 			items := h.overdue()
 			expect(t, items, "stopped flux")
-			if what := items[0].What; what != "Kustomization shop/base"+c.where {
+			if what := items[0].What; what != "Kustomization shop/base in "+c.where {
 				t.Errorf("what: %q", what)
 			}
 			h.markGone(c.scope, 2)
@@ -136,8 +136,10 @@ func TestOverdueStoppedReconciling(t *testing.T) {
 	})
 }
 
-// late finds what is overdue first, as the server does.
-func (h history) late(in *HandoffInput) { in.Overdue = h.overdue() }
+// late finds what is overdue first, as the server does. It goes after what sets the scope.
+func (h history) late(in *HandoffInput) {
+	in.Overdue = h.overdue(func(o *OverdueInput) { o.Scope = store.AggScope{Services: in.Scope.Services, Owners: in.Scope.Owners} })
+}
 
 func TestHandoffNamesWhatIsOverdue(t *testing.T) {
 	h := newHistory(t)
@@ -178,7 +180,7 @@ Needs a look
 		"owner": {store.AggScope{Owners: []string{"jobs"}}, "worker"}, "cluster": {store.AggScope{Clusters: []string{"eu"}}, ""},
 	} {
 		got := []string{}
-		for _, i := range h.handoff(8, h.late, func(in *HandoffInput) { in.Scope = tt.scope }).Overdue {
+		for _, i := range h.handoff(8, func(in *HandoffInput) { in.Scope = tt.scope }, h.late).Overdue {
 			got = append(got, i.Subject)
 		}
 		if strings.Join(got, " ") != tt.want {
@@ -206,7 +208,7 @@ func TestHandoffOfAHotfixWithFluxSuspended(t *testing.T) {
 	if len(r.Hotfixes) != 1 || r.Hotfixes[0].Stopped == nil || len(r.Overdue) != 0 {
 		t.Fatalf("hotfixes %+v, overdue %+v", r.Hotfixes, r.Overdue)
 	}
-	want := "- [prod] deploy api sha-ccc3333, from sha-aaa1111, Jul 20 08:00\n  By hand, and Flux may be suspended there: Kustomization shop/api, last heard of 5 h ago, runs every 10 min\n"
+	want := "- [prod] deploy api sha-ccc3333, from sha-aaa1111, Jul 20 08:00\n  By hand, and Flux may be suspended there: Kustomization shop/api in prod, last heard of 5 h ago, runs every 10 min\n"
 	if text := r.Text(); !strings.Contains(text, want) || strings.Contains(text, "puts its own version back") {
 		t.Errorf("got\n%s\nwant\n%s", text, want)
 	}
@@ -218,7 +220,7 @@ func TestHandoffOfAHotfixWithFluxSuspended(t *testing.T) {
 	if len(r.Hotfixes) != 2 || r.Hotfixes[0].Stopped != nil || r.Hotfixes[1].Stopped != nil || len(r.Overdue) != 1 {
 		t.Errorf("another workload and another environment: hotfixes %+v, overdue %+v", r.Hotfixes, r.Overdue)
 	}
-	want = "- [prod] Stopped reconciling: api, Kustomization shop/api, last heard of 5 h ago, runs every 10 min\n  It may be suspended or deleted, which Flux doesn't report\n"
+	want = "- [prod] Stopped reconciling: api, Kustomization shop/api in prod, last heard of 5 h ago, runs every 10 min\n  It may be suspended or deleted, which Flux doesn't report\n"
 	if text := r.Text(); !strings.Contains(text, want) {
 		t.Errorf("got\n%s\nwant\n%s", text, want)
 	}

@@ -19,7 +19,7 @@ type HandoffInput struct {
 	EnvOrder   []string // promotion order; empty = well-known names
 	Previews   model.Previews
 	Migrations *normalize.MigrationFiles // nil knows the usual ones
-	Overdue    []OverdueItem             // everywhere, as Overdue finds it
+	Overdue    []OverdueItem             // everywhere, as Overdue finds it for the services and owners in Scope
 }
 
 // HandoffReport is what happened since a moment, and what is still the case however long
@@ -286,7 +286,7 @@ func (r *HandoffReport) addOverdue(in HandoffInput) {
 	r.Overdue = []OverdueItem{}
 	blamed := set{}
 	for _, i := range in.Overdue {
-		if i.Check == CheckWaiting || !in.Scope.Match(i.Env, i.Cluster, i.Service, i.Owner) {
+		if i.Check == CheckWaiting || !anyIn(in.Scope.Envs, []string{i.Env}) || !anyIn(in.Scope.Clusters, []string{i.Cluster}) {
 			continue
 		}
 		if i.Check == CheckStopped {

@@ -55,7 +55,9 @@ headers (`raw/` is gitignored). Fixtures here are curated copies:
   `_drift_corrected.json`, `_drift_removed.json` and `_drift_recreated.json`. A source:
   `gitrepository_new_artifact.json`, `_failed.json` and `_recovered.json`, and
   `helmchart_failed.json` (no such version, from v2.10). What waits for
-  another Kustomization: `kustomization_waits_for_dependency.json`.
+  another Kustomization, whose name it doesn't say: `kustomization_waits_for_dependency.json`.
+  A HelmRelease does: `helmrelease_waits_for_dependency.json`, and
+  `helmrelease_dependency_missing.json` for one that doesn't exist.
   Commits that only set Flux up (`kustomization_changed_automation.json`) and one of
   Crossplane's objects that has a kind of the same name (`kustomization_changed_crossplane.json`).
   From Flux v2.10 with the Flux Operator, previews of pull requests:

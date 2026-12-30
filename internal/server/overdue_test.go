@@ -69,6 +69,22 @@ func TestOverdueNewsIsSentOnce(t *testing.T) {
 	}
 }
 
+// What holds up others can happen twice a day. Those that go on a little later than the rest
+// are no news.
+func TestOverdueNewsAgain(t *testing.T) {
+	t0 := time.Date(2026, 7, 20, 12, 0, 0, 0, time.UTC)
+	news := overdueNews{since: t0, sent: map[string]time.Time{}}
+	for _, step := range []struct {
+		after, since time.Duration
+		want         int
+	}{{time.Hour, 10 * time.Minute, 1}, {2 * time.Hour, 10 * time.Minute, 0}, {125 * time.Minute, 12 * time.Minute, 0}, {8 * time.Hour, 7 * time.Hour, 1}, {9 * time.Hour, 7 * time.Hour, 0}} {
+		i := query.OverdueItem{Key: "blocked", Since: t0.Add(step.since), Due: t0.Add(step.since + 15*time.Minute)}
+		if got := news.pick(&query.OverdueReport{AsOf: t0.Add(step.after), Items: []query.OverdueItem{i}}); len(got) != step.want {
+			t.Errorf("after %s: %d messages, want %d", step.after, len(got), step.want)
+		}
+	}
+}
+
 func TestDroppedRepeatsAreASignOfLife(t *testing.T) {
 	var h heard
 	h.from(&model.Event{Source: model.SourceFlux, Cluster: "prod"})

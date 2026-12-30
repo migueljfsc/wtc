@@ -75,10 +75,7 @@ func (o *overdue) failing(ctx context.Context, st *store.Store) ([]OverdueItem, 
 			continue
 		}
 		i := o.item(check, e, e.TS, lateFloor)
-		i.Object, i.What = object, strings.Replace(object, "/", " ", 1)
-		if i.Env == "" && cluster != "" {
-			i.What += " in " + cluster
-		}
+		i.Object, i.What = object, i.at(spokenObject(object))
 		i.Detail = "failing for " + o.ago(e.TS)
 		i.Reason = cmp.Or(strings.TrimSpace(e.Attempts().LastMessage), Reason(e))
 		if _, stopped := o.halted[p]; !stopped && check == CheckNotFetched {

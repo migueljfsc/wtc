@@ -86,7 +86,8 @@ type overdueNews struct {
 func (n *overdueNews) pick(r *query.OverdueReport) []query.OverdueItem {
 	var out []query.OverdueItem
 	for _, i := range r.Items {
-		_, known := n.sent[i.Key]
+		listed, known := n.sent[i.Key]
+		known = known && !i.Since.After(listed) // or else it was over in between
 		if !known && !i.Due.Before(n.since) {
 			out = append(out, i)
 		}
