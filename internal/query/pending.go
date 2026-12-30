@@ -205,6 +205,7 @@ type pending struct {
 	in       PendingInput
 	deployed set // every service running in either env
 	img      *images
+	from     *origins
 	// byShort holds what the ledger knows about a commit, by its short sha.
 	byShort map[string][]model.Event
 	kept    time.Time // there were more events before this, zero when there weren't
@@ -237,6 +238,7 @@ func (p *pending) loadCommits(deploys []model.Event) error {
 	if err != nil {
 		return err
 	}
+	p.from = newOrigins(p.tags, p.img)
 	var manifests []string
 	for _, d := range deploys {
 		if p.tags.Resolve(d.Artifact) == "" && hexRef.MatchString(d.Ref) {
@@ -248,11 +250,7 @@ func (p *pending) loadCommits(deploys []model.Event) error {
 	}
 	apps := make([]string, 0, len(deploys))
 	for _, d := range deploys {
-		sha, err := p.shaOf(d)
-		if err != nil {
-			return err
-		}
-		apps = append(apps, sha)
+		apps = append(apps, p.from.version(d))
 	}
 	return p.load(apps)
 }
@@ -280,6 +278,7 @@ func (p *pending) load(refs []string) error {
 	for _, e := range events {
 		key := e.Ref[:store.ShortRefLen]
 		p.byShort[key] = append(p.byShort[key], e)
+		p.from.learn(e)
 	}
 	return nil
 }
@@ -299,29 +298,6 @@ func (p *pending) eventsOf(ref string) ([]model.Event, error) {
 		}
 	}
 	return out, nil
-}
-
-// shaOf returns the app commit a deploy runs, or "" when it leads to none.
-func (p *pending) shaOf(d model.Event) (string, error) {
-	if sha := p.img.appSha(p.tags, d); sha != "" || p.img.tag(d) != "" || !hexRef.MatchString(d.Ref) {
-		return sha, nil
-	}
-	// Flux and Argo CD name the manifests commit, which can name the app's.
-	intents, err := p.eventsOf(d.Ref)
-	if err != nil {
-		return "", err
-	}
-	var promotions []promotion
-	for _, e := range intents {
-		promotions = append(promotions, promotionsOf(e, p.tags)...)
-	}
-	if sha := promotedSha(promotions, d); sha != "" {
-		return sha, nil
-	}
-	if len(intents) > 0 {
-		return d.Ref, nil // the service lives next to its manifests
-	}
-	return "", nil
 }
 
 // onlyChart reports whether two deploys run one image from other versions of a chart.
@@ -355,11 +331,7 @@ func (p *pending) commitsOf(next, current model.Event, there bool) (to, from com
 }
 
 func (p *pending) commitOf(d model.Event) (commit, error) {
-	sha, err := p.shaOf(d)
-	if err != nil {
-		return commit{}, err
-	}
-	return p.commitAt(sha, d.Repo)
+	return p.commitAt(p.from.version(d), d.Repo)
 }
 
 func (p *pending) commitAt(sha, repo string) (commit, error) {

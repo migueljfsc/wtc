@@ -148,6 +148,9 @@ func Where(ctx context.Context, st *store.Store, tags *normalize.TagResolver, in
 	if err != nil {
 		return nil, err
 	}
+	if err := addReplaced(ctx, st, tags, r, candidates, deploysByID); err != nil {
+		return nil, err
+	}
 
 	// Group per env: latest deploy wins; pair with the merge that bumped this
 	// env to the version before the deploy, else the intent whose ref matches
@@ -492,6 +495,42 @@ func addSkipped(ctx context.Context, st *store.Store, tags *normalize.TagResolve
 			deploys[first.ID] = *first
 		} else if slices.ContainsFunc(later, commitUnknown) {
 			r.Notes = append(r.Notes, fmt.Sprintf("Helm upgraded %s in %s after the change was merged, but that deploy's commit isn't known", in.Service, in.Env))
+		}
+	}
+	return nil
+}
+
+// addReplaced finds the deploys of a version that ran before wtc heard of its promotion.
+// The next merge to its environment says what it replaced there.
+func addReplaced(ctx context.Context, st *store.Store, tags *normalize.TagResolver, r *WhereReport, merges []model.Event, deploys map[string]model.Event) error {
+	for i := range merges {
+		for _, b := range bumpedPlaces(&merges[i]) {
+			if b.place.env == "" || b.place.service == "" || !slices.ContainsFunc(b.changes(), func(c model.ImageBump) bool { return resolvesTo(tags, c.Old, r.Sha) }) {
+				continue
+			}
+			known := false
+			for _, d := range deploys {
+				known = known || b.place == place{d.Service, d.Env}
+			}
+			if known {
+				continue
+			}
+			before, _, err := st.ListEvents(ctx, store.Filter{
+				Envs: []string{b.place.env}, Services: []string{b.place.service}, Kinds: deployKinds,
+				Until: merges[i].TS, Limit: skippedMax,
+			})
+			if err != nil {
+				return err
+			}
+			img, err := imagesFor(ctx, st, before, time.Time{})
+			if err != nil {
+				return err
+			}
+			for _, d := range before {
+				if resolvesTo(tags, img.tag(d), r.Sha) {
+					deploys[d.ID] = d
+				}
+			}
 		}
 	}
 	return nil

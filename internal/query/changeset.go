@@ -526,76 +526,40 @@ func unchangedBy(ctx context.Context, st *store.Store, groups map[string]*csAccu
 	return out, nil
 }
 
-// joinChanges works out which app commit each event belongs to, and calls visit
-// with that commit's short sha, the longest form this event knows, and the event.
-// Intents and builds come first, in the order given, then deploys. Events that
-// lead to no commit are skipped, and one that sets tags in several places is visited
-// for each.
+// joinChanges works out which commit each event belongs to, and calls visit with that
+// commit's short sha, the longest form this event knows, and the event. Builds, merges
+// and pushes come first, in the order given, then deploys. Events that lead to no commit
+// are skipped, and one that sets tags in several places is visited for each.
 func joinChanges(evs []model.Event, tags *normalize.TagResolver, img *images, visit func(key, sha string, e model.Event)) {
-	releases := set{} // short shas of commits that somebody says bring another one
-	for _, e := range evs {
-		if (e.Kind == model.KindMerge || e.Kind == model.KindPush) && e.Ref != "" && bringsOther(e, tags) {
-			releases.add(short(e.Ref))
-		}
-	}
-	known := set{}                         // short shas visited so far
-	promotions := map[string][]promotion{} // by short manifests revision
+	from := newOrigins(tags, img)
+	brings := map[string]bool{} // by event id
 	var deploys []model.Event
-
-	// Pass 1: intents and builds anchor the shas. A merge/push whose sha came
-	// from a payload bump (not its own ref) maps its ref (a manifests revision)
-	// to the sha, so a deploy of that revision joins the same change.
 	for _, e := range evs {
 		switch e.Kind {
 		case model.KindDeploy, model.KindRollback:
 			deploys = append(deploys, e)
-			continue
-		case model.KindBuild, model.KindMerge:
-		case model.KindPush:
-			if releases[short(e.Ref)] && !bringsOther(e, tags) {
-				continue // the same commit as the git host tells of it, without what it brings
-			}
-		default:
-			continue
+		case model.KindBuild, model.KindMerge, model.KindPush:
+			brings[e.ID] = from.learn(e)
+		}
+	}
+	join := func(sha string, e model.Event) {
+		if sha != "" {
+			from.known.add(short(sha))
+			visit(short(sha), sha, e)
+		}
+	}
+	for _, e := range evs {
+		other, commits := brings[e.ID]
+		if !commits || e.Kind == model.KindPush && !other && from.bumps[short(e.Ref)] {
+			continue // or the git host tells of the same commit, without what it brings
 		}
 		for _, e := range byPlace(e) {
-			sha := intentSha(e, tags)
-			if sha == "" {
-				promotions[short(e.Ref)] = append(promotions[short(e.Ref)], promotionsOf(e, tags)...)
-				continue
-			}
-			key := short(sha)
-			known.add(key)
-			visit(key, sha, e)
-			if e.Ref != "" && !refsMatch(e.Ref, sha) {
-				promotions[short(e.Ref)] = append(promotions[short(e.Ref)], promotion{e.Ref, place{e.Service, e.Env}, key})
-			}
+			join(intentSha(e, tags), e)
 		}
 	}
-
-	// Pass 2: attach deploys via the image they run, a manifests revision that
-	// promoted a change to their env, or a ref that is itself the app sha (e.g. dev
-	// image-automation).
 	for _, d := range deploys {
-		sha := img.appSha(tags, d)
-		if sha == "" {
-			sha = promotedSha(promotions[short(d.Ref)], d)
-		}
-		if sha == "" && hexRef.MatchString(d.Ref) && known[short(d.Ref)] {
-			sha = d.Ref
-		}
-		if sha == "" {
-			continue
-		}
-		known.add(short(sha))
-		visit(short(sha), sha, d)
+		join(from.of(d), d)
 	}
-}
-
-// bringsOther reports whether a merge or push sets a tag that names a commit, which is never
-// its own.
-func bringsOther(e model.Event, tags *normalize.TagResolver) bool {
-	return slices.ContainsFunc(promotionsOf(e, tags), func(p promotion) bool { return p.sha != "" })
 }
 
 // sameEnv reports whether two envs can be one: "" is unknown.

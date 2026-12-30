@@ -207,12 +207,13 @@ func Overdue(ctx context.Context, st *store.Store, tags *normalize.TagResolver, 
 	}
 	o := overdue{
 		in: in, tags: tags, events: events,
-		deploys: map[place][]model.Event{}, removed: map[place]time.Time{}, brings: map[string][]promotion{}, made: map[string]time.Time{},
+		deploys: map[place][]model.Event{}, removed: map[place]time.Time{}, made: map[string]time.Time{},
 		quiet: map[Stream]bool{}, halted: map[place]OverdueItem{}, coming: map[place]bool{},
 	}
 	if o.img, err = imagesAmong(ctx, st, events, in.Now); err != nil {
 		return nil, err
 	}
+	o.from = newOrigins(tags, o.img)
 	o.index()
 	if err := o.stillThere(ctx, st); err != nil {
 		return nil, err
@@ -279,8 +280,8 @@ type overdue struct {
 	goneEnvs, goneClusters map[string]time.Time
 
 	img    *images
-	brings map[string][]promotion // by short manifests revision
-	made   map[string]time.Time   // short app commit → when it was merged or built
+	from   *origins
+	made   map[string]time.Time // short app commit → when it was merged or built
 	quiet  map[Stream]bool
 	halted map[place]OverdueItem // why nothing new gets there: what stopped, waits or can't be fetched
 	coming map[place]bool        // a merged promotion hasn't arrived
@@ -301,9 +302,10 @@ func (o *overdue) index() {
 				}
 			}
 		case model.KindMerge, model.KindPush, model.KindBuild:
-			if firstBumpSha(e.Payload, o.tags) != "" && e.Ref != "" {
-				o.brings[short(e.Ref)] = append(o.brings[short(e.Ref)], promotionsOf(e, o.tags)...)
-			} else if _, known := o.made[short(e.Ref)]; !known && e.Ref != "" {
+			if o.from.learn(e) {
+				continue
+			}
+			if _, known := o.made[short(e.Ref)]; !known && e.Ref != "" {
 				o.made[short(e.Ref)] = e.TS
 			}
 		}
@@ -326,22 +328,14 @@ func (o *overdue) stillThere(ctx context.Context, st *store.Store) error {
 
 func (o *overdue) lasting(env string) bool { return env != "" && !o.in.Previews.Match(env) }
 
-// brought is the app commit that the event's manifests revision brings to its env.
-func (o *overdue) brought(e model.Event) string {
-	return promotedSha(o.brings[short(e.Ref)], e)
-}
-
 // version identifies what a deploy brought, comparable between environments. "" =
 // it can't be told.
 func (o *overdue) version(d model.Event) string {
-	if sha := o.img.appSha(o.tags, d); sha != "" {
+	if sha := o.from.app(d); sha != "" {
 		return short(sha)
 	}
 	if tag := o.img.tag(d); tag != "" {
 		return tag
-	}
-	if sha := o.brought(d); (d.Artifact == "" || chart(d) != "") && sha != "" {
-		return short(sha)
 	}
 	if d.Artifact != "" && (chart(d) == "" || !o.img.sets(d.Service)) {
 		return versionOf(d)
@@ -822,7 +816,7 @@ func (o *overdue) item(check string, e model.Event, since time.Time, after time.
 		Subject: cmp.Or(e.Service, e.Repo, string(e.Source)),
 		Service: e.Service, Env: e.Env, Source: string(e.Source), Cluster: e.Cluster,
 		Repo: e.Repo, Owner: e.Owner, URL: e.URL,
-		Ref: cmp.Or(o.img.appSha(o.tags, e), o.brought(e), e.Ref),
+		Ref: cmp.Or(o.from.app(e), e.Ref),
 	}
 	if i.Owner == "" {
 		if ds := o.deploys[place{e.Service, e.Env}]; len(ds) > 0 {

@@ -54,8 +54,8 @@ Notable changes to wtc. Format loosely follows [Keep a Changelog](https://keepac
   `wtc log`, Slack and the likely cause of an alert said `Kustomization prod/api: Deployment
   api configured`. They now have the version and the newest pull request in it, as in
   `103-d129238  Fix the price cache (#6 by bob)`. The same goes for Argo CD and `wtc wrap`,
-  and for `around`, `blast`, `where`, `show`, the feed, the MCP tools, the portal and the
-  embedded page. The API has it as `deployed`.
+  and for `blast`, `where`, `show`, the feed, the MCP tools and the portal. The API has it
+  as `deployed`.
 - **One message per deploy.** Notifications came when a deploy began and when it ended. Now
   only the end is sent, unless the subscription has a `status`. `kind: deploy` includes
   rollbacks. Messages about alerts say "firing" and "resolved", not "started" and
@@ -67,8 +67,7 @@ Notable changes to wtc. Format loosely follows [Keep a Changelog](https://keepac
   wrong name left two services in the history. See `docs/setup/onboarding.md`.
 - **A setting that doesn't exist is refused at the start**, with its line and what was
   probably meant. It used to be ignored, so a mistyped `serivce:` in a notification's match
-  sent everything, and `allowed_origins` outside of `cors` did nothing. The API refuses such
-  keys in rules, too.
+  sent everything. The API refuses such keys in rules, too.
 - **Only what changed something counts as a Flux deploy.** Flux applies every commit to
   all Kustomizations of a repo and reports success for each, and wtc recorded all of them
   as deploys. It now goes by the objects that Flux says it changed. One entry covers a
@@ -119,6 +118,12 @@ Notable changes to wtc. Format loosely follows [Keep a Changelog](https://keepac
 
 ### Fixed
 
+- **`wtc changes` and the board have pull requests that changed only the configuration**, such
+  as a memory limit, once they are deployed. They were left out unless wtc had also heard of a
+  push or a build of the same commit.
+- **`wtc where` finds the version that ran before the first promotion** that wtc heard of. It
+  said that nothing was recorded about it, although `wtc diff` showed it. All views now work
+  out in the same way which commit a deploy brought.
 - **A large ledger could take more memory than the chart allows** when several people opened
   the portal at once. Only two of the queries that read a whole period run at a time now.
   With 40,000 events, 24 requests at once peak at about 230 MB instead of 1.1 GB, and the last

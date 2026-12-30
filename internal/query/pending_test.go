@@ -27,8 +27,12 @@ func newHistory(t *testing.T) history {
 	if err != nil {
 		t.Fatal(err)
 	}
-	t.Cleanup(func() { _ = st.Close() })
-	return history{t, st}
+	h := history{t, st}
+	t.Cleanup(func() {
+		h.agree()
+		_ = st.Close()
+	})
+	return h
 }
 
 // sha40 makes a full sha out of a short one.

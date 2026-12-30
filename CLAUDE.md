@@ -87,6 +87,7 @@ docs/                 SPEC.md, PLAN.md, setup/ wiring guides
 - Minimal dependencies; justify each new module in its commit message. Conventional commits.
 - Tests open a store with `store.Connect(testdb.New(t))`, so that CI can run them on every database. A query that needs to differ asks for `s.dialect`; try it on MySQL 8.0 and MariaDB, too, which refuse or misread what the others take.
 - Whatever lists deploys calls `query.NameDeploys` and shows `Event.Headline()`: a GitOps tool's own title names only its object. `Deployed` is never stored.
+- Which commit a deploy brought is only worked out in `internal/query/origins.go`. Every ledger that the tests build with `newHistory` is checked for views that disagree (`history.agree`).
 - Text for Slack, Grafana or a Markdown file goes through `query.Markup`, which escapes it; notifications and `wtc handoff` share it.
 - Single write goroutine consumes an ingest channel; SQLite opened with `_journal_mode=WAL`, `_busy_timeout=5000`; separate read-only pool for queries.
 
