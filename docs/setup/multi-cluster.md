@@ -41,10 +41,10 @@ each spoke (webhook POSTs), authenticated per source:
   so exposure is a deliberate per-install choice, not a security hole.
 - If every cluster is in one mesh/VPC, an internal LoadBalancer or a
   mesh-routed hostname is enough — no public endpoint.
-- The chart's ingress routes `/ingest` to wtc by default (`ingress.ingest`). A delivery
+- The chart's ingress routes everything to wtc. A delivery
   with a wrong key shows up as refused in `wtc doctor` on the hub.
-- The hub's **query/UI** surface (`/api/*`, portal) is separate and can stay
-  private even when `/ingest/*` is reachable.
+- To keep the portal and the API private, write an ingress of your own that only has
+  `/ingest`.
 
 - With a certificate from your own CA, each spoke's `Provider` needs the CA
   ([flux.md](flux.md#a-certificate-from-your-own-ca)).

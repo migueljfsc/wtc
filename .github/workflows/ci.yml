@@ -88,6 +88,12 @@ jobs:
       - run: npm run test
       - run: npm run typecheck
       - run: npm run build
+      - uses: actions/setup-go@v7.1.0
+        with:
+          go-version-file: go.mod
+      - name: check that the portal gets into the binary
+        run: test -f web/static/portal/index.html && go test ./web
+        working-directory: .
 
   # The live demo runs the server in a browser. This builds it that way and runs
   # it, under Node, so it can't quietly stop working.

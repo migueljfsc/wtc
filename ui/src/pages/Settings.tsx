@@ -5,7 +5,7 @@ import { Button } from "@/components/ui/button";
 import { useTheme } from "@/components/ThemeProvider";
 import { useAuth } from "@/auth/AuthProvider";
 import { useVersion } from "@/lib/queries";
-import { config } from "@/lib/config";
+import { isDemo } from "@/lib/config";
 import { deleteFilter, loadSavedFilters } from "@/lib/savedFilters";
 
 /** One label/value line, matching the Configuration tab's row style. */
@@ -20,9 +20,6 @@ function KV({ k, v, mono = true }: { k: string; v: string; mono?: boolean }) {
 
 function About() {
   const version = useVersion();
-  const apiVersion = version.isLoading
-    ? "…"
-    : (version.data?.version ?? "Unknown");
 
   return (
     <Card>
@@ -30,10 +27,7 @@ function About() {
         <CardTitle className="text-base">About</CardTitle>
       </CardHeader>
       <CardContent className="space-y-1.5">
-        <KV k="Server version" v={apiVersion} />
-        {/* package.json holds the bare semver; render with the same v-prefix
-            the API's build stamp carries so the two read consistently. */}
-        <KV k="Portal version" v={`v${__WTC_UI_VERSION__}`} />
+        <KV k="Version" v={version.data?.version ?? (version.error ? "The server doesn’t answer" : "…")} mono={!!version.data} />
         <div className="flex items-baseline gap-3 text-[13px]">
           <span className="w-32 shrink-0 text-muted-foreground">Project</span>
           <a
@@ -45,27 +39,6 @@ function About() {
             github.com/migueljfsc/wtc
           </a>
         </div>
-      </CardContent>
-    </Card>
-  );
-}
-
-function Connection() {
-  const version = useVersion();
-  const status = version.isLoading
-    ? "Checking…"
-    : version.error
-      ? "Not connected. Check the address, or log out and enter a new token."
-      : "Connected";
-
-  return (
-    <Card>
-      <CardHeader className="pb-3">
-        <CardTitle className="text-base">Connection</CardTitle>
-      </CardHeader>
-      <CardContent className="space-y-1.5">
-        <KV k="Server address" v={config.apiBaseUrl || "Same as this page"} />
-        <KV k="Status" v={status} mono={false} />
       </CardContent>
     </Card>
   );
@@ -126,7 +99,7 @@ function SessionData() {
             Delete filters
           </Button>
         </div>
-        {!config.demo && (
+        {!isDemo && (
           <div className="flex items-center justify-between gap-2">
             <p className="text-[13px] text-muted-foreground">
               Logging out removes the API token from this browser.
@@ -146,9 +119,8 @@ export function Settings() {
     <div className="max-w-5xl">
       <PageHead title="Settings" note="Your preferences in this browser. The server’s own setup is under Configuration." />
 
-      <div className="grid gap-1.5 lg:grid-cols-2">
+      <div className="grid gap-1.5 lg:grid-cols-3">
         <About />
-        <Connection />
         <Appearance />
         <SessionData />
       </div>

@@ -5,6 +5,7 @@ import (
 	"cmp"
 	"context"
 	"encoding/json"
+	"io/fs"
 	"log/slog"
 	"net/http"
 	"sync"
@@ -20,7 +21,6 @@ import (
 	"github.com/migueljfsc/wtc/internal/normalize"
 	"github.com/migueljfsc/wtc/internal/query"
 	"github.com/migueljfsc/wtc/internal/store"
-	"github.com/migueljfsc/wtc/web"
 )
 
 // Options configures the HTTP surface beyond the store itself.
@@ -70,9 +70,8 @@ type Options struct {
 	Previews model.Previews
 	// CaptureDir, when non-empty, dumps every raw ingest body to disk.
 	CaptureDir string
-	// CORSAllowedOrigins enables cross-origin access from the portal SPA. Empty
-	// means CORS is off (no headers emitted); a single "*" allows any origin.
-	CORSAllowedOrigins []string
+	// Portal has the files of the web interface; nil serves none.
+	Portal fs.FS
 	// Images are the user's ways to write an image version. A holder shared with
 	// the pollers, like Engine; nil means none.
 	Images *enrich.PatternsHolder
@@ -129,7 +128,6 @@ type Server struct {
 	incomplete         *sourceErrors // deliveries stored without something they should have
 	previews           model.Previews
 	captureDir         string
-	corsOrigins        []string
 	log                *slog.Logger
 	mux                *http.ServeMux
 	running            context.Context // until Stop
@@ -205,7 +203,6 @@ func New(st *store.Store, opts Options, log *slog.Logger) *Server {
 		incomplete:         newSourceErrors(),
 		previews:           opts.Previews,
 		captureDir:         opts.CaptureDir,
-		corsOrigins:        opts.CORSAllowedOrigins,
 		fileRules:          opts.Rules,
 		fileTags:           opts.TagPatterns,
 		curRules:           opts.Rules,
@@ -234,10 +231,11 @@ func New(st *store.Store, opts Options, log *slog.Logger) *Server {
 	s.loadConfigOverrides()
 	s.metrics = s.instrument()
 
-	// Embedded UI at the root. Registered routes below win over this
-	// catch-all (Go 1.22 mux precedence), so the API is never shadowed.
-	// Static assets are public; every data call they make is bearer-authed.
-	s.mux.Handle("GET /", http.FileServerFS(web.FS()))
+	// The routes below win over this one. The portal's files are public; every
+	// data call they make is bearer-authed.
+	if opts.Portal != nil {
+		s.mux.Handle("GET /", s.portal(opts.Portal))
+	}
 
 	s.mux.HandleFunc("GET /healthz", s.handleHealthz)
 	// Atom feed: pull-based awareness for feed readers. Not under
@@ -326,9 +324,9 @@ func (s *Server) apiRoutes() []apiRoute {
 	}
 }
 
-// Handler returns the root handler (request logging, security headers, CORS).
+// Handler returns the root handler (request logging, security headers, compression).
 func (s *Server) Handler() http.Handler {
-	return s.logRequests(withSecurityHeaders(s.withCORS(withCompression(s.mux))))
+	return s.logRequests(withSecurityHeaders(withCompression(s.mux)))
 }
 
 // ErrorResponse is the wire shape of every error reply. Shared with the CLI

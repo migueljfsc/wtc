@@ -38,6 +38,11 @@ Notable changes to wtc. Format loosely follows [Keep a Changelog](https://keepac
 
 ### Changed
 
+- **The portal is part of the wtc binary and its image**, on the same port as the API. There
+  is no second image, pod or version number any more, and it replaces the small timeline that
+  wtc served before. In the chart, `ui.*` and `ingress.ingest` are gone, and the ingress sends
+  everything to wtc. For a port-forward, use `svc/wtc 8484`. See `docs/setup/portal.md`.
+- **Less to download:** the portal draws its own chart instead of loading a library for it.
 - **`wtc handoff` begins with what needs a look**: alerts that fire, what is broken, and what
   somebody rolled back or deployed by hand past Flux, however long ago that was. It used to
   be mostly numbers. Now it also names the pull requests that are new in prod, what was
@@ -110,6 +115,7 @@ Notable changes to wtc. Format loosely follows [Keep a Changelog](https://keepac
 - **The API without a version**, such as `/api/events`. It was the same as `/api/v1/events`.
   `/api/openapi.json` stays where it is.
 - **Old portal links** to `/changes` and `/where`.
+- **`server.cors`**, since the portal always comes from the same address as the API.
 
 ### Fixed
 

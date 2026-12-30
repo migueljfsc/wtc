@@ -39,9 +39,7 @@ Consequence: the two highest-value ingest paths are the **GitHub API poller** an
 - **Ingestion is at-least-once.** Idempotency via a `dedup_key` UNIQUE index + upsert. Every normalizer MUST derive a stable `dedup_key` from source-side identifiers (run id, delivery id, object+revision+reason) — never from received-at time. This is what makes webhook loss recoverable by a later sweeper/poller.
 - **Auth:** per-source HMAC on webhook paths (GitHub `X-Hub-Signature-256`; Flux `generic-hmac` provider). Exception (operator-approved 2026-07-16): `/ingest/argocd` uses a static `X-WTC-Token` shared secret, constant-time compared — Argo's notification templates cannot HMAC-sign bodies. Static bearer tokens for `/ingest/generic` and all `/api/*`. No users, no RBAC in v1. Amendment (operator-approved 2026-12-24): `auth.read_tokens` may look at everything but not change rules, post events or download a backup (403, never 401). Two fixed levels, not per-token permissions.
 - **Redaction before storage:** raw payloads pass a regex deny-list (AWS keys, `ghp_`/`github_pat_` tokens, bearer tokens, `password|secret|token[:=]` values). Terraform plan bodies are never stored — summary counts only.
-- **Two UIs (operator decision 2026-07-14).**
-  - *Embedded timeline (`web/`, phase 5):* toolchain-free — hand-written HTML/CSS/vanilla JS (htmx allowed), embedded with `go:embed`, **no node/npm/bundler**. Kept as the dependency-free lite view served from the binary. Do NOT add a bundler here.
-  - *Portal (`ui/`, phases 7–10):* a separate rich SPA (React + TS + Vite + Tailwind + shadcn/ui). A real toolchain is allowed **in `ui/` only** — it never touches the Go build. Built + deployed independently (its own image); mobile-web and single-binary embedding are not requirements. The Go binary stays the single backend/API; the portal is a client of `/api/*`. See docs/PLAN.md "UI Platform track".
+- **One portal, inside the binary (operator decision 2026-12-30;** it replaces the two UIs of 2026-07-14). `ui/` is a React + TS + Vite + Tailwind app, a client of `/api/v1/*` like the CLI. `npm run build` writes it to `web/static/portal` (not in git), and `web/` embeds that. One image, one pod, one version, always the same origin, so there is no CORS. Node is only needed for the portal: `go build ./cmd/wtc` works without it and serves a page that says so.
 - **License:** Apache-2.0.
 
 ## Non-goals for v1 — do not build
@@ -71,8 +69,8 @@ internal/mcpserver/   `wtc mcp`: read-only tools for AI assistants, over interna
 internal/wrap/        `wtc wrap` command runner + helm/kubectl/terraform arg sniffers, migration tools
 internal/suggest/     "did you mean" for the CLI and the config
 deploy/               Dockerfile context, helm chart, docker-compose
-web/                  phase 5 embedded UI (toolchain-free, go:embed)
-ui/                    phases 7-10 portal SPA (React/TS/Vite; own toolchain, separate build) — not yet created
+ui/                   the portal (React/TS/Vite)
+web/                  go:embed of the built portal
 cmd/wtc-demo/, deploy/demo/, ui/demo/   live demo: the server compiled to run in the browser
                       (own sqlite driver, store/driver_js.go; not a supported way to run wtc)
 testdata/             captured real payloads as golden fixtures, per source

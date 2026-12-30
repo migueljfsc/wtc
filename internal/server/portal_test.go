@@ -2,12 +2,12 @@ package server
 
 import (
 	"encoding/json"
-	"io"
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
 	"strings"
 	"testing"
+	"testing/fstest"
 
 	"github.com/migueljfsc/wtc/internal/store"
 	"github.com/migueljfsc/wtc/internal/store/testdb"
@@ -35,28 +35,6 @@ func newHTTPTest(t *testing.T, srv *Server) string {
 	ts := httptest.NewServer(srv.Handler())
 	t.Cleanup(ts.Close)
 	return ts.URL
-}
-
-// doWithHeaders issues a request with arbitrary headers set.
-func doWithHeaders(t *testing.T, method, url string, headers map[string]string) (*http.Response, []byte) {
-	t.Helper()
-	req, err := http.NewRequest(method, url, nil)
-	if err != nil {
-		t.Fatal(err)
-	}
-	for k, v := range headers {
-		req.Header.Set(k, v)
-	}
-	resp, err := http.DefaultClient.Do(req)
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer func() { _ = resp.Body.Close() }()
-	data, err := io.ReadAll(resp.Body)
-	if err != nil {
-		t.Fatal(err)
-	}
-	return resp, data
 }
 
 func TestAPINeedsToken(t *testing.T) {
@@ -262,71 +240,42 @@ func TestFacetsAndActorFilter(t *testing.T) {
 	}
 }
 
-func TestCORS(t *testing.T) {
-	const allowed = "https://portal.example.com"
-
-	corsServer := func(t *testing.T, origins ...string) string {
-		st := newTestStore(t)
-		srv := New(st, Options{Tokens: []string{testToken}, CORSAllowedOrigins: origins}, slog.New(slog.DiscardHandler))
-		ts := newHTTPTest(t, srv)
-		return ts
+func TestPortal(t *testing.T) {
+	srv := New(newTestStore(t), Options{Tokens: []string{testToken}, Portal: fstest.MapFS{
+		"index.html":           {Data: []byte("<title>wtc</title>")},
+		"assets/app-1a2b3c.js": {Data: []byte("start()")},
+		"fonts/sans.woff2":     {Data: []byte("wOF2....")},
+	}}, slog.New(slog.DiscardHandler))
+	h := srv.Handler()
+	const app = "<title>wtc</title>"
+	for path, want := range map[string]struct {
+		code              int
+		body, kind, cache string
+	}{
+		"/":                     {200, app, "text/html", "no-store"},
+		"/index.html":           {200, app, "text/html", "no-store"},
+		"/timeline?alert=01J":   {200, app, "text/html", "no-store"}, // a page that only the browser knows
+		"/services/x":           {200, app, "text/html", "no-store"},
+		"/assets/app-1a2b3c.js": {200, "start()", "text/javascript", "immutable"},
+		"/fonts/sans.woff2":     {200, "wOF2....", "font/woff2", "max-age=86400"},
+		"/assets/app-older.js":  {404, "not found", "application/json", ""}, // the page of another version asks for it
+		"/assets":               {404, "not found", "application/json", ""},
+		"/api/v1/nothing":       {404, "not found", "application/json", ""}, // the app would look like an answer
+		"/api/events":           {404, "not found", "application/json", ""},
+		"/ingest/nobody":        {404, "not found", "application/json", ""},
+	} {
+		w := ask(h, http.MethodGet, path, "", "")
+		if w.Code != want.code || !strings.Contains(w.Body.String(), want.body) || !strings.HasPrefix(w.Header().Get("Content-Type"), want.kind) {
+			t.Errorf("%s = %d %s %s, want %+v", path, w.Code, w.Header().Get("Content-Type"), w.Body, want)
+		}
+		if got := w.Header().Get("Cache-Control"); (want.cache == "") != (got == "") || !strings.Contains(got, want.cache) {
+			t.Errorf("%s: Cache-Control %q, want %q", path, got, want.cache)
+		}
 	}
-
-	t.Run("preflight from allowed origin", func(t *testing.T) {
-		url := corsServer(t, allowed)
-		resp, _ := doWithHeaders(t, http.MethodOptions, url+"/api/v1/events", map[string]string{"Origin": allowed})
-		if resp.StatusCode != http.StatusNoContent {
-			t.Fatalf("preflight = %d, want 204", resp.StatusCode)
-		}
-		if got := resp.Header.Get("Access-Control-Allow-Origin"); got != allowed {
-			t.Fatalf("ACAO = %q, want %q", got, allowed)
-		}
-		// The portal edits rules with PUT and resets them with DELETE.
-		for _, m := range []string{"GET", "POST", "PUT", "DELETE"} {
-			if got := resp.Header.Get("Access-Control-Allow-Methods"); !strings.Contains(got, m) {
-				t.Errorf("preflight must allow %s, got %q", m, got)
-			}
-		}
-		if !strings.Contains(resp.Header.Get("Access-Control-Allow-Headers"), "Authorization") {
-			t.Fatalf("preflight must allow the Authorization header, got %q", resp.Header.Get("Access-Control-Allow-Headers"))
-		}
-	})
-
-	t.Run("actual request carries ACAO even on 401", func(t *testing.T) {
-		url := corsServer(t, allowed)
-		// No token → 401, but CORS headers must still be present so the browser
-		// can read the error.
-		resp, _ := doWithHeaders(t, http.MethodGet, url+"/api/v1/events", map[string]string{"Origin": allowed})
-		if resp.StatusCode != http.StatusUnauthorized {
-			t.Fatalf("status = %d, want 401", resp.StatusCode)
-		}
-		if got := resp.Header.Get("Access-Control-Allow-Origin"); got != allowed {
-			t.Fatalf("ACAO = %q, want %q", got, allowed)
-		}
-	})
-
-	t.Run("disallowed origin gets no ACAO", func(t *testing.T) {
-		url := corsServer(t, allowed)
-		resp, _ := doWithHeaders(t, http.MethodGet, url+"/api/v1/events", map[string]string{"Origin": "https://evil.example.com"})
-		if got := resp.Header.Get("Access-Control-Allow-Origin"); got != "" {
-			t.Fatalf("ACAO = %q, want empty for a disallowed origin", got)
-		}
-	})
-
-	t.Run("wildcard allows any origin", func(t *testing.T) {
-		url := corsServer(t, "*")
-		other := "https://anything.example.com"
-		resp, _ := doWithHeaders(t, http.MethodGet, url+"/api/v1/events", map[string]string{"Origin": other})
-		if got := resp.Header.Get("Access-Control-Allow-Origin"); got != other {
-			t.Fatalf("ACAO = %q, want the echoed origin %q under wildcard", got, other)
-		}
-	})
-
-	t.Run("cors off emits no headers", func(t *testing.T) {
-		url := corsServer(t) // no origins
-		resp, _ := doWithHeaders(t, http.MethodGet, url+"/api/v1/events", map[string]string{"Origin": allowed})
-		if got := resp.Header.Get("Access-Control-Allow-Origin"); got != "" {
-			t.Fatalf("ACAO = %q, want empty when CORS is off", got)
-		}
-	})
+	if w := ask(h, http.MethodGet, "/", "", ""); !strings.Contains(w.Header().Get("Content-Security-Policy"), "default-src 'self'") {
+		t.Errorf("the page may load anything: %v", w.Header())
+	}
+	if w := ask(h, http.MethodPost, "/", "", ""); w.Code != http.StatusMethodNotAllowed {
+		t.Errorf("POST / = %d", w.Code)
+	}
 }

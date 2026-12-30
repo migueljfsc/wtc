@@ -261,8 +261,8 @@ func TestFailClosedWithoutTokens(t *testing.T) {
 	}
 }
 
-// The embedded UI can change the config once a token is entered, so no other
-// site may frame it.
+// The portal can change the config once somebody signed in, so no other site may
+// frame it.
 func TestSecurityHeaders(t *testing.T) {
 	ts := newTestServer(t)
 	resp, _ := doRequest(t, http.MethodGet, ts.URL+"/", "", nil)

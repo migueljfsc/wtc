@@ -27,6 +27,7 @@ import (
 	"github.com/migueljfsc/wtc/internal/query"
 	"github.com/migueljfsc/wtc/internal/server"
 	"github.com/migueljfsc/wtc/internal/store"
+	"github.com/migueljfsc/wtc/web"
 )
 
 func newServeCmd() *cobra.Command {
@@ -267,21 +268,21 @@ func serverOptions(cfg *config.Config, log *slog.Logger) (server.Options, error)
 		Mappers:             mappers,
 		// Holders, shared with the pollers: a live rule edit re-routes every
 		// ingest path.
-		Engine:             normalize.NewEngineHolder(engine),
-		Tags:               normalize.NewTagResolverHolder(tags),
-		OwnerResolver:      cat.Owner,
-		Rules:              cfg.Rules,
-		TagPatterns:        cfg.TagPatterns,
-		Images:             enrich.NewPatternsHolder(images),
-		ImagePatterns:      cfg.ImagePatterns,
-		MigrationFiles:     migrations,
-		Previews:           cfg.PreviewEnvs,
-		CaptureDir:         cfg.Server.CaptureDir,
-		CORSAllowedOrigins: cfg.Server.CORS.AllowedOrigins,
-		ConfigView:         config.NewView(cfg),
-		OverdueIgnore:      ignore,
-		Polls:              poll.NewStatus(),
-		Version:            version,
+		Engine:         normalize.NewEngineHolder(engine),
+		Tags:           normalize.NewTagResolverHolder(tags),
+		OwnerResolver:  cat.Owner,
+		Rules:          cfg.Rules,
+		TagPatterns:    cfg.TagPatterns,
+		Images:         enrich.NewPatternsHolder(images),
+		ImagePatterns:  cfg.ImagePatterns,
+		MigrationFiles: migrations,
+		Previews:       cfg.PreviewEnvs,
+		CaptureDir:     cfg.Server.CaptureDir,
+		Portal:         web.Portal(),
+		ConfigView:     config.NewView(cfg),
+		OverdueIgnore:  ignore,
+		Polls:          poll.NewStatus(),
+		Version:        version,
 	}, nil
 }
 

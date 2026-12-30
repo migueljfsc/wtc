@@ -1,7 +1,4 @@
 {{- if .Values.ingress.enabled }}
-{{- if not (or .Values.ui.enabled .Values.ingress.ingest) }}
-{{- fail "ingress.ingest: false needs the portal (ui.enabled): without it the ingress routes every path to wtc, /ingest included" }}
-{{- end }}
 apiVersion: networking.k8s.io/v1
 kind: Ingress
 metadata:
@@ -25,27 +22,6 @@ spec:
     - host: {{ .Values.ingress.host }}
       http:
         paths:
-        {{- if .Values.ui.enabled }}
-          # Same-origin split: the SPA at /, the rest at wtc (so apiBaseUrl can
-          # stay empty and no CORS is needed). The longest prefix wins.
-          {{- range $path := ternary (list "/api" "/feed" "/ingest") (list "/api" "/feed") .Values.ingress.ingest }}
-          - path: {{ $path }}
-            pathType: Prefix
-            backend:
-              service:
-                name: {{ $.Release.Name }}
-                port:
-                  number: {{ $.Values.service.port }}
-          {{- end }}
-          - path: /
-            pathType: Prefix
-            backend:
-              service:
-                name: {{ .Release.Name }}-ui
-                port:
-                  number: {{ .Values.ui.service.port }}
-        {{- else }}
-          # No portal: wtc serves everything (embedded timeline + API) at /.
           - path: /
             pathType: Prefix
             backend:
@@ -53,5 +29,4 @@ spec:
                 name: {{ .Release.Name }}
                 port:
                   number: {{ .Values.service.port }}
-        {{- end }}
 {{- end }}

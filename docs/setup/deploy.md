@@ -3,7 +3,7 @@
 One binary; the ledger is an embedded SQLite file by default, or an external
 Postgres, MySQL or MariaDB for a stateless pod ([databases.md](databases.md)). Never scale
 horizontally — single writer, per-pod pollers.
-Images: `ghcr.io/migueljfsc/wtc` and `ghcr.io/migueljfsc/wtc-ui`, one tag per release
+The [portal](portal.md) is in it, too. Image: `ghcr.io/migueljfsc/wtc`, one tag per release
 plus `latest` and `sha-<sha7>`.
 
 ## Kubernetes (Helm — the primary packaging)
@@ -39,14 +39,13 @@ RollingUpdate upgrades, ledger on a database server — see
 [databases.md](databases.md).
 
 **Upgrade:** `git pull`, then `helm upgrade` with the same values. The chart installs
-the releases of wtc and the portal it belongs to; set `image.tag` and `ui.image.tag` to
-choose others. An upgrade also restarts wtc when a Secret it reads has changed, except
+the release of wtc it belongs to; set `image.tag` to choose another. An upgrade also restarts wtc when a Secret it reads has changed, except
 from Argo CD or `helm template`, which can't look it up: run
 `kubectl -n wtc rollout restart deploy/wtc` there.
 
 In-cluster URLs: Flux Provider → `http://wtc.wtc:8484/ingest/flux`;
-CLI from your machine: `kubectl port-forward -n wtc svc/wtc 8484:8484`; portal without an ingress:
-`kubectl port-forward -n wtc svc/wtc-ui 8080:80`.
+CLI from your machine, and the portal without an ingress:
+`kubectl port-forward -n wtc svc/wtc 8484:8484`.
 
 ## VM / local (docker compose)
 

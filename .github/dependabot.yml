@@ -19,7 +19,7 @@ updates:
         patterns:
           - "*"
 
-  # GitHub Actions across .github/workflows (ci, build-publish*, …). This
+  # GitHub Actions across .github/workflows (ci, build-publish, …). This
   # is what keeps actions off deprecated runtimes — e.g. the checkout/setup-go
   # Node 20 notice that surfaced on the v0.3.0 release run.
   - package-ecosystem: github-actions
@@ -37,12 +37,9 @@ updates:
         patterns:
           - "*"
 
-  # Container base images (root Dockerfile and
-  # the portal ui/ Dockerfile: node:<ver>-alpine + nginx:<ver>-alpine).
+  # Container base images.
   - package-ecosystem: docker
-    directories:
-      - "/"
-      - "/ui"
+    directory: /
     schedule:
       interval: weekly
     open-pull-requests-limit: 5

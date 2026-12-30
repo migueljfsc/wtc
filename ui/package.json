@@ -1,9 +1,8 @@
 {
   "name": "wtc-ui",
   "private": true,
-  "version": "0.72.1",
   "type": "module",
-  "description": "wtc portal — the rich SPA client of the wtc query API.",
+  "description": "wtc portal, a client of the query API that is built into the wtc binary.",
   "scripts": {
     "dev": "vite",
     "build": "tsc -b && vite build",

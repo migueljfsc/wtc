@@ -31,9 +31,6 @@ func newConfigCmd(flags *clientFlags) *cobra.Command {
 
 			out := cmd.OutOrStdout()
 			_, _ = fmt.Fprintf(out, "server    listen %s", r.Server.Listen)
-			if len(r.Server.CORSOrigins) > 0 {
-				_, _ = fmt.Fprintf(out, " · cors %s", strings.Join(r.Server.CORSOrigins, ", "))
-			}
 			if r.Server.CaptureEnabled {
 				_, _ = fmt.Fprint(out, " · CAPTURE ON (raw ingest bodies written to disk)")
 			}

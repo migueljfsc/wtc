@@ -27,7 +27,7 @@ function showFailure(message: string) {
 async function showPortal() {
   // The ledger is the visitor's own, so there is nothing to sign in to.
   setToken("demo");
-  window.__WTC_CONFIG__ = { apiBaseUrl: "", demo: true };
+  window.__WTC_DEMO__ = true;
   await import("@/main");
   bar.hidden = false;
   loading.remove();

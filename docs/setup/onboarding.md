@@ -109,7 +109,7 @@ fatal startup error, so drop or keep block and key **together**).
 ```yaml
 existingSecret: wtc-secrets
 
-# Deploy the portal (default) and expose both on one host, same-origin.
+# Expose the portal, the API and /ingest on one host.
 ingress:
   enabled: true
   className: nginx
@@ -117,7 +117,6 @@ ingress:
   tls:                             # tokens cross this connection: use TLS
     - secretName: wtc-tls          # an existing TLS secret, e.g. from cert-manager
       hosts: [wtc.example.com]
-  # ingest: false                  # when nothing outside the cluster sends events
 
 # Rendered verbatim to /etc/wtc/wtc.yaml. ${VAR} come from wtc-secrets above.
 config:
@@ -188,8 +187,8 @@ config:
 Notes:
 - **The ingress exposes `/ingest` too**, for webhooks and for Flux or Argo CD in other
   clusters. Each source there needs its key or token, and a source without one in the
-  config is refused. If everything that sends events runs in this cluster, set
-  `ingress.ingest: false`.
+  config is refused. If everything that sends events runs in this cluster, you can also
+  block that path in your ingress controller.
 - `auth.api_tokens` must be set or the API rejects everything.
 - **`repos` is optional** — omit it to watch every repo the token can access
   (owner + collaborator + org member; archived repos skipped). The set is
@@ -229,12 +228,12 @@ helm upgrade --install wtc deploy/helm/wtc -n wtc -f values.yaml
 kubectl -n wtc rollout status deploy/wtc
 ```
 
-This creates the `wtc` API (Service `wtc:8484`), the `wtc-ui` portal, and the
+This creates wtc with its portal (Service `wtc:8484`) and the
 Ingress. Open `https://wtc.example.com` and sign in with your `API_TOKEN`. Without an
-ingress, forward a port and open <http://localhost:8080>:
+ingress, forward a port and open <http://localhost:8484>:
 
 ```bash
-kubectl -n wtc port-forward svc/wtc-ui 8080:80
+kubectl -n wtc port-forward svc/wtc 8484
 ```
 
 The poller starts immediately; within one interval (~60s + a 24h first-run
@@ -415,7 +414,7 @@ prod` and the portal's env matrix then compare what's actually running per env.
 | Nothing arrives, no idea why | `wtc doctor`, or **Configuration** in the portal: a poller that fails and deliveries that were refused are listed with the reason. |
 | Pod crashloops on start: "unset environment variable" | The config references a `${VAR}` not in `wtc-secrets`. Add the key. |
 | API returns 401 everywhere | `auth.api_tokens` empty, or wrong token. |
-| `/ingest/…` → 405 | The ingress sends it to the portal: `ingress.ingest` is `false`, or your own ingress doesn't route `/ingest` to the `wtc` Service. |
+| `/ingest/…` → 404 or 405 | The path has a typo, or a redirect from http to https on the way made a GET of the POST. |
 | `/ingest/flux` → 503 | `sources.flux.hmac_key` unset (fails closed). |
 | `/ingest/argocd` → 503 | `sources.argocd.webhook_secret` unset (fails closed). |
 | Flux events never arrive | Provider `address` unreachable from that cluster, or the Secret `token` ≠ `WTC_FLUX_HMAC_KEY`. `wtc doctor` tells them apart: a wrong key is a refused delivery. |
@@ -425,7 +424,6 @@ prod` and the portal's env matrix then compare what's actually running per env.
 | Flux events arrive with `env=""` | `eventMetadata.cluster` doesn't match any `cluster→env` rule. |
 | Argo events arrive with `env=""` | No inference tier matched (no `env` label, unmapped namespace, no name suffix) — add a rule; never inferred from cluster. |
 | GitHub builds have `env=""` | Expected — env comes from Flux + the tag↔sha join, not build events. |
-| Portal loads but can't reach the API | Using the cross-origin model without CORS; prefer the same-origin ingress (default) or set `ui.apiBaseUrl` + `config.server.cors.allowed_origins`. See [portal.md](portal.md). |
 
 ## Related
 
@@ -434,7 +432,7 @@ prod` and the portal's env matrix then compare what's actually running per env.
 - [flux.md](flux.md) · [flux-provider.yaml](flux-provider.yaml)
 - [argocd.md](argocd.md) · [argocd-notifications.yaml](argocd-notifications.yaml)
 - [multi-cluster.md](multi-cluster.md) (one central hub for N clusters)
-- [portal.md](portal.md) (portal deploy + auth) · [deploy.md](deploy.md)
+- [portal.md](portal.md) (signing in, promotion order) · [deploy.md](deploy.md)
 - [backup.md](backup.md) (snapshots + litestream) · [export.md](export.md)
   (audit CSV/NDJSON)
 - [retention.md](retention.md) · [alertmanager.md](alertmanager.md) (alert

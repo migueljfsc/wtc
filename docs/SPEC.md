@@ -82,9 +82,6 @@ server:
   db: /var/lib/wtc/wtc.db
   portal_url: https://wtc.example.com   # where people open the portal; alert notifications link to it (optional, WTC_PORTAL_URL)
   capture_dir: ""                        # non-empty => dump raw ingest bodies (dev only)
-  cors:                                  # cross-origin access for the separately-served portal SPA
-    allowed_origins:                     # empty (default) => CORS off; a single "*" allows any origin
-      - https://wtc-portal.example.com
 
 auth:
   api_tokens:                            # bearer tokens for /api/* and /ingest/generic
@@ -245,8 +242,7 @@ DELETE /api/v1/config/image_patterns
 
 All timestamps RFC3339 (UTC). Cursor pagination on `(ts, id)`. `q` is FTS5 over
 title/service/actor/artifact; `actor=` is an exact-match facet. Stats windows
-are inclusive of `until`. Cross-origin access for a separately-served portal is
-off by default (`server.cors.allowed_origins`, §2).
+are inclusive of `until`.
 
 **Editable config.** `rules`, `tag_patterns` and `image_patterns` may be edited from the
 portal. Edits are validated (compiled), persisted to a `config_overrides` DB

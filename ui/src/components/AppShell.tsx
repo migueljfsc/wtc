@@ -8,7 +8,7 @@ import { Menu } from "@/components/Menu";
 import { ScopeBar } from "@/components/ScopeBar";
 import { useTheme } from "@/components/ThemeProvider";
 import { useAuth } from "@/auth/AuthProvider";
-import { config } from "@/lib/config";
+import { isDemo } from "@/lib/config";
 import { DEFAULT_PREVIEWS, setEnvOrder, setPreviewEnvs } from "@/lib/envOrder";
 import { pageFilters } from "@/lib/pageFilters";
 import { useConfig, useFacets } from "@/lib/queries";
@@ -119,7 +119,7 @@ export function AppShell() {
             <NavLink to={link("/settings")} className={menuItem}>
               <Settings /> Settings
             </NavLink>
-            {!config.demo && (
+            {!isDemo && (
               <button type="button" onClick={logout} className={menuItem}>
                 <LogOut /> Log out
               </button>

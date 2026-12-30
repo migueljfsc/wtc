@@ -3,10 +3,13 @@ bin/
 dev/
 testdata/
 docs/
-# NOTE: web/ must stay in the build context — its static/ tree is go:embed-ed
-# into the binary; excluding it breaks the build.
 *.db
 *.db-wal
 *.db-shm
 .github/
 deploy/
+# The image builds the portal itself.
+ui/node_modules/
+ui/dist-demo/
+ui/demo/
+web/static/portal/

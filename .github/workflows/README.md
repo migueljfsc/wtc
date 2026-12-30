@@ -3,8 +3,7 @@
 | File | What it does |
 |---|---|
 | `ci.yml` | Checks only, on every push/PR: `test` (go build + vet + test), `lint` (golangci-lint), `ui` (npm ci + client-drift check + lint + typecheck + build), `live-demo` (the server built for browsers, tested under Node), `commits` (commitizen conventional-commit check over the PR range, PR-only). No image builds or version bumps here. |
-| `build-publish.yml` | wtc binary image. On main push (independent of `ci`) + `workflow_dispatch`: commitizen-bumps the wtc version when wtc's own code changed (tag `vX.Y.Z`, updates root `.cz.yaml` + Helm `appVersion`), then pushes `ghcr.io/migueljfsc/wtc:{sha-<sha7>,X.Y.Z,vX.Y.Z,latest}` (semver tags only on a bump). |
-| `build-publish-ui.yml` | Portal image, with its own cz lifecycle (`ui/.cz.yaml`, tags `wtc-ui-vX.Y.Z`, bumps `ui/package.json`), independent of the wtc version. Push touching `ui/**` (a `paths` filter scopes the bump): cz bumps the ui version ([skip ci]), pushes `ghcr.io/migueljfsc/wtc-ui:{sha-<sha7>,X.Y.Z,vX.Y.Z,latest}`. `workflow_dispatch` builds without bumping. |
+| `build-publish.yml` | The image, with the portal in it. On main push (independent of `ci`) + `workflow_dispatch`: commitizen-bumps the version when wtc's own code changed, the portal's included (tag `vX.Y.Z`, updates root `.cz.yaml` + Helm `appVersion`), then pushes `ghcr.io/migueljfsc/wtc:{sha-<sha7>,X.Y.Z,vX.Y.Z,latest}` (semver tags only on a bump). |
 | `live-demo.yml` | The browser-only demo at <https://wtc.migueljfsc.dev>. Push touching the server, `ui/**` or `deploy/demo/**`: builds it and deploys the files to Cloudflare. Needs `CLOUDFLARE_ACCOUNT_ID` and `CLOUDFLARE_API_TOKEN` ([deploy/demo](../../deploy/demo/README.md)). |
 
 ## What a version bump needs
@@ -19,13 +18,9 @@
   `http.extraheader` in `.git/config`, which silently overrides any token in
   a push URL. Three GH013 rejections were diagnosed before this stuck.
 
-## Monorepo + commitizen
+## When the version goes up
 
-wtc (root `.cz.yaml`, tags `vX.Y.Z`) and the portal (`ui/.cz.yaml`, tags
-`wtc-ui-vX.Y.Z`) each auto-bump on merge with their own independent
-version. The tag formats don't collide, so the configs coexist. Because cz
-can't scope commits by path, each publisher confines its own bump: the wtc bump
-in `build-publish.yml` uses a `git diff` guard (skips docs-/ui-only
-pushes), while `build-publish-ui.yml` uses a `paths`
-filter on its trigger. Each increment is still computed from all commits
-since that lifecycle's last tag, so unrelated `feat`s can nudge it.
+Commitizen can't scope commits by path, so `build-publish.yml` looks at the changed files
+first and skips docs- and live-demo-only pushes. The increment is computed from all commits
+since the last tag. The tags `wtc-ui-v*` and `demo-*-v*` are from when the portal and some
+demo services had versions of their own.

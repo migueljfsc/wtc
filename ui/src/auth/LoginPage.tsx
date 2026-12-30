@@ -4,7 +4,6 @@ import { Logo } from "@/components/Logo";
 import { Notice } from "@/components/Page";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { config } from "@/lib/config";
 
 export function LoginPage() {
   const { login, rejected } = useAuth();
@@ -20,9 +19,7 @@ export function LoginPage() {
       const ok = await login(token.trim());
       if (!ok) setError("The server didn’t accept this token. Check that you copied all of it.");
     } catch {
-      setError(
-        `Can’t reach the wtc server at ${config.apiBaseUrl || "this address"}. Check that it’s running and allows this page in its CORS settings.`,
-      );
+      setError("Can’t reach the wtc server. Check that it’s running.");
     } finally {
       setBusy(false);
     }

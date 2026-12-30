@@ -1,4 +1,4 @@
-# The same headers the portal's nginx sends.
+# The same headers that wtc sends with the portal.
 /*
   X-Content-Type-Options: nosniff
   X-Frame-Options: DENY

@@ -1398,10 +1398,9 @@
       "ConfigServer": {
         "type": "object",
         "description": "Serve daemon surface (redacted).",
-        "required": ["listen", "cors_origins", "capture_enabled"],
+        "required": ["listen", "capture_enabled"],
         "properties": {
           "listen": { "type": "string" },
-          "cors_origins": { "type": "array", "items": { "type": "string" } },
           "capture_enabled": { "type": "boolean", "description": "Raw ingest bodies are being written to disk (dev capture mode) — surface as a warning." },
           "portal_url": { "type": "string", "description": "Where people open the portal; notifications about alerts link to it. Absent when not set." }
         }

@@ -9,6 +9,8 @@ project_name: wtc
 before:
   hooks:
     - go mod download
+    - npm --prefix ui ci
+    - npm --prefix ui run build # into the binary, see web/
 
 builds:
   - id: wtc

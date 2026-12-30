@@ -16,8 +16,13 @@ var gzipWriters = sync.Pool{New: func() any {
 	return zw
 }}
 
-// withCompression sends large JSON answers gzipped to clients that accept it.
-// Other content passes through untouched, such as the live stream and /metrics.
+// compressed are the content types worth it. The live stream isn't one of them.
+var compressed = map[string]bool{
+	"application/json": true, "text/html": true, "text/css": true, "text/javascript": true, "image/svg+xml": true,
+}
+
+// withCompression sends large answers gzipped to clients that accept it. Other content
+// passes through untouched, such as the live stream and /metrics.
 func withCompression(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		cw := &compressWriter{ResponseWriter: w, accepted: acceptsGzip(r)}
@@ -58,7 +63,7 @@ func (w *compressWriter) start(size int) {
 	}
 	w.started = true
 	h := w.Header()
-	if h.Get("Content-Type") == "application/json" && size > 0 {
+	if kind, _, _ := strings.Cut(h.Get("Content-Type"), ";"); compressed[kind] && size > 0 {
 		h.Add("Vary", "Accept-Encoding")
 		if w.accepted && size >= compressFrom && h.Get("Content-Encoding") == "" {
 			h.Set("Content-Encoding", "gzip")

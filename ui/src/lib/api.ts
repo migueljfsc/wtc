@@ -1,12 +1,10 @@
 import createClient from "openapi-fetch";
 import type { paths } from "@/api/schema";
-import { config } from "@/lib/config";
 import { getToken, rejectToken, tokenAccepted } from "@/lib/token";
 
-// One typed client for the whole app. baseUrl comes from runtime config so the
-// same build talks to any wtc server; the bearer token is injected per-request
-// from localStorage via middleware.
-export const api = createClient<paths>({ baseUrl: config.apiBaseUrl });
+// One typed client for the whole app, talking to the server that the page came
+// from. The bearer token is injected per-request from localStorage via middleware.
+export const api = createClient<paths>();
 
 api.use({
   onRequest({ request }) {
@@ -27,7 +25,7 @@ api.use({
  * server can't tell. Used by the login screen before persisting the token.
  */
 export async function verifyToken(token: string): Promise<boolean> {
-  const res = await fetch(`${config.apiBaseUrl}/api/v1/auth/verify`, {
+  const res = await fetch("/api/v1/auth/verify", {
     headers: { Authorization: `Bearer ${token}` },
   });
   return tokenAccepted(res.status);

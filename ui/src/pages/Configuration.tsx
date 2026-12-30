@@ -34,7 +34,7 @@ type SourceHealthRow = components["schemas"]["SourceHealth"];
 
 /** "api token" → "API token": config keys read as labels. */
 function label(k: string): string {
-  const text = k.replace(/\b(api|hmac|dsn|cors|url|db)\b/g, (w) => w.toUpperCase());
+  const text = k.replace(/\b(api|hmac|dsn|url|db)\b/g, (w) => w.toUpperCase());
   return text.charAt(0).toUpperCase() + text.slice(1);
 }
 
@@ -215,7 +215,6 @@ function StorageServer({ cfg }: { cfg: ConfigResponse }) {
         </CardHeader>
         <CardContent className="space-y-1.5">
           <KV k="listen" v={cfg.server.listen} />
-          <KV k="cors origins" v={cfg.server.cors_origins.join(", ")} />
           {cfg.server.portal_url && <KV k="portal url" v={cfg.server.portal_url} />}
           <KV k="previews" v={cfg.preview_envs?.join(", ") || "None"} mono={!!cfg.preview_envs?.length} />
           {cfg.migration_files?.length > 0 && <KV k="migration files" v={cfg.migration_files.join(", ")} />}

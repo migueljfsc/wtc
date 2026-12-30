@@ -1,4 +1,3 @@
-import { config } from "@/lib/config";
 import { getToken, rejectToken } from "@/lib/token";
 
 interface StreamHandlers {
@@ -16,7 +15,7 @@ export async function openEventStream(
   signal: AbortSignal,
 ): Promise<void> {
   const token = getToken();
-  const res = await fetch(`${config.apiBaseUrl}/api/v1/stream`, {
+  const res = await fetch("/api/v1/stream", {
     headers: { Authorization: `Bearer ${token ?? ""}` },
     signal,
   });

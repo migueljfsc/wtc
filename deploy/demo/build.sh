@@ -13,4 +13,3 @@ cp -f "$(go env GOROOT)/lib/wasm/wasm_exec.js" "$server/"
 
 npm --prefix ui run build:demo
 cp deploy/demo/_headers ui/dist-demo/
-rm ui/dist-demo/config.js # the page sets its own

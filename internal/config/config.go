@@ -72,15 +72,7 @@ type Server struct {
 	Listen     string `yaml:"listen"`
 	DB         string `yaml:"db"`
 	CaptureDir string `yaml:"capture_dir"` // non-empty => dump raw ingest bodies (dev only)
-	CORS       CORS   `yaml:"cors"`
-	PortalURL  string `yaml:"portal_url"` // where people open the portal; notifications link to it
-}
-
-// CORS configures cross-origin access for the separately-served portal SPA.
-// Off by default (no origins => no CORS headers). A single "*" allows any
-// origin. Only the portal needs this; same-origin CLI/embedded-web don't.
-type CORS struct {
-	AllowedOrigins []string `yaml:"allowed_origins"`
+	PortalURL  string `yaml:"portal_url"`  // where people open the portal; notifications link to it
 }
 
 // Auth holds the static bearer tokens. An api_token can do everything; a
@@ -542,10 +534,6 @@ func applyEnvOverrides(cfg *Config) {
 	set(&cfg.Server.PortalURL, "WTC_PORTAL_URL")
 	set(&cfg.Storage.Backend, "WTC_STORAGE_BACKEND")
 	set(&cfg.Storage.DSN, "WTC_STORAGE_DSN")
-	// Comma-separated origins, e.g. "https://portal.example.com,http://localhost:5173".
-	if v, ok := os.LookupEnv("WTC_SERVER_CORS_ALLOWED_ORIGINS"); ok {
-		cfg.Server.CORS.AllowedOrigins = splitAndTrim(v)
-	}
 	set(&cfg.Sources.GitHub.BaseURL, "WTC_GH_BASE_URL")
 	set(&cfg.Sources.GitHub.APIToken, "WTC_GH_API_TOKEN")
 	set(&cfg.Sources.GitHub.WebhookSecret, "WTC_GH_WEBHOOK_SECRET")
@@ -564,16 +552,4 @@ func applyEnvOverrides(cfg *Config) {
 	}
 	addToken(&cfg.Auth.APITokens, "WTC_API_TOKEN")
 	addToken(&cfg.Auth.ReadTokens, "WTC_READ_TOKEN")
-}
-
-// splitAndTrim splits a comma-separated list, trimming whitespace and dropping
-// empty entries — used for env-supplied string lists.
-func splitAndTrim(s string) []string {
-	var out []string
-	for _, part := range strings.Split(s, ",") {
-		if p := strings.TrimSpace(part); p != "" {
-			out = append(out, p)
-		}
-	}
-	return out
 }

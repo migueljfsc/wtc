@@ -24,7 +24,6 @@ func fullyPopulatedConfig() *Config {
 			Listen:     ":8484",
 			DB:         "/data/wtc.db",
 			CaptureDir: "/captures",
-			CORS:       CORS{AllowedOrigins: []string{"https://portal.example.com"}},
 			PortalURL:  "https://portal.example.com",
 		},
 		Storage: Storage{

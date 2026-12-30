@@ -44,7 +44,7 @@ git clone https://github.com/migueljfsc/wtc && cd wtc
 docker compose up --build
 ```
 
-Open <http://localhost:8080> and sign in with `demo-token`. You get the API, the
+Open <http://localhost:8484> and sign in with `demo-token`. You get the API, the
 portal and a week of made-up history. Nothing connects to your systems, and the
 data is gone when you stop it.
 
@@ -181,7 +181,7 @@ fresh cluster to live data, with the Helm chart, GitHub, and Flux or Argo CD.
 **On a VM:** start from [deploy/compose](deploy/compose) and
 [deploy.md](docs/setup/deploy.md).
 
-**From source:**
+**From source** (Go, and Node for the portal):
 
 ```bash
 make build
@@ -193,8 +193,8 @@ export WTC_GH_API_TOKEN=<github PAT>  # read-only: Actions, Contents, Pull reque
 ```
 
 Prebuilt binaries for Linux and macOS are on the
-[releases page](https://github.com/migueljfsc/wtc/releases); images are at
-`ghcr.io/migueljfsc/wtc` and `ghcr.io/migueljfsc/wtc-ui`.
+[releases page](https://github.com/migueljfsc/wtc/releases); the image is
+`ghcr.io/migueljfsc/wtc`. Both have the portal in them, on port 8484.
 
 ## Command line
 

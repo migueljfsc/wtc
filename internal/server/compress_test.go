@@ -9,7 +9,7 @@ import (
 	"testing"
 )
 
-func TestLargeJSONIsCompressed(t *testing.T) {
+func TestLargeTextIsCompressed(t *testing.T) {
 	big := `{"items":"` + strings.Repeat("change ", 1000) + `"}`
 	for name, c := range map[string]struct {
 		accept, contentType, body string
@@ -21,6 +21,9 @@ func TestLargeJSONIsCompressed(t *testing.T) {
 		"client can't":          {"", "application/json", big, 200, false},
 		"client refuses":        {"gzip;q=0", "application/json", big, 200, false},
 		"not worth it":          {"gzip", "application/json", `{"ok":true}`, 200, false},
+		"the portal's code":     {"gzip", "text/javascript; charset=utf-8", big, 200, true},
+		"the portal's page":     {"gzip", "text/html; charset=utf-8", big, 200, true},
+		"a font":                {"gzip", "font/woff2", big, 200, false},
 		"live stream":           {"gzip", "text/event-stream", big, 200, false},
 		"nothing in the answer": {"gzip", "application/json", "", 204, false},
 	} {
@@ -57,7 +60,7 @@ func TestLargeJSONIsCompressed(t *testing.T) {
 			if got, err := io.ReadAll(body); err != nil || string(got) != c.body {
 				t.Errorf("body differs (err %v)", err)
 			}
-			if c.contentType == "application/json" && c.body != "" && rec.Header().Get("Vary") != "Accept-Encoding" {
+			if c.compressed && rec.Header().Get("Vary") != "Accept-Encoding" {
 				t.Errorf("Vary is %q", rec.Header().Get("Vary"))
 			}
 		})

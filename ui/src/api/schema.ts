@@ -1403,7 +1403,6 @@ export interface components {
         /** @description Serve daemon surface (redacted). */
         ConfigServer: {
             listen: string;
-            cors_origins: string[];
             /** @description Raw ingest bodies are being written to disk (dev capture mode) — surface as a warning. */
             capture_enabled: boolean;
             /** @description Where people open the portal; notifications about alerts link to it. Absent when not set. */

@@ -50,10 +50,9 @@ type OverdueView struct {
 // flag (raw ingest bodies written to disk) — the portal badges it as a
 // warning; the directory path itself stays private.
 type ServerView struct {
-	Listen         string   `json:"listen"`
-	CORSOrigins    []string `json:"cors_origins"`
-	CaptureEnabled bool     `json:"capture_enabled"`
-	PortalURL      string   `json:"portal_url,omitempty"`
+	Listen         string `json:"listen"`
+	CaptureEnabled bool   `json:"capture_enabled"`
+	PortalURL      string `json:"portal_url,omitempty"`
 }
 
 // StorageView shows the backend plus, for postgres, the DSN's location parts
@@ -270,7 +269,6 @@ func NewView(cfg *Config) View {
 	v := View{
 		Server: ServerView{
 			Listen:         cfg.Server.Listen,
-			CORSOrigins:    copyList(cfg.Server.CORS.AllowedOrigins),
 			CaptureEnabled: cfg.Server.CaptureDir != "",
 			PortalURL:      cfg.Server.PortalURL,
 		},

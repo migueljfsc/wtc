@@ -19,8 +19,8 @@ func TestLoadRefusesUnknownKeys(t *testing.T) {
 		want []string // every line after the first; none if it is fine
 	}{
 		"in the wrong place": {
-			"server:\n  listen: ':1'\n  allowed_origins: [x]\n",
-			[]string{"line 3: server.allowed_origins; did you mean server.cors.allowed_origins?"},
+			"sources:\n  github: {}\n  hmac_key: x\n",
+			[]string{"line 3: sources.hmac_key; did you mean sources.flux.hmac_key?"},
 		},
 		"misspelled": {
 			"server:\n  lisen: ':1'\nsorces: {}\n",

@@ -1,5 +1,4 @@
-// Package web embeds the timeline UI. Toolchain-free by design:
-// hand-written HTML/CSS/vanilla JS, no node, no bundler.
+// Package web holds the portal: ui/ builds it into static/portal, which isn't in git.
 package web
 
 import (
@@ -7,14 +6,20 @@ import (
 	"io/fs"
 )
 
-//go:embed static
+//go:embed all:static
 var static embed.FS
 
-// FS returns the embedded UI rooted at the static directory.
-func FS() fs.FS {
-	sub, err := fs.Sub(static, "static")
-	if err != nil {
-		panic("web: embedded static tree missing: " + err.Error()) // impossible: compile-time embed
+// Portal returns the files of the web interface. A wtc from `go install` has none, and says
+// so in the browser.
+func Portal() fs.FS {
+	for _, dir := range []string{"static/portal", "static/unbuilt"} {
+		files, err := fs.Sub(static, dir)
+		if err != nil {
+			continue
+		}
+		if _, err := fs.Stat(files, "index.html"); err == nil {
+			return files
+		}
 	}
-	return sub
+	return nil
 }
