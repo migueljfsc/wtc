@@ -18,13 +18,14 @@ import (
 const (
 	CheckNotDeployed = "not_deployed" // merged, never deployed
 	CheckNotFinished = "not_finished" // started, never finished
+	CheckNotFetched  = "not_fetched"  // a source that Flux can't fetch
 	CheckStopped     = "stopped"      // a Flux object that doesn't reconcile any more
 	CheckWaiting     = "waiting"      // in one environment, not in the next
 	CheckQuiet       = "quiet"        // a source that stopped reporting
 )
 
 // OverdueChecks lists the checks in the order they are shown.
-var OverdueChecks = []string{CheckNotDeployed, CheckNotFinished, CheckStopped, CheckWaiting, CheckQuiet}
+var OverdueChecks = []string{CheckNotDeployed, CheckNotFinished, CheckNotFetched, CheckStopped, CheckWaiting, CheckQuiet}
 
 // OverdueTitle is a check's heading.
 func OverdueTitle(check string) string {
@@ -33,6 +34,8 @@ func OverdueTitle(check string) string {
 		return "Merged, never deployed"
 	case CheckNotFinished:
 		return "Started, never finished"
+	case CheckNotFetched:
+		return "Can't be fetched"
 	case CheckStopped:
 		return "Stopped reconciling"
 	case CheckWaiting:
@@ -103,6 +106,7 @@ type OverdueItem struct {
 	What    string `json:"what"`
 	Detail  string `json:"detail"`
 	Note    string `json:"note,omitempty"`
+	Reason  string `json:"reason,omitempty"` // the error, which can name what not everybody should see
 
 	Since   time.Time `json:"since"`
 	Due     time.Time `json:"due"` // when it became overdue
@@ -115,7 +119,7 @@ type OverdueItem struct {
 	Owner   string    `json:"owner,omitempty"`
 	Ref     string    `json:"ref,omitempty"` // a commit to look it up by
 	URL     string    `json:"url,omitempty"`
-	Object  string    `json:"object,omitempty"` // what stopped, such as Kustomization/shop/api, if that is why
+	Object  string    `json:"object,omitempty"` // what stopped or can't be fetched, such as Kustomization/shop/api, if that is why
 }
 
 // OverdueIgnore leaves out the items that match all of its fields, with the globs
@@ -208,11 +212,15 @@ func Overdue(ctx context.Context, st *store.Store, tags *normalize.TagResolver, 
 	if err != nil {
 		return nil, err
 	}
+	unfetched, err := o.notFetched(ctx, st)
+	if err != nil {
+		return nil, err
+	}
 	missing, err := o.notDeployed(ctx, st)
 	if err != nil {
 		return nil, err
 	}
-	items := slices.Concat(missing, o.notFinished(), stopped)
+	items := slices.Concat(missing, o.notFinished(), unfetched, stopped)
 	waiting, err := o.waiting(ctx, st)
 	if err != nil {
 		return nil, err
@@ -250,7 +258,7 @@ type overdue struct {
 	brings map[string][]promotion // by short manifests revision
 	made   map[string]time.Time   // short app commit → when it was merged or built
 	quiet  map[Stream]bool
-	halted map[place]OverdueItem // what stopped reconciling a service there
+	halted map[place]OverdueItem // why nothing new gets there: what stopped or can't be fetched
 	coming map[place]bool        // a merged promotion hasn't arrived
 }
 
@@ -757,6 +765,10 @@ func (o *overdue) goneQuiet() []OverdueItem {
 func (o *overdue) excuse(i *OverdueItem, p place) {
 	if h, ok := o.halted[p]; ok {
 		i.Object = h.Object
+		if h.Check == CheckNotFetched {
+			i.Note = fmt.Sprintf("Flux has not been able to fetch %s for %s", h.What, o.ago(h.Since))
+			return
+		}
 		i.Note = fmt.Sprintf("%s was last heard of %s ago, so it may be suspended", h.What, o.ago(h.Since))
 		return
 	}

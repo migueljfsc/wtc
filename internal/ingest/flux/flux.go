@@ -203,6 +203,8 @@ func Normalize(fe *Event, now time.Time) (*model.Event, normalize.Facts, Report)
 		ev.Title = prefix + summary(changes)
 	}
 	switch commit := fe.commit(); {
+	case model.IsFluxSource(obj.Kind):
+		ev.Kind = model.KindReconcile // what it fetched isn't anywhere yet
 	case obj.Kind == "ImageUpdateAutomation":
 		// It commits to git and deploys nothing.
 		ev.Kind = model.KindPush
@@ -241,7 +243,7 @@ func Normalize(fe *Event, now time.Time) (*model.Event, normalize.Facts, Report)
 	ev.Payload = mustPayload(payload)
 
 	object := Key(cluster, obj.Kind, obj.Namespace, obj.Name)
-	report := Report{Object: object, Same: object + state + ":", Changes: changes, kustomization: obj.Kind == "Kustomization", source: sources[obj.Kind], prefix: prefix}
+	report := Report{Object: object, Same: object + state + ":", Changes: changes, kustomization: obj.Kind == "Kustomization", source: model.IsFluxSource(obj.Kind), prefix: prefix}
 	if took, ok := finished(fe.Message); ok && report.kustomization && status == model.StatusSucceeded {
 		report.Began = ev.TS.Add(-took)
 	}

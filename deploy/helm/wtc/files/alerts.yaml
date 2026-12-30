@@ -32,6 +32,14 @@ groups:
           summary: "A build or deploy of {{ $labels.service }}{{ with $labels.env }} to {{ . }}{{ end }} takes much longer than usual."
           description: "wtc overdue names it."
 
+      - alert: FluxSourceFailing
+        expr: max by (env, service) (wtc_overdue{check="not_fetched"}) > 0
+        keep_firing_for: 5m
+        labels: {severity: warning, origin: wtc}
+        annotations:
+          summary: "Flux can't fetch a source{{ with $labels.service }} of {{ . }}{{ end }}{{ with $labels.env }} in {{ . }}{{ end }}, so nothing new gets there."
+          description: "wtc overdue names the source and says why."
+
       - alert: FluxStoppedReconciling
         expr: max by (env, service) (wtc_overdue{check="stopped"}) > 0
         keep_firing_for: 5m

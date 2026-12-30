@@ -303,6 +303,7 @@ func TestReportMetrics(t *testing.T) {
 	got := scrape(t, l.server(Options{}), "wtc_overdue", "wtc_dora", "wtc_doctor", "wtc_events", "wtc_oldest", "wtc_last_event", "wtc_report_success")
 	expectLines(t, got,
 		`wtc_overdue{check="not_deployed",env="",service="",source=""} 0`,
+		`wtc_overdue{check="not_fetched",env="",service="",source=""} 0`,
 		`wtc_overdue{check="not_finished",env="",service="",source=""} 0`,
 		`wtc_overdue{check="not_finished",env="prod",service="api",source="generic"} 1`,
 		`wtc_overdue{check="quiet",env="",service="",source=""} 0`,

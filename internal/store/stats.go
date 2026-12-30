@@ -266,12 +266,16 @@ const MaxFacetValues = 500
 // maxFacetLinks caps the combinations the same way.
 const maxFacetLinks = 5000
 
+// isService is the condition for events whose service is one. A rule can name it after each
+// object of a GitOps engine, also after one that only fetches charts or passes commits on.
+const isService = `kind <> 'reconcile'`
+
 // Facets returns the sorted distinct non-empty source/env/cluster/service/repo/owner/actor values.
 // One pass over the events finds them all; each on its own would take one as well.
 // Previews are the last envs, so that they can't push out the others.
 func (s *Store) Facets(ctx context.Context, previews model.Previews) (*Facets, error) {
 	rows, err := s.readDB.QueryContext(ctx,
-		`SELECT DISTINCT source, env, cluster, service, repo, owner, actor, coalesce(places, '') FROM events`)
+		`SELECT DISTINCT source, env, cluster, CASE WHEN `+isService+` THEN service ELSE '' END, repo, owner, actor, coalesce(places, '') FROM events`)
 	if err != nil {
 		return nil, fmt.Errorf("facets: %w", err)
 	}

@@ -67,7 +67,7 @@ func TestAlertForAllNamespaces(t *testing.T) {
 		ns, _ := s["namespace"].(string) // not a number
 		sources = append(sources, s["kind"].(string)+"/"+ns+"/"+s["name"].(string))
 	}
-	if want := []string{"Kustomization/2048/*", "Kustomization/billing/*", "HelmRelease/shop/*"}; !slices.Equal(sources, want) {
+	if want := []string{"Kustomization/2048/*", "Kustomization/billing/*", "HelmRelease/shop/*", "OCIRepository/flux-system/*", "OCIRepository/shop/*"}; !slices.Equal(sources, want) {
 		t.Errorf("%q, want %q", sources, want)
 	}
 }
@@ -80,21 +80,24 @@ func TestNotCovered(t *testing.T) {
 		web      = "Kustomization/2048 web"
 		invoices = "Kustomization/billing invoices"
 		api      = "HelmRelease/shop api"
+		manifest = "OCIRepository/flux-system podinfo"
+		chart    = "OCIRepository/shop chart"
 	)
+	const sources = `,{"kind":"OCIRepository","name":"*","namespace":"flux-system"},{"kind":"OCIRepository","name":"*","namespace":"shop"}`
 	for _, tt := range []struct {
 		name   string
 		alerts []string
 		want   []string
 	}{
-		{"its own namespace", []string{alert(`"eventSources":[{"kind":"Kustomization","name":"*"}]`)}, []string{web, api}},
+		{"its own namespace", []string{alert(`"eventSources":[{"kind":"Kustomization","name":"*"}]`)}, []string{web, api, manifest, chart}},
 		{"two alerts", []string{
 			alert(`"eventSources":[{"kind":"Kustomization","name":"*"},{"kind":"Kustomization","name":"*","namespace":"2048"}]`),
-			alert(`"eventSeverity":"info","eventSources":[{"kind":"HelmRelease","name":"api","namespace":"shop"}]`),
+			alert(`"eventSeverity":"info","eventSources":[{"kind":"HelmRelease","name":"api","namespace":"shop"}` + sources + `]`),
 		}, nil},
-		{"others", []string{alert(`"eventSources":[{"kind":"HelmRelease","name":"web","namespace":"shop"},{"kind":"GitRepository","name":"*","namespace":"2048"}]`)}, []string{web, invoices, api}},
-		{"by label", []string{alert(`"eventSources":[{"kind":"HelmRelease","name":"*","namespace":"shop","matchLabels":{"team":"a"}},{"kind":"Kustomization","name":"*","matchLabels":{}}]`)}, []string{web, api}},
-		{"only errors", []string{alert(`"eventSeverity":"error","eventSources":[{"kind":"Kustomization","name":"*"}]`)}, []string{web, invoices, api}},
-		{"suspended", []string{alert(`"suspend":true,"eventSources":[{"kind":"Kustomization","name":"*"}]`)}, []string{web, invoices, api}},
+		{"others", []string{alert(`"eventSources":[{"kind":"HelmRelease","name":"web","namespace":"shop"},{"kind":"GitRepository","name":"*","namespace":"2048"}]`)}, []string{web, invoices, api, manifest, chart}},
+		{"by label", []string{alert(`"eventSources":[{"kind":"HelmRelease","name":"*","namespace":"shop","matchLabels":{"team":"a"}},{"kind":"Kustomization","name":"*","matchLabels":{}}` + sources + `]`)}, []string{web, api}},
+		{"only errors", []string{alert(`"eventSeverity":"error","eventSources":[{"kind":"Kustomization","name":"*"}]`)}, []string{web, invoices, api, manifest, chart}},
+		{"suspended", []string{alert(`"suspend":true,"eventSources":[{"kind":"Kustomization","name":"*"}]`)}, []string{web, invoices, api, manifest, chart}},
 	} {
 		missing, err := inUse(t, tt.alerts...).NotCovered("wtc")
 		if err != nil {
@@ -112,6 +115,52 @@ func TestNotCovered(t *testing.T) {
 		if _, err := u.NotCovered("wtc"); err == nil || !strings.Contains(err.Error(), "alerts") {
 			t.Errorf("%s: %v", name, err)
 		}
+	}
+}
+
+// Flux says nowhere else that it can't fetch what it should apply.
+func TestSourcesInUse(t *testing.T) {
+	const items = `{"items":[
+		{"kind":"HelmRelease","metadata":{"name":"api","namespace":"shop"},"spec":{"chart":{"spec":{"sourceRef":{"kind":"HelmRepository","name":"charts","namespace":"infra"}}}}},
+		{"kind":"HelmRelease","metadata":{"name":"web","namespace":"shop"},"spec":{"chart":{"spec":{"sourceRef":{"kind":"GitRepository","name":"web"}}}}},
+		{"kind":"HelmRelease","metadata":{"name":"odd","namespace":"feat-1"},"spec":{}},
+		{"kind":"Kustomization","metadata":{"name":"web","namespace":"shop"},"spec":{"sourceRef":{"kind":"GitRepository","name":"web"}}},
+		{"kind":"Kustomization","metadata":{"name":"a","namespace":"feat-1"},"spec":{"sourceRef":{"kind":"Bucket","name":"a"}}},
+		{"kind":"GitRepository","metadata":{"name":"web","namespace":"shop","labels":{"team":"a"}}},
+		{"kind":"GitRepository","metadata":{"name":"unused","namespace":"shop"}}%s
+	]}`
+	u, err := ReadInUse(strings.NewReader(strings.Replace(items, "%s", `,{"kind":"Alert","metadata":{"name":"wtc","namespace":"shop"},"spec":{"providerRef":{"name":"wtc"},"eventSources":[
+		{"kind":"GitRepository","name":"*","matchLabels":{"team":"a"}}]}}`, 1)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := u.Skip([]string{"feat-*"}); err != nil {
+		t.Fatal(err)
+	}
+	list := func(all []Reporter) string {
+		var out []string
+		for _, r := range all {
+			out = append(out, r.Kind+"/"+r.Namespace+" "+strings.Join(r.Names, " "))
+		}
+		return strings.Join(out, ", ")
+	}
+	const charts = "HelmRepository/infra charts, HelmChart/infra shop-api, HelmChart/shop shop-web"
+	if got, want := list(u.Reporters()), "Kustomization/shop web, HelmRelease/shop api web, GitRepository/shop web unused, "+charts; got != want {
+		t.Errorf("got %q\nwant %q", got, want)
+	}
+	missing, err := u.NotCovered("wtc")
+	if got, want := list(missing), "Kustomization/shop web, HelmRelease/shop api web, GitRepository/shop unused, "+charts; err != nil || got != want {
+		t.Errorf("got %q, %v\nwant %q", got, err, want)
+	}
+
+	if u, err = ReadInUse(strings.NewReader(`{"items":[{"kind":"GitRepository","metadata":{"name":"a","namespace":"b"}}]}`)); err == nil {
+		t.Errorf("sources alone: %+v", u)
+	}
+	if u, err = ReadInUse(strings.NewReader(strings.Replace(items, "%s", "", 1))); err != nil {
+		t.Fatal(err)
+	}
+	if err := u.Skip([]string{"shop", "feat-*"}); err == nil {
+		t.Errorf("only sources are left: %q", list(u.Reporters()))
 	}
 }
 

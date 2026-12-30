@@ -57,7 +57,7 @@ Upsert rule: `INSERT ... ON CONFLICT(dedup_key) DO UPDATE` — only when the inc
 | schema_change | migrations of a database | `wtc wrap -- flyway migrate` and the other tools in docs/setup/schema-changes.md |
 | rollback | a service went back to an earlier version where it runs, and that is what runs from then on, as after a deploy | `wtc wrap -- helm rollback ...` or `kubectl rollout undo ...`; a HelmRelease that Flux rolls back; `wtc record` |
 | removal | what a deploy brought was taken away; `ref`/`artifact` say what ran until then | Flux uninstall or deleted Kustomization; Argo CD app deleted with its resources; `wtc wrap -- helm uninstall ...`; `wtc gone`, whose one removal names everything that ran in an env or cluster |
-| reconcile | a GitOps engine applied a commit that changed nothing there, or only objects that report themselves, or that fails for the same reason as the commit before (`failed`); or a migration tool had nothing to do. Left out of every list and count unless asked for by kind; kept for 30 days | Flux reconcile without changes; `wtc wrap` of a migration tool |
+| reconcile | a GitOps engine applied a commit that changed nothing there, or only objects that report themselves, or that fails for the same reason as the commit before (`failed`); a Flux source that can't be fetched, or can again; or a migration tool had nothing to do. Left out of every list and count unless asked for by kind; kept for 30 days | Flux reconcile without changes; `wtc wrap` of a migration tool |
 | alert | monitoring signal (correlation only) | Alertmanager webhook |
 | manual | anything a human records, and what was changed outside of git | `wtc record`; Flux drift detection |
 
@@ -265,7 +265,7 @@ v1 (they bootstrap auth; the RBAC non-goal stands).
 
 ```
 wtc init                        # scaffold wtc.yaml, print wiring checklists
-wtc init flux --cluster C [--address URL] [--skip-namespace G] [--check]   # Flux Provider + Alert for all namespaces in `kubectl get ks,hr -A -o json` on stdin
+wtc init flux --cluster C [--address URL] [--skip-namespace G] [--check]   # Flux Provider + Alert for all objects in `kubectl get ks,hr -A -o json` on stdin, and their sources
 wtc serve [--config wtc.yaml]
 wtc log [--env E] [--cluster C] [--service S] [--repo R] [--owner O] [--actor A] [--source S] [--kind K] [--status S]
         [--since 2h] [--until T] [-q text] [--json]
@@ -333,9 +333,11 @@ A Flux or Argo CD deploy names only the manifests commit, which in a repo with a
 Per service whose version differs: the merges in its repo after the commit running in `<to>`, up to the one running in `<from>` (pushes, then builds, stand in when there are no merges), ordered by merge time. Image-tag bumps are left out. Adds time in `<from>`, alerts since, failed builds and failed deploys of that version. Marks changes whose files hold database migrations: numbered ones in the folders of the usual tools, and `migration_files`. States what it can't know ([details](setup/pending.md)).
 
 ### `wtc overdue`
-Computed per request, never stored as events. Five checks over the last 30 days: image bumps merged for an env with no deploy after them, builds/deploys/infra changes still `started`, Flux Kustomizations that stopped reconciling, the newest version of an env that the next env never had, and sources silent for 1.5× their longest silence (pollers: failing for 3 rounds). Late = over twice the p90 of the last 20 cases; fixed limits below 5 cases ([details](setup/overdue.md)).
+Computed per request, never stored as events. Six checks over the last 30 days: image bumps merged for an env with no deploy after them, builds/deploys/infra changes still `started`, Flux sources that keep failing, Flux Kustomizations that stopped reconciling, the newest version of an env that the next env never had, and sources silent for 1.5× their longest silence (pollers: failing for 3 rounds). Late = over twice the p90 of the last 20 cases; fixed limits below 5 cases ([details](setup/overdue.md)).
 
 Flux sends nothing when an object is suspended, but a Kustomization ends each run with "next run in 10m0s". Table `flux_reconcilers` has that interval and when it was last heard of, also for repeats that are dropped. It has stopped once the latest message from its cluster is over 1 h and three intervals newer than its own. After silence of the whole cluster, the time starts anew. A reported deletion takes it off the table. HelmReleases and sources promise no next run, so theirs can't be noticed.
+
+A source (`GitRepository`, `HelmChart`, …) deploys nothing, so its events are never deploys. Only a failure and the recovery from it are stored, as `reconcile` without `ref`; later failures count as attempts on the first (`last_attempt`). It is overdue after 15 min, until a Kustomization deletes it or it has said nothing for 1 h while others in its cluster have. Errors that only a change of the object can repair (`InvalidChartReference`, `URLInvalid`, …) aren't retried by Flux, so silence means nothing there. A HelmChart gets service, env and owner of the HelmRelease that it is named after, and any success of that ends its failure.
 
 ### `wtc gone`
 For what disappears without a source saying so. Lists what stands in the given envs, clusters and services: their latest deploys that weren't removed, and what failed there last. `--yes` records one `removal` with all of that as its `places`, each of which it ends. An env or cluster where wtc knows no service can be gone, too, but not one it never heard of. An env is gone once its last removal is newer than any deploy or reconcile there, and nothing runs in it: the matrix leaves it out by default, and `gone` in the facets says since when. API: `GET /api/gone` lists, `POST /api/gone` records.

@@ -1,0 +1,20 @@
+{
+  "involvedObject": {
+    "kind": "HelmChart",
+    "namespace": "zeus",
+    "name": "zeus-search",
+    "uid": "3f0f1a52-7f2f-4d0f-9f0c-5f7f0a3b8c11",
+    "apiVersion": "source.toolkit.fluxcd.io/v1",
+    "resourceVersion": "1744"
+  },
+  "severity": "error",
+  "timestamp": "2026-12-30T10:14:14Z",
+  "message": "invalid chart reference: failed to get chart version for remote reference: no 'search' chart with version matching '99.9.9' found",
+  "reason": "InvalidChartReference",
+  "action": "Reconcile",
+  "metadata": {
+    "cluster": "zeus"
+  },
+  "reportingController": "source-controller",
+  "reportingInstance": "source-controller-56d969fcf9-lr54l"
+}

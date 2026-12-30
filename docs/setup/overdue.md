@@ -10,6 +10,9 @@ Merged, never deployed
   api     sha-6118df8 to prod                PR #231 by bob, merged 2 h ago; usually there within 5 min
 Started, never finished
   worker  deploy to staging                  started 3 h ago; usually takes up to 2 min
+Can't be fetched
+  search  HelmChart flux-system/shop-search  failing for 40 min
+                                             invalid chart reference: no 'search' chart with version matching '2.4.0' found
 Stopped reconciling
   cart    Kustomization shop/cart            last heard of 26 h ago, runs every 10 min
                                              it may be suspended or deleted, which Flux doesn't report
@@ -46,6 +49,9 @@ What was sent is only kept in memory. After a restart, nothing that was already 
 is sent again, so something that became overdue while the server was down shows in the
 list but isn't sent.
 
+Slack gets the error of what can't be fetched, unless the sink has `omit_reason: true`.
+Webhooks don't get it.
+
 ## When something counts as overdue
 
 It is compared with how long the same thing took in the last 30 days, for the same
@@ -56,6 +62,7 @@ that time, and twice that is overdue.
 |---|---|---|
 | **Merged, never deployed**: an image bump for an environment, and no deploy there after it | 15 min | 1 h |
 | **Started, never finished**: builds, deploys and infrastructure runs | 15 min | 1 h |
+| **Can't be fetched**: a Flux source that keeps failing, such as a `GitRepository` or a `HelmChart` | 15 min | the same |
 | **Stopped reconciling**: a Flux Kustomization that reports no more runs, while others in its cluster do | 1 h and three of its intervals | the same |
 | **Waiting longer than usual**: the newest version of one environment that the next one never had | 1 day | 7 days |
 | **Gone quiet**: a source, per cluster, silent for half again its longest silence | 1 h | not judged |
@@ -64,6 +71,15 @@ A source needs 20 events over at least a week before it is judged, so weekends a
 part of what is usual. Repeats that wtc drops count as signs of life. GitHub and GitLab
 are judged by their poller when there is one: it shows up once it has failed for three
 rounds, and at least 15 minutes.
+
+When Flux can't fetch a source, what it deploys from it stays as it is. Nothing else may say
+why: a HelmRelease that asks for a chart version that doesn't exist only waits. The Alert
+needs the [sources](flux.md#when-flux-cant-fetch-something) for this. An item goes away once
+Flux can fetch the source again or deletes it. Flux repeats a failure every 15 minutes at the
+latest, so if that stops for an hour while others in the cluster still report, somebody
+suspended or deleted the source. Some errors Flux doesn't retry, such as a chart version that
+doesn't exist or an invalid URL. These stay in the list until the source is changed, and for
+30 days at most.
 
 Flux doesn't say when somebody suspends an object. But a Kustomization says after each run
 when the next one is due, so wtc notices when it doesn't come. The item goes away with the
@@ -76,7 +92,7 @@ Not listed:
 
 - [previews](previews.md) of pull requests
 - anything a newer version has overtaken
-- failures, which did happen and show elsewhere
+- failed builds and deploys, which did happen and show elsewhere
 - alertmanager and hand-recorded changes going quiet
 - a service that never ran in the next environment
 - a promotion whose service or environment wtc couldn't tell, or to an environment that
@@ -97,11 +113,12 @@ overdue:
 ```
 
 An entry hides what matches all of its fields: `check` (`not_deployed`,
-`not_finished`, `stopped`, `waiting`, `quiet`), `env` (the one where it's missing), `service`,
-`repo`, `owner`, `source` and `cluster`, with the same globs as `notifications`.
+`not_finished`, `not_fetched`, `stopped`, `waiting`, `quiet`), `env` (the one where it's
+missing), `service`, `repo`, `owner`, `source` and `cluster`, with the same globs as
+`notifications`.
 
 ## When to doubt it
 
 wtc can only say what it has heard. A lost webhook looks exactly like a deploy that
 never came, so check the cluster before you act. When the source that would have
-reported it has gone quiet or stopped reconciling as well, the item says so.
+reported it has gone quiet, stopped reconciling or can't be fetched, the item says so.

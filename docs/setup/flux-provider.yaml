@@ -46,5 +46,16 @@ spec:
       name: '*'
     - kind: ImageUpdateAutomation
       name: '*'
+    # Sources, to hear when Flux can't fetch what it should deploy.
+    - kind: GitRepository
+      name: '*'
+    - kind: OCIRepository
+      name: '*'
+    - kind: HelmRepository
+      name: '*'
+    - kind: HelmChart
+      name: '*'
+    - kind: Bucket
+      name: '*'
   eventMetadata:
     cluster: prod            # <- this cluster's name; rules map it to env

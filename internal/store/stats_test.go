@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"reflect"
+	"slices"
 	"testing"
 	"time"
 
@@ -111,6 +112,7 @@ func TestFacets(t *testing.T) {
 		testEvent("f:2", now, env("dev"), service("web"), repo("acme/web"), actor("bob")),
 		testEvent("f:3", now, env("prod"), service("api"), repo("acme/api"), actor("alice")), // dupes collapse
 		testEvent("f:4", now, env(""), service(""), repo(""), actor("")),                     // empties excluded
+		testEvent("f:5", now, env("prod"), service("charts"), repo("acme/api"), actor("alice"), kind(model.KindReconcile)),
 	}
 	for _, e := range seed {
 		if _, _, err := s.Ingest(ctx, e); err != nil {
@@ -278,5 +280,27 @@ func TestFacetsKeepEnvsThatLast(t *testing.T) {
 	f, err := s.Facets(t.Context(), model.Previews{"feat-*"})
 	if err != nil || len(f.Envs) != MaxFacetValues || f.Envs[0] != "prod" || f.Envs[1] != "feat-0" {
 		t.Errorf("%d envs, %v…, %v", len(f.Envs), f.Envs[:2], err)
+	}
+}
+
+// A rule can name a service after each object of Flux, also after one that only fetches charts.
+func TestReconcilesNameNoServices(t *testing.T) {
+	s := openTestStore(t)
+	now := time.Now().UTC()
+	owned := func(e *model.Event) { e.Owner = "core" }
+	for _, e := range []*model.Event{
+		testEvent("s:1", now, service("api"), owned),
+		testEvent("s:2", now, service("web")),
+		testEvent("s:3", now, service("charts"), kind(model.KindReconcile)),
+	} {
+		if _, _, err := s.Ingest(t.Context(), e); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if got, err := s.ServicesFirstSeenSince(t.Context(), now.Add(-time.Hour)); err != nil || !slices.Equal(got, []string{"api", "web"}) {
+		t.Errorf("first seen: %q, %v", got, err)
+	}
+	if r, err := s.Doctor(t.Context(), now); err != nil || !slices.Equal(r.UnownedServices, []string{"web"}) {
+		t.Errorf("without an owner: %+v, %v", r, err)
 	}
 }

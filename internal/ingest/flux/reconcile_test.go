@@ -293,27 +293,56 @@ func TestDriftAfterADeployByHand(t *testing.T) {
 	}
 }
 
+func TestSourceWithoutOutcome(t *testing.T) {
+	fe := loadEvent(t, "gitrepository_failed.json")
+	fe.Severity = "trace"
+	if ev, _, report := Normalize(fe, testNow); report.Settle(ev, nil) {
+		t.Errorf("%s is news", ev.Status)
+	}
+}
+
+// A source deploys nothing. What it fetches isn't anywhere yet, and whoever applies it says so.
 func TestSources(t *testing.T) {
+	const newer = "2026-12-26T16:52:22Z"
 	var last *model.Event
-	for _, step := range []struct {
-		fixture string
-		kind    model.Kind
-		status  model.Status
+	for i, step := range []struct {
+		fixture, at string
+		status      model.Status // "" = no news
+		attempts    int
 	}{
-		{"gitrepository_new_artifact.json", model.KindReconcile, model.StatusSucceeded},
-		{"gitrepository_failed.json", model.KindDeploy, model.StatusFailed},
-		{"gitrepository_failed.json", "", ""},
-		{"gitrepository_recovered.json", model.KindReconcile, model.StatusSucceeded},
-		{"gitrepository_recovered.json", "", ""},
-		{"gitrepository_failed.json", model.KindDeploy, model.StatusFailed},
+		{"gitrepository_new_artifact.json", "", "", 0},
+		{"gitrepository_failed.json", "", model.StatusFailed, 0},
+		{"gitrepository_failed.json", "", "", 0},
+		{"gitrepository_failed.json", newer, "", 2},
+		{"gitrepository_failed.json", newer, "", 2},
+		{"gitrepository_recovered.json", "", model.StatusSucceeded, 0},
+		{"gitrepository_recovered.json", "", "", 0},
+		{"gitrepository_new_artifact.json", newer, "", 0},
+		{"gitrepository_failed.json", "", model.StatusFailed, 0},
+		{"helmchart_failed.json", "", "", 2},
 	} {
-		ev, _, report := Normalize(loadEvent(t, step.fixture), testNow)
+		fe := loadEvent(t, step.fixture)
+		if step.at != "" {
+			fe.Timestamp, _ = time.Parse(time.RFC3339, step.at)
+		}
+		ev, _, report := Normalize(fe, testNow)
 		news := report.Settle(ev, last)
-		if news != (step.kind != "") || news && (ev.Kind != step.kind || ev.Status != step.status) {
-			t.Errorf("%s: %v, %s %s", step.fixture, news, ev.Status, ev.Kind)
+		if news != (step.status != "") || news && ev.Status != step.status {
+			t.Errorf("%d %s: %v, %s", i, step.fixture, news, ev.Status)
+		}
+		if ev.Kind != model.KindReconcile || ev.Ref != "" || ev.Artifact != "" {
+			t.Errorf("%s: %s of %q %q", step.fixture, ev.Kind, ev.Ref, ev.Artifact)
 		}
 		if news {
 			last = ev
+		} else if report.FailsAgain(ev, last) {
+			AddAttempt(last, ev)
+		}
+		if last == nil {
+			continue
+		}
+		if a := last.Attempts(); a.Times != step.attempts || a.Times > 0 && !a.Last.Equal(fe.Timestamp) {
+			t.Errorf("%d %s: tried %+v", i, step.fixture, a)
 		}
 	}
 }

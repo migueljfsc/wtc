@@ -62,8 +62,8 @@ func TestInitFlux(t *testing.T) {
 	if err == nil || !strings.Contains(out, "- { kind: HelmRelease, name: '*', namespace: shop }") || !strings.Contains(out, "invoices") || strings.Contains(out, "2048") {
 		t.Errorf("%v\n%s", err, out)
 	}
-	out, _, err = initFlux(t, with(`,{"kind":"HelmRelease","name":"*","namespace":"shop"},{"kind":"Kustomization","name":"*","namespace":"billing"}`), "--check")
-	if err != nil || !strings.Contains(out, "covers all 3 ") {
+	out, _, err = initFlux(t, with(`,{"kind":"HelmRelease","name":"*","namespace":"shop"},{"kind":"Kustomization","name":"*","namespace":"billing"},{"kind":"OCIRepository","name":"*","namespace":"flux-system"},{"kind":"OCIRepository","name":"*","namespace":"shop"}`), "--check")
+	if err != nil || !strings.Contains(out, "covers all 5 ") {
 		t.Errorf("%v\n%s", err, out)
 	}
 }

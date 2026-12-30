@@ -230,6 +230,9 @@ func (w *handoffWriter) overdue(i OverdueItem) string {
 	if i.Note != "" {
 		line += "\n  " + w.m.Escape(strings.ToUpper(i.Note[:1])+i.Note[1:])
 	}
+	if reason := w.m.Reason(i.Reason, handoffMaxReason); reason != "" && w.reasons {
+		line += "\n  Why: " + reason
+	}
 	return line
 }
 

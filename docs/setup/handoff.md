@@ -42,7 +42,7 @@ What is in it:
   that somebody rolled back and that didn't get a newer version since, and deploys by hand
   that Flux will undo. After a failed upgrade that Helm rolled back, that is one entry.
   It also has what is [overdue](overdue.md), such as a merged promotion that was never
-  deployed. Versions that only wait longer than usual aren't in it.
+  deployed or a chart that Flux can't fetch. Versions that only wait longer than usual aren't in it.
 - **Flux may be suspended** where a deploy by hand stays: if the Kustomization hasn't
   reported a run for over an hour, the entry says so. Don't forget to resume it.
 - **The deploys** are listed where changes head to: the last environment of `env_order`, or

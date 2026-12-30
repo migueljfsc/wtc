@@ -2,6 +2,7 @@ package server
 
 import (
 	"context"
+	"errors"
 	"net/http"
 	"slices"
 	"strings"
@@ -68,8 +69,9 @@ func (s *Server) handleIngestFlux(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	key := report.Object
-	if report.Action != "" {
-		key = ev.DedupKey // two of them are no repeat, however alike
+	if report.Counted(ev) {
+		key = ev.DedupKey                      // two of them are no repeat, however alike
+		s.fluxSuppressor.Forget(report.Object) // whatever else it says after that is news
 	}
 	if len(report.Changes) > 0 {
 		s.fluxSuppressor.Forget(key) // whatever comes of it is news
@@ -86,6 +88,9 @@ func (s *Server) handleIngestFlux(w http.ResponseWriter, r *http.Request) {
 		s.fluxSuppressor.Forget(key) // it closed the entry of another commit, and will be back about its own
 	}
 	switch {
+	case errors.Is(err, errNoNews):
+		s.writeStatus(w, "ignored")
+		return
 	case err != nil:
 		s.fluxFailed(w, err)
 	case known != "":
@@ -96,6 +101,9 @@ func (s *Server) handleIngestFlux(w http.ResponseWriter, r *http.Request) {
 	}
 	s.fluxSuppressor.Forget(key) // not stored: let the sender's retry through
 }
+
+// errNoNews is what settle returns for an event that isn't stored, although no entry says so.
+var errNoNews = errors.New("no news")
 
 // settle finds out what an event adds to the ledger. It returns the id of the entry
 // that says it all already, or "" when the event is to be stored.
@@ -137,6 +145,13 @@ func (s *Server) settle(ctx context.Context, ev *model.Event, facts normalize.Fa
 		return last.ID, s.store.Amend(ctx, last)
 	}
 	if !report.Settle(ev, last) {
+		if report.FailsAgain(ev, last) {
+			flux.AddAttempt(last, ev)
+			return last.ID, s.store.Amend(ctx, last)
+		}
+		if last == nil {
+			return "", errNoNews
+		}
 		return last.ID, nil
 	}
 	if ev.Kind, err = s.reconcileKind(ctx, *ev); err != nil {

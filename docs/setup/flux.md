@@ -63,18 +63,17 @@ wtc log --env <env> --kind deploy --since 10m
 
 ### Flux objects in several namespaces
 
-The Alert in the template covers the Kustomizations and HelmReleases of its own
-namespace. Flux has no wildcard for namespaces, so the Alert has to list all others. Let
-wtc write it:
+The Alert in the template covers the Flux objects of its own namespace. Flux has no
+wildcard for namespaces, so the Alert has to list all others. Let wtc write it:
 
 ```bash
 kubectl get ks,hr -A -o json |
   wtc init flux --cluster prod --address https://wtc.example.com > wtc-alert.yaml
 ```
 
-The output is a Provider and an Alert without any secrets, so it can go into git. Add
-`iua` to the kinds if you use image automation. wtc reads the objects on your machine and
-sends them nowhere.
+The output is a Provider and an Alert without any secrets, so it can go into git. It covers
+the sources that the objects name, too. Add `iua` to the kinds if you use image automation.
+wtc reads the objects on your machine and sends them nowhere.
 
 New namespaces have to be added, too:
 
@@ -153,9 +152,22 @@ notifications from Flux gets more of them.
 still fails that it may have been meant to repair. A `reconcile` is
 kept for 30 days, or for as long as everything else if that is less.
 
-`eventSeverity: info` is needed for all of this. An Alert can have `GitRepository` and
-other sources in its `eventSources`, too: wtc records when one of them fails, but new
-commits in it only as a `reconcile`.
+`eventSeverity: info` is needed for all of this.
+
+### When Flux can't fetch something
+
+If a `GitRepository` has a wrong key or a chart version doesn't exist, Flux deploys nothing
+new, and Kustomizations and HelmReleases don't say why. So the Alert should cover the
+sources, too: `GitRepository`, `OCIRepository`, `HelmRepository`, `HelmChart` and `Bucket`.
+The template and `wtc init flux` have them.
+
+A source that fails is no failed deploy, and DORA doesn't count it. After 15 minutes it is in
+[`wtc overdue`](overdue.md) and `wtc handoff`, with the error, and it goes away once the
+source works again. `kind: overdue` sends it [to Slack](overdue.md#get-told). wtc stores only
+failures and recoveries, as a `reconcile`, and not each new commit.
+
+Flux names a HelmChart `<namespace>-<name>` after its HelmRelease. If wtc knows the release,
+the item has the service and environment of that.
 
 ## Which image an environment runs
 

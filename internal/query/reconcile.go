@@ -18,8 +18,9 @@ type StillFailing struct {
 var (
 	// reporting matches a changed object that says itself what becomes of it.
 	reporting = regexp.MustCompile(`^((?:HelmRelease|Kustomization)/\S+) `)
-	// aboutObject matches the dedup key of an entry about a Flux object.
-	aboutObject = regexp.MustCompile(`^flux:[^:]*:(\w+/[^:]+):`)
+	// aboutObject matches the dedup key of an entry about a Flux object. The name of its
+	// cluster can have colons and slashes, such as the ARN of an EKS cluster.
+	aboutObject = regexp.MustCompile(`^flux:(.*?):(\w+/[^/:]*/[^/:]+):`)
 )
 
 // objectName turns "Kustomization/shop/api" into "Kustomization api".
@@ -49,10 +50,10 @@ func sumUp(reconciles []model.Event, services set) reconciled {
 	type place struct{ env, object string }
 	heard := map[place]bool{}
 	for _, e := range reconciles {
-		if m := aboutObject.FindStringSubmatch(e.DedupKey); m != nil {
-			heard[place{e.Env, m[1]}] = true
+		if _, object, ok := fluxObject(e); ok {
+			heard[place{e.Env, object}] = true
 			if e.Status == model.StatusFailed && len(changedObjects(e)) == 0 && (len(services) == 0 || services[e.Service]) {
-				note(r.failing, e.Env, m[1])
+				note(r.failing, e.Env, object)
 			}
 		}
 	}

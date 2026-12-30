@@ -479,3 +479,37 @@ func TestChangesOutOfScope(t *testing.T) {
 		t.Errorf("%+v, %v", events, err)
 	}
 }
+
+// A source that fails is no failed deploy, and what comes of it deploys something itself.
+func TestASourceThatFails(t *testing.T) {
+	const repo, why = "GitRepository/shop/api", "failed to checkout and determine revision: "
+	for _, window := range []time.Duration{0, 10 * time.Minute} {
+		s := newFluxStory(t, window)
+		s.post(
+			say{0, repo, "a", "NewArtifact", "stored artifact for commit 'one'"},
+			say{time.Minute, repo, "", "GitOperationFailed", why + "timeout"},
+			say{time.Minute, repo, "", "GitOperationFailed", why + "timeout"}, // sent again
+			say{7 * time.Minute, repo, "", "GitOperationFailed", why + "timeout"},
+			say{13 * time.Minute, repo, "", "AuthenticationFailed", why + "password=hunter22"},
+		)
+		s.want("no deploys")
+		if got := s.ledger("reconcile"); !slices.Equal(got, []string{"failed  GitRepository shop/api: GitOperationFailed, 3 times"}) {
+			t.Errorf("asked for: %q", got)
+		}
+		e, err := s.st.LatestByKey(t.Context(), "flux:dev:"+repo+":", time.Now())
+		if err != nil {
+			t.Fatal(err)
+		}
+		if a := e.Attempts(); !e.TS.Equal(s.start.Add(time.Minute)) || !a.Last.Equal(s.start.Add(13*time.Minute)) || !strings.HasPrefix(a.LastMessage, why) || strings.Contains(a.LastMessage, "hunter22") {
+			t.Errorf("%s, %+v", e.TS, a)
+		}
+		s.post(say{14 * time.Minute, repo, "a", "Succeeded", "stored artifact for commit 'one'"}, say{20 * time.Minute, repo, "", "GitOperationFailed", why + "timeout"})
+		if got := s.ledger("reconcile"); len(got) != 3 || got[2] != "failed  GitRepository shop/api: GitOperationFailed" {
+			t.Errorf("once more: %q", got)
+		}
+		s.post(say{21 * time.Minute, repo, "a", "Succeeded", "stored artifact for commit 'one'"})
+		if got := s.ledger("reconcile"); len(got) != 4 || got[3] != "succeeded  GitRepository shop/api: Succeeded" {
+			t.Errorf("and it works again: %q", got)
+		}
+	}
+}

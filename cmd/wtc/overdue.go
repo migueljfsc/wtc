@@ -19,8 +19,8 @@ func newOverdueCmd(flags *clientFlags) *cobra.Command {
 		Use:   "overdue",
 		Short: "What should have happened by now and didn't",
 		Long: `Lists promotions that were merged and never deployed, runs that never finished,
-Flux Kustomizations that stopped reconciling, versions that wait longer than usual
-for the next environment, and sources that have gone quiet.
+what Flux can't fetch, Kustomizations that stopped reconciling, versions that wait
+longer than usual for the next environment, and sources that have gone quiet.
 
 "Usual" is how long the same thing took in the last 30 days. wtc can only say what
 it has heard: a lost webhook looks like a deploy that never came.`,
@@ -54,6 +54,9 @@ it has heard: a lost webhook looks like a deploy that never came.`,
 	return cmd
 }
 
+// overdueMaxReason is how much of an error message fits next to the rest.
+const overdueMaxReason = 200
+
 func printOverdue(out io.Writer, r *query.OverdueReport) error {
 	if len(r.Items) == 0 {
 		_, err := fmt.Fprintln(out, r.Headline())
@@ -69,6 +72,9 @@ func printOverdue(out io.Writer, r *query.OverdueReport) error {
 		_, _ = fmt.Fprintf(w, "  %s\t%s\t%s\n", i.Subject, i.What, i.Detail)
 		if i.Note != "" {
 			_, _ = fmt.Fprintf(w, "  \t\t%s\n", i.Note)
+		}
+		if reason := query.Plain.Reason(i.Reason, overdueMaxReason); reason != "" {
+			_, _ = fmt.Fprintf(w, "  \t\t%s\n", reason)
 		}
 	}
 	return w.Flush()

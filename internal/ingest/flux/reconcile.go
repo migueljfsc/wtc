@@ -60,12 +60,6 @@ func summary(changes []Change) string {
 	}
 }
 
-// sources are the kinds of Flux objects that only fetch or find what others apply.
-var sources = map[string]bool{
-	"GitRepository": true, "OCIRepository": true, "HelmRepository": true, "HelmChart": true, "Bucket": true,
-	"ArtifactGenerator": true, "ExternalArtifact": true, "ImageRepository": true, "ImagePolicy": true,
-}
-
 // drift is what helm-controller says when a release isn't what it installed. It looks
 // for that with spec.driftDetection, and undoes it if that says so.
 var drift = map[string]bool{"DriftDetected": true, "DriftCorrected": true}
@@ -100,7 +94,7 @@ func drifted(fe *Event, ev *model.Event, report *Report) {
 // what holds the values of a HelmRelease), and which of them report what they do.
 func passesOn(kind string) (ok, reports bool) {
 	reports = kind == "HelmRelease" || kind == "Kustomization"
-	return reports || sources[kind] || kind == "ConfigMap" || kind == "Secret", reports
+	return reports || model.IsFluxSource(kind) || kind == "ConfigMap" || kind == "Secret", reports
 }
 
 // Carried are the HelmReleases and Kustomizations among the changes, if all the others
@@ -122,7 +116,7 @@ func Carried(changes []Change) []Change {
 
 // OnlySources reports whether nothing but the places to fetch from was changed.
 func OnlySources(changes []Change) bool {
-	return !slices.ContainsFunc(changes, func(c Change) bool { return !sources[c.Kind] })
+	return !slices.ContainsFunc(changes, func(c Change) bool { return !model.IsFluxSource(c.Kind) })
 }
 
 // Report ties an event to the entries of the ledger about the same object. The strings
@@ -180,8 +174,9 @@ func (r Report) Settle(ev, last *model.Event) bool {
 		return last == nil || !strings.HasPrefix(last.DedupKey, r.Same) || !slices.Equal(ChangesOf(*last), r.drift)
 	}
 	ok := ev.Status == model.StatusSucceeded
-	if r.source && ok {
-		ev.Kind = model.KindReconcile
+	if r.source { // which fetches something new all the time
+		failing := last != nil && last.Status == model.StatusFailed
+		return failing && ok || !failing && ev.Status == model.StatusFailed
 	}
 	if last == nil || last.Kind == model.KindRemoval {
 		if r.kustomization && ok {
@@ -227,6 +222,20 @@ func (r Report) Settle(ev, last *model.Event) bool {
 		ev.Title = r.prefix + "recovered"
 	}
 	return true
+}
+
+// Counted reports whether each repetition of the event counts: Helm's actions, and failures of
+// a source.
+func (r Report) Counted(ev *model.Event) bool {
+	return r.Action != "" || r.source && ev.Status == model.StatusFailed
+}
+
+// FailsAgain reports whether a source still fails after the latest entry about it, which
+// then counts another attempt. That is how to tell one that was suspended or deleted since:
+// Flux doesn't report that, but it does repeat the failures.
+func (r Report) FailsAgain(ev, last *model.Event) bool {
+	return r.source && ev.Status == model.StatusFailed && last != nil && last.Status == ev.Status &&
+		ev.TS.After(last.TS) && ev.TS.After(last.Attempts().Last)
 }
 
 // Restores reports whether the event can be about something that somebody else changed.

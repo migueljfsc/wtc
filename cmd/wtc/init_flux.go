@@ -26,8 +26,8 @@ func newInitFluxCmd() *cobra.Command {
 		Args:  noArgs,
 		Short: "Write the Flux Alert for all namespaces with Flux objects",
 		Long: `Reads the Flux objects of a cluster from kubectl and writes the Provider and the Alert
-that tell wtc about them. An Alert has to list every namespace, since Flux has no
-wildcard for them.
+that tell wtc about them and the sources they name. An Alert has to list every
+namespace, since Flux has no wildcard for them.
 
 With --check it reads the Alerts as well, lists the objects that they leave out, and
 exits with an error if there are any.

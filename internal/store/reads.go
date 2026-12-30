@@ -135,6 +135,23 @@ WHERE source = ? AND ts >= ? AND payload LIKE '%"changes":[%'
 ORDER BY ts, id`, string(model.SourceFlux), model.FormatTS(since))
 }
 
+// FluxFailures returns the failures between two moments that were no deploys, but for those of
+// Kustomizations, newest first.
+func (s *Store) FluxFailures(ctx context.Context, since, until time.Time) ([]model.Event, error) {
+	return s.queryEvents(ctx, `
+SELECT `+eventColumns+` FROM events
+WHERE source = ? AND kind = ? AND status = ? AND ts >= ? AND ts <= ? AND dedup_key NOT LIKE '%:Kustomization/%'
+ORDER BY ts DESC, id DESC`, string(model.SourceFlux), string(model.KindReconcile), string(model.StatusFailed), model.FormatTS(since), model.FormatTS(until))
+}
+
+// FluxDeletions returns the events since a moment in which Flux says that it deleted
+// something.
+func (s *Store) FluxDeletions(ctx context.Context, since time.Time) ([]model.Event, error) {
+	return s.queryEvents(ctx, `
+SELECT `+eventColumns+` FROM events
+WHERE source = ? AND ts >= ? AND payload LIKE '% deleted%'`, string(model.SourceFlux), model.FormatTS(since))
+}
+
 // deploying is the condition for model.DeployKinds.
 const deploying = `kind IN ('deploy', 'rollback')`
 
@@ -608,7 +625,7 @@ func (s *Store) NextSuccess(ctx context.Context, e model.Event) (*model.Event, e
 func (s *Store) ServicesFirstSeenSince(ctx context.Context, since time.Time) ([]string, error) {
 	rows, err := s.readDB.QueryContext(ctx, `
 SELECT service FROM events
-WHERE service != ''
+WHERE service != '' AND `+isService+`
 GROUP BY service
 HAVING MIN(ts) >= ?
 ORDER BY service`, model.FormatTS(since))

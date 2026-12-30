@@ -17,6 +17,12 @@ Notable changes to wtc. Format loosely follows [Keep a Changelog](https://keepac
   somebody suspended them and forgot. Flux doesn't report that, so wtc goes by the runs that
   don't come. There is an alert rule for it, too (`FluxStoppedReconciling`). See
   `docs/setup/overdue.md`.
+- **`wtc overdue` finds what Flux can't fetch**, such as a GitRepository with a wrong key or a
+  HelmRelease that asks for a chart version that doesn't exist. It says why, and for a chart
+  which service waits for it. The handoff and the portal have it, too, and there is an alert
+  rule (`FluxSourceFailing`). The Alert has to cover the sources, as the template and `wtc init
+  flux` now do; `wtc init flux --check` lists the ones that it leaves out. See
+  `docs/setup/flux.md`.
 - **The handoff names what is overdue**: promotions that were merged and never deployed, runs
   that never finished and Kustomizations that stopped. If somebody deployed by hand and Flux
   may be suspended there, it says so.
@@ -92,6 +98,14 @@ Notable changes to wtc. Format loosely follows [Keep a Changelog](https://keepac
 
 ### Fixed
 
+- **A Flux source that failed counted as a failed deploy**, also in DORA, and stayed in the
+  handoff although it worked again seconds later. It deploys nothing, so it is a `reconcile`
+  now, as is its recovery. If a notification for failed deploys told you about sources, use
+  `kind: overdue` for that.
+- **`wtc where` said that an environment had applied a commit, which changed nothing there**,
+  when Flux had only fetched it. Fetched commits aren't stored any more.
+- Flux objects that only fetch charts or pass commits on are no services: not in the list of
+  new ones in the handoff, nor in the filters, nor among those without an owner.
 - **`storage.dsn` without `storage.backend` is an error.** wtc ignored the address and wrote
   everything to a SQLite file.
 - **`wtc where` says when a newer version replaced a commit**, and counts the delay to its

@@ -435,18 +435,23 @@
                         "index": 2,
                         "color": "#f18a59"
                       },
+                      "not_fetched": {
+                        "text": "Can't be fetched",
+                        "index": 3,
+                        "color": "#f18a59"
+                      },
                       "stopped": {
                         "text": "Stopped reconciling",
-                        "index": 3,
+                        "index": 4,
                         "color": "#f18a59"
                       },
                       "waiting": {
                         "text": "Waiting longer than usual",
-                        "index": 4
+                        "index": 5
                       },
                       "quiet": {
                         "text": "Gone quiet",
-                        "index": 5,
+                        "index": 6,
                         "color": "#f18a59"
                       }
                     }

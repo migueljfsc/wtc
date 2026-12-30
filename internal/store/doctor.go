@@ -274,7 +274,7 @@ FROM events GROUP BY source ORDER BY source`, dayAgo)
 	if owned > 0 {
 		unowned, err := s.readDB.QueryContext(ctx, `
 SELECT DISTINCT service FROM events
-WHERE service != '' AND owner = ''
+WHERE service != '' AND owner = '' AND `+isService+`
   AND service NOT IN (SELECT service FROM events WHERE service != '' AND owner != '')
 ORDER BY service LIMIT 50`)
 		if err != nil {
