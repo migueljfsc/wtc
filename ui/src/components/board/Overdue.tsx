@@ -1,5 +1,5 @@
 import { Link } from "react-router-dom";
-import { checkTitle, inEnvs, overdueTitle } from "@/lib/overdue";
+import { checkTitle, explain, inEnvs, overdueTitle } from "@/lib/overdue";
 import { useOverdue } from "@/lib/queries";
 import { useScopedLink } from "@/lib/useScopedLink";
 
@@ -36,8 +36,8 @@ export function Overdue({ env, service, owner }: { env: string; service: string;
               </span>
               <span className="text-[13px] text-muted-foreground">{checkTitle(i.check)}</span>
             </div>
-            <div className="text-[13px] text-muted-foreground first-letter:uppercase">
-              {i.detail}.{i.note && ` ${i.note[0].toUpperCase()}${i.note.slice(1)}.`}
+            <div className="text-[13px] text-muted-foreground">
+              {explain(i)}
               {i.url && (
                 <>
                   {" "}

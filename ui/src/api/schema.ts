@@ -825,7 +825,7 @@ export interface components {
             /** @description Stays the same for as long as this is overdue. */
             key: string;
             /** @enum {string} */
-            check: "not_deployed" | "not_finished" | "waiting" | "quiet";
+            check: "not_deployed" | "not_finished" | "stopped" | "waiting" | "quiet";
             /** @description The service, repo or source it is about. */
             subject: string;
             /** @description For example "sha-6118df8 to prod". */
@@ -853,6 +853,8 @@ export interface components {
             /** @description The commit to look it up by. */
             ref?: string;
             url?: string;
+            /** @description The Flux object that stopped reconciling, such as Kustomization/shop/api, if that is what is wrong or may be the cause. */
+            object?: string;
         };
         PendingReport: {
             from: string;
@@ -959,6 +961,8 @@ export interface components {
             rollbacks: components["schemas"]["HandoffDetour"][];
             /** @description Deploys by hand of something that Flux manages, in the same order. Flux puts its own version back. */
             hotfixes: components["schemas"]["HandoffDetour"][];
+            /** @description What should have happened by now, as in /overdue, but without the versions that wait to be promoted. What is part of another entry is left out. */
+            overdue: components["schemas"]["OverdueItem"][];
             /** @description Where something was deployed in the window, the last stage first. */
             envs: components["schemas"]["HandoffEnv"][];
             /** @description Deploys to all previews together. They count nowhere else in this report. */
@@ -1015,6 +1019,8 @@ export interface components {
             from?: string;
             /** @description What replaced it. */
             until?: components["schemas"]["Event"];
+            /** @description Of a hotfix: Flux stopped reconciling the service, so it doesn't put its own version back. */
+            stopped?: components["schemas"]["OverdueItem"];
         };
         HandoffEnv: {
             env: string;

@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { alertState, began, deployCount, elsewhere, failureState, handoffTitle, headline, otherChange, splitOpen } from "./handoff.ts";
+import { alertState, began, deployCount, elsewhere, failureState, handoffTitle, headline, hotfixNote, otherChange, splitOpen } from "./handoff.ts";
 
 const T = "2026-07-20T12:00:00Z";
 const at = (hours: number) => new Date(Date.parse(T) - hours * 3_600_000).toISOString();
@@ -12,10 +12,19 @@ test("what is still the case comes apart from what is over", () => {
     failures: [{ last: at(1) }, { last: at(9), fixed: {} }],
     rollbacks: [{ until: {} }],
     hotfixes: [{}],
+    overdue: [{}, {}],
   };
   const { open, settled } = splitOpen(r);
-  assert.deepEqual([open.alerts.length, open.failures.length, open.rollbacks.length, open.hotfixes.length, open.count], [1, 1, 0, 1, 3]);
-  assert.deepEqual([settled.alerts.length, settled.failures.length, settled.rollbacks.length, settled.hotfixes.length, settled.count], [1, 1, 1, 0, 3]);
+  assert.deepEqual([open.alerts.length, open.failures.length, open.rollbacks.length, open.hotfixes.length, open.overdue.length, open.count], [1, 1, 0, 1, 2, 5]);
+  assert.deepEqual([settled.alerts.length, settled.failures.length, settled.rollbacks.length, settled.hotfixes.length, settled.overdue.length, settled.count], [1, 1, 1, 0, 0, 3]);
+});
+
+test("a hotfix stays for as long as Flux is suspended", () => {
+  assert.equal(hotfixNote({}), "Flux puts its own version back unless git has this one.");
+  assert.equal(
+    hotfixNote({ stopped: { what: "Kustomization shop/api", detail: "last heard of 3 h ago, runs every 10 min" } }),
+    "Flux may be suspended there: Kustomization shop/api, last heard of 3 h ago, runs every 10 min.",
+  );
 });
 
 test("the title counts what is open", () => {

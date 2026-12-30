@@ -139,10 +139,12 @@ export async function resolveAlert(id: string, at?: string): Promise<void> {
   if (error) throw new Error(error.error ?? "the alert stays open");
 }
 
-/** What whoever takes over should know: what is still wrong, and what happened since. */
+/** What whoever takes over should know: what is still wrong, and what happened since. Time
+ *  alone makes things overdue. */
 export function useHandoff(sinceISO: string, scope?: AggScope) {
   return useQuery({
     queryKey: ["handoff", sinceISO, scope],
+    refetchInterval: 5 * 60_000,
     queryFn: async () => {
       const { data, error } = await api.GET("/api/v1/handoff", {
         params: { query: { since: sinceISO, ...scopeQuery(scope) } },

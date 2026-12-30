@@ -1,8 +1,9 @@
-export type Check = "not_deployed" | "not_finished" | "waiting" | "quiet";
+export type Check = "not_deployed" | "not_finished" | "stopped" | "waiting" | "quiet";
 
 const TITLES: Record<Check, string> = {
   not_deployed: "Merged, never deployed",
   not_finished: "Started, never finished",
+  stopped: "Stopped reconciling",
   waiting: "Waiting longer than usual",
   quiet: "Gone quiet",
 };
@@ -18,4 +19,16 @@ export function inEnvs<T extends { env?: string; from_env?: string }>(items: T[]
   if (!envs) return items;
   const want = envs.split(",");
   return items.filter((i) => want.includes(i.env ?? "") || want.includes(i.from_env ?? ""));
+}
+
+const sentence = (s: string) => `${s[0].toUpperCase()}${s.slice(1)}.`;
+
+/** Since when, what is usual, and what may be behind it. */
+export function explain(i: { detail: string; note?: string }): string {
+  return [i.detail, i.note].filter((s) => !!s).map((s) => sentence(s!)).join(" ");
+}
+
+/** The environment, unless what is missing names it already. */
+export function whereMissing(i: { what: string; env?: string }): string {
+  return i.env && !i.what.split(/[ ,]+/).includes(i.env) ? i.env : "";
 }

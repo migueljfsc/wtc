@@ -60,18 +60,27 @@ export function began(e: { ts: string; duration_ms?: number | null }): string {
   return new Date(Date.parse(e.ts) - (e.duration_ms ?? 0)).toISOString();
 }
 
-/** Comes apart into what is still the case and what is over. */
-export function splitOpen<A extends { firing: boolean }, F extends { fixed?: unknown }, D extends { until?: unknown }>(
-  r: { alerts: A[]; failures: F[]; rollbacks: D[]; hotfixes: D[] },
+/** Comes apart into what is still the case and what is over. Whatever is overdue is open. */
+export function splitOpen<A extends { firing: boolean }, F extends { fixed?: unknown }, D extends { until?: unknown }, O>(
+  r: { alerts: A[]; failures: F[]; rollbacks: D[]; hotfixes: D[]; overdue: O[] },
 ) {
   const part = (open: boolean) => {
     const alerts = r.alerts.filter((a) => a.firing === open);
     const failures = r.failures.filter((f) => !f.fixed === open);
     const rollbacks = r.rollbacks.filter((d) => !d.until === open);
     const hotfixes = r.hotfixes.filter((d) => !d.until === open);
-    return { alerts, failures, rollbacks, hotfixes, count: alerts.length + failures.length + rollbacks.length + hotfixes.length };
+    const overdue = open ? r.overdue : [];
+    const count = [alerts, failures, rollbacks, hotfixes, overdue].reduce((n, list) => n + list.length, 0);
+    return { alerts, failures, rollbacks, hotfixes, overdue, count };
   };
   return { open: part(true), settled: part(false) };
+}
+
+/** What becomes of a deploy by hand past Flux. */
+export function hotfixNote(d: { stopped?: { what: string; detail: string } }): string {
+  return d.stopped
+    ? `Flux may be suspended there: ${d.stopped.what}, ${d.stopped.detail}.`
+    : "Flux puts its own version back unless git has this one.";
 }
 
 export function handoffTitle(open: number): string {
