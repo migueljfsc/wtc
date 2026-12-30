@@ -4,8 +4,7 @@ import { useAuth } from "@/auth/AuthProvider";
 import { AppShell } from "@/components/AppShell";
 import { LoginPage } from "@/auth/LoginPage";
 
-// Route-level code splitting: each page is its own chunk, so heavy deps
-// (Recharts in Insights) don't weigh down first load or the other views.
+// Each page is a chunk of its own, so the first load only brings the one that opens.
 const Board = lazy(() => import("@/pages/Board").then((m) => ({ default: m.Board })));
 const Insights = lazy(() => import("@/pages/Insights").then((m) => ({ default: m.Insights })));
 const Timeline = lazy(() => import("@/pages/Timeline").then((m) => ({ default: m.Timeline })));

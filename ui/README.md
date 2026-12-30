@@ -8,7 +8,7 @@ deployed independently of the Go binary — its own toolchain, never touches
 ## Stack
 
 React 19 · TypeScript · Vite · Tailwind + shadcn-style components · TanStack
-Query · React Router · Recharts (Insights charts) · a typed client generated
+Query · React Router · a typed client generated
 from the server's OpenAPI spec.
 
 ## Views
@@ -49,7 +49,7 @@ connection is up.
 - The typeface, Instrument Sans, is served from `public/fonts` (OFL license
   included), so the portal makes no outside requests.
 
-Routes are code-split, so Recharts loads only with Insights.
+Each page is a chunk of its own, so the first load only brings the one that opens.
 
 ## Develop
 

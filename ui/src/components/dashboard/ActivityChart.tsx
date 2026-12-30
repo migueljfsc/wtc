@@ -1,100 +1,55 @@
-import {
-  Bar,
-  BarChart,
-  CartesianGrid,
-  Legend,
-  ResponsiveContainer,
-  Tooltip,
-  XAxis,
-  YAxis,
-} from "recharts";
 import type { components } from "@/api/schema";
-import { useChartColors } from "@/lib/useChartColors";
+import { Hint } from "@/components/Hint";
+import { labelled, ticks } from "@/lib/bars";
 import { shortDate } from "@/lib/format";
 
 type ActivityStats = components["schemas"]["ActivityStats"];
 
-interface Row {
-  ts: string;
-  ok: number;
-  failed: number;
-  total: number;
-}
+const LABELS = 8;
 
-// Themed tooltip — Recharts' default is light-only, so we render our own with
-// the app's surface tokens.
-function ChartTooltip({
-  active,
-  payload,
-  label,
-}: {
-  active?: boolean;
-  payload?: { payload: Row }[];
-  label?: string;
-}) {
-  if (!active || !payload?.length) return null;
-  const row = payload[0].payload;
+/** Events per day, one column each, with the failed ones on top. */
+export function ActivityChart({ data: { buckets } }: { data: ActivityStats }) {
+  const scale = ticks(Math.max(0, ...buckets.map((b) => b.total)));
+  const top = scale[scale.length - 1];
+  const share = (n: number) => `${(n / top) * 100}%`;
   return (
-    <div className="rounded-xl bg-raised px-3 py-2 text-[13px] shadow-float">
-      <div className="mb-1 font-medium text-foreground">
-        {label ? shortDate(label) : ""}
+    <figure className="text-[13px] text-muted-foreground">
+      <div className="relative ml-10 h-44">
+        {scale.map((n) => (
+          <div key={n} aria-hidden style={{ bottom: share(n) }} className="absolute inset-x-0 border-t border-border">
+            <span className="absolute right-full -translate-y-1/2 pr-2 tabular-nums">{n.toLocaleString()}</span>
+          </div>
+        ))}
+        <ul className="absolute inset-0 flex">
+          {buckets.map((b) => (
+            <li key={b.ts} className="h-full min-w-0 flex-1">
+              <Hint text={`${shortDate(b.ts)}: ${b.total.toLocaleString()} event${b.total === 1 ? "" : "s"}${b.failed > 0 ? `, ${b.failed.toLocaleString()} failed` : ""}`}>
+                <span className="flex h-full flex-col items-center justify-end gap-0.5 transition-colors hover:bg-band">
+                  {b.failed > 0 && <span style={{ height: share(b.failed) }} className="min-h-0.5 w-[65%] rounded-t-[4px] bg-failed" />}
+                  {b.total > b.failed && (
+                    <span style={{ height: share(b.total - b.failed) }} className={`w-[65%] bg-[color-mix(in_srgb,var(--primary)_70%,var(--background))] ${b.failed > 0 ? "" : "rounded-t-[4px]"}`} />
+                  )}
+                </span>
+              </Hint>
+            </li>
+          ))}
+        </ul>
       </div>
-      <div className="text-muted-foreground">
-        {row.total} event{row.total === 1 ? "" : "s"}
-        {row.failed > 0 && (
-          <span className="font-semibold text-failed">, {row.failed} failed</span>
-        )}
+      <div aria-hidden className="relative mt-1.5 ml-10 h-5">
+        {labelled(buckets.length, LABELS).map((i, nth) => (
+          <span
+            key={i}
+            style={{ left: `${((i + 0.5) / buckets.length) * 100}%` }}
+            className={`absolute -translate-x-1/2 whitespace-nowrap ${nth % 2 ? "max-sm:hidden" : ""}`}
+          >
+            {shortDate(buckets[i].ts)}
+          </span>
+        ))}
       </div>
-    </div>
-  );
-}
-
-export function ActivityChart({ data }: { data: ActivityStats }) {
-  const c = useChartColors();
-  const rows: Row[] = data.buckets.map((b) => ({
-    ts: b.ts,
-    ok: b.total - b.failed,
-    failed: b.failed,
-    total: b.total,
-  }));
-
-  return (
-    <ResponsiveContainer width="100%" height={220}>
-      <BarChart data={rows} margin={{ top: 4, right: 4, bottom: 0, left: -16 }} barCategoryGap="35%">
-        <CartesianGrid vertical={false} stroke={c.grid} />
-        <XAxis
-          dataKey="ts"
-          tickFormatter={shortDate}
-          tick={{ fill: c.axis, fontSize: 13 }}
-          tickLine={false}
-          axisLine={{ stroke: c.grid }}
-          minTickGap={24}
-        />
-        <YAxis
-          allowDecimals={false}
-          width={44}
-          tick={{ fill: c.axis, fontSize: 13 }}
-          tickLine={false}
-          axisLine={false}
-        />
-        <Tooltip cursor={{ fill: c.grid, opacity: 0.4 }} content={<ChartTooltip />} />
-        <Legend
-          iconType="circle"
-          wrapperStyle={{ fontSize: 13, color: c.axis }}
-          formatter={(v) => <span className="text-muted-foreground">{v}</span>}
-        />
-        {/* 1px surface stroke gives the 2px gap between stacked fills. */}
-        <Bar dataKey="ok" name="Other events" stackId="a" fill={c.events} stroke={c.surface} strokeWidth={1} />
-        <Bar
-          dataKey="failed"
-          name="Failed"
-          stackId="a"
-          fill={c.failed}
-          stroke={c.surface}
-          strokeWidth={1}
-          radius={[4, 4, 0, 0]}
-        />
-      </BarChart>
-    </ResponsiveContainer>
+      <figcaption className="mt-2 flex justify-center gap-5">
+        <span className="flex items-center gap-1.5"><span className="size-2.5 rounded-full bg-[color-mix(in_srgb,var(--primary)_70%,var(--background))]" />Other events</span>
+        <span className="flex items-center gap-1.5"><span className="size-2.5 rounded-full bg-failed" />Failed</span>
+      </figcaption>
+    </figure>
   );
 }
