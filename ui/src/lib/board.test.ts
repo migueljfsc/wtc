@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { boardTitle, cells, changeRef, classify, findChange, matchesScope, type Change, type Stage } from "./board.ts";
+import { boardTitle, cells, changeRef, classify, emptyBoard, findChange, matchesScope, type Change, type Stage } from "./board.ts";
 
 const COLS = ["dev", "staging", "prod"];
 const at = (h: number) => new Date(Date.UTC(2026, 11, 20, h)).toISOString();
@@ -151,6 +151,13 @@ test("the title counts only what is waiting", () => {
   assert.equal(boardTitle([row("reached")], "prod"), "Nothing is waiting for prod");
   assert.equal(boardTitle([], "prod"), "Changes");
   assert.equal(boardTitle([row("all")], undefined), "Changes");
+});
+
+test("an empty board says what is missing", () => {
+  assert.match(emptyBoard(0), /^No changes in this time range\. They appear here once a build or a push arrives\.$/);
+  assert.match(emptyBoard(undefined), /^No changes in this time range/);
+  assert.match(emptyBoard(1), /^1 deploy arrived, but wtc doesn’t know the change behind it\./);
+  assert.match(emptyBoard(12), /^12 deploys arrived, but wtc doesn’t know the changes behind them\./);
 });
 
 test("every filter applies, and a failed deploy counts as having touched its env", () => {

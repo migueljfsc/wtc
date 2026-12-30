@@ -149,6 +149,13 @@ export function boardTitle(rows: Pick<Row, "group">[], target?: string, hidden =
   return `${n} ${n === 1 ? "change is" : "changes are"} waiting for ${target}`;
 }
 
+/** Why there is nothing on the board. A GitOps tool alone names no commit of an app. */
+export function emptyBoard(deploys = 0): string {
+  if (deploys === 0) return "No changes in this time range. They appear here once a build or a push arrives.";
+  const [arrived, behind] = deploys === 1 ? ["1 deploy", "the change behind it"] : [`${deploys} deploys`, "the changes behind them"];
+  return `${arrived} arrived, but wtc doesn’t know ${behind}. Connect GitHub or GitLab for the repos that they come from.`;
+}
+
 export interface Filters {
   env: string;
   cluster: string;

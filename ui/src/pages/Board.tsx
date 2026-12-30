@@ -1,18 +1,35 @@
 import { useCallback, useMemo } from "react";
-import { Navigate, useLocation, useNavigate, useSearchParams } from "react-router-dom";
+import { Link, Navigate, useLocation, useNavigate, useSearchParams } from "react-router-dom";
 import { BoardGrid } from "@/components/board/BoardGrid";
 import { ChangePanel } from "@/components/board/ChangePanel";
 import { OpenAlerts } from "@/components/board/OpenAlerts";
 import { Overdue } from "@/components/board/Overdue";
 import { HeatKey } from "@/components/HeatKey";
 import { Notice, PageHead } from "@/components/Page";
-import { boardTitle, classify, findChange, matchesScope } from "@/lib/board";
+import { boardTitle, classify, emptyBoard, findChange, matchesScope } from "@/lib/board";
 import { lastingEnvs, targetEnv } from "@/lib/envOrder";
 import { dateTime } from "@/lib/format";
-import { useChangesets, useFacets } from "@/lib/queries";
+import { useChangesets, useDeployStats, useFacets } from "@/lib/queries";
 import { useScope } from "@/lib/scope";
 import { oldAlertLink, windowEnd } from "@/lib/scopeParams";
 import { useScopedLink } from "@/lib/useScopedLink";
+
+function Empty({ since, until }: { since: string; until?: string }) {
+  const link = useScopedLink();
+  const stats = useDeployStats(since, until);
+  if (stats.isLoading) return "Loading changes…";
+  const deploys = (stats.data?.envs ?? []).reduce((n, e) => n + e.total, 0);
+  return (
+    <>
+      {emptyBoard(deploys)}{" "}
+      {deploys > 0 && (
+        <Link to={link("/timeline")} className="font-medium text-primary underline-offset-4 hover:underline">
+          Show them on the timeline
+        </Link>
+      )}
+    </>
+  );
+}
 
 /** Home: how far each change has got, and what is wrong right now. */
 export function Board() {
@@ -66,9 +83,7 @@ export function Board() {
         <Notice tone="failed">Changes didn’t load. Check that the wtc server is reachable, then reload the page.</Notice>
       ) : rows.length === 0 ? (
         <Notice>
-          {all?.length
-            ? "No changes match. Try a longer time range or fewer filters."
-            : "No changes in this time range. They appear here once a build or deploy with a commit arrives."}
+          {all?.length ? "No changes match. Try a longer time range or fewer filters." : <Empty since={scope.since} until={end} />}
         </Notice>
       ) : (
         <BoardGrid
