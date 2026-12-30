@@ -12,7 +12,7 @@ wtc backup ./wtc-$(date +%F).db
 
 The server takes a **consistent point-in-time snapshot with `VACUUM INTO`**
 while it keeps serving (WAL-safe; the copy comes out compacted), streams it
-over `GET /api/backup`, and the CLI writes it atomically (temp file + rename).
+over `GET /api/v1/backup`, and the CLI writes it atomically (temp file + rename).
 The CLI never touches the DB file — this works against a remote server, and
 the snapshot opens like any wtc database:
 

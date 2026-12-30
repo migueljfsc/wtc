@@ -209,7 +209,7 @@ export function useCanEdit(): boolean {
     },
     staleTime: Infinity,
   });
-  return data !== undefined && !data.read_only; // servers up to v0.40.0 don't say, and have no read-only tokens
+  return data !== undefined && !data.read_only;
 }
 
 /** Server build version — static per process, cache aggressively. */
@@ -316,10 +316,9 @@ export function useOverdue(service: string, owner: string) {
     queryKey: ["overdue", service, owner],
     refetchInterval: 5 * 60_000,
     queryFn: async () => {
-      const { data, error, response } = await api.GET("/api/v1/overdue", {
+      const { data, error } = await api.GET("/api/v1/overdue", {
         params: { query: scopeQuery({ service, owner }) },
       });
-      if (response.status === 404) return null; // a server up to v0.43.0
       if (error) throw new Error("overdue request failed");
       return data;
     },
@@ -332,8 +331,7 @@ export function usePending(from: string, to: string, at?: string, scope?: AggSco
     queryKey: ["matrix", "pending", from, to, at ?? "", scope],
     queryFn: async () => {
       const query = { ...scopeQuery(scope), from, to, ...(at ? { at } : {}) };
-      const { data, error, response } = await api.GET("/api/v1/pending", { params: { query } });
-      if (response.status === 404) return null; // a server up to v0.42.0
+      const { data, error } = await api.GET("/api/v1/pending", { params: { query } });
       if (error) throw new Error("pending request failed");
       return data;
     },

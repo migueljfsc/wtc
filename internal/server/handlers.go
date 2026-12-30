@@ -350,7 +350,7 @@ func (s *Server) waitingClusters(ctx context.Context, active []store.SourceHealt
 	return slices.DeleteFunc(slices.Compact(named), func(name string) bool { return slices.Contains(seen, name) }), nil
 }
 
-// EventsResponse is the paginated /api/events reply.
+// EventsResponse is the paginated /api/v1/events reply.
 type EventsResponse struct {
 	Events     []model.Event `json:"events"`
 	NextCursor string        `json:"next_cursor,omitempty"`

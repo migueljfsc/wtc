@@ -49,7 +49,7 @@ async function load(reset) {
   statusEl.className = "";
   let resp;
   try {
-    resp = await fetch("/api/events?" + params(reset ? "" : nextCursor), {
+    resp = await fetch("/api/v1/events?" + params(reset ? "" : nextCursor), {
       headers: { Authorization: "Bearer " + token.value },
     });
   } catch (e) {

@@ -38,7 +38,7 @@ func TestDoctorNamesServicesThatAreSeveralThings(t *testing.T) {
 	s := newFluxStory(t, 10*time.Minute)
 	conflicts := func() []store.Conflict {
 		t.Helper()
-		_, body := doRequest(t, http.MethodGet, s.url+"/api/doctor", testToken, nil)
+		_, body := doRequest(t, http.MethodGet, s.url+"/api/v1/doctor", testToken, nil)
 		var r store.DoctorReport
 		if err := json.Unmarshal(body, &r); err != nil {
 			t.Fatalf("%v: %s", err, body)

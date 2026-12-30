@@ -406,7 +406,7 @@ func TestArgoCDDegradedAndWhere(t *testing.T) {
 	}
 
 	// where: the sync revision is an APPLIED manifest revision.
-	req, err := http.NewRequest(http.MethodGet, ts.URL+"/api/where/8088f4c0d970abb09e250248cc97e35623447cb5", nil)
+	req, err := http.NewRequest(http.MethodGet, ts.URL+"/api/v1/where/8088f4c0d970abb09e250248cc97e35623447cb5", nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -453,7 +453,7 @@ func TestArgoCDUnsyncedCommitIsNotDeployed(t *testing.T) {
 	}
 	doctor := func() (r store.DoctorReport) {
 		t.Helper()
-		_, body := doRequest(t, http.MethodGet, ts.URL+"/api/doctor", testToken, nil)
+		_, body := doRequest(t, http.MethodGet, ts.URL+"/api/v1/doctor", testToken, nil)
 		if err := json.Unmarshal(body, &r); err != nil {
 			t.Fatal(err)
 		}
@@ -520,7 +520,7 @@ func TestArgoCDDeletedApp(t *testing.T) {
 	send(http.StatusCreated, "app_deleted.json", again)
 	running("cascade", "foreign")
 
-	_, body := doRequest(t, http.MethodGet, ts.URL+"/api/doctor", testToken, nil)
+	_, body := doRequest(t, http.MethodGet, ts.URL+"/api/v1/doctor", testToken, nil)
 	var r store.DoctorReport
 	if err := json.Unmarshal(body, &r); err != nil {
 		t.Fatal(err)

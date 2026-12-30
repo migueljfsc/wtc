@@ -221,8 +221,7 @@ function StorageServer({ cfg }: { cfg: ConfigResponse }) {
           {cfg.migration_files?.length > 0 && <KV k="migration files" v={cfg.migration_files.join(", ")} />}
           <KV k="promotion order" v={cfg.env_order?.join(", ") || "By name: dev, staging, prod and similar"} mono={false} />
           <KV k="api tokens" v={`${cfg.auth.api_tokens.length} configured`} mono={false} />
-          {/* servers up to v0.40.0 send none */}
-          {cfg.auth.read_tokens?.length > 0 && (
+          {cfg.auth.read_tokens.length > 0 && (
             <KV k="read-only tokens" v={`${cfg.auth.read_tokens.length} configured`} mono={false} />
           )}
           {cfg.metrics.listen && <KV k="metrics listener" v={`${cfg.metrics.listen} (unauthenticated)`} />}
@@ -508,14 +507,13 @@ function Normalization({ aliases }: { aliases: Alias[] }) {
   const [rulesText, setRulesText] = useState(() => pretty(withAliasRules(cfg.data?.rules ?? [], aliases)));
   const [tagsText, setTagsText] = useState(() => pretty(cfg.data?.tag_patterns ?? []));
   const [imagesText, setImagesText] = useState(() => pretty(cfg.data?.image_patterns ?? []));
-  // Servers up to v0.55 don't have them.
-  const imagePatterns = cfg.data?.image_patterns as ImagePattern[] | undefined;
+  const imagePatterns = (cfg.data?.image_patterns ?? []) as ImagePattern[];
 
   function startEdit() {
     if (!cfg.data) return;
     setRulesText(pretty(cfg.data.rules));
     setTagsText(pretty(cfg.data.tag_patterns));
-    setImagesText(pretty(imagePatterns ?? []));
+    setImagesText(pretty(imagePatterns));
     preview.reset();
     save.reset();
     reset.reset();
@@ -543,7 +541,7 @@ function Normalization({ aliases }: { aliases: Alias[] }) {
       const edited = (now: unknown, before: unknown) => JSON.stringify(now) !== JSON.stringify(before);
       if (edited(rules, cfg.data?.rules)) await putRules(rules);
       if (edited(tags, cfg.data?.tag_patterns)) await putTagPatterns(tags as string[]);
-      if (imagePatterns && edited(images, imagePatterns)) await putImagePatterns(images);
+      if (edited(images, imagePatterns)) await putImagePatterns(images);
     },
     // Rules are saved first, so they may be in place even when this fails.
     onSettled: relabelled,
@@ -554,7 +552,7 @@ function Normalization({ aliases }: { aliases: Alias[] }) {
     mutationFn: async () => {
       await resetRules();
       await resetTagPatterns();
-      if (imagePatterns) await resetImagePatterns();
+      await resetImagePatterns();
     },
     onSettled: relabelled,
     onSuccess: () => setEditing(false),
@@ -575,20 +573,18 @@ function Normalization({ aliases }: { aliases: Alias[] }) {
           <h3 className="mb-2 font-semibold">Tag patterns</h3>
           <Textarea aria-label="Tag patterns" className="bg-background" rows={4} value={tagsText} onChange={(e) => setTagsText(e.target.value)} />
         </div>
-        {imagePatterns && (
-          <div>
-            <h3 className="font-semibold">Image patterns</h3>
-            <p className="mb-2 text-[13px] text-muted-foreground">
-              Other ways your pull requests write an image version, such as{" "}
-              <code className="font-mono text-xs">{`{"key": "imageTag"}`}</code> or{" "}
-              <code className="font-mono text-xs break-all">{`{"regex": "release = (?P<tag>\\\\S+)", "files": ["**/*.hcl"]}`}</code>.
-              For a YAML or JSON file with several environments in it, a path says which is which:{" "}
-              <code className="font-mono text-xs break-all">{`{"path": "{env}.image.tag", "files": ["apps/*/values.yaml"], "names": {"production": "prod"}}`}</code>.
-              The version found is stored, so don’t name a key that holds a secret.
-            </p>
-            <Textarea aria-label="Image patterns" className="bg-background" rows={4} value={imagesText} onChange={(e) => setImagesText(e.target.value)} />
-          </div>
-        )}
+        <div>
+          <h3 className="font-semibold">Image patterns</h3>
+          <p className="mb-2 text-[13px] text-muted-foreground">
+            Other ways your pull requests write an image version, such as{" "}
+            <code className="font-mono text-xs">{`{"key": "imageTag"}`}</code> or{" "}
+            <code className="font-mono text-xs break-all">{`{"regex": "release = (?P<tag>\\\\S+)", "files": ["**/*.hcl"]}`}</code>.
+            For a YAML or JSON file with several environments in it, a path says which is which:{" "}
+            <code className="font-mono text-xs break-all">{`{"path": "{env}.image.tag", "files": ["apps/*/values.yaml"], "names": {"production": "prod"}}`}</code>.
+            The version found is stored, so don’t name a key that holds a secret.
+          </p>
+          <Textarea aria-label="Image patterns" className="bg-background" rows={4} value={imagesText} onChange={(e) => setImagesText(e.target.value)} />
+        </div>
         {preview.data && <Preview run={preview.data} />}
         {preview.error && <p role="alert" className="text-failed">{(preview.error as Error).message}</p>}
         {save.error && <p role="alert" className="text-failed">{(save.error as Error).message}</p>}
@@ -671,35 +667,31 @@ function Normalization({ aliases }: { aliases: Alias[] }) {
         </ul>
       )}
 
-      {imagePatterns && (
-        <>
-          <div className="flex items-center gap-2">
-            <h3 className="font-semibold">Image patterns ({imagePatterns.length})</h3>
-            <OverrideBadge on={cfg.data.image_patterns_overridden} />
-          </div>
-          {imagePatterns.length === 0 ? (
-            <p className="text-muted-foreground">
-              None of your own. wtc looks for <code className="font-mono text-xs">newTag</code>,{" "}
-              <code className="font-mono text-xs">tag</code>, <code className="font-mono text-xs">digest</code> and{" "}
-              <code className="font-mono text-xs">image</code> in the YAML files of merged pull requests.
-            </p>
-          ) : (
-            <ul className="space-y-1">
-              {imagePatterns.map((p, i) => (
-                <li key={i} className="rounded-md bg-background px-2.5 py-1.5 font-mono text-xs break-all">
-                  {p.path ?? p.key ?? p.regex}
-                  <span className="text-muted-foreground"> in {p.files?.length ? p.files.join(", ") : "all YAML files"}</span>
-                  {p.names &&
-                    Object.entries(p.names).map(([from, to]) => (
-                      <span key={from} className="block text-muted-foreground">
-                        {from} is {to || "no environment or service"}
-                      </span>
-                    ))}
-                </li>
-              ))}
-            </ul>
-          )}
-        </>
+      <div className="flex items-center gap-2">
+        <h3 className="font-semibold">Image patterns ({imagePatterns.length})</h3>
+        <OverrideBadge on={cfg.data.image_patterns_overridden} />
+      </div>
+      {imagePatterns.length === 0 ? (
+        <p className="text-muted-foreground">
+          None of your own. wtc looks for <code className="font-mono text-xs">newTag</code>,{" "}
+          <code className="font-mono text-xs">tag</code>, <code className="font-mono text-xs">digest</code> and{" "}
+          <code className="font-mono text-xs">image</code> in the YAML files of merged pull requests.
+        </p>
+      ) : (
+        <ul className="space-y-1">
+          {imagePatterns.map((p, i) => (
+            <li key={i} className="rounded-md bg-background px-2.5 py-1.5 font-mono text-xs break-all">
+              {p.path ?? p.key ?? p.regex}
+              <span className="text-muted-foreground"> in {p.files?.length ? p.files.join(", ") : "all YAML files"}</span>
+              {p.names &&
+                Object.entries(p.names).map(([from, to]) => (
+                  <span key={from} className="block text-muted-foreground">
+                    {from} is {to || "no environment or service"}
+                  </span>
+                ))}
+            </li>
+          ))}
+        </ul>
       )}
     </div>
   );

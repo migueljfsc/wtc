@@ -63,7 +63,7 @@ type Options struct {
 	// means an empty rule set. A holder so rules can be hot-reloaded —
 	// the same holder must be shared with the poller.
 	Engine *normalize.EngineHolder
-	// Tags resolves image tags to shas for /api/where; nil means defaults.
+	// Tags resolves image tags to shas for /api/v1/where; nil means defaults.
 	Tags *normalize.TagResolverHolder
 	// Previews are the envs that aren't meant to last. What looks at the state of
 	// things leaves them out unless they are asked for by name.
@@ -261,21 +261,15 @@ func New(st *store.Store, opts Options, log *slog.Logger) *Server {
 	// Mapping webhooks: one handler, per-name lookup + per-source auth.
 	s.mux.HandleFunc("POST /ingest/webhook/{name}", s.handleIngestWebhook)
 
-	// Query API. Every route is registered under both the legacy /api prefix
-	// (CLI client + embedded web depend on it) and the versioned /api/v1
-	// prefix (the portal SPA's client) — same handler, so the two can never
-	// drift. apiRoutes() is the single source the OpenAPI drift test checks.
+	// Query API. apiRoutes() is the single source the OpenAPI drift test checks.
 	for _, rt := range s.apiRoutes() {
-		h := s.requireAccess(rt.needs(), rt.handler)
-		s.mux.Handle(rt.method+" /api"+rt.path, h)
-		s.mux.Handle(rt.method+" /api/v1"+rt.path, h)
+		s.mux.Handle(rt.method+" /api/v1"+rt.path, s.requireAccess(rt.needs(), rt.handler))
 	}
 
 	return s
 }
 
-// apiRoute is one query-API endpoint, registered under both /api and /api/v1.
-// The path is relative to the version prefix and uses Go 1.22 mux wildcards
+// apiRoute is one query-API endpoint. The path is relative to /api/v1 and uses Go 1.22 mux wildcards
 // ({ref}), which are identical to OpenAPI path templating.
 type apiRoute struct {
 	method  string

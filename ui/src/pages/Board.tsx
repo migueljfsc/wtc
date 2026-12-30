@@ -1,5 +1,5 @@
 import { useCallback, useMemo } from "react";
-import { Link, Navigate, useLocation, useNavigate, useSearchParams } from "react-router-dom";
+import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import { BoardGrid } from "@/components/board/BoardGrid";
 import { ChangePanel } from "@/components/board/ChangePanel";
 import { OpenAlerts } from "@/components/board/OpenAlerts";
@@ -11,7 +11,7 @@ import { lastingEnvs, targetEnv } from "@/lib/envOrder";
 import { dateTime } from "@/lib/format";
 import { useChangesets, useDeployStats, useFacets } from "@/lib/queries";
 import { useScope } from "@/lib/scope";
-import { oldAlertLink, windowEnd } from "@/lib/scopeParams";
+import { windowEnd } from "@/lib/scopeParams";
 import { useScopedLink } from "@/lib/useScopedLink";
 
 function Empty({ since, until }: { since: string; until?: string }) {
@@ -36,7 +36,6 @@ export function Board() {
   const { scope } = useScope();
   const [params] = useSearchParams();
   const navigate = useNavigate();
-  const { search } = useLocation();
   const link = useScopedLink();
   const end = windowEnd(scope);
   const facets = useFacets();
@@ -61,7 +60,6 @@ export function Board() {
   const close = useCallback(() => navigate(link("/"), { replace: true }), [navigate, link]);
 
   const loading = changes.isLoading || facets.isLoading;
-  if (params.get("alert") && !change) return <Navigate to={oldAlertLink(search)} replace />;
 
   // A failed refresh keeps what is already on screen.
   const failed = !loading && !(all && facets.data);

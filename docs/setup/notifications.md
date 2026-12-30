@@ -65,7 +65,7 @@ notifications:
   the same one, and it is sent once.
 - Config is validated at startup: an unknown sink type or missing URL/token
   fails `wtc serve`, never a delivery.
-- Sink URLs and tokens are secrets: masked in `wtc config` and `/api/config`.
+- Sink URLs and tokens are secrets: masked in `wtc config` and `/api/v1/config`.
 
 ## Deploys name what they brought
 
@@ -140,7 +140,7 @@ message can still name internal hosts and settings. To keep reasons out of a cha
       omit_reason: true
 ```
 
-Webhooks get no reason; they can fetch `/api/events/<id>`.
+Webhooks get no reason; they can fetch `/api/v1/events/<id>`.
 
 ## Things that didn't happen
 
@@ -168,7 +168,7 @@ use a channel like `#deploys`.
 
 `transition: true` means a status change on an existing row (vs first
 sighting). `event` is the normalized row without the raw payload; fetch
-`/api/events/<id>` if you need more. A deploy or rollback says in `event.deployed` what it
+`/api/v1/events/<id>` if you need more. A deploy or rollback says in `event.deployed` what it
 brought, as far as that is known when it is sent:
 
 ```json
@@ -215,13 +215,13 @@ then the delivery is dropped and logged. Watch:
   increase is a lost notification
 
 Queued deliveries are lost on restart (no durable outbox in v1). If a
-notification is compliance-critical, consume the Atom feed or `/api/events`
+notification is compliance-critical, consume the Atom feed or `/api/v1/events`
 instead — the ledger itself is the durable record.
 
 ## Atom feed (pull)
 
 `GET /feed` serves the latest events as Atom for feed readers — no sink
-config needed. It takes the same filters as `/api/events` (`env`, `service`,
+config needed. It takes the same filters as `/api/v1/events` (`env`, `service`,
 `repo`, `kind`, `status`, …, each a comma-separated list, plus `since` and
 `until`) and `limit` (default 50, max 200). Auth is any of wtc's tokens, accepted as a
 `?token=` query parameter because feed readers can't set headers:

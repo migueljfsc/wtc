@@ -36,7 +36,7 @@ server; large ranges never buffer. Ordering is newest first, like wtc log.`,
 				return err
 			}
 
-			path := "/api/export?" + params.Encode()
+			path := "/api/v1/export?" + params.Encode()
 			if out == "" || out == "-" {
 				_, err := flags.resolve().Download(cmd.Context(), path, cmd.OutOrStdout())
 				return err
@@ -84,7 +84,7 @@ docs/setup/backup.md.`,
 			}
 			defer func() { _ = os.Remove(tmp.Name()) }() // no-op after the rename
 
-			n, err := flags.resolve().Download(cmd.Context(), "/api/backup", tmp)
+			n, err := flags.resolve().Download(cmd.Context(), "/api/v1/backup", tmp)
 			if cerr := tmp.Close(); err == nil {
 				err = cerr
 			}

@@ -13,7 +13,7 @@ import (
 // unheard is what doctor says about Flux objects that never report.
 func unheard(t *testing.T, url string) []store.Unheard {
 	t.Helper()
-	_, body := doRequest(t, http.MethodGet, url+"/api/doctor", testToken, nil)
+	_, body := doRequest(t, http.MethodGet, url+"/api/v1/doctor", testToken, nil)
 	var r store.DoctorReport
 	if err := json.Unmarshal(body, &r); err != nil {
 		t.Fatalf("%v: %s", err, body)

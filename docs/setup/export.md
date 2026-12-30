@@ -29,7 +29,7 @@ Formats:
 - **json** — the same events as a single array, for tools that want one
   document.
 
-The API form is `GET /api/export?env=prod&since=…&format=csv` (bearer-authed
+The API form is `GET /api/v1/export?env=prod&since=…&format=csv` (bearer-authed
 like the rest of `/api/*`), so a compliance job can pull straight from the
 server without the CLI.
 

@@ -1248,8 +1248,8 @@ export interface components {
             deployed: boolean;
             /** @description State of this sha's builds: the latest run per workflow, a failing one first. Absent when none was ingested. */
             build?: components["schemas"]["ChangeStage"];
-            /** @description Where the change stands per env: its latest deploy, or the one still failing or running when an env has several clusters or services. In promotion order. Servers up to v0.34.0 omit it. */
-            stages?: components["schemas"]["ChangeStage"][];
+            /** @description Where the change stands per env: its latest deploy, or the one still failing or running when an env has several clusters or services. In promotion order. */
+            stages: components["schemas"]["ChangeStage"][];
             /** @description Other envs that have applied the commit itself, where it changed nothing. */
             unchanged?: string[];
         };
@@ -1292,8 +1292,8 @@ export interface components {
             repos: string[];
             owners: string[];
             actors: string[];
-            /** @description Service, repo and owner combinations seen on one event, for narrowing one filter by another. Servers up to v0.35.0 omit it. */
-            links?: components["schemas"]["FacetLink"][];
+            /** @description Service, repo and owner combinations seen on one event, for narrowing one filter by another. */
+            links: components["schemas"]["FacetLink"][];
             /** @description The envs that everything was removed from, and when. They stay in envs, for their history. Omitted when there are none. */
             gone?: {
                 [key: string]: string;

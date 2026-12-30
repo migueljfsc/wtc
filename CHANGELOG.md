@@ -107,6 +107,9 @@ Notable changes to wtc. Format loosely follows [Keep a Changelog](https://keepac
 
 - **`wtc around`** and `GET /api/v1/around`. `wtc blast` takes the same event or time and puts
   the likely causes first; `wtc log --since … --until …` lists everything in a period.
+- **The API without a version**, such as `/api/events`. It was the same as `/api/v1/events`.
+  `/api/openapi.json` stays where it is.
+- **Old portal links** to `/changes` and `/where`.
 
 ### Fixed
 

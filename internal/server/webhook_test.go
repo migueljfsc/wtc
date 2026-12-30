@@ -176,7 +176,7 @@ func TestWebhookMappingErrorInDoctor(t *testing.T) {
 	}
 
 	// The in-memory tracker is merged into the report by the doctor handler.
-	resp2, body := doRequest(t, http.MethodGet, ts.URL+"/api/doctor", testToken, nil)
+	resp2, body := doRequest(t, http.MethodGet, ts.URL+"/api/v1/doctor", testToken, nil)
 	if resp2.StatusCode != http.StatusOK {
 		t.Fatalf("doctor = %d", resp2.StatusCode)
 	}
@@ -209,7 +209,7 @@ func TestWebhookInvalidValuesInDoctor(t *testing.T) {
 	if body, _ := io.ReadAll(resp.Body); resp.StatusCode != http.StatusUnprocessableEntity || !strings.Contains(string(body), "deployment") {
 		t.Errorf("unknown kind = %d %s, want 422 naming it", resp.StatusCode, body)
 	}
-	if _, body := doRequest(t, http.MethodGet, ts.URL+"/api/doctor", testToken, nil); !strings.Contains(string(body), `"source":"typo"`) {
+	if _, body := doRequest(t, http.MethodGet, ts.URL+"/api/v1/doctor", testToken, nil); !strings.Contains(string(body), `"source":"typo"`) {
 		t.Errorf("doctor doesn't mention the failing webhook: %s", body)
 	}
 }

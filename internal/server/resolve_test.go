@@ -25,7 +25,7 @@ func TestResolveAlert(t *testing.T) {
 	}
 	resolve := func(id, body string) ResolveResponse {
 		t.Helper()
-		w := ask(h, http.MethodPost, "/api/events/"+id+"/resolve", testToken, body)
+		w := ask(h, http.MethodPost, "/api/v1/events/"+id+"/resolve", testToken, body)
 		var r ResolveResponse
 		if err := json.Unmarshal(w.Body.Bytes(), &r); err != nil || w.Code != http.StatusOK {
 			t.Fatal(w.Code, w.Body)
@@ -56,7 +56,7 @@ func TestResolveAlert(t *testing.T) {
 	}
 
 	open, deploy := record("alert", "started", "c"), record("deploy", "started", "d")
-	path := "/api/events/" + open + "/resolve"
+	path := "/api/v1/events/" + open + "/resolve"
 	for _, c := range []struct {
 		path, token, body string
 		code              int
@@ -65,8 +65,8 @@ func TestResolveAlert(t *testing.T) {
 		{path, testToken, `{"at":"` + began.Add(-time.Minute).Format(time.RFC3339) + `"}`, 400, "began"},
 		{path, testToken, `{"at":"` + time.Now().Add(time.Hour).Format(time.RFC3339) + `"}`, 400, "future"},
 		{path, testToken, `nonsense`, 400, "JSON"},
-		{"/api/events/" + deploy + "/resolve", testToken, `{}`, 400, "a deploy, not an alert"},
-		{"/api/events/01KXGA0ZP6QQ9M129XYAR1KTSY/resolve", testToken, `{}`, 404, "no event"},
+		{"/api/v1/events/" + deploy + "/resolve", testToken, `{}`, 400, "a deploy, not an alert"},
+		{"/api/v1/events/01KXGA0ZP6QQ9M129XYAR1KTSY/resolve", testToken, `{}`, 404, "no event"},
 		{path, readToken, `{}`, 403, ""},
 	} {
 		if w := ask(h, http.MethodPost, c.path, c.token, c.body); w.Code != c.code || !strings.Contains(w.Body.String(), c.says) {

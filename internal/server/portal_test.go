@@ -59,20 +59,16 @@ func doWithHeaders(t *testing.T, method, url string, headers map[string]string) 
 	return resp, data
 }
 
-// TestAPIVersionedAliasParity checks that every query route answers identically
-// under the legacy /api prefix and the versioned /api/v1 prefix.
-func TestAPIVersionedAliasParity(t *testing.T) {
-	ts := newTestServer(t)
-	for _, path := range []string{"/events", "/doctor", "/auth/verify"} {
-		legacy, _ := doRequest(t, http.MethodGet, ts.URL+"/api"+path, testToken, nil)
-		v1, _ := doRequest(t, http.MethodGet, ts.URL+"/api/v1"+path, testToken, nil)
-		if legacy.StatusCode != http.StatusOK || v1.StatusCode != http.StatusOK {
-			t.Fatalf("%s: /api=%d /api/v1=%d, want both 200", path, legacy.StatusCode, v1.StatusCode)
+func TestAPINeedsToken(t *testing.T) {
+	srv, h := newAccessServer(t)
+	for _, rt := range srv.apiRoutes() {
+		path := "/api/v1" + strings.NewReplacer("{ref}", "abc1234", "{id}", "none").Replace(rt.path)
+		if got := ask(h, rt.method, path, "", "").Code; got != http.StatusUnauthorized {
+			t.Errorf("%s %s without a token = %d, want 401", rt.method, path, got)
 		}
-		// Both prefixes must enforce auth.
-		if noauth, _ := doRequest(t, http.MethodGet, ts.URL+"/api/v1"+path, "", nil); noauth.StatusCode != http.StatusUnauthorized {
-			t.Fatalf("/api/v1%s without token = %d, want 401", path, noauth.StatusCode)
-		}
+	}
+	if got := ask(h, http.MethodGet, "/api/events", testToken, "").Code; got != http.StatusNotFound {
+		t.Errorf("without the version = %d, want 404", got)
 	}
 }
 

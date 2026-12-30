@@ -4,8 +4,8 @@
 interface Facets {
   repos: string[];
   services: string[];
-  /** Owner, repo and service seen together. Absent on servers before v0.36.0. */
-  links?: { service: string; repo: string; owner: string }[];
+  /** Owner, repo and service seen together. */
+  links: { service: string; repo: string; owner: string }[];
 }
 
 interface Chosen {
@@ -17,7 +17,7 @@ const list = (value: string) => value.split(",").filter(Boolean);
 
 export function narrow(facets: Facets, { owner, repo }: Chosen): { repos: string[]; services: string[] } {
   const { links, repos, services } = facets;
-  if (!links || (!owner && !repo)) return { repos, services };
+  if (!owner && !repo) return { repos, services };
   // One event can name the service's repo and another its owner, so each is
   // looked up on its own.
   const having = (field: "owner" | "repo", wanted: string, name: "service" | "repo") =>
@@ -37,7 +37,7 @@ export function prune<P extends Partial<Chosen & { service: string }>>(
   scope: Chosen & { service: string },
   patch: P,
 ): P & { repo?: string; service?: string } {
-  if (!facets?.links || (!patch.owner && !patch.repo)) return patch;
+  if (!facets || (!patch.owner && !patch.repo)) return patch;
   const next = { ...scope, ...patch };
   const out: P & { repo?: string; service?: string } = { ...patch };
   const keep = (value: string, offered: string[]) => list(value).filter((v) => offered.includes(v)).join(",");

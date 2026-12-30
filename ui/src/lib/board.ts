@@ -27,7 +27,7 @@ export interface Change {
   first_ts: string;
   last_ts: string;
   build?: Stage;
-  stages?: Stage[]; // absent on servers up to v0.34.0
+  stages: Stage[];
   unchanged?: string[]; // envs that have it, where it changed nothing
 }
 
@@ -41,10 +41,6 @@ export interface Row<C extends Change = Change> {
 }
 
 const broken = (stage?: Stage) => stage?.status === "failed" || stage?.status === "degraded";
-
-export function stagesOf(change: Change): Stage[] {
-  return change.stages ?? change.envs.map((env) => ({ env, status: "succeeded" }));
-}
 
 /**
  * Was `a` made after `b`? A change without a build was built before the time
@@ -68,7 +64,7 @@ export function classify<C extends Change>(changes: C[], columns: string[], targ
     c.services.every((s) => byService.get(s)!.some((o) => o !== c && isNewer(o, c) && passed(o)));
 
   const reached = (c: C) => c.envs.includes(target);
-  const targetTime = (c: C) => Date.parse(stagesOf(c).find((s) => s.env === target)?.ts ?? c.last_ts);
+  const targetTime = (c: C) => Date.parse(c.stages.find((s) => s.env === target)?.ts ?? c.last_ts);
   const runs = (c: C) =>
     reached(c) &&
     (c.services.length === 0 ||
@@ -79,7 +75,7 @@ export function classify<C extends Change>(changes: C[], columns: string[], targ
 
   /** The envs a change is stuck in. Previews don't count, nor failures it got past. */
   const stuckIn = (c: C): string[] => {
-    const stages = stagesOf(c).filter((s) => !isPreview(s.env!));
+    const stages = c.stages.filter((s) => !isPreview(s.env!));
     const got = Math.max(-1, ...stages.filter((s) => s.status === "succeeded" && !s.rolled_back).map(place));
     return stages.filter((s) => broken(s) && place(s) >= got).map((s) => s.env!);
   };
@@ -100,7 +96,7 @@ export function classify<C extends Change>(changes: C[], columns: string[], targ
     // It ships no image, or its image is there: there is nothing left to do.
     if (c.envs.length > 0 && c.unchanged?.includes(target)) return "reached";
     if (overtaken(c, reached)) return "replaced";
-    const undone = stagesOf(c).some((s) => s.env === target && s.rolled_back);
+    const undone = c.stages.some((s) => s.env === target && s.rolled_back);
     return undone || earlier.some((env) => c.envs.includes(env)) ? "waiting" : "undeployed";
   };
 
@@ -116,7 +112,7 @@ export interface Cell {
 
 /** The row's stops: the build, then one per column. */
 export function cells(row: Row, columns: string[]): Cell[] {
-  const stages = stagesOf(row.change);
+  const stages = row.change.stages;
   const stops = [
     { kind: "build" as const, stage: row.change.build, unchanged: false },
     ...columns.map((env) => ({
@@ -173,8 +169,8 @@ export function matchesScope(c: Change, f: Filters, waitingFor?: string): boolea
   const any = (want: string, have: string[]) => !want || want.split(",").some((w) => have.includes(w));
   const q = f.q.trim().toLowerCase();
   return (
-    any(f.env, [...c.envs, ...stagesOf(c).map((s) => s.env!), ...(waitingFor ? [waitingFor] : [])]) &&
-    any(f.cluster, [...c.clusters, ...stagesOf(c).flatMap((s) => s.clusters ?? [])]) &&
+    any(f.env, [...c.envs, ...c.stages.map((s) => s.env!), ...(waitingFor ? [waitingFor] : [])]) &&
+    any(f.cluster, [...c.clusters, ...c.stages.flatMap((s) => s.clusters ?? [])]) &&
     any(f.service, c.services) &&
     any(f.owner, c.owners) &&
     any(f.repo, c.repos) &&

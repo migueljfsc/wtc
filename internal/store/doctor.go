@@ -96,7 +96,7 @@ type ClockSkew struct {
 	LatestTS    time.Time `json:"latest_ts"`
 }
 
-// DoctorReport is the /api/doctor payload (SPEC §6). OldestEvent lets an
+// DoctorReport is the /api/v1/doctor payload (SPEC §6). OldestEvent lets an
 // operator eyeball retention (how far back the ledger reaches vs. keep), so it leaves out
 // what is older and kept because it is still the case; a
 // dedup-drop counter is still not tracked.

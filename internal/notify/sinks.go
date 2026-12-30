@@ -15,7 +15,7 @@ import (
 
 // WebhookPayload is the wire shape of a generic webhook delivery. Event is
 // the post-merge ledger row with payload/facts omitted — receivers wanting
-// the raw body fetch /api/events with the id.
+// the raw body fetch /api/v1/events with the id.
 type WebhookPayload struct {
 	Notification string      `json:"notification"`
 	Transition   bool        `json:"transition"` // true = status change on an existing row

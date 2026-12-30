@@ -9,7 +9,7 @@ change seems to need a framework, it's out of scope.
 | `web.go` | `go:embed static` + `FS()` — the server mounts this at `/` |
 | `static/index.html` | filter bar + timeline container; favicon is an inline data-URI (no asset fetches) |
 | `static/style.css` | dark theme, status-colored rows, mobile breakpoint at 640px |
-| `static/app.js` | fetches `/api/events`, day-groups, renders, cursor "load more", 60s auto-refresh; token in localStorage |
+| `static/app.js` | fetches `/api/v1/events`, day-groups, renders, cursor "load more", 60s auto-refresh; token in localStorage |
 
 Notes:
 

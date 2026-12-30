@@ -1,6 +1,6 @@
 // Numbers for one service's page, out of its changes. No "@/" imports: Node's
 // test runner loads this file directly.
-import { isBot, stagesOf, type Change } from "./board.ts";
+import { isBot, type Change } from "./board.ts";
 
 export interface Delivery<C extends Change = Change> {
   change: C;
@@ -11,7 +11,7 @@ export interface Delivery<C extends Change = Change> {
 /** How long each change took to get from build to `target`, oldest first. */
 export function deliveries<C extends Change>(changes: C[], target?: string): Delivery<C>[] {
   const arrived = (c: C) => {
-    const stage = stagesOf(c).find((s) => s.env === target && s.status === "succeeded");
+    const stage = c.stages.find((s) => s.env === target && s.status === "succeeded");
     return Date.parse(stage?.arrived ?? "");
   };
   return changes

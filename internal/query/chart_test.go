@@ -326,7 +326,7 @@ func TestDiffRowUnsure(t *testing.T) {
 		"other charts":          {DiffRow{Basis: BasisChart, AChart: "1", BChart: "2"}, false},
 		"one env":               {DiffRow{Basis: BasisChart, AChart: "1", OnlyIn: "dev"}, false},
 		"clusters differ":       {DiffRow{Basis: BasisChart, AChart: "1", BChart: "1", AClusters: []ClusterVersion{{}}}, false},
-		"from an older server":  {DiffRow{Basis: BasisChart, InSync: true}, true},
+		"no version known":      {DiffRow{Basis: BasisChart, InSync: true}, true},
 	} {
 		if got := c.row.Unsure(); got != c.want {
 			t.Errorf("%s: %v", name, got)

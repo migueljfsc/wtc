@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { Link } from "react-router-dom";
 import { AgePill } from "@/components/AgePill";
-import { cells, people, stagesOf, type Cell, type Group, type Row } from "@/lib/board";
+import { cells, people, type Cell, type Group, type Row } from "@/lib/board";
 import { isPreview } from "@/lib/envOrder";
 import { shortSha } from "@/lib/format";
 import { useHeat } from "@/lib/useHeat";
@@ -77,7 +77,7 @@ function BoardRow({ row, columns, now, selected }: {
   const furthest = stops.map((c) => c.state).lastIndexOf("done");
   // What prod ran before is history, so it stays quiet.
   const quiet = row.group === "replaced" || (row.group === "reached" && !row.running);
-  const previews = stagesOf(change)
+  const previews = change.stages
     .filter((s) => isPreview(s.env!))
     .map((s) => (s.status === "failed" || s.status === "degraded" ? `failed in ${s.env}` : s.env));
   const by = people(change.actors);

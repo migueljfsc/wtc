@@ -19,7 +19,7 @@ export function DeliveryChart({ deliveries, target }: { deliveries: Delivery[]; 
       <div className="relative mt-6 h-32">
         <ul className="flex h-full items-end gap-0.5 border-b border-border">
           {shown.map(({ change, ms }, i) => {
-            const at = change.stages?.find((s) => s.env === target)?.ts;
+            const at = change.stages.find((s) => s.env === target)?.ts;
             return (
               <li key={change.sha} className="group relative flex h-full flex-1 items-end justify-center">
                 <Hint text={`${shortSha(change.sha)} took ${duration(ms)}${at ? `, in ${target} ${dateTime(at)}` : ""}`}>

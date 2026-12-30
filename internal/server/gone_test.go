@@ -30,7 +30,7 @@ func TestGoneIsRecordedOnce(t *testing.T) {
 		}
 		return r
 	}
-	if r := answer("GET", "/api/gone?env=old", readToken, "", 200); r.ID != "" || len(r.Items) != 2 || r.Items[1].Version != "1.0" {
+	if r := answer("GET", "/api/v1/gone?env=old", readToken, "", 200); r.ID != "" || len(r.Items) != 2 || r.Items[1].Version != "1.0" {
 		t.Errorf("a look: %+v", r)
 	}
 	removals := func() []model.Event {
@@ -45,7 +45,7 @@ func TestGoneIsRecordedOnce(t *testing.T) {
 		t.Fatalf("looking recorded %d events", n)
 	}
 
-	r := answer("POST", "/api/gone", testToken, `{"envs":["old"," "],"actor":"ana","title":"moved, password=hunter2hunter2"}`, 201)
+	r := answer("POST", "/api/v1/gone", testToken, `{"envs":["old"," "],"actor":"ana","title":"moved, password=hunter2hunter2"}`, 201)
 	got := removals()
 	if len(got) != 1 || got[0].ID != r.ID || len(r.Items) != 2 {
 		t.Fatalf("%+v, %+v", r, got)
@@ -57,15 +57,15 @@ func TestGoneIsRecordedOnce(t *testing.T) {
 	if e.Title != "moved, password=[REDACTED]" {
 		t.Errorf("title %q", e.Title)
 	}
-	if r := answer("POST", "/api/gone", testToken, `{"envs":["old"]}`, 200); r.ID != "" || len(r.Items) != 0 || len(removals()) != 1 {
+	if r := answer("POST", "/api/v1/gone", testToken, `{"envs":["old"]}`, 200); r.ID != "" || len(r.Items) != 0 || len(removals()) != 1 {
 		t.Errorf("a second time: %+v", r)
 	}
 	for _, body := range []string{`{}`, `{"envs":[" "]}`, `nonsense`} {
-		if w := ask(h, "POST", "/api/gone", testToken, body); w.Code != 400 {
+		if w := ask(h, "POST", "/api/v1/gone", testToken, body); w.Code != 400 {
 			t.Errorf("%s = %d %s", body, w.Code, w.Body)
 		}
 	}
-	if w := ask(h, "GET", "/api/gone", testToken, ""); w.Code != 400 {
+	if w := ask(h, "GET", "/api/v1/gone", testToken, ""); w.Code != 400 {
 		t.Errorf("everything = %d %s", w.Code, w.Body)
 	}
 }

@@ -124,17 +124,6 @@ test("without a target every change is in one list", () => {
   assert.deepEqual(classify([change("a", 1, {})], [], undefined).map((r) => r.group), ["all"]);
 });
 
-test("a server without stages still shows how far a change got", () => {
-  const old = change("old", 1, { dev: "succeeded", staging: "succeeded" }, { stages: undefined, build: undefined });
-  assert.equal(groups([old]).old, "waiting");
-  assert.deepEqual(cells(classify([old], COLS, "prod")[0], COLS).map((c) => [c.state, c.label, c.ts]), [
-    ["unseen", "Not seen", undefined],
-    ["done", "Deployed", undefined],
-    ["done", "Deployed", undefined],
-    ["waiting", "Waiting", undefined],
-  ]);
-});
-
 test("cells name trouble, gaps and the next stop", () => {
   const states = (c: Change) => cells(classify([c], COLS, "prod")[0], COLS).map((x) => x.label);
   assert.deepEqual(states(change("a", 1, { dev: "succeeded" })), ["Built", "Deployed", "Waiting", ""]);

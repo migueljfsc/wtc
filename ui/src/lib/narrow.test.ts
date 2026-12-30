@@ -33,11 +33,6 @@ test("owner and repo apply together", () => {
   assert.deepEqual(narrow(facets, { owner: "frontend", repo: "acme/platform" }).services, []);
 });
 
-test("a server that doesn't send links offers everything", () => {
-  const old = { ...facets, links: undefined };
-  assert.deepEqual(narrow(old, { owner: "core", repo: "acme/infra" }), { repos: facets.repos, services: facets.services });
-});
-
 test("picking a repo drops selected services that aren't in it", () => {
   const scope = { owner: "", repo: "", service: "api,web" };
   assert.deepEqual(prune(facets, scope, { repo: "acme/platform" }), { repo: "acme/platform", service: "api" });

@@ -52,7 +52,7 @@ func TestDoctorNamesSourcesThatDontWork(t *testing.T) {
 
 	doctor := func() (r store.DoctorReport) {
 		t.Helper()
-		_, body := doRequest(t, http.MethodGet, ts.URL+"/api/doctor", testToken, nil)
+		_, body := doRequest(t, http.MethodGet, ts.URL+"/api/v1/doctor", testToken, nil)
 		if err := json.Unmarshal(body, &r); err != nil {
 			t.Fatalf("%v: %s", err, body)
 		}
@@ -88,7 +88,7 @@ func TestDoctorNamesSourcesThatDontWork(t *testing.T) {
 	post("/ingest/argocd", "", http.StatusServiceUnavailable) // sends, but nobody set it up here
 	post("/ingest/alertmanager", "wrong", http.StatusUnauthorized)
 	post("/ingest/webhook/made-up-name", "", http.StatusNotFound) // anyone can invent names
-	doRequest(t, http.MethodGet, ts.URL+"/api/events", "wrong", nil)
+	doRequest(t, http.MethodGet, ts.URL+"/api/v1/events", "wrong", nil)
 
 	got := map[string]store.SourceError{}
 	for _, e := range doctor().Refused {

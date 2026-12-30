@@ -71,8 +71,8 @@ func TestAuthRequired(t *testing.T) {
 	}{
 		{"ingest no token", http.MethodPost, "/ingest/generic", "", event},
 		{"ingest wrong token", http.MethodPost, "/ingest/generic", "nope", event},
-		{"events no token", http.MethodGet, "/api/events", "", nil},
-		{"events wrong token", http.MethodGet, "/api/events", "nope", nil},
+		{"events no token", http.MethodGet, "/api/v1/events", "", nil},
+		{"events wrong token", http.MethodGet, "/api/v1/events", "nope", nil},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -117,7 +117,7 @@ func TestIngestRoundTripAndDedup(t *testing.T) {
 		t.Fatalf("duplicate ingest response = %+v, want deduped onto %s", second, first.ID)
 	}
 
-	resp, body = doRequest(t, http.MethodGet, ts.URL+"/api/events?env=dev", testToken, nil)
+	resp, body = doRequest(t, http.MethodGet, ts.URL+"/api/v1/events?env=dev", testToken, nil)
 	if resp.StatusCode != http.StatusOK {
 		t.Fatalf("list = %d %s", resp.StatusCode, body)
 	}
@@ -165,11 +165,11 @@ func TestIngestValidation(t *testing.T) {
 func TestListEventsBadParams(t *testing.T) {
 	ts := newTestServer(t)
 	for _, path := range []string{
-		"/api/events?since=notatime",
-		"/api/events?until=notatime",
-		"/api/events?limit=-1",
-		"/api/events?limit=abc",
-		"/api/events?cursor=%21%21not-base64", // client input error, not 500
+		"/api/v1/events?since=notatime",
+		"/api/v1/events?until=notatime",
+		"/api/v1/events?limit=-1",
+		"/api/v1/events?limit=abc",
+		"/api/v1/events?cursor=%21%21not-base64", // client input error, not 500
 	} {
 		resp, _ := doRequest(t, http.MethodGet, ts.URL+path, testToken, nil)
 		if resp.StatusCode != http.StatusBadRequest {
@@ -191,7 +191,7 @@ func TestIngestRedactsSecrets(t *testing.T) {
 		t.Fatalf("ingest = %d %s", resp.StatusCode, body)
 	}
 
-	_, body = doRequest(t, http.MethodGet, ts.URL+"/api/events?env=prod", testToken, nil)
+	_, body = doRequest(t, http.MethodGet, ts.URL+"/api/v1/events?env=prod", testToken, nil)
 	if bytes.Contains(body, []byte("hunter2")) || bytes.Contains(body, []byte("ghp_abcdefghijklmnopqrstuvwxyz")) {
 		t.Fatalf("stored event still contains secrets: %s", body)
 	}
@@ -207,7 +207,7 @@ func TestDoctorEndpoint(t *testing.T) {
 	ts := newTestServer(t)
 
 	// Unauthenticated → 401.
-	resp, _ := doRequest(t, http.MethodGet, ts.URL+"/api/doctor", "", nil)
+	resp, _ := doRequest(t, http.MethodGet, ts.URL+"/api/v1/doctor", "", nil)
 	if resp.StatusCode != http.StatusUnauthorized {
 		t.Fatalf("doctor without token = %d, want 401", resp.StatusCode)
 	}
@@ -218,7 +218,7 @@ func TestDoctorEndpoint(t *testing.T) {
 		t.Fatalf("seed ingest = %d %s", resp.StatusCode, body)
 	}
 
-	resp, body := doRequest(t, http.MethodGet, ts.URL+"/api/doctor", testToken, nil)
+	resp, body := doRequest(t, http.MethodGet, ts.URL+"/api/v1/doctor", testToken, nil)
 	if resp.StatusCode != http.StatusOK {
 		t.Fatalf("doctor = %d %s", resp.StatusCode, body)
 	}
@@ -255,7 +255,7 @@ func TestFailClosedWithoutTokens(t *testing.T) {
 	srv := httptest.NewServer(New(st, Options{}, slog.New(slog.DiscardHandler)).Handler())
 	defer srv.Close()
 
-	resp, _ := doRequest(t, http.MethodGet, srv.URL+"/api/events", "anything", nil)
+	resp, _ := doRequest(t, http.MethodGet, srv.URL+"/api/v1/events", "anything", nil)
 	if resp.StatusCode != http.StatusUnauthorized {
 		t.Fatalf("no-token server must fail closed, got %d", resp.StatusCode)
 	}

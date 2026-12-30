@@ -12,7 +12,7 @@ import (
 )
 
 // newConfigCmd shows the server's effective configuration: which ingest
-// paths are wired and with what parameters. Thin client of /api/config —
+// paths are wired and with what parameters. Thin client of /api/v1/config —
 // secrets arrive as constant "********" masks, never values.
 func newConfigCmd(flags *clientFlags) *cobra.Command {
 	var asJSON bool

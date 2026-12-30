@@ -1213,7 +1213,7 @@
       },
       "Changeset": {
         "type": "object",
-        "required": ["sha", "title", "services", "envs", "clusters", "owners", "repos", "actors", "kinds", "refs", "first_ts", "last_ts", "events", "failed", "deployed"],
+        "required": ["sha", "title", "services", "envs", "clusters", "owners", "repos", "actors", "kinds", "refs", "first_ts", "last_ts", "events", "failed", "deployed", "stages"],
         "properties": {
           "sha": { "type": "string", "description": "Longest known form of the app commit sha." },
           "title": { "type": "string", "description": "Representative title (merge > push of the commit > build > other)." },
@@ -1231,7 +1231,7 @@
           "failed": { "type": "boolean", "description": "Any failed/degraded event, also when a later try worked. Where the change stands now is in stages." },
           "deployed": { "type": "boolean", "description": "Any succeeded deploy." },
           "build": { "$ref": "#/components/schemas/ChangeStage", "description": "State of this sha's builds: the latest run per workflow, a failing one first. Absent when none was ingested." },
-          "stages": { "type": "array", "items": { "$ref": "#/components/schemas/ChangeStage" }, "description": "Where the change stands per env: its latest deploy, or the one still failing or running when an env has several clusters or services. In promotion order. Servers up to v0.34.0 omit it." },
+          "stages": { "type": "array", "items": { "$ref": "#/components/schemas/ChangeStage" }, "description": "Where the change stands per env: its latest deploy, or the one still failing or running when an env has several clusters or services. In promotion order." },
           "unchanged": { "type": "array", "items": { "type": "string" }, "description": "Other envs that have applied the commit itself, where it changed nothing." }
         }
       },
@@ -1259,7 +1259,7 @@
       },
       "Facets": {
         "type": "object",
-        "required": ["sources", "envs", "clusters", "services", "repos", "owners", "actors"],
+        "required": ["sources", "envs", "clusters", "services", "repos", "owners", "actors", "links"],
         "properties": {
           "sources": { "type": "array", "items": { "type": "string" } },
           "envs": { "type": "array", "items": { "type": "string" } },
@@ -1268,7 +1268,7 @@
           "repos": { "type": "array", "items": { "type": "string" } },
           "owners": { "type": "array", "items": { "type": "string" } },
           "actors": { "type": "array", "items": { "type": "string" } },
-          "links": { "type": "array", "items": { "$ref": "#/components/schemas/FacetLink" }, "description": "Service, repo and owner combinations seen on one event, for narrowing one filter by another. Servers up to v0.35.0 omit it." },
+          "links": { "type": "array", "items": { "$ref": "#/components/schemas/FacetLink" }, "description": "Service, repo and owner combinations seen on one event, for narrowing one filter by another." },
           "gone": { "type": "object", "additionalProperties": { "type": "string", "format": "date-time" }, "description": "The envs that everything was removed from, and when. They stay in envs, for their history. Omitted when there are none." }
         }
       },

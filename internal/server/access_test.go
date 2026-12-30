@@ -36,16 +36,14 @@ func ask(h http.Handler, method, path, token, body string) *httptest.ResponseRec
 func TestReadTokenLooksButDoesNotTouch(t *testing.T) {
 	srv, h := newAccessServer(t)
 	for _, rt := range srv.apiRoutes() {
-		path := strings.NewReplacer("{ref}", "abc1234", "{id}", "none").Replace(rt.path)
+		path := "/api/v1" + strings.NewReplacer("{ref}", "abc1234", "{id}", "none").Replace(rt.path)
 		allowed := rt.method == http.MethodGet && rt.path != "/backup"
-		for _, prefix := range []string{"/api", "/api/v1"} {
-			got := ask(h, rt.method, prefix+path, readToken, "").Code
-			if allowed && (got == http.StatusForbidden || got == http.StatusUnauthorized) {
-				t.Errorf("%s %s = %d, a read token should open it", rt.method, prefix+path, got)
-			}
-			if !allowed && got != http.StatusForbidden {
-				t.Errorf("%s %s = %d with a read token, want 403", rt.method, prefix+path, got)
-			}
+		got := ask(h, rt.method, path, readToken, "").Code
+		if allowed && (got == http.StatusForbidden || got == http.StatusUnauthorized) {
+			t.Errorf("%s %s = %d, a read token should open it", rt.method, path, got)
+		}
+		if !allowed && got != http.StatusForbidden {
+			t.Errorf("%s %s = %d with a read token, want 403", rt.method, path, got)
 		}
 	}
 

@@ -45,7 +45,7 @@ func TestHandoffOverHTTP(t *testing.T) {
 		"?cluster=prod-eu": {1, 0, 0, 0},
 		"?since=" + time.Now().Add(-90*time.Minute).UTC().Format(time.RFC3339): {1, 1, 0, 0},
 	} {
-		resp, body := doRequest(t, http.MethodGet, ts.URL+"/api/handoff"+params, testToken, nil)
+		resp, body := doRequest(t, http.MethodGet, ts.URL+"/api/v1/handoff"+params, testToken, nil)
 		var r query.HandoffReport
 		if err := json.Unmarshal(body, &r); err != nil || resp.StatusCode != http.StatusOK {
 			t.Fatalf("%s: %d, %v", params, resp.StatusCode, err)

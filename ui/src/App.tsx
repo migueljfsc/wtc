@@ -1,8 +1,7 @@
 import { lazy, Suspense } from "react";
-import { BrowserRouter, Navigate, Route, Routes, useLocation } from "react-router-dom";
+import { BrowserRouter, Navigate, Route, Routes } from "react-router-dom";
 import { useAuth } from "@/auth/AuthProvider";
 import { AppShell } from "@/components/AppShell";
-import { oldLink } from "@/lib/scopeParams";
 import { LoginPage } from "@/auth/LoginPage";
 
 // Route-level code splitting: each page is its own chunk, so heavy deps
@@ -18,11 +17,6 @@ const Settings = lazy(() => import("@/pages/Settings").then((m) => ({ default: m
 
 function PageFallback() {
   return <p className="text-muted-foreground">Loading…</p>;
-}
-
-/** Changes and Where are part of the board now; their links keep working. */
-function ToBoard() {
-  return <Navigate to={oldLink(useLocation().search)} replace />;
 }
 
 export function App() {
@@ -46,8 +40,6 @@ export function App() {
           />
           <Route path="timeline" element={<Suspense fallback={<PageFallback />}><Timeline /></Suspense>} />
           <Route path="insights" element={<Suspense fallback={<PageFallback />}><Insights /></Suspense>} />
-          <Route path="changes" element={<ToBoard />} />
-          <Route path="where" element={<ToBoard />} />
           <Route path="diff" element={<Suspense fallback={<PageFallback />}><Diff /></Suspense>} />
           <Route path="handoff" element={<Suspense fallback={<PageFallback />}><Handoff /></Suspense>} />
           <Route path="services" element={<Suspense fallback={<PageFallback />}><Services /></Suspense>} />

@@ -52,7 +52,7 @@ export function AppShell() {
   // differ from the defaults the pages first rendered with.
   const cfg = useConfig().data;
   const previews = cfg?.preview_envs ?? DEFAULT_PREVIEWS;
-  const envOrder = cfg?.env_order ?? []; // an older server sends none
+  const envOrder = cfg?.env_order ?? [];
   setPreviewEnvs(previews);
   setEnvOrder(envOrder);
   const link = useScopedLink();

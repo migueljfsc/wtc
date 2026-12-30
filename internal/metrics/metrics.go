@@ -166,7 +166,7 @@ var (
 	// SSEConnections tracks currently open /stream connections.
 	SSEConnections = factory.NewGauge(prometheus.GaugeOpts{
 		Name: "wtc_sse_connections",
-		Help: "Currently open SSE /api/stream connections.",
+		Help: "Currently open SSE /api/v1/stream connections.",
 	})
 )
 

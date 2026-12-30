@@ -115,21 +115,21 @@ func (c *Client) IngestGeneric(ctx context.Context, req generic.Request) (server
 // Gone tells what would be gone with some envs, clusters or services.
 func (c *Client) Gone(ctx context.Context, params url.Values) (server.GoneResponse, error) {
 	var out server.GoneResponse
-	err := c.do(ctx, http.MethodGet, "/api/gone?"+params.Encode(), nil, &out)
+	err := c.do(ctx, http.MethodGet, "/api/v1/gone?"+params.Encode(), nil, &out)
 	return out, err
 }
 
 // RecordGone records that they are gone.
 func (c *Client) RecordGone(ctx context.Context, req server.GoneRequest) (server.GoneResponse, error) {
 	var out server.GoneResponse
-	err := c.do(ctx, http.MethodPost, "/api/gone", req, &out)
+	err := c.do(ctx, http.MethodPost, "/api/v1/gone", req, &out)
 	return out, err
 }
 
-// Events queries /api/events with the given query parameters.
+// Events queries /api/v1/events with the given query parameters.
 func (c *Client) Events(ctx context.Context, params url.Values) (server.EventsResponse, error) {
 	var out server.EventsResponse
-	path := "/api/events"
+	path := "/api/v1/events"
 	if len(params) > 0 {
 		path += "?" + params.Encode()
 	}
@@ -140,7 +140,7 @@ func (c *Client) Events(ctx context.Context, params url.Values) (server.EventsRe
 // Doctor fetches the source-health report.
 func (c *Client) Doctor(ctx context.Context) (store.DoctorReport, error) {
 	var out store.DoctorReport
-	err := c.do(ctx, http.MethodGet, "/api/doctor", nil, &out)
+	err := c.do(ctx, http.MethodGet, "/api/v1/doctor", nil, &out)
 	return out, err
 }
 
@@ -149,28 +149,28 @@ func (c *Client) Doctor(ctx context.Context) (store.DoctorReport, error) {
 // sends values.
 func (c *Client) Config(ctx context.Context) (server.ConfigResponse, error) {
 	var out server.ConfigResponse
-	err := c.do(ctx, http.MethodGet, "/api/config", nil, &out)
+	err := c.do(ctx, http.MethodGet, "/api/v1/config", nil, &out)
 	return out, err
 }
 
 // Where fetches a change's BUILD → INTENT → APPLIED journey.
 func (c *Client) Where(ctx context.Context, ref string) (query.WhereReport, error) {
 	var out query.WhereReport
-	err := c.do(ctx, http.MethodGet, "/api/where/"+url.PathEscape(ref), nil, &out)
+	err := c.do(ctx, http.MethodGet, "/api/v1/where/"+url.PathEscape(ref), nil, &out)
 	return out, err
 }
 
 // Event reports on one event.
 func (c *Client) Event(ctx context.Context, id string) (query.EventReport, error) {
 	var out query.EventReport
-	err := c.do(ctx, http.MethodGet, "/api/events/"+url.PathEscape(id), nil, &out)
+	err := c.do(ctx, http.MethodGet, "/api/v1/events/"+url.PathEscape(id), nil, &out)
 	return out, err
 }
 
 // Resolve says that an alert is over.
 func (c *Client) Resolve(ctx context.Context, id string, req server.ResolveRequest) (server.ResolveResponse, error) {
 	var out server.ResolveResponse
-	err := c.do(ctx, http.MethodPost, "/api/events/"+url.PathEscape(id)+"/resolve", req, &out)
+	err := c.do(ctx, http.MethodPost, "/api/v1/events/"+url.PathEscape(id)+"/resolve", req, &out)
 	return out, err
 }
 
@@ -182,28 +182,28 @@ func (c *Client) Diff(ctx context.Context, a, b string, at time.Time) (query.Dif
 	if !at.IsZero() {
 		params.Set("at", model.FormatTS(at))
 	}
-	err := c.do(ctx, http.MethodGet, "/api/diff?"+params.Encode(), nil, &out)
+	err := c.do(ctx, http.MethodGet, "/api/v1/diff?"+params.Encode(), nil, &out)
 	return out, err
 }
 
 // Facets lists the values the ledger knows per dimension.
 func (c *Client) Facets(ctx context.Context) (store.Facets, error) {
 	var out store.Facets
-	err := c.do(ctx, http.MethodGet, "/api/facets", nil, &out)
+	err := c.do(ctx, http.MethodGet, "/api/v1/facets", nil, &out)
 	return out, err
 }
 
 // Overdue fetches what should have happened by now and didn't.
 func (c *Client) Overdue(ctx context.Context, params url.Values) (query.OverdueReport, error) {
 	var out query.OverdueReport
-	err := c.do(ctx, http.MethodGet, "/api/overdue?"+params.Encode(), nil, &out)
+	err := c.do(ctx, http.MethodGet, "/api/v1/overdue?"+params.Encode(), nil, &out)
 	return out, err
 }
 
 // Pending fetches what promoting one environment to another would ship.
 func (c *Client) Pending(ctx context.Context, params url.Values) (server.PendingResponse, error) {
 	var out server.PendingResponse
-	err := c.do(ctx, http.MethodGet, "/api/pending?"+params.Encode(), nil, &out)
+	err := c.do(ctx, http.MethodGet, "/api/v1/pending?"+params.Encode(), nil, &out)
 	return out, err
 }
 
@@ -211,7 +211,7 @@ func (c *Client) Pending(ctx context.Context, params url.Values) (server.Pending
 // or, anchored on a change, the alerts that fired after it.
 func (c *Client) Blast(ctx context.Context, params url.Values) (query.BlastReport, error) {
 	var out query.BlastReport
-	err := c.do(ctx, http.MethodGet, "/api/blast?"+params.Encode(), nil, &out)
+	err := c.do(ctx, http.MethodGet, "/api/v1/blast?"+params.Encode(), nil, &out)
 	return out, err
 }
 
@@ -219,28 +219,28 @@ func (c *Client) Blast(ctx context.Context, params url.Values) (query.BlastRepor
 // per owner).
 func (c *Client) DORA(ctx context.Context, params url.Values) (query.DORAReport, error) {
 	var out query.DORAReport
-	err := c.do(ctx, http.MethodGet, "/api/dora?"+params.Encode(), nil, &out)
+	err := c.do(ctx, http.MethodGet, "/api/v1/dora?"+params.Encode(), nil, &out)
 	return out, err
 }
 
 // Changesets lists the logical changes (grouped by app sha) active in a window.
 func (c *Client) Changesets(ctx context.Context, params url.Values) (query.ChangesetsReport, error) {
 	var out query.ChangesetsReport
-	err := c.do(ctx, http.MethodGet, "/api/changesets?"+params.Encode(), nil, &out)
+	err := c.do(ctx, http.MethodGet, "/api/v1/changesets?"+params.Encode(), nil, &out)
 	return out, err
 }
 
 // PreviewRules says what a rule set would change about the stored events.
 func (c *Client) PreviewRules(ctx context.Context, rules []normalize.Rule) (store.Relabelling, error) {
 	var out store.Relabelling
-	err := c.do(ctx, http.MethodPost, "/api/config/rules/preview", map[string]any{"rules": rules}, &out)
+	err := c.do(ctx, http.MethodPost, "/api/v1/config/rules/preview", map[string]any{"rules": rules}, &out)
 	return out, err
 }
 
 // Explain fetches the per-field inference trace for an event.
 func (c *Client) Explain(ctx context.Context, id string) (server.ExplainReport, error) {
 	var out server.ExplainReport
-	err := c.do(ctx, http.MethodGet, "/api/explain/"+url.PathEscape(id), nil, &out)
+	err := c.do(ctx, http.MethodGet, "/api/v1/explain/"+url.PathEscape(id), nil, &out)
 	return out, err
 }
 
@@ -267,6 +267,6 @@ func (c *Client) Download(ctx context.Context, path string, w io.Writer) (int64,
 // Handoff fetches what whoever takes over should know.
 func (c *Client) Handoff(ctx context.Context, params url.Values) (query.HandoffReport, error) {
 	var out query.HandoffReport
-	err := c.do(ctx, http.MethodGet, "/api/handoff?"+params.Encode(), nil, &out)
+	err := c.do(ctx, http.MethodGet, "/api/v1/handoff?"+params.Encode(), nil, &out)
 	return out, err
 }
