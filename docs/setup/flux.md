@@ -118,7 +118,7 @@ objects that Flux says it changed:
 | changed objects, then success or failure | one `deploy`, from `started` to its end. Its title and `wtc show <event-id>` name the objects |
 | success, and nothing changed | a `reconcile`, which only `--kind reconcile` lists |
 | only HelmReleases or other Kustomizations changed | a `reconcile` as well, since these report what they do. Without them in the Alert, it stays a `deploy` |
-| only sources changed, such as a GitRepository | a `config_change` |
+| only its own set-up changed: sources, image automations, or an `Alert`, `Provider` or `Receiver` | a `config_change` |
 | the first success wtc ever hears of an object | a `deploy` with the title `already running`. It tells what runs where, but counts as no deploy: DORA, `wtc handoff`, `wtc blast`, metrics and notifications leave it out |
 | success after a failure | a `deploy` with the title `recovered`, unless it says what it changed |
 | a failure without any change, such as `BuildFailed` | a failed `deploy`. Later commits that fail for the same reason are a failed `reconcile` each |

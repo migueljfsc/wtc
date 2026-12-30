@@ -113,6 +113,9 @@ Notable changes to wtc. Format loosely follows [Keep a Changelog](https://keepac
 - **An image automation that failed was a failed push for good**: wtc said nothing when it
   worked again without anything to push. Both are a `reconcile` now. If a notification for
   failed pushes told you about it, use `kind: overdue` for that.
+- **A commit that only changes Flux's image automation or its alerts is no deploy.** It is a
+  `config_change`, as for sources. A commit that only changes a Crossplane `Bucket` is one: it
+  was taken for a source of Flux, which has a kind of the same name.
 - **Titles of Flux objects and Argo CD applications whose names end in `token` or `secret`**
   said `[REDACTED]` instead of what happened to them.
 - **`storage.dsn` without `storage.backend` is an error.** wtc ignored the address and wrote

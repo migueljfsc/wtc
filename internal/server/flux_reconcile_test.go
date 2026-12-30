@@ -456,15 +456,21 @@ func TestKustomizationOfAHelmRelease(t *testing.T) {
 	s.want("installed", "succeeded a HelmRelease shop/api: InstallSucceeded")
 }
 
-// Where Flux gets its commits from is no version of anything.
-func TestChangedSource(t *testing.T) {
+// Where Flux gets its commits from, what it commits and whom it tells is no version of
+// anything.
+func TestChangedSetup(t *testing.T) {
 	s := newFluxStory(t, 10*time.Minute)
 	s.post(
 		say{0, kust, "a", fine, finished},
 		say{time.Minute, kust, "b", "Progressing", "GitRepository/shop/api configured\nHelmRepository/shop/charts created"},
 		say{2 * time.Minute, kust, "b", fine, finished},
+		say{3 * time.Minute, kust, "c", "Progressing", "ImageUpdateAutomation/shop/images configured"},
+		say{4 * time.Minute, kust, "c", fine, finished},
 	)
-	if got := s.ledger("config_change"); !slices.Equal(got, []string{"succeeded b Kustomization shop/api: GitRepository api configured, HelmRepository charts created"}) {
+	if got := s.ledger("config_change"); !slices.Equal(got, []string{
+		"succeeded b Kustomization shop/api: GitRepository api configured, HelmRepository charts created",
+		"succeeded c Kustomization shop/api: ImageUpdateAutomation images configured",
+	}) {
 		t.Errorf("%q", got)
 	}
 }

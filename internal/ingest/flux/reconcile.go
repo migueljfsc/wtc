@@ -90,11 +90,21 @@ func drifted(fe *Event, ev *model.Event, report *Report) {
 	report.Same, report.drift = report.Object+"drift:", changes
 }
 
-// passesOn tells the kinds of objects that run nothing by themselves (Flux's own, and
-// what holds the values of a HelmRelease), and which of them report what they do.
-func passesOn(kind string) (ok, reports bool) {
-	reports = kind == "HelmRelease" || kind == "Kustomization"
-	return reports || model.IsFluxSource(kind) || kind == "ConfigMap" || kind == "Secret", reports
+// setup are the kinds of Flux's own objects that run nothing, beside the sources.
+var setup = []string{model.FluxImageAutomation, "Alert", "Provider", "Receiver"}
+
+// isSetup reports whether a change is about where Flux gets things from, what it commits or
+// whom it tells. All these objects are in a namespace. A Bucket or Provider that isn't is one
+// of Crossplane's, and those do run something.
+func isSetup(c Change) bool {
+	return c.Namespace != "" && (model.IsFluxSource(c.Kind) || slices.Contains(setup, c.Kind))
+}
+
+// passesOn tells the objects that run nothing by themselves (Flux's own, and what holds the
+// values of a HelmRelease), and which of them report what they do.
+func passesOn(c Change) (ok, reports bool) {
+	reports = c.Kind == "HelmRelease" || c.Kind == "Kustomization"
+	return reports || isSetup(c) || c.Kind == "ConfigMap" || c.Kind == "Secret", reports
 }
 
 // Carried are the HelmReleases and Kustomizations among the changes, if all the others
@@ -103,7 +113,7 @@ func passesOn(kind string) (ok, reports bool) {
 func Carried(changes []Change) []Change {
 	var out []Change
 	for _, c := range changes {
-		ok, reports := passesOn(c.Kind)
+		ok, reports := passesOn(c)
 		if !ok {
 			return nil
 		}
@@ -114,9 +124,9 @@ func Carried(changes []Change) []Change {
 	return out
 }
 
-// OnlySources reports whether nothing but the places to fetch from was changed.
-func OnlySources(changes []Change) bool {
-	return !slices.ContainsFunc(changes, func(c Change) bool { return !model.IsFluxSource(c.Kind) })
+// OnlySetup reports whether nothing was changed that runs.
+func OnlySetup(changes []Change) bool {
+	return !slices.ContainsFunc(changes, func(c Change) bool { return !isSetup(c) })
 }
 
 // Report ties an event to the entries of the ledger about the same object. The strings

@@ -72,11 +72,13 @@ func TestCarried(t *testing.T) {
 		"HelmRelease/shop/api configured": "HelmRelease/shop/api",
 		"HelmRelease/shop/api created\nHelmRepository/shop/charts created\nConfigMap/shop/values created": "HelmRelease/shop/api",
 		"GitRepository/flux-system/api created\nKustomization/shop/api created":                           "Kustomization/shop/api",
-		"HelmRelease/shop/api deleted":                                    "HelmRelease/shop/api",
-		"HelmRelease/shop/api configured\nDeployment/shop/web configured": "",
-		"ConfigMap/shop/settings configured":                              "", // nobody else reports that
-		"HelmRepository/shop/charts configured":                           "",
-		"Kustomize/shop/api created\nHelmRelease/shop/api created":        "",
+		"HelmRelease/shop/api deleted":                                                                              "HelmRelease/shop/api",
+		"HelmRelease/shop/api configured\nDeployment/shop/web configured":                                           "",
+		"ConfigMap/shop/settings configured":                                                                        "", // nobody else reports that
+		"HelmRepository/shop/charts configured":                                                                     "",
+		"Kustomize/shop/api created\nHelmRelease/shop/api created":                                                  "",
+		"HelmRelease/shop/api configured\nImageUpdateAutomation/shop/images configured\nAlert/shop/chat configured": "HelmRelease/shop/api",
+		"HelmRelease/shop/api configured\nProvider/provider-aws-s3 configured":                                      "", // of Crossplane, which installs it
 	} {
 		var got []string
 		for _, c := range Carried(changesIn(message)) {
@@ -84,6 +86,28 @@ func TestCarried(t *testing.T) {
 		}
 		if strings.Join(got, " ") != want {
 			t.Errorf("%q: %q, want %q", message, got, want)
+		}
+	}
+}
+
+func TestOnlySetup(t *testing.T) {
+	for fixture, want := range map[string]bool{
+		"kustomization_changed_automation.json": true,
+		"kustomization_changed_crossplane.json": false,
+		"kustomization_changed_release.json":    false,
+	} {
+		_, _, report := Normalize(loadEvent(t, fixture), testNow)
+		if got := OnlySetup(report.Changes); got != want || len(report.Changes) == 0 {
+			t.Errorf("%s: %t, want %t for %v", fixture, got, want, report.Changes)
+		}
+	}
+	for message, want := range map[string]bool{
+		"Bucket/flux-system/charts configured":                                   true, // one to fetch from
+		"Bucket/shop-invoices configured":                                        false,
+		"ImagePolicy/flux-system/api configured\nDeployment/shop/api configured": false,
+	} {
+		if got := OnlySetup(changesIn(message)); got != want {
+			t.Errorf("%q: %t, want %t", message, got, want)
 		}
 	}
 }

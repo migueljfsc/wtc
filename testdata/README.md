@@ -56,6 +56,8 @@ headers (`raw/` is gitignored). Fixtures here are curated copies:
   `gitrepository_new_artifact.json`, `_failed.json` and `_recovered.json`, and
   `helmchart_failed.json` (no such version, from v2.10). What waits for
   another Kustomization: `kustomization_waits_for_dependency.json`.
+  Commits that only set Flux up (`kustomization_changed_automation.json`) and one of
+  Crossplane's objects that has a kind of the same name (`kustomization_changed_crossplane.json`).
   From Flux v2.10 with the Flux Operator, previews of pull requests:
   `helmrelease_preview_installed.json`, `_upgraded.json` and `_uninstalled.json` (annotated
   as its guide does), `helmrelease_preview_by_namespace.json` (without annotations) and

@@ -227,7 +227,7 @@ func (s *Server) reconcileKind(ctx context.Context, e model.Event) (model.Kind, 
 	if len(changes) == 0 || e.Kind == model.KindManual {
 		return e.Kind, nil
 	}
-	if flux.OnlySources(changes) {
+	if flux.OnlySetup(changes) {
 		return model.KindConfigChange, nil
 	}
 	carried := flux.Carried(changes)
