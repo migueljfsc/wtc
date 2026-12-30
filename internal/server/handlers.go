@@ -231,8 +231,7 @@ func (s *Server) eventByID(w http.ResponseWriter, r *http.Request, id string) (*
 	return ev, true
 }
 
-// resolveAnchor resolves the ?id=/?ts= anchor pair shared by /around and
-// /blast: the anchor instant, plus the anchor event when id-anchored (nil for
+// resolveAnchor resolves the ?id=/?ts= anchor pair of /blast: the anchor instant, plus the anchor event when id-anchored (nil for
 // a bare ts). A resolved alert anchors where it began. On failure it writes the
 // error response and returns ok=false.
 func (s *Server) resolveAnchor(w http.ResponseWriter, r *http.Request) (anchor time.Time, ev *model.Event, ok bool) {
@@ -251,33 +250,6 @@ func (s *Server) resolveAnchor(w http.ResponseWriter, r *http.Request) (anchor t
 		s.writeError(w, http.StatusBadRequest, "anchor needs ?ts= or ?id=")
 		return time.Time{}, nil, false
 	}
-}
-
-// handleAround returns the changes in a window BEFORE an instant — the
-// "what changed right before this alert fired" question. Anchor by ts= or by
-// an event id= (typically an alert's).
-func (s *Server) handleAround(w http.ResponseWriter, r *http.Request) {
-	anchor, _, ok := s.resolveAnchor(w, r)
-	if !ok {
-		return
-	}
-	window, ok := s.windowParam(w, r, defaultAroundWindow)
-	if !ok {
-		return
-	}
-
-	events, next, err := s.store.ListEvents(r.Context(), store.Filter{
-		Since: anchor.Add(-window),
-		Until: anchor,
-	})
-	if err != nil {
-		s.queryFailed(w, "around", err)
-		return
-	}
-	if !s.name(w, r, events) {
-		return
-	}
-	s.writeJSON(w, http.StatusOK, EventsResponse{Events: events, NextCursor: next})
 }
 
 // handleBlast ranks the changes most likely to have caused an alert — or,

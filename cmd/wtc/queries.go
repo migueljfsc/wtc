@@ -358,46 +358,6 @@ func printDiff(out io.Writer, r *query.DiffReport) error {
 
 var ulidLike = regexp.MustCompile(`^[0-9A-HJKMNP-TV-Z]{26}$`)
 
-func newAroundCmd(flags *clientFlags) *cobra.Command {
-	var window time.Duration
-	var asJSON bool
-	cmd := &cobra.Command{
-		Use:   "around <ts|event-id>",
-		Short: "What changed in the window before an instant (or an alert event)",
-		Args:  needArgs(1),
-		Example: `  wtc around 2026-07-14T13:41:34Z --window 30m
-  wtc around 01KXGA0ZP6QQ9M129XYAR1KTSY     # an alert's event id`,
-		RunE: func(cmd *cobra.Command, args []string) error {
-			params, err := anchorParams(args[0], window)
-			if err != nil {
-				return err
-			}
-			resp, err := flags.resolve().Around(cmd.Context(), params)
-			if err != nil {
-				return err
-			}
-			if asJSON {
-				return jsonOut(cmd, resp)
-			}
-			if len(resp.Events) == 0 {
-				_, _ = fmt.Fprintln(cmd.OutOrStdout(), "no changes in the window")
-				return nil
-			}
-			w := tabwriter.NewWriter(cmd.OutOrStdout(), 2, 4, 2, ' ', 0)
-			_, _ = fmt.Fprintln(w, "TIME\tENV\tKIND\tSTATUS\tSERVICE\tVERSION\tTITLE")
-			for _, ev := range resp.Events {
-				_, _ = fmt.Fprintf(w, "%s\t%s\t%s\t%s\t%s\t%s\t%s\n",
-					ev.TS.Local().Format("15:04:05"),
-					cmp.Or(model.Names(ev.Envs()), "-"), ev.Kind, ev.Status, cmp.Or(model.Names(ev.Services()), "-"), versionOf(ev), ev.Headline())
-			}
-			return w.Flush()
-		},
-	}
-	cmd.Flags().DurationVar(&window, "window", 30*time.Minute, "how far back to look")
-	cmd.Flags().BoolVar(&asJSON, "json", false, "output JSON")
-	return cmd
-}
-
 func newBlastCmd(flags *clientFlags) *cobra.Command {
 	var window time.Duration
 	var env, service string

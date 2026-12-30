@@ -207,14 +207,6 @@ func (c *Client) Pending(ctx context.Context, params url.Values) (server.Pending
 	return out, err
 }
 
-// Around fetches the changes in a window before an instant (ts) or before
-// an event (id) — typically an alert.
-func (c *Client) Around(ctx context.Context, params url.Values) (server.EventsResponse, error) {
-	var out server.EventsResponse
-	err := c.do(ctx, http.MethodGet, "/api/around?"+params.Encode(), nil, &out)
-	return out, err
-}
-
 // Blast fetches the ranked suspect changes for an alert anchor (id or ts) —
 // or, anchored on a change, the alerts that fired after it.
 func (c *Client) Blast(ctx context.Context, params url.Values) (query.BlastReport, error) {

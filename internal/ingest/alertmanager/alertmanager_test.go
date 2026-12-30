@@ -161,7 +161,7 @@ func TestCorrelation_AlertFindsPrecedingDeploy(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	// The around query: 30m window before the alert's ts.
+	// A 30m window before the alert's ts.
 	events, _, err := st.ListEvents(t.Context(), store.Filter{
 		Since: alertTS.Add(-30 * time.Minute),
 		Until: alertTS,

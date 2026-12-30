@@ -103,6 +103,11 @@ Notable changes to wtc. Format loosely follows [Keep a Changelog](https://keepac
 - **Polling GitHub costs nothing for repos where nothing changed.** Every repo took 3
   requests per poll, so 28 of them used up a token's hourly limit at the default interval.
 
+### Removed
+
+- **`wtc around`** and `GET /api/v1/around`. `wtc blast` takes the same event or time and puts
+  the likely causes first; `wtc log --since … --until …` lists everything in a period.
+
 ### Fixed
 
 - **A large ledger could take more memory than the chart allows** when several people opened

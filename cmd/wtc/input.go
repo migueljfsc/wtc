@@ -53,7 +53,7 @@ func setWhen(params url.Values, flag, value string) error {
 	return nil
 }
 
-// anchorParams reads the argument of around and blast, an event or a moment.
+// anchorParams reads the argument of blast, an event or a moment.
 func anchorParams(arg string, window time.Duration) (url.Values, error) {
 	params := url.Values{"window": {window.String()}}
 	if id := strings.ToUpper(arg); ulidLike.MatchString(id) {

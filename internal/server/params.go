@@ -18,7 +18,6 @@ const (
 	// caller does not pass ?since=.
 	defaultStatsWindow   = 30 * 24 * time.Hour
 	defaultHandoffWindow = 7 * 24 * time.Hour
-	defaultAroundWindow  = 30 * time.Minute
 )
 
 // csv splits a comma-separated query value into trimmed, non-empty parts.

@@ -55,7 +55,6 @@ func newRootCmd() *cobra.Command {
 		newPendingCmd(flags),
 		newOverdueCmd(flags),
 		newHandoffCmd(flags),
-		newAroundCmd(flags),
 		newBlastCmd(flags),
 		newDoraCmd(flags),
 		newChangesCmd(flags),

@@ -46,7 +46,7 @@ Grafana **Alerting → Contact points → Add**, type *Webhook*:
 One Event per delivery, keyed to the alert **episode**
 (`grafana:<fingerprint>:<startsAt>`): a *firing* delivery lands `started`, the
 later *resolved* delivery upserts the same row to `succeeded`. `kind=alert`, so
-it is a correlation anchor for `wtc around`, never part of `diff`/`where`.
+it is a correlation anchor for `wtc blast`, never part of `diff`/`where`.
 `env` comes from a `commonLabels.env` label if present; `cluster`, `namespace`
 and `severity` (as the rule fact `reason`) come from `commonLabels`.
 

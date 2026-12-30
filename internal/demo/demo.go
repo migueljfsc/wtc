@@ -223,8 +223,7 @@ func Events(now time.Time, days int, run string) ([]generic.Request, string) {
 		}))
 	}
 
-	// An alert firing soon after api's last prod deploy, for `wtc around` and
-	// `wtc blast` to correlate.
+	// An alert firing soon after api's last prod deploy, for `wtc blast` to correlate.
 	if exampleSHA != "" {
 		firing := lastProd["api"].Add(12 * time.Minute)
 		if firing.After(now) {

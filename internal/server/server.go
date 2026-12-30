@@ -302,7 +302,6 @@ func (s *Server) apiRoutes() []apiRoute {
 		{"POST", "/events/{id}/resolve", http.HandlerFunc(s.handleResolve)},
 		{"GET", "/doctor", http.HandlerFunc(s.handleDoctor)},
 		{"GET", "/where/{ref}", http.HandlerFunc(s.handleWhere)},
-		{"GET", "/around", http.HandlerFunc(s.handleAround)},
 		{"GET", "/blast", http.HandlerFunc(s.handleBlast)},
 		{"GET", "/explain/{id}", http.HandlerFunc(s.handleExplain)},
 		{"GET", "/export", http.HandlerFunc(s.handleExport)},

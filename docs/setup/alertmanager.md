@@ -1,7 +1,7 @@
 # Wiring Alertmanager
 
-Alerts become correlation anchors: `wtc around <alert>` shows what changed in
-the window before an alert fired. Alerts are `kind=alert` — they never appear
+Alerts become correlation anchors: `wtc blast <alert>` shows what changed
+before an alert fired, the likely causes first. Alerts are `kind=alert` — they never appear
 in `diff` or `where`.
 
 ## wtc side
@@ -115,19 +115,11 @@ Without a time, the alert has no duration and doesn't count for the time to reco
 `wtc dora`. If you were wrong, the alert comes back with Alertmanager's next reminder
 (`repeat_interval`), and if the real end arrives after all, that one counts.
 
-## Use it
-
-```bash
-wtc around <alert-event-id> --window 30m     # id from `wtc log --kind alert`
-wtc around 2026-07-14T13:41:34Z --window 1h  # or an explicit instant
-```
-
 ## Incident forensics: from alert to cause
 
-`wtc around` lists time-neighbors; `wtc blast` ranks them. Anchored on an
-alert it scores every change in the preceding window as a suspect — a fixed,
-documented heuristic (recency, same env as the hard signal, same service,
-kind weight, a bump for failed/degraded changes), deterministic and never ML:
+Anchored on an alert, `wtc blast` scores every change in the preceding window as a
+suspect. It uses a fixed, documented heuristic (recency, same env as the hard signal, same
+service, kind weight, a bump for failed/degraded changes), deterministic and never ML:
 
 ```bash
 # 1. the alert fires — find it

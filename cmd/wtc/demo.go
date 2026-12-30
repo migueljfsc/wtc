@@ -23,7 +23,7 @@ func newDemoCmd(flags *clientFlags) *cobra.Command {
 		Long: `Seed a self-contained synthetic history — builds, deploys promoted
 dev → staging → prod with realistic lag, a few build failures, ephemeral
 pr-* envs, a manual change and an alert — so you can explore log, where,
-diff, around and the UI without wiring GitHub or Flux.
+diff, blast and the UI without wiring GitHub or Flux.
 
 Each run posts a fresh now-anchored window (unique dedup keys), so calling
 it repeatedly stacks more history rather than updating in place.`,

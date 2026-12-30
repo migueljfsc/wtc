@@ -25,10 +25,9 @@ func TestListsNameDeploys(t *testing.T) {
 	}
 	at := url.QueryEscape("2026-07-01T11:05:00Z")
 	for path, want := range map[string]string{
-		"/api/events?kind=deploy":             `"deployed":{"version":"12-a1b2c3d","number":"#7","title":"Cache prices","author":"alice","url":"https://github.com/acme/api/pull/7"}`,
-		"/api/around?ts=" + at + "&window=1h": `"deployed":{"version":"12-a1b2c3d","number":"#7"`,
-		"/api/blast?ts=" + at + "&window=1h":  `"deployed":{"version":"12-a1b2c3d","number":"#7"`,
-		"/feed?kind=deploy":                   `[prod] deploy api succeeded — Cache prices (#7 by alice)`,
+		"/api/events?kind=deploy":            `"deployed":{"version":"12-a1b2c3d","number":"#7","title":"Cache prices","author":"alice","url":"https://github.com/acme/api/pull/7"}`,
+		"/api/blast?ts=" + at + "&window=1h": `"deployed":{"version":"12-a1b2c3d","number":"#7"`,
+		"/feed?kind=deploy":                  `[prod] deploy api succeeded — Cache prices (#7 by alice)`,
 	} {
 		resp, body := doRequest(t, http.MethodGet, ts.URL+path, testToken, nil)
 		if resp.StatusCode != http.StatusOK || !strings.Contains(string(body), want) {

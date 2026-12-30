@@ -51,7 +51,7 @@ func addCompletion(root *cobra.Command, flags *clientFlags) {
 				envs := without(flags.known(cmd, "env"), args)
 				return startingWith(typed, envs), cobra.ShellCompDirectiveNoFileComp
 			}
-		case "blast", "around": // from an alert to what caused it
+		case "blast": // from an alert to what caused it
 			cmd.ValidArgsFunction = flags.eventIDs(1, url.Values{"kind": {string(model.KindAlert)}})
 		case "resolve":
 			cmd.ValidArgsFunction = flags.eventIDs(completionEvents, url.Values{"kind": {string(model.KindAlert)}, "status": {string(model.StatusStarted)}})

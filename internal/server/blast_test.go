@@ -105,7 +105,7 @@ func TestBlastE2E(t *testing.T) {
 	}
 }
 
-// A resolved alert's ts is when it ended. Both /blast and /around must look
+// A resolved alert's ts is when it ended. /blast must look
 // back from when it began: a deploy made while it was firing can't be a cause.
 func TestResolvedAlertAnchorsWhereItBegan(t *testing.T) {
 	ts := newTestServer(t)
@@ -141,17 +141,5 @@ func TestResolvedAlertAnchorsWhereItBegan(t *testing.T) {
 	}
 	if got := causes.AnchorTS.Format("15:04"); got != "12:00" {
 		t.Errorf("anchor = %s, want 12:00, when the alert began", got)
-	}
-
-	resp, data = doRequest(t, http.MethodGet, ts.URL+"/api/v1/around?id="+alert, testToken, nil)
-	if resp.StatusCode != http.StatusOK {
-		t.Fatalf("around = %d %s", resp.StatusCode, data)
-	}
-	var around EventsResponse
-	if err := json.Unmarshal(data, &around); err != nil {
-		t.Fatal(err)
-	}
-	if len(around.Events) != 1 || around.Events[0].ID != cause {
-		t.Errorf("around = %+v, want only the deploy before the alert began", around.Events)
 	}
 }

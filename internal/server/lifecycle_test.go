@@ -37,7 +37,7 @@ func brokenStore(t *testing.T) *httptest.Server {
 // event or a bad request.
 func TestStorageFailureIsServerError(t *testing.T) {
 	ts := brokenStore(t)
-	for _, path := range []string{"/around?id=x", "/blast?id=x", "/explain/x", "/stats/activity"} {
+	for _, path := range []string{"/blast?id=x", "/explain/x", "/stats/activity"} {
 		if resp, body := doRequest(t, http.MethodGet, ts.URL+"/api/v1"+path, testToken, nil); resp.StatusCode != http.StatusInternalServerError {
 			t.Errorf("%s = %d %s, want 500", path, resp.StatusCode, body)
 		}
@@ -46,7 +46,7 @@ func TestStorageFailureIsServerError(t *testing.T) {
 
 func TestMissingEventIsNotFound(t *testing.T) {
 	ts := newTestServer(t)
-	for _, path := range []string{"/around?id=x", "/blast?id=x", "/explain/x"} {
+	for _, path := range []string{"/blast?id=x", "/explain/x"} {
 		if resp, body := doRequest(t, http.MethodGet, ts.URL+"/api/v1"+path, testToken, nil); resp.StatusCode != http.StatusNotFound {
 			t.Errorf("%s = %d %s, want 404", path, resp.StatusCode, body)
 		}

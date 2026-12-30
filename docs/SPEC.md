@@ -228,7 +228,6 @@ GET /api/v1/diff?a=staging&b=prod
 GET /api/v1/handoff?since=<rfc3339>&env=&cluster=&service=&owner=
 POST /api/v1/events/{id}/resolve # ends an alert; {at, actor}, both optional
 GET /api/v1/gone?env=&cluster=&service=       # what would be gone; POST with {envs, clusters, services, title, actor} records it
-GET /api/v1/around?ts=&id=&window=30m       # changes in the window before an instant or event
 GET /api/v1/doctor
 GET /api/v1/auth/verify          # 200 {ok, read_only} if the bearer token is valid, else 401 (portal login)
 GET /api/v1/stats/activity?since=&until=&bucket=day|hour   # gap-filled event-count buckets (portal dashboard)

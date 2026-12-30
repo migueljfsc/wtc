@@ -206,7 +206,7 @@ Every command that reads data takes `--json`.
 | `where` | one commit's journey through the environments |
 | `diff` | what two environments run, now or in the past |
 | `changes` | builds and deploys grouped into one line per commit |
-| `around`, `blast` | what happened before a moment or an alert, and the likely causes |
+| `blast` | what happened before a moment or an alert, the likely causes first |
 | `dora` | change failure rate, time to recover and lead time |
 | `handoff` | what to look at, and what happened, for whoever takes over |
 | `record`, `wrap` | add a change by hand, or by running a command |

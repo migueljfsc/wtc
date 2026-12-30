@@ -94,7 +94,7 @@ func TestCompletionOfEventIDs(t *testing.T) {
 		}
 		return ids, about
 	}
-	for _, command := range []string{"blast", "around"} {
+	for _, command := range []string{"blast"} {
 		ids, about := offered(command, "")
 		if len(ids) != 2 || !strings.HasSuffix(about[0], " DiskFull firing") || !strings.HasSuffix(about[1], " prod HighErrorRate firing") {
 			t.Fatalf("%s offers %q %q, want the two alerts, newest first", command, ids, about)

@@ -60,12 +60,11 @@ func TestLogShowsEveryPlace(t *testing.T) {
 		t.Fatal(err)
 	}
 	for args, want := range map[string]string{
-		"log --env prod":    "staging, prod",
-		"log --service web": "api, web",
-		"show " + ev.ID:     "api, web in staging, prod",
-		"around " + at.Add(time.Second).Format(time.RFC3339Nano): "staging, prod",
-		"export --env prod --format csv":                         `""env"":""prod""`,
-		"log --env prod --json":                                  `"places"`,
+		"log --env prod":                 "staging, prod",
+		"log --service web":              "api, web",
+		"show " + ev.ID:                  "api, web in staging, prod",
+		"export --env prod --format csv": `""env"":""prod""`,
+		"log --env prod --json":          `"places"`,
 	} {
 		if out, err := run(strings.Fields(args)...); err != nil || !strings.Contains(out, want) {
 			t.Errorf("wtc %s: %v, want %q in\n%s", args, err, want, out)
@@ -98,7 +97,7 @@ func TestReadCommands(t *testing.T) {
 	id := log.Events[0].ID
 
 	for _, args := range [][]string{
-		{"log"}, {"where", "4f2a91c"}, {"diff", "staging", "prod"}, {"around", id}, {"blast", id},
+		{"log"}, {"where", "4f2a91c"}, {"diff", "staging", "prod"}, {"blast", id},
 		{"changes"}, {"dora"}, {"handoff"}, {"doctor"}, {"config"}, {"explain", id},
 	} {
 		if out, err := run(args...); err != nil || out == "" {

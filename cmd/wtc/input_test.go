@@ -35,7 +35,6 @@ func TestMistakesAreExplained(t *testing.T) {
 		{"export --until soon", `--until: "soon" is not a time`},
 		{"diff staging prod --at then", `--at: "then" is not a time`},
 		{"blast abc", `"abc" is neither an event id nor a time`},
-		{"around abc", `"abc" is neither an event id nor a time`},
 		{"diff staging", "usage: wtc diff <envA> <envB>"},
 		{"log prod", `"wtc log" takes no arguments, but got "prod"`},
 	} {

@@ -163,23 +163,6 @@
         }
       }
     },
-    "/api/v1/around": {
-      "get": {
-        "operationId": "around",
-        "summary": "List the changes in a window before an instant or an event.",
-        "parameters": [
-          { "name": "ts", "in": "query", "description": "Anchor instant. One of ts or id is required.", "schema": { "type": "string", "format": "date-time" } },
-          { "name": "id", "in": "query", "description": "Anchor on an event id (e.g. an alert). One of ts or id is required.", "schema": { "type": "string" } },
-          { "name": "window", "in": "query", "description": "Lookback duration (Go format, e.g. 30m). Default 30m.", "schema": { "type": "string" } }
-        ],
-        "responses": {
-          "200": { "description": "Events preceding the anchor.", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/EventsResponse" } } } },
-          "400": { "$ref": "#/components/responses/BadRequest" },
-          "401": { "$ref": "#/components/responses/Unauthorized" },
-          "404": { "$ref": "#/components/responses/NotFound" }
-        }
-      }
-    },
     "/api/v1/blast": {
       "get": {
         "operationId": "blast",

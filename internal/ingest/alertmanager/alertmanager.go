@@ -1,6 +1,6 @@
 // Package alertmanager normalizes Alertmanager webhook deliveries (payload
 // v4, verified against testdata/alertmanager/ captured from Alertmanager
-// 0.33). Alerts are correlation anchors for `wtc around` — kind=alert, never
+// 0.33). Alerts are correlation anchors for `wtc blast` — kind=alert, never
 // part of diff/where.
 package alertmanager
 
