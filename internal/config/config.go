@@ -412,6 +412,9 @@ func Load(path string, optional bool) (*Config, error) {
 	switch cfg.Storage.Backend {
 	case "", BackendSQLite:
 		cfg.Storage.Backend = BackendSQLite
+		if cfg.Storage.DSN != "" { // or everything would go to a file that nobody asked for
+			return nil, fmt.Errorf("config %s: storage.dsn goes with storage.backend: postgres or mysql; the file of SQLite is server.db", path)
+		}
 	case BackendPostgres, BackendMySQL:
 		if cfg.Storage.DSN == "" {
 			return nil, fmt.Errorf("config %s: storage.backend=%s requires storage.dsn", path, cfg.Storage.Backend)

@@ -104,6 +104,8 @@ func TestStorageConfig(t *testing.T) {
 	}
 
 	for storage, want := range map[string]string{ // the error, "" = none
+		"{dsn: 'postgres://u:p@h/wtc'}":                        "storage.dsn goes with storage.backend: postgres or mysql",
+		"{backend: sqlite, dsn: /data/wtc.db}":                 "server.db",
 		"{backend: postgres}":                                  "requires storage.dsn",
 		"{backend: mysql}":                                     "requires storage.dsn",
 		"{backend: mariadb, dsn: 'mysql://u:p@h/wtc'}":         "must be sqlite, postgres or mysql",
