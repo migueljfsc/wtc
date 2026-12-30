@@ -243,9 +243,9 @@ func (r *reports) refresh(done chan struct{}) {
 func (s *Server) reports() []report {
 	return []report{
 		{"deployments", s.deploymentMetrics},
-		{"pending", s.pendingMetrics},
-		{"overdue", s.overdueMetrics},
-		{"dora", s.doraMetrics},
+		{"pending", s.inTurn(s.pendingMetrics)},
+		{"overdue", s.inTurn(s.overdueMetrics)},
+		{"dora", s.inTurn(s.doraMetrics)},
 		{"doctor", s.doctorMetrics},
 	}
 }

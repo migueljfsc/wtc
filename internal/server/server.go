@@ -166,6 +166,7 @@ type Server struct {
 	metrics       http.Handler
 	reconciling   sync.Mutex // held from asking the ledger about a Flux object to storing the answer
 	retrying      sync.Mutex // the same for a migration
+	turns         turns      // of the heavy queries
 }
 
 // New builds the HTTP surface.
@@ -220,6 +221,7 @@ func New(st *store.Store, opts Options, log *slog.Logger) *Server {
 		log:                log,
 		mux:                http.NewServeMux(),
 		relabelWait:        relabelWait,
+		turns:              newTurns(heavyAtOnce),
 	}
 	s.running, s.stop = context.WithCancel(context.Background())
 	if s.version == "" {
@@ -306,15 +308,15 @@ func (s *Server) apiRoutes() []apiRoute {
 		{"GET", "/export", http.HandlerFunc(s.handleExport)},
 		{"GET", "/backup", http.HandlerFunc(s.handleBackup)},
 		{"GET", "/diff", http.HandlerFunc(s.handleDiff)},
-		{"GET", "/overdue", http.HandlerFunc(s.handleOverdue)},
-		{"GET", "/pending", http.HandlerFunc(s.handlePending)},
+		{"GET", "/overdue", s.turns.only(s.handleOverdue)},
+		{"GET", "/pending", s.turns.only(s.handlePending)},
 		{"GET", "/gone", http.HandlerFunc(s.handleGone)},
 		{"POST", "/gone", http.HandlerFunc(s.handlePostGone)},
-		{"GET", "/handoff", http.HandlerFunc(s.handleHandoff)},
+		{"GET", "/handoff", s.turns.only(s.handleHandoff)},
 		{"GET", "/stats/activity", http.HandlerFunc(s.handleStatsActivity)},
 		{"GET", "/stats/deploys", http.HandlerFunc(s.handleStatsDeploys)},
-		{"GET", "/dora", http.HandlerFunc(s.handleDORA)},
-		{"GET", "/changesets", http.HandlerFunc(s.handleChangesets)},
+		{"GET", "/dora", s.turns.only(s.handleDORA)},
+		{"GET", "/changesets", s.turns.only(s.handleChangesets)},
 		{"GET", "/facets", http.HandlerFunc(s.handleFacets)},
 		{"GET", "/matrix", http.HandlerFunc(s.handleMatrix)},
 		{"GET", "/config", http.HandlerFunc(s.handleConfig)},

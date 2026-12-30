@@ -466,20 +466,21 @@ func (o *overdue) arrival(p place, m model.Event) (time.Time, bool) {
 		})
 	}
 	var before *model.Event
-	for _, d := range o.deploys[p] {
+	for i := range o.deploys[p] {
+		d := &o.deploys[p][i] // no copy: there are many of them
 		if d.TS.Before(m.TS.Add(-arrivalLeeway)) {
 			if d.Status == model.StatusSucceeded {
-				before = &d
+				before = d
 			}
 			continue
 		}
-		if d.Kind == model.KindRollback && !carries(d) {
+		if d.Kind == model.KindRollback && !carries(*d) {
 			if d.Status == model.StatusSucceeded {
-				before = &d // it is still to come
+				before = d // it is still to come
 			}
 			continue
 		}
-		if carries(d) || before == nil || !sameVersion(d, *before) || commitUnknown(d) {
+		if carries(*d) || before == nil || !sameVersion(*d, *before) || commitUnknown(*d) {
 			return d.TS, true
 		}
 	}

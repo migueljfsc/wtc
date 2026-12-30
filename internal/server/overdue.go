@@ -64,7 +64,12 @@ func (s *Server) WatchOverdue(ctx context.Context, send func(query.OverdueItem))
 		case <-ctx.Done():
 			return
 		case <-ticker.C:
+			done, err := s.turns.take(ctx)
+			if err != nil {
+				return
+			}
 			report, err := s.overdue(ctx, time.Now().UTC(), store.AggScope{})
+			done()
 			if err != nil {
 				s.log.Error("overdue: check failed", "error", err)
 				continue
