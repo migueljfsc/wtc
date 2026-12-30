@@ -128,6 +128,22 @@ func TestRedact(t *testing.T) {
 			wantKept: []string{"fix(auth): rotate the token used by secret-sync, see https://example.com/a@b"},
 		},
 		{
+			name:     "commit message about a component that is named after a secret",
+			in:       "auth-token: fix login; PR #12 merged: client_secret: Rotate it weekly",
+			wantKept: []string{"auth-token: fix login; PR #12 merged: client_secret: Rotate it weekly"},
+		},
+		{
+			name:     "a secret beside such a word",
+			in:       "auth-token: fix password=hunter2, token: fixhunter3, secret=hunter4, password: hunter5 fix, token: 'hunter6 add'",
+			wantGone: []string{"hunter2", "hunter3", "hunter4", "hunter5", "hunter6"},
+			wantKept: []string{"auth-token: fix password="},
+		},
+		{
+			name:     "such a word where a value is given",
+			in:       `password=update {"token":"update"} {"secret": "add"}`,
+			wantGone: []string{"update", "add"},
+		},
+		{
 			name:     "long names that look like token prefixes",
 			in:       "Reconciled global-accelerator-controller-prod and glance-registry-replication-v2",
 			wantKept: []string{"global-accelerator-controller-prod", "glance-registry-replication-v2"},

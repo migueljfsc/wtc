@@ -124,6 +124,8 @@ Notable changes to wtc. Format loosely follows [Keep a Changelog](https://keepac
 - **A Kustomization that stays unhealthy for over 10 minutes is one failed deploy.** Kubernetes
   gives up on a rollout then and Flux words the failure differently, so the next commit
   counted as another one.
+- A commit message such as `auth-token: fix login` lost its verb, since that looked like the
+  value of a secret.
 - **Titles of Flux objects and Argo CD applications whose names end in `token` or `secret`**
   said `[REDACTED]` instead of what happened to them.
 - **`storage.dsn` without `storage.backend` is an error.** wtc ignored the address and wrote

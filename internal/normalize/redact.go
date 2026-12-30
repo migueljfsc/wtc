@@ -48,6 +48,15 @@ var (
 	flagPattern = regexp.MustCompile(`(?i)(--?` + secretKey + `\s+)([^\s"'\\-][^\s"'\\]*)`)
 )
 
+// commitVerbs are the words that a commit message begins with. In "auth-token: fix login" the
+// key is the part of the code that the commit is about, and none of these is a secret.
+var commitVerbs = map[string]bool{
+	"add": true, "allow": true, "bump": true, "change": true, "disable": true, "drop": true,
+	"enable": true, "fix": true, "handle": true, "improve": true, "move": true, "refactor": true,
+	"remove": true, "rename": true, "replace": true, "revert": true, "rotate": true,
+	"support": true, "update": true, "upgrade": true, "use": true,
+}
+
 // Redact scrubs secrets from s per the deny-list. Key names stay, so operators
 // can see what was cut, and valid JSON stays valid.
 func Redact(s string) string {
@@ -57,6 +66,9 @@ func Redact(s string) string {
 	s = redactTokens(s)
 	s = kvPattern.ReplaceAllStringFunc(s, func(match string) string {
 		m := kvPattern.FindStringSubmatch(match)
+		if m[2] == ": " && commitVerbs[strings.ToLower(m[3])] {
+			return match
+		}
 		return m[1] + m[2] + redactValue(m[2], m[3])
 	})
 	s = mysqlFlag.ReplaceAllString(s, "${1}"+redacted)
