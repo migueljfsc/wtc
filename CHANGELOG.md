@@ -126,8 +126,8 @@ Notable changes to wtc. Format loosely follows [Keep a Changelog](https://keepac
   out in the same way which commit a deploy brought.
 - **A large ledger could take more memory than the chart allows** when several people opened
   the portal at once. Only two of the queries that read a whole period run at a time now.
-  With 40,000 events, 24 requests at once peak at about 230 MB instead of 1.1 GB, and the last
-  answer comes no later than before.
+  With 40,000 events, 24 of them at once got the container killed at the chart's 256 MB. Now
+  all are answered, the last after about 4 seconds.
 - **A Flux source that failed counted as a failed deploy**, also in DORA, and stayed in the
   handoff although it worked again seconds later. It deploys nothing, so it is a `reconcile`
   now, as is its recovery. If a notification for failed deploys told you about sources, use

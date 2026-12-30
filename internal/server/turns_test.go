@@ -5,6 +5,7 @@ import (
 	"errors"
 	"net/http"
 	"net/http/httptest"
+	"sync"
 	"testing"
 	"testing/synctest"
 	"time"
@@ -14,14 +15,20 @@ import (
 func TestHeavyQueriesTakeTurns(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		q := newTurns(2)
+		var mu sync.Mutex
 		running, most, served := 0, 0, 0
+		count := func(more int) {
+			mu.Lock()
+			defer mu.Unlock()
+			running += more
+			most = max(most, running)
+			served += max(0, -more)
+		}
 		next := make(chan struct{})
 		h := q.only(func(http.ResponseWriter, *http.Request) {
-			running++
-			most = max(most, running)
+			count(1)
 			<-next
-			running--
-			served++
+			count(-1)
 		})
 		get := func(ctx context.Context) {
 			h.ServeHTTP(httptest.NewRecorder(), httptest.NewRequestWithContext(ctx, http.MethodGet, "/", nil))

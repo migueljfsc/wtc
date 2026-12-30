@@ -107,8 +107,8 @@ func (s *Server) logRequests(next http.Handler) http.Handler {
 		elapsed := time.Since(start)
 		// The metric's path label is the matched ROUTE PATTERN (the mux sets
 		// r.Pattern during ServeHTTP), never the raw URL — raw paths carry
-		// shas/ULIDs and would explode cardinality. Unrouted requests (404s,
-		// CORS preflights answered before the mux) share one bucket.
+		// shas/ULIDs and would explode cardinality. Unrouted requests (404s)
+		// share one bucket.
 		pattern := r.Pattern
 		if _, p, ok := strings.Cut(pattern, " "); ok {
 			pattern = p // strip the method prefix; it is its own label
