@@ -1,8 +1,7 @@
 version: 2
 
 updates:
-  # Go modules (root). The demo/ services are separate modules, left out to
-  # keep PR volume low; add "/demo/*" here if they need tracking too.
+  # Go modules (root).
   - package-ecosystem: gomod
     directory: /
     schedule:
@@ -20,7 +19,7 @@ updates:
         patterns:
           - "*"
 
-  # GitHub Actions across .github/workflows (ci, build-publish*, demo-*). This
+  # GitHub Actions across .github/workflows (ci, build-publish*, …). This
   # is what keeps actions off deprecated runtimes — e.g. the checkout/setup-go
   # Node 20 notice that surfaced on the v0.3.0 release run.
   - package-ecosystem: github-actions
@@ -38,12 +37,11 @@ updates:
         patterns:
           - "*"
 
-  # Container base images (root Dockerfile, the three demo service images, and
+  # Container base images (root Dockerfile and
   # the portal ui/ Dockerfile: node:<ver>-alpine + nginx:<ver>-alpine).
   - package-ecosystem: docker
     directories:
       - "/"
-      - "/demo/*"
       - "/ui"
     schedule:
       interval: weekly

@@ -268,7 +268,7 @@ server opens the database. The schema and the API are described in
 | [AI assistants](docs/setup/mcp.md) | [Before you promote](docs/setup/pending.md) | [What didn't happen](docs/setup/overdue.md) |
 
 Working on wtc itself: the [engine](internal/README.md), the
-[portal](ui/README.md), the [live demo](deploy/demo/README.md), the [demo services](demo/README.md), the
+[portal](ui/README.md), the [live demo](deploy/demo/README.md), the
 [test fixtures](testdata/README.md) and the
 [workflows](.github/workflows/README.md) each have their own README. `make test`
 and `make lint` must pass.

@@ -1,8 +1,0 @@
-apiVersion: kustomize.config.k8s.io/v1beta1
-kind: Kustomization
-namespace: staging
-resources:
-  - ../../base
-images:
-  - name: ghcr.io/migueljfsc/wtc-demo-web
-    newTag: 0.2.0-f2c60ab

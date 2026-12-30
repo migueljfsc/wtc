@@ -1,8 +1,8 @@
 name: build-publish-ui
 
 # Portal SPA image, with its OWN commitizen lifecycle (ui/.cz.yaml, tags
-# wtc-ui-vX.Y.Z) — independent of the wtc binary's version, mirroring the demo
-# services. On a main push touching ui/: cz bumps the ui version ([skip ci]),
+# wtc-ui-vX.Y.Z) — independent of the wtc binary's version.
+# On a main push touching ui/: cz bumps the ui version ([skip ci]),
 # then builds/pushes the multi-arch wtc-ui image. cz can't scope commits by
 # path, so the `paths` filter is what keeps the ui bump scoped to ui/ changes.
 on:

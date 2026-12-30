@@ -1,7 +1,6 @@
 .git
 bin/
 dev/
-demo/
 testdata/
 docs/
 # NOTE: web/ must stay in the build context — its static/ tree is go:embed-ed

@@ -76,9 +76,6 @@ ui/                    phases 7-10 portal SPA (React/TS/Vite; own toolchain, sep
 cmd/wtc-demo/, deploy/demo/, ui/demo/   live demo: the server compiled to run in the browser
                       (own sqlite driver, store/driver_js.go; not a supported way to run wtc)
 testdata/             captured real payloads as golden fixtures, per source
-demo/                 dummy services (api/web/worker) that feed wtc real events:
-                      own go modules (invisible to root build), commitizen
-                      lifecycles, kustomize overlays, flux/ cluster wiring
 docs/                 SPEC.md, PLAN.md, setup/ wiring guides
 ```
 
