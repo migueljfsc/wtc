@@ -825,14 +825,14 @@ export interface components {
             /** @description Stays the same for as long as this is overdue. */
             key: string;
             /** @enum {string} */
-            check: "not_deployed" | "not_finished" | "not_fetched" | "not_updated" | "stopped" | "waiting" | "quiet";
+            check: "not_deployed" | "not_finished" | "not_fetched" | "not_updated" | "blocked" | "stopped" | "waiting" | "quiet";
             /** @description The service, repo or source it is about. */
             subject: string;
             /** @description For example "sha-6118df8 to prod". */
             what: string;
             /** @description Since when, and what is usual. */
             detail: string;
-            /** @description A reason to doubt it. */
+            /** @description What may be behind it, or a reason to doubt it. */
             note?: string;
             /** @description The error, for what can't be fetched or updated. */
             reason?: string;
@@ -855,8 +855,12 @@ export interface components {
             /** @description The commit to look it up by. */
             ref?: string;
             url?: string;
-            /** @description The Flux object that stopped reconciling or keeps failing, such as Kustomization/shop/api, if that is what is wrong or may be the cause. */
+            /** @description The Flux object that stopped reconciling, keeps failing or waits, such as Kustomization/shop/api, if that is what is wrong or may be the cause. */
             object?: string;
+            /** @description Instead of object, when several wait for the same. */
+            objects?: string[];
+            /** @description The places of these objects, instead of service and owner, when they differ. */
+            places?: components["schemas"]["Place"][];
         };
         PendingReport: {
             from: string;

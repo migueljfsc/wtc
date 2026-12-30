@@ -7,6 +7,7 @@ const TITLES: Record<Check, string> = {
   not_finished: "Started, never finished",
   not_fetched: "Can’t be fetched",
   not_updated: "Can’t update image tags",
+  blocked: "Held up by a dependency",
   stopped: "Stopped reconciling",
   waiting: "Waiting longer than usual",
   quiet: "Gone quiet",
@@ -27,9 +28,13 @@ export function inEnvs<T extends { env?: string; from_env?: string }>(items: T[]
 
 const sentence = (s: string) => `${s[0].toUpperCase()}${s.slice(1)}.`;
 
+/** How many objects the server names before it only counts them. */
+const NAMED = 3;
+
 /** Since when, what is usual, and what may be behind it. */
-export function explain(i: { detail: string; note?: string }): string {
-  return [i.detail, i.note].filter((s) => !!s).map((s) => sentence(s!)).join(" ");
+export function explain(i: { detail: string; note?: string; objects?: string[] }): string {
+  const all = i.objects && i.objects.length > NAMED && `all of them: ${i.objects.map((o) => o.slice(o.indexOf("/") + 1)).join(", ")}`;
+  return [i.detail, i.note, all].filter((s) => !!s).map((s) => sentence(s as string)).join(" ");
 }
 
 /** The environment, unless what is missing names it already. */

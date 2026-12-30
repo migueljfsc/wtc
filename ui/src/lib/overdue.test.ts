@@ -21,6 +21,15 @@ test("explains in sentences", () => {
   );
 });
 
+test("lists all that wait for the same, if there are more than fit", () => {
+  const objects = ["Kustomization/shop/api", "Kustomization/shop/cart", "Kustomization/shop/web"];
+  assert.equal(explain({ detail: "for 2 h", objects }), "For 2 h.");
+  assert.equal(
+    explain({ detail: "for 2 h", note: "Kustomization infra/gateway fails there", objects: [...objects, "Kustomization/shop/mail"] }),
+    "For 2 h. Kustomization infra/gateway fails there. All of them: shop/api, shop/cart, shop/web, shop/mail.",
+  );
+});
+
 test("names the environment once", () => {
   assert.equal(whereMissing({ what: "sha-1 to prod", env: "prod" }), "");
   assert.equal(whereMissing({ what: "sha-1 in staging, not in prod", env: "prod" }), "");
