@@ -13,6 +13,15 @@ Notable changes to wtc. Format loosely follows [Keep a Changelog](https://keepac
   `docs/setup/alertmanager.md`.
 - **The portal has a page for the handoff**, with what needs a look, what is new in prod and
   what else happened. The time ranges now start at 8 hours.
+- **`wtc overdue` finds Kustomizations that stopped reconciling**, for example because
+  somebody suspended them and forgot. Flux doesn't report that, so wtc goes by the runs that
+  don't come. There is an alert rule for it, too (`FluxStoppedReconciling`). See
+  `docs/setup/overdue.md`.
+- **The handoff names what is overdue**: promotions that were merged and never deployed, runs
+  that never finished and Kustomizations that stopped. If somebody deployed by hand and Flux
+  may be suspended there, it says so.
+- **AI assistants can ask for the handoff** with the new MCP tool `handoff`. It includes why a
+  deploy failed. See `docs/setup/mcp.md`.
 
 ### Changed
 
@@ -83,6 +92,8 @@ Notable changes to wtc. Format loosely follows [Keep a Changelog](https://keepac
 
 ### Fixed
 
+- **`storage.dsn` without `storage.backend` is an error.** wtc ignored the address and wrote
+  everything to a SQLite file.
 - **`wtc where` says when a newer version replaced a commit**, and counts the delay to its
   first arrival. If the version was undone and came back, it used to count to the return.
 - **The last version without alerts is an image tag**, not a commit of the manifests that

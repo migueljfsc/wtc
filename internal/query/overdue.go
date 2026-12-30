@@ -18,12 +18,13 @@ import (
 const (
 	CheckNotDeployed = "not_deployed" // merged, never deployed
 	CheckNotFinished = "not_finished" // started, never finished
+	CheckStopped     = "stopped"      // a Flux object that doesn't reconcile any more
 	CheckWaiting     = "waiting"      // in one environment, not in the next
 	CheckQuiet       = "quiet"        // a source that stopped reporting
 )
 
 // OverdueChecks lists the checks in the order they are shown.
-var OverdueChecks = []string{CheckNotDeployed, CheckNotFinished, CheckWaiting, CheckQuiet}
+var OverdueChecks = []string{CheckNotDeployed, CheckNotFinished, CheckStopped, CheckWaiting, CheckQuiet}
 
 // OverdueTitle is a check's heading.
 func OverdueTitle(check string) string {
@@ -32,6 +33,8 @@ func OverdueTitle(check string) string {
 		return "Merged, never deployed"
 	case CheckNotFinished:
 		return "Started, never finished"
+	case CheckStopped:
+		return "Stopped reconciling"
 	case CheckWaiting:
 		return "Waiting longer than usual"
 	default:
@@ -51,6 +54,7 @@ const (
 	quietFloor    = time.Hour
 	quietEvents   = 20                 // a source with fewer isn't judged
 	quietSpan     = 7 * 24 * time.Hour // nor one seen for less than a week, weekend included
+	stoppedFloor  = time.Hour          // and three intervals, for something that reports each time it runs
 	arrivalLeeway = time.Minute        // clocks of the code host and the cluster differ
 )
 
@@ -111,6 +115,7 @@ type OverdueItem struct {
 	Owner   string    `json:"owner,omitempty"`
 	Ref     string    `json:"ref,omitempty"` // a commit to look it up by
 	URL     string    `json:"url,omitempty"`
+	Object  string    `json:"object,omitempty"` // what stopped, such as Kustomization/shop/api, if that is why
 }
 
 // OverdueIgnore leaves out the items that match all of its fields, with the globs
@@ -182,7 +187,7 @@ func Overdue(ctx context.Context, st *store.Store, tags *normalize.TagResolver, 
 	o := overdue{
 		in: in, tags: tags, events: events,
 		deploys: map[place][]model.Event{}, removed: map[place]time.Time{}, brings: map[string][]promotion{}, made: map[string]time.Time{},
-		quiet: map[Stream]bool{}, coming: map[place]bool{},
+		quiet: map[Stream]bool{}, halted: map[place]OverdueItem{}, coming: map[place]bool{},
 	}
 	if o.img, err = imagesAmong(ctx, st, events, in.Now); err != nil {
 		return nil, err
@@ -199,11 +204,15 @@ func Overdue(ctx context.Context, st *store.Store, tags *normalize.TagResolver, 
 	}
 
 	quiet := o.goneQuiet() // first: the others mention it
+	stopped, err := o.stopped(ctx, st)
+	if err != nil {
+		return nil, err
+	}
 	missing, err := o.notDeployed(ctx, st)
 	if err != nil {
 		return nil, err
 	}
-	items := slices.Concat(missing, o.notFinished())
+	items := slices.Concat(missing, o.notFinished(), stopped)
 	waiting, err := o.waiting(ctx, st)
 	if err != nil {
 		return nil, err
@@ -241,7 +250,8 @@ type overdue struct {
 	brings map[string][]promotion // by short manifests revision
 	made   map[string]time.Time   // short app commit → when it was merged or built
 	quiet  map[Stream]bool
-	coming map[place]bool // a merged promotion hasn't arrived
+	halted map[place]OverdueItem // what stopped reconciling a service there
+	coming map[place]bool        // a merged promotion hasn't arrived
 }
 
 func (o *overdue) index() {
@@ -394,7 +404,7 @@ func (o *overdue) notDeployed(ctx context.Context, st *store.Store) ([]OverdueIt
 		if usual > 0 {
 			i.Detail += "; usually there within " + model.Span(usual)
 		}
-		i.Note = o.quietNote(p)
+		o.excuse(&i, p)
 		out = append(out, i)
 	}
 	return out, nil
@@ -512,6 +522,51 @@ func (o *overdue) notFinished() []OverdueItem {
 	return out
 }
 
+// stopped finds the Kustomizations that don't report any more, although the others in their
+// cluster do. Flux tells nobody when one is suspended, nor when it is deleted after that.
+func (o *overdue) stopped(ctx context.Context, st *store.Store) ([]OverdueItem, error) {
+	all, err := st.Reconcilers(ctx)
+	if err != nil {
+		return nil, err
+	}
+	heard := map[string]time.Time{} // by cluster
+	for _, r := range all {
+		if r.Heard.After(heard[r.Cluster]) {
+			heard[r.Cluster] = r.Heard
+		}
+	}
+	var out []OverdueItem
+	for _, r := range all {
+		after := stoppedFloor + 3*r.Every
+		if heard[r.Cluster].Sub(r.Expected) <= after || o.in.Now.Sub(r.Heard) > overdueWindow {
+			continue
+		}
+		last, err := st.LatestByKey(ctx, r.Key(), o.in.Now)
+		if err != nil {
+			return nil, err
+		}
+		if last == nil || last.Env != "" && !o.lasting(last.Env) {
+			continue
+		}
+		p := place{last.Service, last.Env}
+		if o.removed[p].After(r.Heard) || o.goneEnvs[p.env].After(r.Heard) || o.goneClusters[r.Cluster].After(r.Heard) {
+			continue
+		}
+		i := o.item(CheckStopped, *last, r.Heard, after)
+		i.Key = strings.Join([]string{CheckStopped, r.Cluster, r.Object, model.FormatTS(r.Heard)}, "|")
+		i.Due, i.Object = r.Expected.Add(after), r.Object
+		i.What = strings.Replace(r.Object, "/", " ", 1)
+		if i.Env == "" && r.Cluster != "" {
+			i.What += " in " + r.Cluster
+		}
+		i.Detail = fmt.Sprintf("last heard of %s ago, runs every %s", o.ago(r.Heard), model.Span(r.Every))
+		i.Note = "it may be suspended or deleted, which Flux doesn't report"
+		o.halted[p] = i
+		out = append(out, i)
+	}
+	return out, nil
+}
+
 // waiting finds versions that sit in one environment for longer than it usually
 // takes them to reach the next.
 func (o *overdue) waiting(ctx context.Context, st *store.Store) ([]OverdueItem, error) {
@@ -601,7 +656,7 @@ func (o *overdue) waitingIn(here, next place, now map[place]model.Event) (Overdu
 	if usual > 0 {
 		i.Detail += fmt.Sprintf("; usually in %s within %s", next.env, model.Span(usual))
 	}
-	i.Note = o.quietNote(next)
+	o.excuse(&i, next)
 	return i, true
 }
 
@@ -697,17 +752,22 @@ func (o *overdue) goneQuiet() []OverdueItem {
 	return out
 }
 
-// quietNote warns when the source that reports a place's deploys is silent itself.
-func (o *overdue) quietNote(p place) string {
+// excuse says why nothing may have arrived in a place: what deploys there is silent itself,
+// or the source that would report it.
+func (o *overdue) excuse(i *OverdueItem, p place) {
+	if h, ok := o.halted[p]; ok {
+		i.Object = h.Object
+		i.Note = fmt.Sprintf("%s was last heard of %s ago, so it may be suspended", h.What, o.ago(h.Since))
+		return
+	}
 	ds := o.deploys[p]
 	if len(ds) == 0 {
-		return ""
+		return
 	}
 	d := ds[len(ds)-1]
 	if s := (Stream{string(d.Source), d.Cluster}); o.quiet[s] {
-		return quietNote(s)
+		i.Note = quietNote(s)
 	}
-	return ""
 }
 
 func quietNote(s Stream) string {

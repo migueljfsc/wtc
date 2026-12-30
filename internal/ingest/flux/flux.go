@@ -257,8 +257,8 @@ func Normalize(fe *Event, now time.Time) (*model.Event, normalize.Facts, Report)
 		ev.Kind = model.KindRollback
 	case obj.Kind == "Kustomization" && obj.UID != "":
 		// A last "Reconciliation finished" follows. Whatever has another uid is new.
-		report.Gone = object + "deleted:" + obj.UID
-		if status == model.StatusSucceeded && pruned.MatchString(strings.TrimSpace(fe.Message)) {
+		report.Gone = fe.goneKey()
+		if fe.deleted() {
 			ev.Kind = model.KindRemoval
 			ev.Title, ev.URL = prefix+"Deleted", ""
 			ev.DedupKey = report.Gone

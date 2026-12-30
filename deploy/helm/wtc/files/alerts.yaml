@@ -32,6 +32,14 @@ groups:
           summary: "A build or deploy of {{ $labels.service }}{{ with $labels.env }} to {{ . }}{{ end }} takes much longer than usual."
           description: "wtc overdue names it."
 
+      - alert: FluxStoppedReconciling
+        expr: max by (env, service) (wtc_overdue{check="stopped"}) > 0
+        keep_firing_for: 5m
+        labels: {severity: info, origin: wtc}
+        annotations:
+          summary: "Flux doesn't reconcile {{ with $labels.service }}{{ . }}{{ else }}a Kustomization{{ end }}{{ with $labels.env }} in {{ . }}{{ end }} any more."
+          description: "It may be suspended or deleted. wtc overdue names the Kustomization."
+
       - alert: PromotionOverdue
         expr: max by (env, service) (wtc_overdue{check="waiting"}) > 0
         keep_firing_for: 5m

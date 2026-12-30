@@ -110,18 +110,19 @@ who made them, which ones bring a database migration, and how they have done in 
 ### What didn't happen?
 
 `wtc overdue` lists promotions that were merged but never deployed, runs that never
-finished, versions that wait longer than usual and sources that went quiet. It learns
-what is usual by itself, and can [tell you in Slack](docs/setup/overdue.md#get-told).
+finished, Flux Kustomizations that somebody may have left suspended, versions that wait
+longer than usual and sources that went quiet. It learns what is usual by itself, and can
+[tell you in Slack](docs/setup/overdue.md#get-told).
 
 ### What do I hand over?
 
-`wtc handoff --since 8h` says what still fires, is broken or rolled back, what is new in
-prod and who changed something by hand. The portal has a page for it, and the server can
+`wtc handoff --since 8h` says what still fires, is broken, rolled back or overdue, what is
+new in prod and who changed something by hand. The portal has a page for it, and the server can
 [post it to Slack](docs/setup/handoff.md#post-it-to-slack) every day.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/assets/handoff-dark.webp">
-  <img src="docs/assets/handoff-light.webp" alt="The handoff: an alert that fires with its likely cause, a failed deploy with the reason, and the pull requests that are new in prod">
+  <img src="docs/assets/handoff-light.webp" alt="The handoff: an alert that fires with its likely cause, a failed deploy with the reason, a promotion that was merged but never deployed, and what is new in prod">
 </picture>
 
 ### How is this service doing?

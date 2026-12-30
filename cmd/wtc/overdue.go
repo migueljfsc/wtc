@@ -19,8 +19,8 @@ func newOverdueCmd(flags *clientFlags) *cobra.Command {
 		Use:   "overdue",
 		Short: "What should have happened by now and didn't",
 		Long: `Lists promotions that were merged and never deployed, runs that never finished,
-versions that wait longer than usual for the next environment, and sources that
-have gone quiet.
+Flux Kustomizations that stopped reconciling, versions that wait longer than usual
+for the next environment, and sources that have gone quiet.
 
 "Usual" is how long the same thing took in the last 30 days. wtc can only say what
 it has heard: a lost webhook looks like a deploy that never came.`,

@@ -42,7 +42,7 @@ func (r *HandoffReport) write(m Markup, limit int, reasons bool) string {
 
 	open, settled := r.entries(w)
 	if len(open) == 0 {
-		w.WriteString("\nNothing fires, is broken or rolled back.\n")
+		w.WriteString("\nNothing fires, is broken, rolled back or overdue.\n")
 	}
 	w.section("Needs a look", open)
 
@@ -104,10 +104,17 @@ func (r *HandoffReport) entries(w *handoffWriter) (open, settled []string) {
 	}
 	for _, d := range r.Hotfixes {
 		line := w.detour(d)
-		if d.Until == nil {
+		switch {
+		case d.Until != nil:
+		case d.Stopped != nil:
+			line += "\n  " + w.m.Escape(fmt.Sprintf("By hand, and Flux may be suspended there: %s, %s", d.Stopped.What, d.Stopped.Detail))
+		default:
 			line += "\n  By hand: Flux puts its own version back unless git has this one"
 		}
 		add(d.Until == nil, line)
+	}
+	for _, i := range r.Overdue {
+		add(true, w.overdue(i))
 	}
 	return open, settled
 }
@@ -211,6 +218,17 @@ func (w *handoffWriter) detour(d HandoffDetour) string {
 		line += ", removed " + handoffTime(u.TS)
 	default:
 		line += ", replaced" + w.version(" by %s", u) + " " + handoffTime(u.TS)
+	}
+	return line
+}
+
+func (w *handoffWriter) overdue(i OverdueItem) string {
+	line := w.m.Overdue(i) + ", " + w.m.Escape(i.Detail)
+	if i.Env != "" {
+		line = w.m.Escape("["+i.Env+"]") + " " + line
+	}
+	if i.Note != "" {
+		line += "\n  " + w.m.Escape(strings.ToUpper(i.Note[:1])+i.Note[1:])
 	}
 	return line
 }

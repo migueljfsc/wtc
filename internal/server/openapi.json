@@ -858,7 +858,7 @@
         "required": ["key", "check", "subject", "what", "detail", "since", "due"],
         "properties": {
           "key": { "type": "string", "description": "Stays the same for as long as this is overdue." },
-          "check": { "type": "string", "enum": ["not_deployed", "not_finished", "waiting", "quiet"] },
+          "check": { "type": "string", "enum": ["not_deployed", "not_finished", "stopped", "waiting", "quiet"] },
           "subject": { "type": "string", "description": "The service, repo or source it is about." },
           "what": { "type": "string", "description": "For example \"sha-6118df8 to prod\"." },
           "detail": { "type": "string", "description": "Since when, and what is usual." },
@@ -873,7 +873,8 @@
           "repo": { "type": "string" },
           "owner": { "type": "string" },
           "ref": { "type": "string", "description": "The commit to look it up by." },
-          "url": { "type": "string" }
+          "url": { "type": "string" },
+          "object": { "type": "string", "description": "The Flux object that stopped reconciling, such as Kustomization/shop/api, if that is what is wrong or may be the cause." }
         }
       },
       "PendingReport": {
@@ -954,7 +955,7 @@
       },
       "HandoffReport": {
         "type": "object",
-        "required": ["since", "until", "alerts", "failures", "rollbacks", "hotfixes", "envs", "previews", "others", "more_others", "unmapped", "new_services"],
+        "required": ["since", "until", "alerts", "failures", "rollbacks", "hotfixes", "overdue", "envs", "previews", "others", "more_others", "unmapped", "new_services"],
         "properties": {
           "since": { "type": "string", "format": "date-time" },
           "until": { "type": "string", "format": "date-time" },
@@ -962,6 +963,7 @@
           "failures": { "type": "array", "items": { "$ref": "#/components/schemas/HandoffFailure" }, "description": "Of deploys, rollbacks and database migrations. First those that nothing followed that worked, whenever they began, and then those repaired in the window." },
           "rollbacks": { "type": "array", "items": { "$ref": "#/components/schemas/HandoffDetour" }, "description": "First those that nothing replaced, whenever they happened, and then those replaced in the window. One that a failure led to is in its rolled_back." },
           "hotfixes": { "type": "array", "items": { "$ref": "#/components/schemas/HandoffDetour" }, "description": "Deploys by hand of something that Flux manages, in the same order. Flux puts its own version back." },
+          "overdue": { "type": "array", "items": { "$ref": "#/components/schemas/OverdueItem" }, "description": "What should have happened by now, as in /overdue, but without the versions that wait to be promoted. What is part of another entry is left out." },
           "envs": { "type": "array", "items": { "$ref": "#/components/schemas/HandoffEnv" }, "description": "Where something was deployed in the window, the last stage first." },
           "previews": { "allOf": [{ "$ref": "#/components/schemas/EnvStats" }], "description": "Deploys to all previews together. They count nowhere else in this report." },
           "others": { "type": "array", "items": { "$ref": "#/components/schemas/Event" }, "description": "Changes by hand, to configs, infrastructure and databases, and removals. Newest first, 200 at most." },
@@ -1002,7 +1004,8 @@
         "properties": {
           "event": { "$ref": "#/components/schemas/Event" },
           "from": { "type": "string", "description": "The version that ran before." },
-          "until": { "description": "What replaced it.", "allOf": [{ "$ref": "#/components/schemas/Event" }] }
+          "until": { "description": "What replaced it.", "allOf": [{ "$ref": "#/components/schemas/Event" }] },
+          "stopped": { "description": "Of a hotfix: Flux stopped reconciling the service, so it doesn't put its own version back.", "allOf": [{ "$ref": "#/components/schemas/OverdueItem" }] }
         }
       },
       "HandoffEnv": {

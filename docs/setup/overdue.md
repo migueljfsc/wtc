@@ -1,7 +1,7 @@
 # What didn't happen
 
-A promotion that was merged and never applied, a deploy that hung or a cluster that
-stopped reporting leaves no event behind, so no list of events shows it.
+A promotion that was merged and never applied, a deploy that hung or a Kustomization that
+somebody suspended leaves no event behind, so no list of events shows it.
 `wtc overdue` does:
 
 ```console
@@ -10,6 +10,9 @@ Merged, never deployed
   api     sha-6118df8 to prod                PR #231 by bob, merged 2 h ago; usually there within 5 min
 Started, never finished
   worker  deploy to staging                  started 3 h ago; usually takes up to 2 min
+Stopped reconciling
+  cart    Kustomization shop/cart            last heard of 26 h ago, runs every 10 min
+                                             it may be suspended or deleted, which Flux doesn't report
 Waiting longer than usual
   web     sha-8aa12a4 in staging, not in prod  for 6 days; usually in prod within 20 h
 Gone quiet
@@ -17,6 +20,7 @@ Gone quiet
 ```
 
 - **Portal:** a line on the Board under the open alerts, which opens into the list.
+- **Handover:** [`wtc handoff`](handoff.md) has it, too, except for what only waits.
 - **API:** `GET /api/v1/overdue`, with `service` and `owner` filters.
 - **AI assistants:** the `overdue` tool ([mcp.md](mcp.md)).
 - **Scripts:** `--exit-code` fails when anything is listed. Also `--service`, `--owner`
@@ -52,6 +56,7 @@ that time, and twice that is overdue.
 |---|---|---|
 | **Merged, never deployed**: an image bump for an environment, and no deploy there after it | 15 min | 1 h |
 | **Started, never finished**: builds, deploys and infrastructure runs | 15 min | 1 h |
+| **Stopped reconciling**: a Flux Kustomization that reports no more runs, while others in its cluster do | 1 h and three of its intervals | the same |
 | **Waiting longer than usual**: the newest version of one environment that the next one never had | 1 day | 7 days |
 | **Gone quiet**: a source, per cluster, silent for half again its longest silence | 1 h | not judged |
 
@@ -59,6 +64,13 @@ A source needs 20 events over at least a week before it is judged, so weekends a
 part of what is usual. Repeats that wtc drops count as signs of life. GitHub and GitLab
 are judged by their poller when there is one: it shows up once it has failed for three
 rounds, and at least 15 minutes.
+
+Flux doesn't say when somebody suspends an object. But a Kustomization says after each run
+when the next one is due, so wtc notices when it doesn't come. The item goes away with the
+next run, once a removal is recorded ([`wtc gone`](retention.md#when-something-is-gone)), and
+after 30 days. HelmReleases and sources report only what changes, so wtc can't tell when one
+of those is suspended. The same goes for a Kustomization whose Alert leaves out the messages
+about runs that changed nothing (`exclusionList`).
 
 Not listed:
 
@@ -85,11 +97,11 @@ overdue:
 ```
 
 An entry hides what matches all of its fields: `check` (`not_deployed`,
-`not_finished`, `waiting`, `quiet`), `env` (the one where it's missing), `service`,
+`not_finished`, `stopped`, `waiting`, `quiet`), `env` (the one where it's missing), `service`,
 `repo`, `owner`, `source` and `cluster`, with the same globs as `notifications`.
 
 ## When to doubt it
 
 wtc can only say what it has heard. A lost webhook looks exactly like a deploy that
 never came, so check the cluster before you act. When the source that would have
-reported it has gone quiet as well, the item says so.
+reported it has gone quiet or stopped reconciling as well, the item says so.

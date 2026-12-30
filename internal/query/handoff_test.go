@@ -150,7 +150,7 @@ func TestHandoffOfAQuietShift(t *testing.T) {
 	h := newHistory(t)
 	h.deploy("api", "prod", "aaa1111", 50)
 	r := h.handoff(8)
-	want := "Handoff: Jul 20 04:00 to Jul 20 12:00\n\nNothing fires, is broken or rolled back.\n\nNothing was deployed.\n"
+	want := "Handoff: Jul 20 04:00 to Jul 20 12:00\n\nNothing fires, is broken, rolled back or overdue.\n\nNothing was deployed.\n"
 	if got := r.Text(); got != want {
 		t.Errorf("got\n%s\nwant\n%s", got, want)
 	}

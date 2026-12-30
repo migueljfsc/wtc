@@ -58,14 +58,7 @@ func overdueURL(portal string, i query.OverdueItem) string {
 }
 
 func overdueSlackText(i query.OverdueItem, portal string) string {
-	what := query.Slack.Escape(i.What)
-	if i.URL != "" {
-		what = fmt.Sprintf("<%s|%s>", i.URL, what)
-	}
-	lines := []string{
-		fmt.Sprintf("• *%s:* %s, %s", query.OverdueTitle(i.Check), query.Slack.Escape(i.Subject), what),
-		query.Slack.Escape(i.Detail),
-	}
+	lines := []string{"• " + query.Slack.Overdue(i), query.Slack.Escape(i.Detail)}
 	if i.Note != "" {
 		lines = append(lines, query.Slack.Escape(i.Note))
 	}

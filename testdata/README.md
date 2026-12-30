@@ -52,7 +52,8 @@ headers (`raw/` is gitignored). Fixtures here are curated copies:
   `kustomization_build_failed.json`. Changes made with kubectl to a HelmRelease with
   `driftDetection`: `helmrelease_drift_detected.json` (its severity is `error`),
   `_drift_corrected.json`, `_drift_removed.json` and `_drift_recreated.json`. A source:
-  `gitrepository_new_artifact.json`, `_failed.json` and `_recovered.json`.
+  `gitrepository_new_artifact.json`, `_failed.json` and `_recovered.json`. What waits for
+  another Kustomization: `kustomization_waits_for_dependency.json`.
   From Flux v2.10 with the Flux Operator, previews of pull requests:
   `helmrelease_preview_installed.json`, `_upgraded.json` and `_uninstalled.json` (annotated
   as its guide does), `helmrelease_preview_by_namespace.json` (without annotations) and

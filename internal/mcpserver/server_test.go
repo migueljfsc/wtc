@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"log/slog"
+	"maps"
 	"net/http/httptest"
 	"slices"
 	"strings"
@@ -15,6 +16,8 @@ import (
 	"github.com/migueljfsc/wtc/internal/client"
 	"github.com/migueljfsc/wtc/internal/demo"
 	"github.com/migueljfsc/wtc/internal/ingest/generic"
+	"github.com/migueljfsc/wtc/internal/model"
+	"github.com/migueljfsc/wtc/internal/query"
 	"github.com/migueljfsc/wtc/internal/server"
 	"github.com/migueljfsc/wtc/internal/store"
 	"github.com/migueljfsc/wtc/internal/store/testdb"
@@ -31,7 +34,7 @@ func connect(t *testing.T, extra ...generic.Request) *mcp.ClientSession {
 	}
 	t.Cleanup(func() { _ = st.Close() })
 	ts := httptest.NewServer(server.New(st, server.Options{
-		Tokens: []string{"full"}, ReadTokens: []string{"read"}, OwnerResolver: demo.Owner,
+		Tokens: []string{"full"}, ReadTokens: []string{"read"}, OwnerResolver: demo.Owner, Previews: model.DefaultPreviews,
 	}, slog.New(slog.DiscardHandler)).Handler())
 	t.Cleanup(ts.Close)
 
@@ -111,7 +114,7 @@ func TestToolsOnlyLook(t *testing.T) {
 		}
 	}
 	slices.Sort(names)
-	want := []string{"about_to_ship", "changes", "compare_envs", "delivery_metrics", "likely_causes", "overdue", "source_health", "what_changed", "where_is"}
+	want := []string{"about_to_ship", "changes", "compare_envs", "delivery_metrics", "handoff", "likely_causes", "overdue", "source_health", "what_changed", "where_is"}
 	if !slices.Equal(names, want) {
 		t.Errorf("tools = %v, want %v", names, want)
 	}
@@ -144,6 +147,7 @@ func TestAnswersStaySmall(t *testing.T) {
 	for tool, args := range map[string]map[string]any{
 		"what_changed": {"since": "30d", "limit": 5000},
 		"changes":      {"since": "30d", "limit": 5000},
+		"handoff":      {"since": "30d"},
 	} {
 		if text, failed := call(t, s, tool, args); failed || len(text) > 60_000 {
 			t.Errorf("%s: %d bytes, failed %v", tool, len(text), failed)
@@ -203,6 +207,68 @@ func TestOverdue(t *testing.T) {
 	got := ask[overdueList](t, s, "overdue", nil)
 	if len(got.Items) != 1 || got.Items[0].Problem != "Merged, never deployed" || got.Items[0].Subject != "web" || got.Items[0].Commit == "" {
 		t.Errorf("%+v", got)
+	}
+}
+
+func TestHandoff(t *testing.T) {
+	s := connect(t)
+	got := ask[shift](t, s, "handoff", map[string]any{"since": "2d"})
+	if got.NeedsALook != len(got.Firing)+len(got.Broken)+len(got.RolledBack)+len(got.ByHand)+len(got.Overdue) || got.NeedsALook == 0 {
+		t.Errorf("%d need a look: %+v", got.NeedsALook, got)
+	}
+	if len(got.Firing) != 1 || got.Firing[0].LikelyCause == nil || got.Firing[0].LikelyCause.Service != "api" || got.Firing[0].Event.ID == "" {
+		t.Errorf("alerts: %+v", got.Firing)
+	}
+	if len(got.Broken) != 1 || got.Broken[0].Why == "" || got.Broken[0].Event.Service != "worker" {
+		t.Errorf("failures: %+v", got.Broken)
+	}
+	if len(got.Overdue) != 1 || got.Overdue[0].Subject != "web" {
+		t.Errorf("overdue: %+v", got.Overdue)
+	}
+	if len(got.New) != 1 || got.New[0].Env != "prod" || got.New[0].Deploys == 0 || len(got.New[0].Services) == 0 || len(got.New[0].Services[0].Changes) == 0 {
+		t.Errorf("new in prod: %+v", got.New)
+	}
+	week := ask[shift](t, s, "handoff", map[string]any{"since": "7d"})
+	if len(week.Resolved) != 2 || week.Resolved[0].Lasted != "42 min" || week.Resolved[0].LikelyCause == nil || week.Resolved[1].EndedBy == nil {
+		t.Errorf("resolved: %+v", week.Resolved)
+	}
+	if week.Elsewhere["staging"] == 0 || week.Previews == 0 || len(week.Others) != 3 || len(week.NewServices) == 0 {
+		t.Errorf("the rest: %+v", week)
+	}
+
+	mine := ask[shift](t, s, "handoff", map[string]any{"since": "7d", "service": "web"})
+	if len(mine.Firing) != 0 || len(mine.Broken) != 0 || len(mine.Overdue) != 1 {
+		t.Errorf("of web: %+v", mine)
+	}
+	staging := ask[shift](t, s, "handoff", map[string]any{"since": "7d", "env": "staging"})
+	if len(staging.New) != 1 || staging.New[0].Env != "staging" || len(staging.New[0].Services) == 0 {
+		t.Errorf("new in staging: %+v", staging.New)
+	}
+	if text, failed := call(t, s, "handoff", map[string]any{"since": "this morning"}); !failed || !strings.Contains(text, "since") {
+		t.Errorf("a bad time: %q", text)
+	}
+}
+
+// The demo has nothing of these.
+func TestHandoffSaysWhatIsLeftOut(t *testing.T) {
+	report := query.HandoffReport{MoreOthers: 3, Until: time.Now()}
+	for range 25 {
+		report.Others = append(report.Others, model.Event{})
+		report.Alerts = append(report.Alerts, query.HandoffAlert{Firing: true, Times: 1})
+		report.Hotfixes = append(report.Hotfixes, query.HandoffDetour{})
+	}
+	report.Hotfixes[1].Stopped = &query.OverdueItem{What: "Kustomization shop/api", Detail: "last heard of 3 h ago, runs every 10 min"}
+	report.Rollbacks = []query.HandoffDetour{{From: "1.4.1"}, {Until: &model.Event{}}}
+	report.Alerts = append(report.Alerts, query.HandoffAlert{Unsure: true})
+	got := viewShift(&report)
+	if want := map[string]int{"other_changes": 8, "alerts_firing": 5, "deployed_by_hand_past_flux": 5}; !maps.Equal(got.LeftOut, want) || len(got.Firing) != 20 || got.NeedsALook != 51 {
+		t.Errorf("left out %v, want %v; %d need a look", got.LeftOut, want, got.NeedsALook)
+	}
+	if !strings.Contains(got.ByHand[0].Note, "puts its own version back") || got.ByHand[1].Note != "Flux may be suspended there: Kustomization shop/api, last heard of 3 h ago, runs every 10 min" {
+		t.Errorf("notes: %q, %q", got.ByHand[0].Note, got.ByHand[1].Note)
+	}
+	if len(got.RolledBack) != 1 || got.RolledBack[0].From != "1.4.1" || got.RolledBack[0].Note != "" || len(got.Resolved) != 2 || got.Resolved[0].Lasted != "nobody knows" {
+		t.Errorf("rolled back %+v, resolved %+v", got.RolledBack, got.Resolved)
 	}
 }
 

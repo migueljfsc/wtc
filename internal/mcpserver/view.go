@@ -1,6 +1,7 @@
 package mcpserver
 
 import (
+	"fmt"
 	"slices"
 	"strings"
 	"time"
@@ -143,11 +144,78 @@ type overdueList struct {
 type overdueThing struct {
 	Problem string `json:"problem"` // such as "Merged, never deployed"
 	Subject string `json:"subject"`
+	Env     string `json:"env,omitempty"`
 	What    string `json:"what"`
 	Detail  string `json:"detail"`
 	Note    string `json:"note,omitempty"`
 	Commit  string `json:"commit,omitempty"`
 	URL     string `json:"url,omitempty"`
+}
+
+type shift struct {
+	Since      time.Time      `json:"since"`
+	NeedsALook int            `json:"needs_a_look"` // how many entries the next five lists have
+	Firing     []alarm        `json:"alerts_firing"`
+	Broken     []breakage     `json:"broken"`
+	RolledBack []detour       `json:"rolled_back"`
+	ByHand     []detour       `json:"deployed_by_hand_past_flux"`
+	Overdue    []overdueThing `json:"overdue"`
+
+	New       []arrivals     `json:"new_versions"`
+	Elsewhere map[string]int `json:"deploys_to_earlier_stages,omitempty"` // by environment
+	Previews  int            `json:"deploys_to_previews,omitempty"`
+
+	Resolved    []resolved `json:"resolved"`
+	Others      []event    `json:"other_changes"`
+	NewServices []string   `json:"new_services,omitempty"`
+
+	LeftOut map[string]int `json:"left_out,omitempty"` // entries that are too many for one answer, by list
+}
+
+type alarm struct {
+	Event       event  `json:"event"`
+	For         string `json:"firing_for"`
+	Times       int    `json:"times"`
+	LikelyCause *event `json:"likely_cause,omitempty"`
+}
+
+type breakage struct {
+	Event      event     `json:"event"`
+	Why        string    `json:"why,omitempty"`
+	Times      int       `json:"times"`
+	Since      time.Time `json:"since"`
+	RolledBack *event    `json:"rolled_back_to,omitempty"`
+}
+
+type detour struct {
+	Event event  `json:"event"`
+	From  string `json:"version_before,omitempty"`
+	Note  string `json:"note,omitempty"`
+}
+
+type resolved struct {
+	Event       event  `json:"event"`
+	Times       int    `json:"times,omitempty"`
+	Lasted      string `json:"lasted,omitempty"`
+	LikelyCause *event `json:"likely_cause,omitempty"`
+	EndedBy     *event `json:"ended_by,omitempty"`
+}
+
+type arrivals struct {
+	Env       string `json:"env"`
+	Deploys   int    `json:"deploys"`
+	Failed    int    `json:"failed,omitempty"`
+	Rollbacks int    `json:"rollbacks,omitempty"`
+	Services  []step `json:"services"` // that run another version than at the beginning
+}
+
+type step struct {
+	Service string    `json:"service"`
+	Before  string    `json:"version_before,omitempty"`
+	Now     string    `json:"version_now"`
+	Older   bool      `json:"went_back,omitempty"` // the changes are out again
+	Changes []shipped `json:"changes"`
+	More    int       `json:"more_changes,omitempty"`
 }
 
 type changeList struct {
@@ -270,7 +338,107 @@ func viewCauses(r query.BlastReport) causes {
 func viewOverdue(r *query.OverdueReport) overdueList {
 	out := overdueList{Summary: r.Headline(), Items: []overdueThing{}}
 	for _, i := range r.Items {
-		out.Items = append(out.Items, overdueThing{query.OverdueTitle(i.Check), i.Subject, shorten(i.What), i.Detail, i.Note, i.Ref, i.URL})
+		out.Items = append(out.Items, viewOverdueThing(i))
+	}
+	return out
+}
+
+func viewOverdueThing(i query.OverdueItem) overdueThing {
+	return overdueThing{query.OverdueTitle(i.Check), i.Subject, i.Env, shorten(i.What), i.Detail, i.Note, i.Ref, i.URL}
+}
+
+// How much of a handoff goes into one answer.
+const (
+	shiftEntries = 20 // of each list
+	shiftChanges = 5  // of each service
+)
+
+func viewShift(r *query.HandoffReport) shift {
+	out := shift{
+		Since: r.Since, Firing: []alarm{}, Broken: []breakage{}, RolledBack: []detour{}, ByHand: []detour{}, Overdue: []overdueThing{},
+		New: []arrivals{}, Elsewhere: map[string]int{}, Previews: r.Previews.Total,
+		Resolved: []resolved{}, Others: viewEvents(r.Others), NewServices: r.NewServices, LeftOut: map[string]int{},
+	}
+	for _, a := range r.Alerts {
+		var cause *event
+		if a.Cause != nil {
+			cause = viewEventPtr(a.Cause.Event)
+		}
+		if a.Firing {
+			out.Firing = append(out.Firing, alarm{viewEvent(a.Event), model.Span(r.Until.Sub(a.Event.Began())), a.Times, cause})
+			continue
+		}
+		lasted := model.Span(time.Duration(a.LastedMS) * time.Millisecond)
+		if a.Unsure {
+			lasted = "nobody knows"
+		}
+		out.Resolved = append(out.Resolved, resolved{Event: viewEvent(a.Event), Times: a.Times, Lasted: lasted, LikelyCause: cause})
+	}
+	for _, f := range r.Failures {
+		if f.Fixed != nil {
+			out.Resolved = append(out.Resolved, resolved{Event: viewEvent(f.Event), Times: f.Times, EndedBy: viewEventPtr(f.Fixed)})
+			continue
+		}
+		out.Broken = append(out.Broken, breakage{viewEvent(f.Event), query.Plain.Reason(f.Reason, maxTitle), f.Times, f.Since, viewEventPtr(f.RolledBack)})
+	}
+	away := func(list []query.HandoffDetour, open *[]detour, note string) {
+		for _, d := range list {
+			if d.Until != nil {
+				out.Resolved = append(out.Resolved, resolved{Event: viewEvent(d.Event), EndedBy: viewEventPtr(d.Until)})
+				continue
+			}
+			v := detour{viewEvent(d.Event), d.From, note}
+			if d.Stopped != nil {
+				v.Note = fmt.Sprintf("Flux may be suspended there: %s, %s", d.Stopped.What, d.Stopped.Detail)
+			}
+			*open = append(*open, v)
+		}
+	}
+	away(r.Rollbacks, &out.RolledBack, "")
+	away(r.Hotfixes, &out.ByHand, "Flux puts its own version back unless git has this one")
+	for _, i := range r.Overdue {
+		out.Overdue = append(out.Overdue, viewOverdueThing(i))
+	}
+	for _, e := range r.Envs {
+		if e.Changed == nil {
+			out.Elsewhere[e.Env] = e.Total
+			continue
+		}
+		v := arrivals{e.Env, e.Total, e.Failed, e.Rollbacks, []step{}}
+		for _, s := range e.Changed {
+			changes := viewShipped(s.Changes[:min(len(s.Changes), shiftChanges)])
+			v.Services = append(v.Services, step{s.Service, s.Current, s.Next, s.Back, changes, s.Total - len(changes)})
+		}
+		v.Services = keep(v.Services, "new_versions in "+e.Env, out.LeftOut)
+		out.New = append(out.New, v)
+	}
+	out.NeedsALook = len(out.Firing) + len(out.Broken) + len(out.RolledBack) + len(out.ByHand) + len(out.Overdue)
+	out.Firing = keep(out.Firing, "alerts_firing", out.LeftOut)
+	out.Broken = keep(out.Broken, "broken", out.LeftOut)
+	out.RolledBack = keep(out.RolledBack, "rolled_back", out.LeftOut)
+	out.ByHand = keep(out.ByHand, "deployed_by_hand_past_flux", out.LeftOut)
+	out.Overdue = keep(out.Overdue, "overdue", out.LeftOut)
+	out.Resolved = keep(out.Resolved, "resolved", out.LeftOut)
+	out.Others = keep(out.Others, "other_changes", out.LeftOut)
+	if r.MoreOthers > 0 {
+		out.LeftOut["other_changes"] += r.MoreOthers
+	}
+	return out
+}
+
+// keep cuts a list, and counts what is left out.
+func keep[T any](list []T, name string, leftOut map[string]int) []T {
+	if more := len(list) - shiftEntries; more > 0 {
+		leftOut[name] = more
+		return list[:shiftEntries]
+	}
+	return list
+}
+
+func viewShipped(changes []query.PendingChange) []shipped {
+	out := []shipped{}
+	for _, c := range changes {
+		out = append(out, shipped{c.Number, shorten(c.Title), c.Actor, c.URL, c.Unsure, c.Migrations})
 	}
 	return out
 }
@@ -280,10 +448,7 @@ func viewPromotion(r *query.PendingReport) promotion {
 	for _, s := range r.Services {
 		v := shipment{
 			Service: s.Service, Current: s.Current, Next: s.Next, Age: r.Age(s),
-			Changes: []shipped{}, Remarks: r.Remarks(s), Compare: s.CompareURL,
-		}
-		for _, c := range s.Changes {
-			v.Changes = append(v.Changes, shipped{c.Number, shorten(c.Title), c.Actor, c.URL, c.Unsure, c.Migrations})
+			Changes: viewShipped(s.Changes), Remarks: r.Remarks(s), Compare: s.CompareURL,
 		}
 		out.Services = append(out.Services, v)
 	}

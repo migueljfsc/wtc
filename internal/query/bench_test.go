@@ -76,6 +76,14 @@ func BenchmarkWindowQueries(b *testing.B) {
 			_, err := DORA(ctx, st, tags, start, now, 0, store.AggScope{}, nil)
 			return err
 		},
+		"overdue": func() error {
+			_, err := Overdue(ctx, st, tags, OverdueInput{Now: now})
+			return err
+		},
+		"handoff": func() error {
+			_, err := Handoff(ctx, st, tags, HandoffInput{Since: now.Add(-24 * time.Hour), Now: now})
+			return err
+		},
 		"changesets": func() error {
 			_, err := Changesets(ctx, st, tags, start, now, store.AggScope{})
 			return err

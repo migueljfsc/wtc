@@ -13,6 +13,7 @@ Needs a look
   Why: health check failed after 5m0s: Deployment/prod/worker status: 'InProgress'
 - [prod] deploy web 41-ce32846 by dave, from 40-e043ea6, Dec 29 16:40
   By hand: Flux puts its own version back unless git has this one
+- [prod] Merged, never deployed: cart, 1.8.2 to prod, PR #431 by carol, merged 2 h ago; usually there within 4 min
 
 prod: 4 deploys, 1 failed, 2 rollbacks
 - api 101-08f50e5 → 103-d129238: Fix the price cache (#6 by bob), Cache prices (#4 by bob)
@@ -40,6 +41,10 @@ What is in it:
   fire, deploys and database migrations that failed and that nothing repaired, services
   that somebody rolled back and that didn't get a newer version since, and deploys by hand
   that Flux will undo. After a failed upgrade that Helm rolled back, that is one entry.
+  It also has what is [overdue](overdue.md), such as a merged promotion that was never
+  deployed. Versions that only wait longer than usual aren't in it.
+- **Flux may be suspended** where a deploy by hand stays: if the Kustomization hasn't
+  reported a run for over an hour, the entry says so. Don't forget to resume it.
 - **The deploys** are listed where changes head to: the last environment of `env_order`, or
   `prod` and the like. A service is there if it runs another version now than at the
   beginning, with the pull requests in between and the

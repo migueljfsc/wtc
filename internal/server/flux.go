@@ -53,6 +53,10 @@ func (s *Server) handleIngestFlux(w http.ResponseWriter, r *http.Request) {
 		s.fluxFailed(w, err)
 		return
 	}
+	if err := s.noteSchedule(r.Context(), flux.ScheduleOf(fe), time.Now()); err != nil {
+		s.fluxFailed(w, err)
+		return
+	}
 	ev, facts, report := flux.Normalize(fe, time.Now())
 	if ev == nil {
 		// Nothing happened, or not yet: the outcome is an event of its own.
@@ -235,6 +239,32 @@ func (s *Server) reconcileKind(ctx context.Context, e model.Event) (model.Kind, 
 func (s *Server) fluxFailed(w http.ResponseWriter, err error) {
 	s.log.Error("ingest", "source", "flux", "error", err)
 	s.writeError(w, http.StatusInternalServerError, "storage error")
+}
+
+// noteSchedule remembers that a Kustomization reported, and when it will again. Every message
+// counts, also those that are no news.
+func (s *Server) noteSchedule(ctx context.Context, k *flux.Schedule, now time.Time) error {
+	if k == nil {
+		return nil
+	}
+	gone := k.Deleted
+	if k.Ended {
+		gone = append(gone, k.Object)
+	}
+	for _, object := range gone {
+		if err := s.store.ForgetReconciler(ctx, k.Cluster, object); err != nil {
+			return err
+		}
+	}
+	if k.Ended {
+		return nil
+	}
+	if k.Gone != "" {
+		if e, err := s.store.LatestByKey(ctx, k.Gone, now); err != nil || e != nil {
+			return err // it is deleted, and this is its last word
+		}
+	}
+	return s.store.NoteReconciler(ctx, k.Cluster, k.Object, k.Every, now)
 }
 
 // noteApplied remembers which commit a Kustomization's HelmReleases are at. It counts

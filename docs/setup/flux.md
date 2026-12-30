@@ -413,6 +413,11 @@ a bad pattern or an all-empty entry fails `wtc serve` at startup.
   the service no longer counts as running there, unless another object of the same
   service still is. Flux also uninstalls a release by itself when an install fails and
   `remediation` has retries.
+- Flux says nothing when somebody suspends an object or resumes it. `wtc overdue` and
+  `wtc handoff` name a Kustomization that has [stopped reconciling](overdue.md), after an
+  hour and three of its intervals. This needs the messages about each run, so don't put
+  `Reconciliation finished` into the Alert's `exclusionList`. wtc can't notice a suspended
+  HelmRelease or source.
 - Flux says nothing about an object that is suspended when you delete it, and leaves its
   resources in the cluster. For wtc it keeps running, too. A Kustomization with
   `prune: false` is the same. `wtc gone --env <env> --service <service>` tells wtc that a

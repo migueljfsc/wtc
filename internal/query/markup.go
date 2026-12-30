@@ -94,6 +94,15 @@ func (m Markup) CauseLine(alert model.Event, c *Cause) string {
 	return fmt.Sprintf("%s, %s · %s", what, when, strings.Join(why, ", "))
 }
 
+// Overdue says what should have happened by now.
+func (m Markup) Overdue(i OverdueItem) string {
+	what := m.Escape(i.What)
+	if i.URL != "" {
+		what = m.link(i.URL, what)
+	}
+	return fmt.Sprintf("%s %s, %s", m.bold(OverdueTitle(i.Check)+":"), m.Escape(i.Subject), what)
+}
+
 // Reason is why something failed, on one line of at most limit characters.
 func (m Markup) Reason(reason string, limit int) string {
 	line := []rune(strings.Join(strings.Fields(reason), " "))

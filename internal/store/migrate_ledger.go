@@ -66,6 +66,7 @@ func MigrateLedger(ctx context.Context, sqlitePath, address string) (*MigrateRes
 	for _, t := range []struct{ name, columns, latest string }{
 		{"flux_releases", releaseColumns, "prior_at"},
 		{"ledger_state", "name, value", "value"},
+		{"flux_reconcilers", reconcilerColumns, "expected"},
 	} {
 		if err := src.QueryRowContext(ctx, `SELECT COUNT(*) FROM pragma_table_info(?) WHERE name = ?`, t.name, t.latest).Scan(&n); err != nil {
 			return nil, fmt.Errorf("read sqlite tables: %w", err)

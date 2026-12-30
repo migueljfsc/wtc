@@ -145,7 +145,8 @@ Webhooks get no reason; they can fetch `/api/events/<id>`.
 ## Things that didn't happen
 
 `kind: overdue` subscribes to promotions that never arrived, runs that never finished,
-versions that wait too long and sources that went quiet, instead of to events. See
+Kustomizations that stopped reconciling, versions that wait too long and sources that went
+quiet, instead of to events. See
 [overdue.md](overdue.md).
 
 ## Sinks

@@ -1,0 +1,29 @@
+{
+  "involvedObject": {
+    "kind": "Kustomization",
+    "namespace": "flux-system",
+    "name": "waits",
+    "uid": "3e03c376-1091-4a8c-b7b1-92b6f0e00b61",
+    "apiVersion": "kustomize.toolkit.fluxcd.io/v1",
+    "resourceVersion": "3150"
+  },
+  "relatedObject": {
+    "kind": "GitRepository",
+    "namespace": "flux-system",
+    "name": "podinfo",
+    "uid": "2d138a9a-a1f8-4125-b3ff-9dad0d61b217",
+    "apiVersion": "source.toolkit.fluxcd.io/v1",
+    "resourceVersion": "2887"
+  },
+  "severity": "info",
+  "timestamp": "2026-12-30T01:16:38Z",
+  "message": "Dependencies do not meet ready condition, retrying in 30s",
+  "reason": "DependencyNotReady",
+  "action": "CheckDependencies",
+  "metadata": {
+    "cluster": "prod",
+    "revision": "master@sha1:8d518d18f69df320d0ef90f6f668aa7c2a6586ba"
+  },
+  "reportingController": "kustomize-controller",
+  "reportingInstance": "kustomize-controller-7dd8f89fb4-hct8n"
+}

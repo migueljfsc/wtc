@@ -532,7 +532,7 @@ func newHandoffCmd(flags *clientFlags) *cobra.Command {
 			default:
 				_, _ = fmt.Fprint(out, r.Text())
 			}
-			if len(r.Alerts)+len(r.Failures)+len(r.Envs)+len(r.Others) == 0 {
+			if len(r.Alerts)+len(r.Failures)+len(r.Overdue)+len(r.Envs)+len(r.Others) == 0 {
 				explainNothing(cmd, flags, filter.values())
 			}
 			return nil

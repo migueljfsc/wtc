@@ -19,11 +19,12 @@ type HandoffInput struct {
 	EnvOrder   []string // promotion order; empty = well-known names
 	Previews   model.Previews
 	Migrations *normalize.MigrationFiles // nil knows the usual ones
+	Overdue    []OverdueItem             // everywhere, as Overdue finds it
 }
 
 // HandoffReport is what happened since a moment, and what is still the case however long
-// ago it happened: alerts that fire, deploys that failed, and versions that somebody went
-// back to.
+// ago it happened: alerts that fire, deploys that failed, versions that somebody went back
+// to, and what should have happened by now.
 type HandoffReport struct {
 	Since time.Time `json:"since"`
 	Until time.Time `json:"until"`
@@ -32,6 +33,7 @@ type HandoffReport struct {
 	Failures  []HandoffFailure `json:"failures"`  // of deploys, rollbacks and migrations; the open ones first
 	Rollbacks []HandoffDetour  `json:"rollbacks"` // likewise
 	Hotfixes  []HandoffDetour  `json:"hotfixes"`  // deployed by hand past the GitOps engine that manages the service, likewise
+	Overdue   []OverdueItem    `json:"overdue"`   // all but versions that wait for longer than usual
 
 	Envs     []HandoffEnv `json:"envs"`     // where something was deployed, the one that changes head to first
 	Previews EnvStats     `json:"previews"` // deploys to all previews, which count nowhere else
@@ -86,6 +88,9 @@ type HandoffDetour struct {
 	Event model.Event  `json:"event"`
 	From  string       `json:"from,omitempty"`  // the version that ran before
 	Until *model.Event `json:"until,omitempty"` // what replaced it
+
+	// Of a deploy by hand: what usually applies the service, and stopped doing so.
+	Stopped *OverdueItem `json:"stopped,omitempty"`
 }
 
 // HandoffEnv is what was deployed to an environment.
@@ -157,6 +162,8 @@ func Handoff(ctx context.Context, st *store.Store, tags *normalize.TagResolver, 
 	r.Rollbacks = detoursOf(ended, in.Since, func(e model.Event) bool { return e.Kind == model.KindRollback })
 	r.joinRollbacks()
 	r.Hotfixes = detoursOf(ended, in.Since, func(e model.Event) bool { return e.Kind == model.KindDeploy && e.ManagedBy() != "" })
+
+	r.addOverdue(in)
 
 	if err := r.addAlerts(ctx, st, tags, in, all); err != nil {
 		return nil, err
@@ -270,6 +277,33 @@ func (r *HandoffReport) joinRollbacks() {
 	slices.SortStableFunc(r.Failures, func(a, b HandoffFailure) int {
 		return cmp.Or(openFirst(a.Fixed, b.Fixed), b.Last.Compare(a.Last))
 	})
+}
+
+// addOverdue lists what should have happened by now. That a version waits for its promotion
+// is no trouble. An object that stopped belongs to what it is to blame for: a deploy by hand
+// that Flux doesn't undo, or a merge that never arrives.
+func (r *HandoffReport) addOverdue(in HandoffInput) {
+	r.Overdue = []OverdueItem{}
+	blamed := set{}
+	for _, i := range in.Overdue {
+		if i.Check == CheckWaiting || !in.Scope.Match(i.Env, i.Cluster, i.Service, i.Owner) {
+			continue
+		}
+		if i.Check == CheckStopped {
+			d := slices.IndexFunc(r.Hotfixes, func(d HandoffDetour) bool {
+				return d.Until == nil && d.Event.ManagedBy() == i.Object && slices.Contains(d.Event.Envs(), i.Env)
+			})
+			if d >= 0 {
+				r.Hotfixes[d].Stopped = &i
+			}
+			if d >= 0 || blamed[i.Cluster+":"+i.Object] {
+				continue
+			}
+		} else if i.Object != "" {
+			blamed.add(i.Cluster + ":" + i.Object)
+		}
+		r.Overdue = append(r.Overdue, i)
+	}
 }
 
 // add counts another failure, which can stand for several attempts.

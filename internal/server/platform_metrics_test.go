@@ -306,6 +306,7 @@ func TestReportMetrics(t *testing.T) {
 		`wtc_overdue{check="not_finished",env="",service="",source=""} 0`,
 		`wtc_overdue{check="not_finished",env="prod",service="api",source="generic"} 1`,
 		`wtc_overdue{check="quiet",env="",service="",source=""} 0`,
+		`wtc_overdue{check="stopped",env="",service="",source=""} 0`,
 		`wtc_overdue{check="waiting",env="",service="",source=""} 0`,
 		`wtc_dora_deployments{env="dev"} 0`,
 		`wtc_dora_time_to_restore_seconds{env="dev"} 90`,

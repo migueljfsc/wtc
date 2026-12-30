@@ -53,6 +53,7 @@ Keep the token out of config files you commit.
 | `what_changed` | events by time, environment, service, repo, team, person or text | `wtc log` |
 | `where_is` | how far a commit or image tag has got | `wtc where` |
 | `compare_envs` | which versions differ between two environments, now or in the past | `wtc diff` |
+| `handoff` | what needs a look now, what is new in prod, what was resolved and what else happened | `wtc handoff` |
 | `about_to_ship` | the changes, authors, database migrations and trouble so far that a promotion would bring | `wtc pending` |
 | `overdue` | what should have happened by now and didn't | `wtc overdue` |
 | `likely_causes` | the changes before an alert or a moment, ranked, with reasons | `wtc blast` |
@@ -61,12 +62,14 @@ Keep the token out of config files you commit.
 | `source_health` | whether every source still reports | `wtc doctor` |
 
 `what_changed` and `changes` return 30 results unless asked for more, 100 at most,
-and say when there are others. Stored payloads are never included.
+and say when there are others. `handoff` cuts long lists and says by how much. Stored
+payloads are never included.
 
 ## Before you connect it
 
 - **What the assistant reads goes to its AI provider**: commit titles, service and
-  environment names, people's names and links. wtc itself contains no AI and sends
+  environment names, people's names, links, and in `handoff` why a deploy failed. Such an
+  error message can name internal hosts and settings. wtc itself contains no AI and sends
   nothing anywhere.
 - **Commit titles and alerts are other people's text.** Someone could write
   instructions to an assistant in a pull request title. Every answer is marked as

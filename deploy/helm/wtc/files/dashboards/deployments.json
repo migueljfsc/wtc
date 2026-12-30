@@ -435,13 +435,18 @@
                         "index": 2,
                         "color": "#f18a59"
                       },
+                      "stopped": {
+                        "text": "Stopped reconciling",
+                        "index": 3,
+                        "color": "#f18a59"
+                      },
                       "waiting": {
                         "text": "Waiting longer than usual",
-                        "index": 3
+                        "index": 4
                       },
                       "quiet": {
                         "text": "Gone quiet",
-                        "index": 4,
+                        "index": 5,
                         "color": "#f18a59"
                       }
                     }
