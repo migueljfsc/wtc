@@ -106,6 +106,8 @@ Notable changes to wtc. Format loosely follows [Keep a Changelog](https://keepac
   when Flux had only fetched it. Fetched commits aren't stored any more.
 - Flux objects that only fetch charts or pass commits on are no services: not in the list of
   new ones in the handoff, nor in the filters, nor among those without an owner.
+- **Titles of Flux objects and Argo CD applications whose names end in `token` or `secret`**
+  said `[REDACTED]` instead of what happened to them.
 - **`storage.dsn` without `storage.backend` is an error.** wtc ignored the address and wrote
   everything to a SQLite file.
 - **`wtc where` says when a newer version replaced a commit**, and counts the delay to its

@@ -102,10 +102,23 @@ func redactValue(separator, value string) string {
 	}
 }
 
+// aboutObject matches how the title of an entry from a GitOps engine begins, such as
+// "HelmRelease shop/api-token: ". No other source gets to use the names of these.
+var aboutObject = regexp.MustCompile(`^[A-Z]\w* [\w./-]+: `)
+
+// redactTitle is Redact, except that the name of an object is no key.
+func redactTitle(source model.Source, title string) string {
+	var object string
+	if source == model.SourceFlux || source == model.SourceArgoCD {
+		object = aboutObject.FindString(title)
+	}
+	return redactTokens(object) + Redact(title[len(object):])
+}
+
 // RedactEvent scrubs the fields that can carry free-form or raw-payload text.
 // Must run before Store.Ingest on every ingest path.
 func RedactEvent(ev *model.Event) {
-	ev.Title = Redact(ev.Title)
+	ev.Title = redactTitle(ev.Source, ev.Title)
 	ev.Payload = Redact(ev.Payload)
 	ev.Facts = Redact(ev.Facts)
 	ev.URL = Redact(ev.URL)

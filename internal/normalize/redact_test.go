@@ -1,6 +1,7 @@
 package normalize
 
 import (
+	"cmp"
 	"encoding/json"
 	"strings"
 	"testing"
@@ -204,5 +205,29 @@ func TestRedactEventCoversLinksAndArtifacts(t *testing.T) {
 	RedactEvent(ev)
 	if ev.Artifact != image {
 		t.Errorf("artifact = %q, want it unchanged", ev.Artifact)
+	}
+}
+
+// The name of an object is no key, although a colon follows it.
+func TestRedactEventKeepsObjectNames(t *testing.T) {
+	for _, c := range []struct {
+		source      model.Source
+		title, want string
+	}{
+		{model.SourceFlux, "HelmRelease shop/api-token: UpgradeFailed", ""},
+		{model.SourceFlux, "Kustomization flux-system/external-secret: Deployment api configured", ""},
+		{model.SourceArgoCD, "Application auth-token: sync Failed", ""},
+		{model.SourceFlux, "HelmRelease shop/api: password=hunter22", "HelmRelease shop/api: password=" + redacted},
+		{model.SourceFlux, "HelmRelease shop/api-token: token: hunter22", "HelmRelease shop/api-token: token: " + redacted},
+		{model.SourceFlux, "HelmRelease shop/ghp_" + strings.Repeat("a", 36) + ": Failed", "HelmRelease shop/" + redacted + ": Failed"},
+		{model.SourceFlux, "db-password: hunter22", "db-password: " + redacted},
+		{model.SourceManual, "Set shop/db-password: hunter22", "Set shop/db-password: " + redacted}, // anybody can write that
+	} {
+		ev := &model.Event{Source: c.source, Title: c.title}
+		RedactEvent(ev)
+		RedactEvent(ev)
+		if want := cmp.Or(c.want, c.title); ev.Title != want {
+			t.Errorf("%s: got %q, want %q", c.source, ev.Title, want)
+		}
 	}
 }
