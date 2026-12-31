@@ -264,7 +264,7 @@ wtc log [--env E] [--cluster C] [--service S] [--repo R] [--owner O] [--actor A]
         [--since 2h] [--until T] [-q text] [--json]
 wtc where <sha|tag> [--json]
 wtc diff <envA> <envB> [--json]
-wtc pending <from> <to> [--service S] [--owner O] [--at T] [--markdown|--json]
+wtc pending [<from> <to>] [--service S] [--owner O] [--at T] [--markdown|--json]
 wtc overdue [--service S] [--owner O] [--exit-code] [--json]
 wtc handoff [--since 7d] [--env E] [--cluster C] [--service S] [--owner O] [--markdown|--json] [--slack-webhook URL]
 wtc record --kind K --env E --service S --title "..." [--ref R] [--artifact A] [--status S] [--ts T]
@@ -324,7 +324,9 @@ Per service present in either env: latest `deploy` or `rollback` with status=suc
 
 A Flux or Argo CD deploy names only the manifests commit, which in a repo with all overlays is applied to every env. Its image tag is the one that the nearest merge or push up to that commit set for the same service and env, or else the one that the next replaced. Unknown when a bump in between names no service or env, changed several files, or set several tags; when the commit itself never arrived; never guessed. A HelmRelease deploy names only its chart's version; its commit is the last one with which a Kustomization changed the release, or a ConfigMap or Secret in its namespace, before the install or upgrade (table `flux_releases`). It stays empty when it could be one of several that arrived since the previous one. A failure tells when it began, in the first line of Helm's log: if that was before the latest commit, it is about the one before. A chart from git with `reconcileStrategy: Revision` has the first 12 characters of its own commit in its version (`+<sha>`): `chart_commit` in the payload. If the upgrade brought another chart and no change of the release, that is the `ref`, and `manifests_commit` is the release's. `where` finds a deploy by either. The commit isn't a part of the chart's version when images are compared; without them, it is. With both images known, the row also needs equal chart versions to be in sync. `basis` in the API says what a row went by: `image`, `commit`, `manifests` ("same commit", not "in sync") or `chart` ("same chart", with `in_sync: false` if merges set tags for the service). `where`, `pending`, the matrix, changesets, lead time and `overdue` use the same lookup, so a deploy of a commit's manifests that runs another image doesn't count as that commit.
 
-### `wtc pending <from> <to>`
+### `wtc pending [<from> <to>]`
+Without environments, it is about the one that changes head to (the last one of `env_order` that exists, else `prod` by its name, else the last known stage) and the stage before it.
+
 Per service whose version differs: the merges in its repo after the commit running in `<to>`, up to the one running in `<from>` (pushes, then builds, stand in when there are no merges), ordered by merge time. Image-tag bumps are left out. Adds time in `<from>`, alerts since, failed builds and failed deploys of that version. Marks changes whose files hold database migrations: numbered ones in the folders of the usual tools, and `migration_files`. States what it can't know ([details](setup/pending.md)).
 
 ### `wtc overdue`

@@ -1843,15 +1843,15 @@ export interface operations {
     };
     pending: {
         parameters: {
-            query: {
+            query?: {
                 /** @description Scope facet OR-set (comma-separated). */
                 service?: string;
                 /** @description Scope facet OR-set (comma-separated). */
                 owner?: string;
-                /** @description Environment to promote, such as staging. */
-                from: string;
+                /** @description Environment to promote, such as staging. Without both, it is the last step of env_order, or of the usual names, that exists. */
+                from?: string;
                 /** @description Environment it would go to, such as prod. */
-                to: string;
+                to?: string;
                 /** @description As of this RFC3339 instant. Omitted => now. */
                 at?: string;
             };

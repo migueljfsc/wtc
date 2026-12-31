@@ -38,6 +38,30 @@ func TestPendingEndpoint(t *testing.T) {
 	}
 }
 
+// Without environments, it is about the last step on the way to production.
+func TestPendingWithoutEnvs(t *testing.T) {
+	_, h := newAccessServer(t)
+	about := func() (from, to string, code int) {
+		t.Helper()
+		rec := ask(h, http.MethodGet, "/api/v1/pending", readToken, "")
+		var body struct{ From, To string }
+		_ = json.Unmarshal(rec.Body.Bytes(), &body)
+		return body.From, body.To, rec.Code
+	}
+	for i, env := range []string{"prod", "tools", "dev", "staging", "pr-12"} {
+		if from, to, code := about(); i < 3 && code != http.StatusBadRequest || i == 3 && (from != "dev" || to != "prod") {
+			t.Errorf("before %s: %q to %q, %d", env, from, to, code)
+		}
+		body := fmt.Sprintf(`{"kind":"deploy","status":"succeeded","title":"d","env":%q,"service":"api","dedup_key":%[1]q}`, env)
+		if rec := ask(h, http.MethodPost, "/ingest/generic", testToken, body); rec.Code != http.StatusCreated {
+			t.Fatalf("%d: %s", rec.Code, rec.Body)
+		}
+	}
+	if from, to, _ := about(); from != "staging" || to != "prod" {
+		t.Errorf("%q to %q, want staging to prod", from, to)
+	}
+}
+
 // What a source without rules says about files counts, and so does migration_files, both
 // for what is waiting and for what a deploy brought.
 func TestMigrationFilesSetting(t *testing.T) {

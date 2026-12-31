@@ -42,6 +42,8 @@ Notable changes to wtc. Format loosely follows [Keep a Changelog](https://keepac
 
 ### Changed
 
+- **`wtc pending` needs no arguments** for the last step to production, such as staging to
+  prod. That goes for the API and AI assistants, too.
 - **A change names its author**, and its journey who brought it to each environment. The
   board used to say "by alice, bob, carol" about a change that alice wrote and the others
   promoted. `wtc changes` has the author, too, and so do AI assistants.

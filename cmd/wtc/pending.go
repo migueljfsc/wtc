@@ -19,21 +19,31 @@ func newPendingCmd(flags *clientFlags) *cobra.Command {
 	var filter filters
 	var asJSON, asMarkdown bool
 	cmd := &cobra.Command{
-		Use:   "pending <from> <to>",
+		Use:   "pending [<from> <to>]",
 		Short: "What promoting one environment to another would ship",
 		Long: `Lists, per service, the pull requests merged between the version running in <to>
 and the one running in <from>, who made them, and how the newer version has done
 so far. Those that bring database migrations are marked. It changes nothing.
+Without environments, it is about the last step to production, such as staging to prod.
 
 Pull requests that only bump an image tag are left out. Changes are found by merge
 time, so a version built from another branch can mislead the list; the compare link
 is there to check.`,
-		Args: needArgs(2),
-		Example: `  wtc pending staging prod
+		Args: func(cmd *cobra.Command, args []string) error {
+			if len(args) == 0 {
+				return nil
+			}
+			return needArgs(2)(cmd, args)
+		},
+		Example: `  wtc pending
+  wtc pending dev staging
   wtc pending staging prod --service api
   wtc pending staging prod --markdown | pbcopy   # for the promotion PR`,
 		RunE: func(cmd *cobra.Command, args []string) error {
-			params := url.Values{"from": {args[0]}, "to": {args[1]}}
+			params := url.Values{}
+			if len(args) == 2 {
+				params = url.Values{"from": {args[0]}, "to": {args[1]}}
+			}
 			if err := setWhen(params, "at", at); err != nil {
 				return err
 			}
@@ -57,7 +67,7 @@ is there to check.`,
 				}
 				inBoth := len(r.Same) > 0 || len(r.SameCommit)+len(r.SameChart) > 0 || slices.ContainsFunc(r.Services, func(s query.PendingService) bool { return s.Current != "" })
 				if !inBoth {
-					explainNothing(cmd, flags, map[string]string{"env": args[0] + "," + args[1]}, filter.values())
+					explainNothing(cmd, flags, map[string]string{"env": r.From + "," + r.To}, filter.values())
 				}
 				return nil
 			}

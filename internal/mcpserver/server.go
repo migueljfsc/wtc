@@ -246,15 +246,15 @@ func (t tools) changes(ctx context.Context, in changesInput) (any, error) {
 }
 
 type aboutToShipInput struct {
-	From    string `json:"from" jsonschema:"environment to promote, such as staging"`
-	To      string `json:"to" jsonschema:"environment it would go to, such as prod"`
+	From    string `json:"from,omitempty" jsonschema:"environment to promote, such as staging; without from and to it is the last step to production"`
+	To      string `json:"to,omitempty" jsonschema:"environment it would go to, such as prod"`
 	Service string `json:"service,omitempty" jsonschema:"service name; several separated by commas"`
 	Owner   string `json:"owner,omitempty" jsonschema:"owning team"`
 }
 
 func (t tools) aboutToShip(ctx context.Context, in aboutToShipInput) (any, error) {
-	params := url.Values{"from": {in.From}, "to": {in.To}}
-	setAll(params, map[string]string{"service": in.Service, "owner": in.Owner})
+	params := url.Values{}
+	setAll(params, map[string]string{"from": in.From, "to": in.To, "service": in.Service, "owner": in.Owner})
 	r, err := t.wtc.Pending(ctx, params)
 	if err != nil {
 		return nil, err

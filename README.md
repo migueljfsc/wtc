@@ -108,7 +108,7 @@ what ran three days ago.
 
 ### What am I about to ship?
 
-`wtc pending staging prod` lists the pull requests a promotion would bring to prod,
+`wtc pending` lists the pull requests a promotion would bring to prod,
 who made them, which ones bring a database migration, and how they have done in staging.
 `--markdown` makes it [ready for the promotion PR](docs/setup/pending.md).
 

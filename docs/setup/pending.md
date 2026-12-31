@@ -1,12 +1,12 @@
 # Before you promote
 
-`wtc pending staging prod` lists what would go out if you promoted everything
-running in staging: the merged pull requests per service, who made them, which of them
+`wtc pending` lists what would go out to prod if you promoted everything running in
+staging: the merged pull requests per service, who made them, which of them
 bring a database migration, and how the new version has done so far. It only looks and
 never promotes anything.
 
 ```console
-$ wtc pending staging prod
+$ wtc pending
 staging to prod: 3 changes in 2 services, 1 with a migration
 
 api  sha-bbe143e → sha-b13318e · in staging for 3 h
@@ -22,14 +22,16 @@ web  sha-7c11544 → sha-8aa12a4 · in staging for 3 h
 The same in both: catalog, checkout
 ```
 
-- **For the promotion PR:** `wtc pending staging prod --service api --markdown | pbcopy`,
+- **Other environments:** `wtc pending dev staging`. Without any, it is the last step of
+  `env_order` or, without that setting, of the usual names, such as staging to prod.
+- **For the promotion PR:** `wtc pending --service api --markdown | pbcopy`,
   or **Copy as Markdown** on the portal's Diff page. Names can't notify anyone when
   pasted.
 - **In the past:** `--at 3d`, or an RFC3339 time.
 - **Other flags:** `--service`, `--owner`, `--json`.
 - **Portal:** the **Diff** page lists the changes between the last two environments
   you compare.
-- **API:** `GET /api/v1/pending?from=staging&to=prod`.
+- **API:** `GET /api/v1/pending`, with `?from=staging&to=prod` for others.
 - **AI assistants:** the `about_to_ship` tool ([mcp.md](mcp.md)).
 
 ## How it finds the changes

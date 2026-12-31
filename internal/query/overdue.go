@@ -870,6 +870,20 @@ func Target(envs, order []string) string {
 	return last(stages)
 }
 
+// LastStep is the promotion that changes take last, such as from staging to prod. Both are
+// "" if that can't be told.
+func LastStep(envs, order []string) (from, to string) {
+	to = Target(envs, order)
+	before := Stages(envs, order)
+	if i := slices.Index(before, to); i >= 0 {
+		before = before[:i]
+	}
+	if to == "" || len(before) == 0 {
+		return "", ""
+	}
+	return before[len(before)-1], to
+}
+
 // byStage compares envs by their place in the promotion order. Those without one
 // come last, by name.
 func byStage(order []string) func(a, b string) int {

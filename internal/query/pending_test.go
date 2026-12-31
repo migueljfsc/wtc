@@ -415,3 +415,21 @@ func TestAuthorOfAChange(t *testing.T) {
 		}
 	}
 }
+
+func TestLastStep(t *testing.T) {
+	for _, tt := range []struct {
+		envs, order []string
+		from, to    string
+	}{
+		{envs: []string{"dev", "pr-1", "prod", "staging"}, from: "staging", to: "prod"},
+		{envs: []string{"prod", "sandbox"}},
+		{envs: []string{"dev", "prod-eu", "staging"}, from: "staging", to: "prod-eu"},
+		{envs: []string{"lab", "live", "prod"}, order: []string{"lab", "live", "gone"}, from: "lab", to: "live"},
+		{envs: []string{"blue", "green"}},
+		{},
+	} {
+		if from, to := LastStep(tt.envs, tt.order); from != tt.from || to != tt.to {
+			t.Errorf("%v: %q to %q, want %q to %q", tt.envs, from, to, tt.from, tt.to)
+		}
+	}
+}

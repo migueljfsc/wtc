@@ -134,8 +134,8 @@
         "parameters": [
           { "name": "service", "in": "query", "description": "Scope facet OR-set (comma-separated).", "schema": { "type": "string" } },
           { "name": "owner", "in": "query", "description": "Scope facet OR-set (comma-separated).", "schema": { "type": "string" } },
-          { "name": "from", "in": "query", "required": true, "description": "Environment to promote, such as staging.", "schema": { "type": "string" } },
-          { "name": "to", "in": "query", "required": true, "description": "Environment it would go to, such as prod.", "schema": { "type": "string" } },
+          { "name": "from", "in": "query", "description": "Environment to promote, such as staging. Without both, it is the last step of env_order, or of the usual names, that exists.", "schema": { "type": "string" } },
+          { "name": "to", "in": "query", "description": "Environment it would go to, such as prod.", "schema": { "type": "string" } },
           { "name": "at", "in": "query", "description": "As of this RFC3339 instant. Omitted => now.", "schema": { "type": "string", "format": "date-time" } }
         ],
         "responses": {

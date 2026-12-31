@@ -74,6 +74,19 @@ func TestUnknownNamesGetAHint(t *testing.T) {
 	}
 }
 
+func TestPendingArguments(t *testing.T) {
+	run := seeded(t)
+	if out, err := run("pending"); err != nil || !strings.HasPrefix(out, "staging to prod: ") {
+		t.Errorf("without environments: %v\n%s", err, out)
+	}
+	if _, err := run("pending", "staging"); err == nil || !strings.Contains(err.Error(), "got 1 of 2 arguments") {
+		t.Errorf("with one: %v", err)
+	}
+	if _, err := cli(t)("pending"); err == nil || !strings.Contains(err.Error(), "wtc pending staging prod") {
+		t.Errorf("in an empty ledger: %v", err)
+	}
+}
+
 func TestEmptyLedgerSaysWhatToDo(t *testing.T) {
 	run := cli(t)
 	for _, args := range []string{"log", "changes", "diff staging prod", "pending staging prod", "handoff"} {
