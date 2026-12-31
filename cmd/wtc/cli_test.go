@@ -413,3 +413,31 @@ func TestShowSaysHowOftenItWasTried(t *testing.T) {
 		t.Errorf("%s\nwant %s", show(), want)
 	}
 }
+
+// The merge of a promotion and its deploy are one line, and --json has both.
+func TestLogJoinsAMergeAndItsDeploy(t *testing.T) {
+	run, st := cliWithStore(t)
+	at := time.Now().UTC().Add(-time.Hour)
+	put := func(ev model.Event) {
+		t.Helper()
+		ev.ID, ev.IngestedAt, ev.Status, ev.Env, ev.Service, ev.DedupKey = model.NewID(), at, model.StatusSucceeded, "prod", "api", ev.Title
+		if _, _, err := st.Ingest(t.Context(), &ev); err != nil {
+			t.Fatal(err)
+		}
+	}
+	const sha = "a1b2c3d4e5f6a7b8c9d0a1b2c3d4e5f6a7b8c9d0"
+	put(model.Event{TS: at, Source: model.SourceGitHub, Kind: model.KindMerge, Actor: "bob", Ref: sha, Title: "PR #7 merged: promote"})
+	if out, err := run("log"); err != nil || !strings.Contains(out, "PR #7") {
+		t.Fatalf("not deployed yet, so it has a line of its own: %v\n%s", err, out)
+	}
+	put(model.Event{TS: at.Add(time.Minute), Source: model.SourceFlux, Kind: model.KindDeploy, Ref: sha, Title: "Kustomization prod/api: ReconciliationSucceeded"})
+	if out, err := run("log"); err != nil || strings.Contains(out, "PR #7") || !strings.Contains(out, "bob") {
+		t.Errorf("want one line that names bob: %v\n%s", err, out)
+	}
+	if out, err := run("log", "--json"); err != nil || !strings.Contains(out, "PR #7") || !strings.Contains(out, `"deploys"`) {
+		t.Errorf("want both events: %v\n%s", err, out)
+	}
+	if out, err := run("log", "--kind", "merge"); err != nil || !strings.Contains(out, "PR #7") {
+		t.Errorf("asked for merges: %v\n%s", err, out)
+	}
+}

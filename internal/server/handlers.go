@@ -378,5 +378,9 @@ func (s *Server) handleListEvents(w http.ResponseWriter, r *http.Request) {
 	if !s.name(w, r, events) {
 		return
 	}
+	if err := query.LinkDeploys(r.Context(), s.store, s.tags.Load(), events); err != nil {
+		s.queryFailed(w, "link deploys", err)
+		return
+	}
 	s.writeJSON(w, http.StatusOK, EventsResponse{Events: events, NextCursor: next})
 }

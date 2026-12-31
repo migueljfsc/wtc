@@ -613,6 +613,36 @@ FROM events AS d WHERE d.env <> '' AND d.service <> '' AND d.id IN (`+placeholde
 
 func placeholders(n int) string { return strings.TrimSuffix(strings.Repeat("?,", n), ",") }
 
+// Span is a while in the life of a service in one environment.
+type Span struct {
+	Env, Service string
+	From, To     time.Time
+}
+
+// spanBatch keeps the conditions of one query few enough for every database.
+const spanBatch = 100
+
+// DeploysIn finds the deploys and rollbacks in all the spans, whatever came of them,
+// oldest first. The spans can overlap.
+func (s *Store) DeploysIn(ctx context.Context, spans []Span) ([]model.Event, error) {
+	var out []model.Event
+	for batch := range slices.Chunk(spans, spanBatch) {
+		var where []string
+		var args []any
+		for _, p := range batch {
+			where = append(where, `(service = ? AND env = ? AND ts >= ? AND ts <= ?)`)
+			args = append(args, p.Service, p.Env, model.FormatTS(p.From), model.FormatTS(p.To))
+		}
+		found, err := s.queryEvents(ctx, `SELECT `+eventColumns+` FROM events WHERE `+deploying+` AND (`+strings.Join(where, " OR ")+`)`, args...)
+		if err != nil {
+			return nil, fmt.Errorf("deploys of merges: %w", err)
+		}
+		out = append(out, found...)
+	}
+	slices.SortFunc(out, func(a, b model.Event) int { return cmp.Or(a.TS.Compare(b.TS), cmp.Compare(a.ID, b.ID)) })
+	return slices.CompactFunc(out, func(a, b model.Event) bool { return a.ID == b.ID }), nil
+}
+
 // NextSuccess returns the first deploy or rollback after e that worked in the same
 // place: its env, service and, if it has one, cluster. It returns nil when none has.
 func (s *Store) NextSuccess(ctx context.Context, e model.Event) (*model.Event, error) {

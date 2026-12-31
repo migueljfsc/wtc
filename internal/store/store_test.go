@@ -791,3 +791,23 @@ func TestLatestKey(t *testing.T) {
 		}
 	}
 }
+
+// More spans than fit in one query, all of them about the same deploys.
+func TestDeploysIn(t *testing.T) {
+	s, ctx, now := openTestStore(t), context.Background(), time.Now().UTC().Truncate(time.Second)
+	for i, title := range []string{"second", "first"} {
+		if _, _, err := s.Ingest(ctx, testEvent(title, now.Add(-time.Duration(i)*time.Minute), func(e *model.Event) {
+			e.Kind, e.Env, e.Service, e.Title = model.KindDeploy, "prod", "api", title
+		})); err != nil {
+			t.Fatal(err)
+		}
+	}
+	spans := make([]Span, spanBatch+1)
+	for i := range spans {
+		spans[i] = Span{Env: "prod", Service: "api", From: now.Add(-time.Hour), To: now}
+	}
+	got, err := s.DeploysIn(ctx, spans)
+	if err != nil || len(got) != 2 || got[0].Title != "first" || got[1].Title != "second" {
+		t.Errorf("got %+v (%v), want each deploy once, oldest first", got, err)
+	}
+}

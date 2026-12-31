@@ -149,7 +149,7 @@ func (t tools) whatChanged(ctx context.Context, in whatChangedInput) (any, error
 	if err != nil {
 		return nil, err
 	}
-	return eventList{Events: viewEvents(r.Events), More: r.NextCursor != ""}, nil
+	return eventList{Events: viewEvents(model.JoinMerges(r.Events)), More: r.NextCursor != ""}, nil
 }
 
 type whereIsInput struct {

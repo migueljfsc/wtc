@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
-  alertSpan, chooseEnv, daySummary, deployCount, investigateRange, matcher, serviceRows, spread,
+  alertSpan, chooseEnv, daySummary, deployCount, investigateRange, joinMerges, matcher, serviceRows, spread,
   timelineTitle, titleIndex, titleOf, whatHappened, whatItBrought, zoomOut, zoomTo, type TimelineEvent,
 } from "./timeline.ts";
 
@@ -25,6 +25,16 @@ test("commit titles are found by the sha in the image, or by a manifest commit",
   assert.equal(title({ artifact: img("a") }), "feat: rate limit");
   assert.equal(title({ ref: "f".repeat(40) }), "feat: rate limit");
   assert.equal(title({ artifact: img("b") }), undefined);
+});
+
+test("a merge and its deploys are one row, which names who asked for it", () => {
+  const merge = (id: string, actor: string, ...deploys: string[]) => ev({ id, h: 1, kind: "merge", actor, deploys });
+  const list = [
+    ev({ id: "d2", h: 3 }), merge("done", "bob", "d2"), merge("partly", "zoe", "d2", "d9"), merge("open", "zoe"),
+    ev({ id: "d1", h: 1, actor: "carol" }), merge("older", "bob", "d1"),
+  ];
+  assert.deepEqual(joinMerges(list).map((e) => [e.id, e.actor]), [["d2", "bob"], ["partly", "zoe"], ["open", "zoe"], ["d1", "carol"]]);
+  assert.equal(list[0].actor, undefined);
 });
 
 test("a deploy is called what it brought", () => {

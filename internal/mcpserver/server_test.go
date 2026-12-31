@@ -138,6 +138,19 @@ func TestWhatChanged(t *testing.T) {
 	if len(got.Events) == 0 || got.More {
 		t.Errorf("search: %d events, more %v", len(got.Events), got.More)
 	}
+	got = ask[eventList](t, s, "what_changed", map[string]any{"since": "7d", "env": "prod", "limit": 200})
+	merges, asked := 0, 0
+	for _, e := range got.Events {
+		switch {
+		case e.Kind == model.KindMerge:
+			merges++
+		case e.Kind == model.KindDeploy && e.Actor != "":
+			asked++
+		}
+	}
+	if merges > 1 || asked < 10 {
+		t.Errorf("%d merges have an entry next to their deploy's, and %d deploys say who asked for them", merges, asked)
+	}
 }
 
 // An assistant pays for every word, so a full answer has to stay small.

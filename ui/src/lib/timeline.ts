@@ -23,6 +23,8 @@ export interface TimelineEvent {
   ref?: string;
   artifact?: string;
   actor?: string;
+  /** The deploys that a merge or push led to, once it is everywhere it should be. */
+  deploys?: string[];
   source?: string;
   duration_ms?: number | null;
   deployed?: { version: string; number?: string; title?: string };
@@ -359,6 +361,18 @@ interface EventFilter {
   kind?: string;
   status?: string;
   actor?: string;
+}
+
+/**
+ * Leaves out the merges and pushes whose deploys are in the list as well: they are one
+ * change. A deploy that names nobody gets who asked for it.
+ */
+export function joinMerges<E extends TimelineEvent>(events: E[]): E[] {
+  const listed = new Set(events.map((e) => e.id));
+  const joined = events.filter((e) => e.deploys?.length && e.deploys.every((id) => listed.has(id)));
+  const askedBy = new Map(joined.flatMap((e) => e.deploys!.map((id) => [id, e.actor])));
+  const gone = new Set(joined.map((e) => e.id));
+  return events.filter((e) => !gone.has(e.id)).map((e) => (!e.actor && askedBy.get(e.id) ? { ...e, actor: askedBy.get(e.id) } : e));
 }
 
 /** Tests events against the list's own filters; undefined when none is set. */

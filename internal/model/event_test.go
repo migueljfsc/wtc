@@ -1,6 +1,7 @@
 package model
 
 import (
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -122,5 +123,26 @@ func TestNewIDUnique(t *testing.T) {
 			t.Fatalf("duplicate ULID %s", id)
 		}
 		seen[id] = true
+	}
+}
+
+func TestJoinMerges(t *testing.T) {
+	merge := func(id, actor string, deploys ...string) Event {
+		return Event{ID: id, Kind: KindMerge, Actor: actor, Deploys: deploys}
+	}
+	deploy := func(id, actor string) Event { return Event{ID: id, Kind: KindDeploy, Actor: actor} }
+	list := []Event{
+		deploy("d2", ""), merge("done", "bob", "d2"), merge("partly", "zoe", "d2", "d9"), merge("open", "zoe"),
+		deploy("d1", "carol"), merge("older", "bob", "d1"),
+	}
+	var got []string
+	for _, e := range JoinMerges(list) {
+		got = append(got, strings.TrimSpace(e.ID+" "+e.Actor))
+	}
+	if want := []string{"d2 bob", "partly zoe", "open zoe", "d1 carol"}; !slices.Equal(got, want) {
+		t.Errorf("got %q, want %q", got, want)
+	}
+	if len(list) != 6 || list[0].Actor != "" || list[1].ID != "done" {
+		t.Error("the list itself must stay as it was")
 	}
 }

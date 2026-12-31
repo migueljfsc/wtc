@@ -578,6 +578,8 @@ export interface components {
             places?: components["schemas"]["Place"][];
             /** @description What a deploy or rollback brought, as far as it is known. */
             deployed?: components["schemas"]["Deployed"];
+            /** @description Ids of the deploys that a merge or push led to: the first of its commit or image tags in each place that it changes, whether it worked or not. Only in lists of events, and absent until it has been deployed everywhere. */
+            deploys?: string[];
         };
         /** @description What a deploy or rollback brought. A GitOps engine only names the commit of its manifests, so this is looked up in the events around it whenever it is asked for. */
         Deployed: {
@@ -627,7 +629,7 @@ export interface components {
             service?: string;
             /** Format: int64 */
             window_ms: number;
-            /** @description Ranked best-first. Always an array, never null. */
+            /** @description Ranked best-first. Always an array, never null. A merge is left out if its deploys are listed, and those that name nobody get its actor. */
             suspects: components["schemas"]["BlastSuspect"][];
             last_quiet_version?: components["schemas"]["QuietVersion"];
             /** @description Explicit caveats — disabled signals, truncation, empty windows. */

@@ -1,9 +1,11 @@
 package query
 
 import (
+	"cmp"
 	"context"
 	"fmt"
 	"math"
+	"slices"
 	"sort"
 	"time"
 
@@ -101,10 +103,16 @@ type BlastReport struct {
 // forward at alerts. Env stays a ranking signal, never a hard filter — a
 // mis-inferred alert env must not hide the true cause.
 func Blast(ctx context.Context, st *store.Store, in BlastInput) (*BlastReport, error) {
+	limit := min(cmp.Or(max(in.Limit, 0), blastDefaultLimit), blastMaxLimit)
+	in.Limit = blastMaxLimit
 	r, err := rank(ctx, st, in)
 	if err != nil {
 		return nil, err
 	}
+	if err := r.joinMerges(ctx, st, in.Tags); err != nil {
+		return nil, err
+	}
+	r.Suspects = r.Suspects[:min(len(r.Suspects), limit)]
 	if r.Direction == DirectionCauses && len(r.Suspects) > 0 {
 		from := in.TS.Add(-time.Duration(r.WindowMS) * time.Millisecond)
 		if r.LastQuiet, err = lastQuiet(ctx, st, r.Suspects[0].Event, from); err != nil {
@@ -121,19 +129,31 @@ func Blast(ctx context.Context, st *store.Store, in BlastInput) (*BlastReport, e
 	return r, nameEach(ctx, st, in.Tags, events...)
 }
 
+// joinMerges leaves out the merges whose deploy is a suspect, too: they are one change.
+func (r *BlastReport) joinMerges(ctx context.Context, st *store.Store, tags *normalize.TagResolver) error {
+	events := make([]model.Event, len(r.Suspects))
+	for i, s := range r.Suspects {
+		events[i] = s.Event
+	}
+	if err := LinkDeploys(ctx, st, tags, events); err != nil {
+		return err
+	}
+	left := map[string]model.Event{}
+	for _, e := range model.JoinMerges(events) {
+		left[e.ID] = e
+	}
+	r.Suspects = slices.DeleteFunc(r.Suspects, func(s BlastSuspect) bool { _, ok := left[s.Event.ID]; return !ok })
+	for i := range r.Suspects {
+		r.Suspects[i].Event = left[r.Suspects[i].Event.ID]
+	}
+	return nil
+}
+
 func rank(ctx context.Context, st *store.Store, in BlastInput) (*BlastReport, error) {
 	window := in.Window
 	if window <= 0 {
 		window = DefaultBlastWindow
 	}
-	limit := in.Limit
-	if limit <= 0 {
-		limit = blastDefaultLimit
-	}
-	if limit > blastMaxLimit {
-		limit = blastMaxLimit
-	}
-
 	r := &BlastReport{
 		Anchor:    in.Anchor,
 		AnchorTS:  in.TS,
@@ -257,9 +277,7 @@ func rank(ctx context.Context, st *store.Store, in BlastInput) (*BlastReport, er
 		}
 		return a.Event.ID < b.Event.ID
 	})
-	if len(r.Suspects) > limit {
-		r.Suspects = r.Suspects[:limit]
-	}
+	r.Suspects = r.Suspects[:min(len(r.Suspects), in.Limit)]
 	if len(r.Suspects) == 0 {
 		noun := "changes"
 		if r.Direction == DirectionEffects {

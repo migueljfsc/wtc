@@ -24,6 +24,11 @@ func newLogCmd(flags *clientFlags) *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "log",
 		Short: "Show the change timeline, newest first",
+		Long: `Lists what changed, newest first.
+
+A merge that was deployed is one line with its deploys, which then name who opened the
+pull request. One that has a line of its own hasn't been deployed, or not everywhere yet.
+--json lists every event.`,
 		Example: `  wtc log --env prod --since 2h
   wtc log --service api --since 7d --json
   wtc log --actor alice --source github --since yesterday`,
@@ -62,7 +67,7 @@ func newLogCmd(flags *clientFlags) *cobra.Command {
 			// Write errors surface at Flush; per-row errors are redundant.
 			w := tabwriter.NewWriter(cmd.OutOrStdout(), 2, 4, 2, ' ', 0)
 			_, _ = fmt.Fprintln(w, "TIME\tENV\tKIND\tSTATUS\tSERVICE\tVERSION\tTITLE\tACTOR")
-			for _, ev := range resp.Events {
+			for _, ev := range model.JoinMerges(resp.Events) {
 				_, _ = fmt.Fprintf(w, "%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\n",
 					localTime(ev.TS),
 					cmp.Or(model.Names(ev.Envs()), "-"), ev.Kind, ev.Status,

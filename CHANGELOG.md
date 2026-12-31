@@ -42,6 +42,10 @@ Notable changes to wtc. Format loosely follows [Keep a Changelog](https://keepac
 
 ### Changed
 
+- **A promotion is one entry.** The merge that bumps an image and the deploy that follows
+  were two lines in `wtc log` and the timeline, and two rival likely causes of an alert. Now
+  there is only the deploy, with the name of whoever opened the pull request, so a merge
+  that is still listed hasn't been deployed. In the API, `deploys` of a merge has the ids.
 - **The portal is part of the wtc binary and its image**, on the same port as the API. There
   is no second image, pod or version number any more, and it replaces the small timeline that
   wtc served before. In the chart, `ui.*` and `ingress.ingest` are gone, and the ingress sends

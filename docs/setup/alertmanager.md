@@ -119,7 +119,8 @@ Without a time, the alert has no duration and doesn't count for the time to reco
 
 Anchored on an alert, `wtc blast` scores every change in the preceding window as a
 suspect. It uses a fixed, documented heuristic (recency, same env as the hard signal, same
-service, kind weight, a bump for failed/degraded changes), deterministic and never ML:
+service, kind weight, a bump for failed/degraded changes), deterministic and never ML. The
+merge of a promotion is no suspect of its own next to the deploy that it led to:
 
 ```bash
 # 1. the alert fires — find it

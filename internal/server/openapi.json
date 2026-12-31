@@ -622,7 +622,8 @@
           "payload": { "type": "string", "description": "Redacted raw JSON; may be omitted." },
           "facts": { "type": "string", "description": "Redacted ingest-time rule facts + pre-rules snapshot (JSON, for /explain); absent when not recorded." },
           "places": { "type": "array", "items": { "$ref": "#/components/schemas/Place" }, "description": "Every place the change reaches, its own included. Only for changes that touch more than env, cluster, service and owner can name, such as a pull request for two environments. Filters look at each place." },
-          "deployed": { "description": "What a deploy or rollback brought, as far as it is known.", "allOf": [{ "$ref": "#/components/schemas/Deployed" }] }
+          "deployed": { "description": "What a deploy or rollback brought, as far as it is known.", "allOf": [{ "$ref": "#/components/schemas/Deployed" }] },
+          "deploys": { "type": "array", "items": { "type": "string" }, "description": "Ids of the deploys that a merge or push led to: the first of its commit or image tags in each place that it changes, whether it worked or not. Only in lists of events, and absent until it has been deployed everywhere." }
         }
       },
       "Deployed": {
@@ -674,7 +675,7 @@
           "env": { "type": "string", "description": "Env used for the same-env signal; absent when unknown (signal disabled, noted)." },
           "service": { "type": "string", "description": "Service used for the same-service signal." },
           "window_ms": { "type": "integer", "format": "int64" },
-          "suspects": { "type": "array", "items": { "$ref": "#/components/schemas/BlastSuspect" }, "description": "Ranked best-first. Always an array, never null." },
+          "suspects": { "type": "array", "items": { "$ref": "#/components/schemas/BlastSuspect" }, "description": "Ranked best-first. Always an array, never null. A merge is left out if its deploys are listed, and those that name nobody get its actor." },
           "last_quiet_version": { "$ref": "#/components/schemas/QuietVersion" },
           "notes": { "type": "array", "items": { "type": "string" }, "description": "Explicit caveats — disabled signals, truncation, empty windows." }
         }

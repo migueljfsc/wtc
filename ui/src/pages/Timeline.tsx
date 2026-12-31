@@ -26,7 +26,7 @@ import {
   type SavedFilter,
 } from "@/lib/savedFilters";
 import {
-  alertSpan, chooseEnv, daySummary, matcher, serviceRows, timelineTitle, titleIndex, titleOf, whatItBrought, zoomOut,
+  alertSpan, chooseEnv, daySummary, joinMerges, matcher, serviceRows, timelineTitle, titleIndex, titleOf, whatItBrought, zoomOut,
   zoomTo,
   type Period, type ServiceRow,
 } from "@/lib/timeline";
@@ -227,7 +227,7 @@ export function Timeline() {
       : { env, service: agg.service || undefined }),
   });
   const list = useMemo(
-    () => events.data?.pages.flatMap((p) => p.events ?? []) ?? [],
+    () => joinMerges(events.data?.pages.flatMap((p) => p.events ?? []) ?? []),
     [events.data],
   );
   const days = useMemo(() => {
@@ -304,7 +304,7 @@ export function Timeline() {
   const onDelete = useCallback((name: string) => setSaved(deleteFilter(name)), []);
   /** A line has only what an event did to its service. */
   const openWhole = (e: Event) =>
-    setSelected([...(deploys.data?.events ?? []), ...(elsewhere.data?.events ?? [])].find((o) => o.id === e.id) ?? e);
+    setSelected([...list, ...(deploys.data?.events ?? []), ...(elsewhere.data?.events ?? [])].find((o) => o.id === e.id) ?? e);
   const closeDrawer = useCallback(() => setSelected(null), []);
   const onSelect = useCallback((e: Event) => (e.kind === "alert" ? openAlert(e) : setSelected(e)), [openAlert]);
 

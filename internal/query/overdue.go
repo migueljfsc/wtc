@@ -454,11 +454,7 @@ func (o *overdue) changedNothing(ctx context.Context, st *store.Store, p place, 
 // anything other than what ran there before, or as something that can't be told.
 func (o *overdue) arrival(p place, m model.Event) (time.Time, bool) {
 	tags := bumpedTags(m.Payload)
-	carries := func(d model.Event) bool {
-		return refsMatch(d.Ref, m.Ref) || slices.ContainsFunc(tags, func(tag string) bool {
-			return d.Artifact != "" && (versionOf(d) == tag || sameTag(d.Artifact, tag) || refsMatch(o.tags.Resolve(d.Artifact), o.tags.Resolve(tag)))
-		})
-	}
+	carries := func(d model.Event) bool { return carries(o.tags, d, m.Ref, tags) }
 	var before *model.Event
 	for i := range o.deploys[p] {
 		d := &o.deploys[p][i] // no copy: there are many of them

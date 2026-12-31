@@ -195,7 +195,32 @@ type Event struct {
 	Facts      string    `json:"facts,omitempty"`   // redacted ingest-time rule facts + pre-rules snapshot (for `wtc explain`); "" = not recorded
 	Places     []Place   `json:"places,omitempty"`  // every place it changes, when Env, Cluster, Service and Owner can't name them all
 
-	Deployed *Deployed `json:"deployed,omitempty"` // of a deploy or rollback; never stored, but looked up
+	// Never stored, but looked up:
+	Deployed *Deployed `json:"deployed,omitempty"` // of a deploy or rollback
+	Deploys  []string  `json:"deploys,omitempty"`  // ids of what a merge or push led to, once it is everywhere it should be
+}
+
+// JoinMerges leaves out the merges and pushes whose deploys are in the list as well: they
+// are one change. A deploy that names nobody gets who asked for it.
+func JoinMerges(events []Event) []Event {
+	at := make(map[string]int, len(events))
+	for i, e := range events {
+		at[e.ID] = i
+	}
+	missing := func(id string) bool { _, listed := at[id]; return !listed }
+	out, joined := slices.Clone(events), map[string]bool{}
+	for _, e := range events {
+		if len(e.Deploys) == 0 || slices.ContainsFunc(e.Deploys, missing) {
+			continue
+		}
+		joined[e.ID] = true
+		for _, id := range e.Deploys {
+			if d := &out[at[id]]; d.Actor == "" {
+				d.Actor = e.Actor
+			}
+		}
+	}
+	return slices.DeleteFunc(out, func(e Event) bool { return joined[e.ID] })
 }
 
 // Deployed is what a deploy or rollback brought. A GitOps engine only names the commit of
