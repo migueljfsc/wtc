@@ -73,7 +73,7 @@ func BenchmarkWindowQueries(b *testing.B) {
 			return err
 		},
 		"dora": func() error {
-			_, err := DORA(ctx, st, tags, start, now, 0, store.AggScope{}, nil)
+			_, err := DORA(ctx, st, tags, DORAInput{Since: start, Until: now})
 			return err
 		},
 		"overdue": func() error {

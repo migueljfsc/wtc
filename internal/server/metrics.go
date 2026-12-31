@@ -346,7 +346,7 @@ func (s *Server) overdueMetrics(ctx context.Context, now time.Time) ([]prometheu
 }
 
 func (s *Server) doraMetrics(ctx context.Context, now time.Time) ([]prometheus.Collector, error) {
-	r, err := query.DORA(ctx, s.store, s.tags.Load(), now.Add(-doraPeriod), now, 0, store.AggScope{}, s.previews)
+	r, err := query.DORA(ctx, s.store, s.tags.Load(), query.DORAInput{Since: now.Add(-doraPeriod), Until: now, Previews: s.previews, EnvOrder: s.configView.EnvOrder})
 	if err != nil {
 		return nil, err
 	}

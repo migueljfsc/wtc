@@ -7,7 +7,7 @@ import { useActivity, useDeployStats, useDORA } from "@/lib/queries";
 import { useAggScope } from "@/lib/useAggScope";
 import { useScope } from "@/lib/scope";
 import { windowEnd } from "@/lib/scopeParams";
-import { isPreview, orderEnvs, targetEnv } from "@/lib/envOrder";
+import { isPreview, orderEnvs } from "@/lib/envOrder";
 import { duration, pct } from "@/lib/format";
 
 const asPct = (f: number) => `${(f * 100).toFixed(1)}%`;
@@ -38,15 +38,7 @@ export function Insights() {
     return { events, deployTotal, deployFailed };
   }, [activity.data, deploys.data]);
 
-  // Lead time is per-env; the headline uses prod (else the last stage)
-  // among the envs that last that reported lead time.
-  const lead = useMemo(() => {
-    const groups = dora.data?.lead_time ?? [];
-    const byEnv = new Map(groups.map((g) => [g.env, g.median_seconds]));
-    const ordered = orderEnvs(groups.map((g) => g.env).filter((e) => !isPreview(e)));
-    const prodEnv = targetEnv(ordered);
-    return { byEnv, prodEnv, toProd: prodEnv ? byEnv.get(prodEnv) : undefined };
-  }, [dora.data]);
+  const lead = useMemo(() => new Map((dora.data?.lead_time ?? []).map((g) => [g.env, g.median_seconds])), [dora.data]);
 
   // Promotion order, previews last: the same order as everywhere else.
   const doraEnvs = useMemo(() => {
@@ -89,7 +81,7 @@ export function Insights() {
       </section>
 
       <section>
-        <SectionTitle>Delivery quality</SectionTitle>
+        <SectionTitle>{dora.data?.env ? `Delivery to ${dora.data.env}` : "Delivery"}</SectionTitle>
         {dora.isLoading && <Notice>Loading delivery metrics…</Notice>}
         {dora.error && <Notice tone="failed">Delivery metrics didn’t load. {RETRY}</Notice>}
         {dora.data && (
@@ -101,7 +93,7 @@ export function Insights() {
                   value: asPct(dora.data.overall.change_failure_rate),
                   failed: dora.data.overall.failures > 0,
                 },
-                { label: lead.prodEnv ? `Lead time to ${lead.prodEnv}` : "Lead time", value: asLead(lead.toProd) },
+                { label: "Lead time", value: asLead(lead.get(dora.data.env)) },
                 { label: "Time to recover", value: asMTTR(dora.data.overall.mttr_seconds) },
                 { label: "Incidents", value: dora.data.overall.incidents.toLocaleString() },
               ]}
@@ -133,7 +125,7 @@ export function Insights() {
                           {asPct(g.change_failure_rate)}
                         </td>
                         <td>{asMTTR(g.mttr_seconds)}</td>
-                        <td>{asLead(lead.byEnv.get(g.key))}</td>
+                        <td>{asLead(lead.get(g.key))}</td>
                       </tr>
                     ))}
                   </tbody>

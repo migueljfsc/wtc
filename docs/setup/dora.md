@@ -1,8 +1,8 @@
 # DORA — change-failure rate, MTTR & lead time
 
 wtc turns the change ledger into deploy-quality metrics: **change-failure rate**
-and **MTTR** (overall and grouped by environment and owning team), plus **lead
-time** to each environment.
+and **MTTR** (of production, there per owning team, and of every environment), plus
+**lead time** to each environment.
 
 ```bash
 wtc dora --since 30d
@@ -44,10 +44,12 @@ somebody [marked as over](alertmanager.md#an-alert-that-never-ends) without a ti
 count. This comes straight from Alertmanager episodes (`endsAt − startsAt`), so it's
 only populated once [Alertmanager ingest](alertmanager.md) is wired.
 
-CFR and MTTR are reported three ways: **overall**, **by env**, and **by owner**
-(the team from your [service catalog](ownership.md)). A group appears only when
-it has a non-empty key, so unmapped env/owner rows still count toward the
-overall totals but don't create noise groups.
+The numbers at the top, and those **by team** (from your
+[service catalog](ownership.md)), are about the environment that changes head to, which they
+name: the last one of `env_order` that exists or, without that setting, `prod` and the like.
+Dev has many more deploys, and mixing them in would hide what goes wrong in production. The
+table **by env** has all of them. With an `env` filter, it is the last one of those. If wtc
+can't tell, because none has a known name, they are about all environments.
 
 **Lead time** — how long a change took to reach an environment, from when it
 first entered the pipeline (its earliest `build`/`merge`/`push`) to its first
@@ -68,9 +70,9 @@ build that falls outside the window can't anchor a change's start.
 
 - **CLI:** `wtc dora [--since 30d] [--until …] [--window 60m] [--json]`.
 - **API:** `GET /api/v1/dora?since=…&until=…&window=60m`.
-- **Portal:** a *Delivery quality (DORA)* section on Insights — change-
-  failure rate, MTTR, lead time to production, incident count, and a per-env
-  breakdown (CFR / MTTR / lead time).
+- **Portal:** *Delivery to prod* on Insights has the change failure rate, lead time, time
+  to recover and incidents, and then the same per environment. The page of a service
+  counts its deploys to that environment, too.
 
 The failure attribution, MTTR, and lead time are a documented, deterministic
 computation — no ML, no external service.

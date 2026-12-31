@@ -145,7 +145,7 @@ func TestReportsByTheApplicationsCommit(t *testing.T) {
 	if len(items) == 1 && items[0].What != "bbb2222 in staging, not in prod" {
 		t.Errorf("overdue: %+v", items[0])
 	}
-	r, err := DORA(t.Context(), h.st, resolver(t), pnow.AddDate(0, 0, -30), pnow, 0, store.AggScope{Envs: []string{"prod"}}, nil)
+	r, err := DORA(t.Context(), h.st, resolver(t), DORAInput{Since: pnow.AddDate(0, 0, -30), Until: pnow, Scope: store.AggScope{Envs: []string{"prod"}}})
 	if err != nil {
 		t.Fatal(err)
 	}

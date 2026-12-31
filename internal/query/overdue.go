@@ -842,6 +842,34 @@ func Stages(envs, order []string) []string {
 	return envs
 }
 
+// production are the names of environments that changes head to, the clearest first.
+var production = []*regexp.Regexp{
+	regexp.MustCompile(`(?i)^prod(uction)?$`),
+	regexp.MustCompile(`(?i)^(prod|prd$|live$)`), // prod-eu
+}
+
+// Target is the environment that changes head to: the last one of a configured order, else
+// production by its name, else the last known stage. It is "" if that can't be told.
+func Target(envs, order []string) string {
+	last := func(envs []string) string {
+		if len(envs) == 0 {
+			return ""
+		}
+		return envs[len(envs)-1]
+	}
+	stages := Stages(envs, order)
+	if len(envs) == 1 || len(order) > 0 && len(stages) > 0 {
+		return cmp.Or(last(stages), last(envs))
+	}
+	envs = slices.SortedFunc(slices.Values(envs), byStage(order))
+	for _, name := range production {
+		if named := slices.DeleteFunc(slices.Clone(envs), func(env string) bool { return !name.MatchString(env) }); len(named) > 0 {
+			return last(named)
+		}
+	}
+	return last(stages)
+}
+
 // byStage compares envs by their place in the promotion order. Those without one
 // come last, by name.
 func byStage(order []string) func(a, b string) int {

@@ -24,10 +24,12 @@ const WEEK = 7 * 86_400_000;
  * Client-side DORA-ish metrics from a service's deploy events. Lead-time
  * (build → prod deploy) needs a per-change build↔deploy join and is left to a
  * future backend metric; these four are computable from the deploy list alone.
- * Pass how many of them brought a new version if that is known: Flux and Argo CD
- * also report commits that change nothing for the service.
+ * They are about `env` alone if there is one. Pass how many of its deploys brought a new
+ * version if that is known: Flux and Argo CD also report commits that change nothing for
+ * the service.
  */
-export function serviceMetrics(deploys: Event[], newVersions = deploys.length): ServiceMetrics {
+export function serviceMetrics(all: Event[], { env, newVersions }: { env?: string; newVersions?: number } = {}): ServiceMetrics {
+  const deploys = env ? all.filter((d) => d.env === env) : all;
   const total = deploys.length;
   const failedEvents = deploys.filter((d) => d.status === "failed");
   const failed = failedEvents.length;
@@ -36,7 +38,7 @@ export function serviceMetrics(deploys: Event[], newVersions = deploys.length): 
   // Observation window: first deploy → now, never less than a week (also
   // guards future timestamps from clock skew).
   const span = total > 0 ? Math.max(Date.now() - times[0], WEEK) : 0;
-  const perWeek = total > 0 ? (newVersions / span) * WEEK : null;
+  const perWeek = total > 0 ? ((newVersions ?? total) / span) * WEEK : null;
 
   const failTimes = failedEvents.map((d) => new Date(d.ts).getTime()).sort((a, b) => a - b);
   let mtbfMs: number | null = null;

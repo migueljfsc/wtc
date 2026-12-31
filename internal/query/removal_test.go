@@ -59,7 +59,7 @@ func TestRemovalFixesNothing(t *testing.T) {
 		t.Errorf("worked later: %+v, %v", r, err)
 	}
 
-	dora, err := DORA(t.Context(), h.st, resolver(t), pnow.Add(-24*time.Hour), pnow, 0, store.AggScope{}, nil)
+	dora, err := DORA(t.Context(), h.st, resolver(t), DORAInput{Since: pnow.Add(-24 * time.Hour), Until: pnow})
 	if err != nil || dora.Overall.Deploys != 1 {
 		t.Errorf("deployments: %+v, %v", dora, err)
 	}

@@ -41,10 +41,20 @@ type DORAReport struct {
 	Since         time.Time       `json:"since"`
 	Until         time.Time       `json:"until"`
 	WindowSeconds int             `json:"window_seconds"` // failure-attribution window after a deploy
+	Env           string          `json:"env"`            // that Overall and ByOwner are about: where changes head to; "" for all
 	Overall       DORAMetrics     `json:"overall"`
 	ByEnv         []DORAGroup     `json:"by_env"`
 	ByOwner       []DORAGroup     `json:"by_owner"`
 	LeadTime      []LeadTimeGroup `json:"lead_time"` // build/merge → deploy, per env: median + p90
+}
+
+// DORAInput is what DORA is asked about.
+type DORAInput struct {
+	Since, Until time.Time
+	Window       time.Duration // <= 0 for DefaultDORAWindow
+	Scope        store.AggScope
+	Previews     model.Previews
+	EnvOrder     []string
 }
 
 type doraAccum struct {
@@ -73,7 +83,8 @@ func (a *doraAccum) metrics() DORAMetrics {
 // an alert counts from when it began, not from when it resolved. MTTR averages the
 // firing→resolved duration of resolved alerts. window <= 0 uses the default. Previews
 // don't count unless the scope names them.
-func DORA(ctx context.Context, st *store.Store, tags *normalize.TagResolver, since, until time.Time, window time.Duration, scope store.AggScope, previews model.Previews) (*DORAReport, error) {
+func DORA(ctx context.Context, st *store.Store, tags *normalize.TagResolver, in DORAInput) (*DORAReport, error) {
+	since, until, window, scope, previews := in.Since, in.Until, in.Window, in.Scope, in.Previews
 	if window <= 0 {
 		window = DefaultDORAWindow
 	}
@@ -181,58 +192,60 @@ func DORA(ctx context.Context, st *store.Store, tags *normalize.TagResolver, sin
 		return d.Status == model.StatusFailed || running.broke[d.ID] || blamed[d.ID]
 	}
 
+	envs := scope.Envs
+	if len(envs) == 0 {
+		if envs, err = st.Envs(ctx, until); err != nil {
+			return nil, err
+		}
+		envs = slices.DeleteFunc(envs, previews.Match)
+	}
+	target := Target(envs, in.EnvOrder)
 	overall := &doraAccum{}
 	byEnv := map[string]*doraAccum{}
 	byOwner := map[string]*doraAccum{}
-	// get returns the accumulator for a non-empty key, creating it on demand;
-	// nil for "" so unmapped env/owner rows only feed the overall total.
-	get := func(m map[string]*doraAccum, k string) *doraAccum {
-		if k == "" {
-			return nil
+	of := func(m map[string]*doraAccum, k string) *doraAccum {
+		if m[k] == nil {
+			m[k] = &doraAccum{}
 		}
-		a := m[k]
-		if a == nil {
-			a = &doraAccum{}
-			m[k] = a
+		return m[k]
+	}
+	// countedIn returns what an event counts for. What happens in the environments before
+	// the target says nothing about how it goes there.
+	countedIn := func(e model.Event) []*doraAccum {
+		var out []*doraAccum
+		if e.Env != "" {
+			out = append(out, of(byEnv, e.Env))
 		}
-		return a
+		if target != "" && e.Env != target {
+			return out
+		}
+		if e.Owner != "" {
+			out = append(out, of(byOwner, e.Owner))
+		}
+		return append(out, overall)
 	}
 
 	for _, d := range deploys {
 		fail := isFailure(d)
-		overall.deploys++
-		if fail {
-			overall.failures++
-		}
-		for _, a := range []*doraAccum{get(byEnv, d.Env), get(byOwner, d.Owner)} {
-			if a != nil {
-				a.deploys++
-				if fail {
-					a.failures++
-				}
+		for _, a := range countedIn(d) {
+			a.deploys++
+			if fail {
+				a.failures++
 			}
 		}
 	}
 	for _, d := range unchanged {
-		overall.unchanged++
-		for _, a := range []*doraAccum{get(byEnv, d.Env), get(byOwner, d.Owner)} {
-			if a != nil {
-				a.unchanged++
-			}
+		for _, a := range countedIn(d) {
+			a.unchanged++
 		}
 	}
 	for _, al := range alerts {
 		if al.DurationMS == nil { // it still fires, or nobody knows when it ended
 			continue
 		}
-		secs := float64(*al.DurationMS) / 1000
-		overall.incidents++
-		overall.mttrSum += secs
-		for _, a := range []*doraAccum{get(byEnv, al.Env), get(byOwner, al.Owner)} {
-			if a != nil {
-				a.incidents++
-				a.mttrSum += secs
-			}
+		for _, a := range countedIn(al) {
+			a.incidents++
+			a.mttrSum += float64(*al.DurationMS) / 1000
 		}
 	}
 
@@ -240,6 +253,7 @@ func DORA(ctx context.Context, st *store.Store, tags *normalize.TagResolver, sin
 		Since:         since.UTC(),
 		Until:         until.UTC(),
 		WindowSeconds: int(window.Seconds()),
+		Env:           target,
 		Overall:       overall.metrics(),
 		ByEnv:         doraGroups(byEnv),
 		ByOwner:       doraGroups(byOwner),

@@ -129,6 +129,12 @@ Notable changes to wtc. Format loosely follows [Keep a Changelog](https://keepac
 
 ### Fixed
 
+- **The change failure rate is that of production.** Insights and `wtc dora` mixed in dev and
+  staging, whose many deploys made it look much better than it was. The same goes for the
+  time to recover and the numbers per team, and for the deploys a week on the page of a
+  service. They now name the environment that they are about. See `docs/setup/dora.md`.
+- **The handoff doesn't call a service new that wtc only hadn't heard of yet.** In its first
+  days, it said "new here" and "never deployed to prod before" about all of them.
 - **`wtc changes` and the board have pull requests that changed only the configuration**, such
   as a memory limit, once they are deployed. They were left out unless wtc had also heard of a
   push or a build of the same commit.

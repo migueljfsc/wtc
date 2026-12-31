@@ -956,7 +956,7 @@
           "others": { "type": "array", "items": { "$ref": "#/components/schemas/Event" }, "description": "Changes by hand, to configs, infrastructure and databases, and removals. Newest first, 200 at most." },
           "more_others": { "type": "integer", "description": "How many of them were left out." },
           "unmapped": { "type": "integer", "description": "Events that should have an env and don't. Builds, merges and pushes don't count." },
-          "new_services": { "type": "array", "items": { "type": "string" }, "description": "First ever seen inside the window." }
+          "new_services": { "type": "array", "items": { "type": "string" }, "description": "Heard of for the first time inside the window. Empty if the ledger is younger than that." }
         }
       },
       "HandoffAlert": {
@@ -1201,11 +1201,12 @@
       },
       "DORAReport": {
         "type": "object",
-        "required": ["since", "until", "window_seconds", "overall", "by_env", "by_owner", "lead_time"],
+        "required": ["since", "until", "window_seconds", "env", "overall", "by_env", "by_owner", "lead_time"],
         "properties": {
           "since": { "type": "string", "format": "date-time" },
           "until": { "type": "string", "format": "date-time" },
           "window_seconds": { "type": "integer", "description": "Deploy→failure attribution window." },
+          "env": { "type": "string", "description": "The environment that overall and by_owner are about: where changes head to (the last one of env_order that exists, else prod by its name, else the last known stage), of those in the env filter if there is one. Empty if that can't be told; then they are about all." },
           "overall": { "$ref": "#/components/schemas/DORAMetrics" },
           "by_env": { "type": "array", "items": { "$ref": "#/components/schemas/DORAGroup" } },
           "by_owner": { "type": "array", "items": { "$ref": "#/components/schemas/DORAGroup" } },

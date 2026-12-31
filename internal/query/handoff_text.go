@@ -72,7 +72,7 @@ func (r *HandoffReport) write(m Markup, limit int, reasons bool) string {
 	w.section("Other changes", others[:cap(others)])
 
 	if len(r.NewServices) > 0 {
-		fmt.Fprintf(&w.Builder, "\nNew services: %s\n", m.Escape(strings.Join(r.NewServices, ", ")))
+		fmt.Fprintf(&w.Builder, "\nFirst seen: %s\n", m.Escape(strings.Join(r.NewServices, ", ")))
 	}
 	switch r.Unmapped {
 	case 0:
@@ -280,7 +280,7 @@ func (w *handoffWriter) env(env HandoffEnv) {
 func (w *handoffWriter) step(s HandoffService) string {
 	line := w.m.bold(w.m.Escape(s.Service)) + " "
 	if s.Current == "" {
-		line += w.m.Escape(s.Next) + ", new here"
+		line += w.m.Escape(s.Next) + ", no version known before"
 	} else {
 		line += w.m.Escape(s.Current) + " → " + w.m.Escape(s.Next)
 	}

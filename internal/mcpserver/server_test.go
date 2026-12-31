@@ -241,11 +241,14 @@ func TestHandoff(t *testing.T) {
 	if len(got.New) != 1 || got.New[0].Env != "prod" || got.New[0].Deploys == 0 || len(got.New[0].Services) == 0 || len(got.New[0].Services[0].Changes) == 0 {
 		t.Errorf("new in prod: %+v", got.New)
 	}
+	if !slices.Equal(got.NewServices, []string{"catalog", "checkout"}) {
+		t.Errorf("new services: %q", got.NewServices)
+	}
 	week := ask[shift](t, s, "handoff", map[string]any{"since": "7d"})
 	if len(week.Resolved) != 2 || week.Resolved[0].Lasted != "42 min" || week.Resolved[0].LikelyCause == nil || week.Resolved[1].EndedBy == nil {
 		t.Errorf("resolved: %+v", week.Resolved)
 	}
-	if week.Elsewhere["staging"] == 0 || week.Previews == 0 || len(week.Others) != 3 || len(week.NewServices) == 0 {
+	if week.Elsewhere["staging"] == 0 || week.Previews == 0 || len(week.Others) != 3 || len(week.NewServices) != 0 {
 		t.Errorf("the rest: %+v", week)
 	}
 

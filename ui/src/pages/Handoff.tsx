@@ -58,7 +58,7 @@ export function Handoff() {
           <Record settled={settled} others={r.others} more={r.more_others} onSelect={setSelected} />
           {r.new_services.length > 0 && (
             <section>
-              <SectionTitle>New services</SectionTitle>
+              <SectionTitle>Seen for the first time</SectionTitle>
               <ul className="flex flex-wrap gap-x-4 gap-y-1">
                 {r.new_services.map((s) => (
                   <li key={s}>

@@ -42,7 +42,7 @@ type HandoffReport struct {
 	MoreOthers int           `json:"more_others"` // others is cut at 200
 
 	Unmapped    int      `json:"unmapped"`
-	NewServices []string `json:"new_services"` // first ever seen inside the window
+	NewServices []string `json:"new_services"` // first ever seen inside the window; none if everything was
 }
 
 // EnvStats counts deploys.
@@ -498,6 +498,9 @@ func changedSince(ctx context.Context, st *store.Store, tags *normalize.TagResol
 	}
 	out := make([]HandoffService, len(report.Services))
 	for i, s := range report.Services {
+		if s.Current == "" { // there can have been others during the period
+			s.Notes = []string{"no version from before this period is known"}
+		}
 		out[i] = HandoffService{PendingService: s, Deploy: now[s.Service]}
 	}
 	return out, nil
@@ -549,7 +552,12 @@ func (r *HandoffReport) nameDeploys(ctx context.Context, st *store.Store, tags *
 	return nil
 }
 
+// addNewServices lists the services that wtc heard of for the first time. In its first days
+// those are all of them, which is no news.
 func (r *HandoffReport) addNewServices(ctx context.Context, st *store.Store, in HandoffInput, all []model.Event) error {
+	if watched, err := st.AnyBefore(ctx, in.Since); err != nil || !watched {
+		return err
+	}
 	services, err := st.ServicesFirstSeenSince(ctx, in.Since)
 	if err != nil {
 		return err

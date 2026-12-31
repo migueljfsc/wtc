@@ -2,6 +2,7 @@ package query
 
 import (
 	"context"
+	"fmt"
 	"strings"
 	"testing"
 	"time"
@@ -64,7 +65,7 @@ func TestDORA(t *testing.T) {
 	// ended) → makes d3 a failure; 30-min MTTR.
 	ingestEv(t, st, &model.Event{DedupKey: "a1", Source: model.SourceAlertmanager, Kind: model.KindAlert, Env: "prod", Owner: "platform", TS: base.Add(2*time.Hour + 40*time.Minute), DurationMS: ms(30 * 60 * 1000)})
 
-	r, err := DORA(context.Background(), st, resolver(t), base.Add(-time.Hour), base.Add(4*time.Hour), time.Hour, store.AggScope{}, nil)
+	r, err := DORA(context.Background(), st, resolver(t), DORAInput{Since: base.Add(-time.Hour), Until: base.Add(4 * time.Hour), Window: time.Hour})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -92,9 +93,12 @@ func TestDORA(t *testing.T) {
 		t.Errorf("owner platform = %+v, want 2 failures", plat)
 	}
 
-	// overall: 4 deploys, 2 failures.
-	if r.Overall.Deploys != 4 || r.Overall.Failures != 2 {
-		t.Errorf("overall = %+v, want 4 deploys / 2 failures", r.Overall)
+	// What staging does says nothing about prod.
+	if r.Env != "prod" || r.Overall.Deploys != 3 || r.Overall.Failures != 2 || r.Overall.Incidents != 1 {
+		t.Errorf("overall = %+v of %q, want 3 deploys / 2 failures / 1 incident of prod", r.Overall, r.Env)
+	}
+	if data := doraGroup(r.ByOwner, "data"); data != nil {
+		t.Errorf("owner data = %+v, but it deployed nothing to prod", data)
 	}
 	if r.WindowSeconds != 3600 {
 		t.Errorf("window = %d, want 3600", r.WindowSeconds)
@@ -110,7 +114,7 @@ func TestDORAWindowBoundary(t *testing.T) {
 	// Alert 90 min later — outside a 60-min window.
 	ingestEv(t, st, &model.Event{DedupKey: "a", Source: model.SourceAlertmanager, Kind: model.KindAlert, Env: "prod", TS: base.Add(90 * time.Minute)})
 
-	r, err := DORA(context.Background(), st, resolver(t), base.Add(-time.Hour), base.Add(3*time.Hour), time.Hour, store.AggScope{}, nil)
+	r, err := DORA(context.Background(), st, resolver(t), DORAInput{Since: base.Add(-time.Hour), Until: base.Add(3 * time.Hour), Window: time.Hour})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -158,7 +162,7 @@ func TestDORABlamesOneDeploy(t *testing.T) {
 				s.TS = base.Add(10 * time.Minute)
 			}
 			ingestEv(t, st, &s)
-			r, err := DORA(t.Context(), st, resolver(t), base.Add(-time.Hour), base.Add(time.Hour), time.Hour, store.AggScope{}, nil)
+			r, err := DORA(t.Context(), st, resolver(t), DORAInput{Since: base.Add(-time.Hour), Until: base.Add(time.Hour), Window: time.Hour})
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -199,7 +203,7 @@ func TestDORACountsAlertsFromWhenTheyBegan(t *testing.T) {
 			ingestEv(t, st, &model.Event{DedupKey: "d", Source: model.SourceGeneric, Kind: model.KindDeploy, Env: "prod", TS: base})
 			ingestEv(t, st, &model.Event{DedupKey: "a", Source: model.SourceAlertmanager, Kind: model.KindAlert, Env: "prod", TS: base.Add(tc.began + tc.lasted), DurationMS: &ms})
 
-			r, err := DORA(context.Background(), st, resolver(t), base.Add(-time.Hour), base.Add(tc.until), time.Hour, store.AggScope{}, nil)
+			r, err := DORA(context.Background(), st, resolver(t), DORAInput{Since: base.Add(-time.Hour), Until: base.Add(tc.until), Window: time.Hour})
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -229,7 +233,7 @@ func TestDORAOfAnAlertEndedByHand(t *testing.T) {
 			alert.EndByHand("ana", tc.ended)
 			ingestEv(t, st, alert)
 
-			r, err := DORA(context.Background(), st, resolver(t), base.Add(-time.Hour), base.Add(12*time.Hour), time.Hour, store.AggScope{}, nil)
+			r, err := DORA(context.Background(), st, resolver(t), DORAInput{Since: base.Add(-time.Hour), Until: base.Add(12 * time.Hour), Window: time.Hour})
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -277,7 +281,7 @@ func TestDORACountsNewVersions(t *testing.T) {
 			for _, s := range c.steps {
 				o.deploy("api", "prod", s.sha, s.at, manifests(s.sha), func(e *model.Event) { e.Status = s.status })
 			}
-			r, err := DORA(t.Context(), o.st, resolver(t), pnow.Add(-5*time.Hour), pnow, 0, store.AggScope{}, nil)
+			r, err := DORA(t.Context(), o.st, resolver(t), DORAInput{Since: pnow.Add(-5 * time.Hour), Until: pnow})
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -300,7 +304,7 @@ func TestDORACountsOtherDeploys(t *testing.T) {
 	for _, c := range []string{"eu", "us"} {
 		o.deploy("web", "prod", "bbb2222", 2, manifests("bbb2222"), onCluster(c))
 	}
-	r, err := DORA(t.Context(), o.st, resolver(t), pnow.Add(-5*time.Hour), pnow, 0, store.AggScope{}, nil)
+	r, err := DORA(t.Context(), o.st, resolver(t), DORAInput{Since: pnow.Add(-5 * time.Hour), Until: pnow})
 	if err != nil || r.Overall.Deploys != 6 || r.Overall.Unchanged != 0 {
 		t.Errorf("%+v, %v; want 6 deploys", r.Overall, err)
 	}
@@ -318,12 +322,12 @@ func TestDORALeavesOutPreviews(t *testing.T) {
 		ingestEv(t, st, &model.Event{TS: pnow.Add(-time.Duration(i+1) * time.Hour), Kind: model.KindDeploy, Status: status, Env: env, Service: "shop", Ref: "abc1234", DedupKey: env, Source: model.SourceFlux})
 	}
 	previews := model.Previews{"pr-*", "feat-*"}
-	r, err := DORA(t.Context(), st, resolver(t), since, until, 0, store.AggScope{}, previews)
+	r, err := DORA(t.Context(), st, resolver(t), DORAInput{Since: since, Until: until, Previews: previews})
 	if err != nil || r.Overall.Deploys != 1 || r.Overall.Failures != 0 || len(r.ByEnv) != 1 {
 		t.Errorf("%+v, %v", r, err)
 	}
 	// Unless somebody asks for one.
-	r, err = DORA(t.Context(), st, resolver(t), since, until, 0, store.AggScope{Envs: []string{"pr-12"}}, previews)
+	r, err = DORA(t.Context(), st, resolver(t), DORAInput{Since: since, Until: until, Scope: store.AggScope{Envs: []string{"pr-12"}}, Previews: previews})
 	if err != nil || r.Overall.Deploys != 1 || r.Overall.Failures != 1 {
 		t.Errorf("%+v, %v", r, err)
 	}
@@ -338,11 +342,47 @@ func TestLeadTimeLeavesOutWhatWasThere(t *testing.T) {
 	for i, title := range []string{"Kustomization shop/api: already running", "Kustomization shop/api: Deployment api configured"} {
 		ingestEv(t, st, &model.Event{DedupKey: title, Source: model.SourceFlux, Kind: model.KindDeploy, Env: []string{"dev", "prod"}[i], Service: "api", Artifact: "ghcr.io/acme/api:sha-abc1234", Title: title, TS: base.Add(time.Hour)})
 	}
-	r, err := DORA(t.Context(), st, resolver(t), base.Add(-time.Hour), base.Add(2*time.Hour), 0, store.AggScope{}, nil)
+	r, err := DORA(t.Context(), st, resolver(t), DORAInput{Since: base.Add(-time.Hour), Until: base.Add(2 * time.Hour)})
 	if err != nil {
 		t.Fatal(err)
 	}
 	if len(r.LeadTime) != 1 || r.LeadTime[0].Env != "prod" || r.Overall.Deploys != 1 {
 		t.Errorf("%+v", r)
+	}
+}
+
+// The headline is about the environment that changes head to, or the one asked for.
+func TestDORAOfWhichEnv(t *testing.T) {
+	base := time.Date(2026, 6, 1, 12, 0, 0, 0, time.UTC)
+	for name, tt := range map[string]struct {
+		envs, order, scope []string
+		env                string
+		deploys            int
+	}{
+		"prod":                        {envs: []string{"dev", "prod", "prod", "staging"}, env: "prod", deploys: 2},
+		"one that sounds like it":     {envs: []string{"dev", "prod-eu", "staging"}, env: "prod-eu", deploys: 1},
+		"the last of env_order":       {envs: []string{"live", "lab", "prod"}, order: []string{"lab", "prod", "live"}, env: "live", deploys: 1},
+		"without any that is known":   {envs: []string{"blue", "green"}, deploys: 2},
+		"the only one":                {envs: []string{"blue", "blue"}, env: "blue", deploys: 2},
+		"the one asked for":           {envs: []string{"dev", "prod", "staging"}, scope: []string{"staging"}, env: "staging", deploys: 1},
+		"the last of those asked for": {envs: []string{"dev", "prod", "staging"}, scope: []string{"staging", "dev"}, env: "staging", deploys: 1},
+		"not a preview":               {envs: []string{"blue", "pr-7"}, env: "blue", deploys: 1},
+	} {
+		t.Run(name, func(t *testing.T) {
+			st := doraStore(t)
+			for i, env := range tt.envs {
+				ingestEv(t, st, &model.Event{DedupKey: fmt.Sprint(i), Source: model.SourceGeneric, Kind: model.KindDeploy, Env: env, Service: "api", TS: base.Add(time.Duration(i) * time.Minute)})
+			}
+			in := DORAInput{Since: base.Add(-time.Hour), Until: base.Add(time.Hour), Scope: store.AggScope{Envs: tt.scope}, EnvOrder: tt.order, Previews: model.DefaultPreviews}
+			r, err := DORA(t.Context(), st, resolver(t), in)
+			if err != nil || r.Env != tt.env || r.Overall.Deploys != tt.deploys {
+				t.Fatalf("%q with %+v (%v), want %q with %d deploys", r.Env, r.Overall, err, tt.env, tt.deploys)
+			}
+			// Nothing happened there lately, which isn't a reason to talk about another.
+			in.Since, in.Until = base.Add(2*time.Hour), base.Add(3*time.Hour)
+			if r, err = DORA(t.Context(), st, resolver(t), in); err != nil || r.Env != tt.env || r.Overall.Deploys != 0 {
+				t.Errorf("later: %q with %+v (%v), want %q without deploys", r.Env, r.Overall, err, tt.env)
+			}
+		})
 	}
 }

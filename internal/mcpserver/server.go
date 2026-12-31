@@ -60,7 +60,7 @@ func New(wtc *client.Client, version string) *mcp.Server {
 	add(s, "overdue", "Overdue",
 		"What should have happened by now and didn't: promotions merged but never deployed, runs that never finished, sources that Flux can't fetch or image tags that it can't update and why, Flux objects held up by a dependency, Kustomizations that stopped reconciling, versions waiting longer than usual, sources gone quiet. wtc may also just not have heard.", t.overdue)
 	add(s, "delivery_metrics", "Delivery metrics",
-		"DORA metrics per environment and team: change failure rate, time to recover, lead time.", t.deliveryMetrics)
+		"DORA metrics: change failure rate, time to recover, lead time. overall and by_owner are about env, where changes head to, such as prod.", t.deliveryMetrics)
 	add(s, "source_health", "Source health",
 		"Check that every tool feeding wtc is still reporting. Useful when an answer looks incomplete.", t.sourceHealth)
 	return s

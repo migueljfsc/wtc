@@ -177,10 +177,10 @@ func newDoraCmd(flags *clientFlags) *cobra.Command {
 		Args:  noArgs,
 		Short: "Deploy-quality metrics: change-failure rate and MTTR, by env and team",
 		Long: `Change-failure rate (deploys that failed, or that were rolled back or the likeliest
-cause of an alert within --window) and MTTR (mean alert firing→resolved),
-overall and grouped by env and owning team, plus lead time (build/merge →
-deploy) per env. What Flux or Argo CD applies only counts as a deploy when it
-brings a version that wasn't there.`,
+cause of an alert within --window) and MTTR (mean alert firing→resolved) of the
+environment that changes head to, such as prod, and there per owning team, then of
+every environment, plus lead time (build/merge → deploy) per env. What Flux or
+Argo CD applies only counts as a deploy when it brings a version that wasn't there.`,
 		Example: "  wtc dora --since 30d\n  wtc dora --since 90d --window 2h --json",
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			params, err := periodParams(since, until)
@@ -203,8 +203,8 @@ brings a version that wasn't there.`,
 			win := model.Span(time.Duration(r.WindowSeconds) * time.Second)
 			_, _ = fmt.Fprintf(out, "%s → %s   (failure window %s)\n\n",
 				r.Since.Local().Format("2006-01-02"), r.Until.Local().Format("2006-01-02"), win)
-			_, _ = fmt.Fprintf(out, "overall: %d deploys · %s change-failure rate · %s MTTR (%d incidents)\n",
-				r.Overall.Deploys, doraPct(r.Overall.ChangeFailureRate), doraDur(r.Overall.MTTRSeconds), r.Overall.Incidents)
+			_, _ = fmt.Fprintf(out, "%s: %d deploys · %s change-failure rate · %s MTTR (%d incidents)\n",
+				cmp.Or(r.Env, "all"), r.Overall.Deploys, doraPct(r.Overall.ChangeFailureRate), doraDur(r.Overall.MTTRSeconds), r.Overall.Incidents)
 			if n := r.Overall.Unchanged; n > 0 {
 				_, _ = fmt.Fprintf(out, "not counted: %d reports from Flux or Argo CD without a new version\n", n)
 			}
@@ -223,7 +223,11 @@ brings a version that wasn't there.`,
 				_ = w.Flush()
 			}
 			table("BY ENV", r.ByEnv)
-			table("BY TEAM", r.ByOwner)
+			teams := "BY TEAM"
+			if r.Env != "" {
+				teams += " in " + r.Env
+			}
+			table(teams, r.ByOwner)
 
 			if len(r.LeadTime) > 0 {
 				_, _ = fmt.Fprintf(out, "\nLEAD TIME (build/merge → deploy)\n")

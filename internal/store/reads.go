@@ -659,6 +659,16 @@ func (s *Store) NextSuccess(ctx context.Context, e model.Event) (*model.Event, e
 	return &events[0], nil
 }
 
+// AnyBefore reports whether the ledger has anything from before a moment.
+func (s *Store) AnyBefore(ctx context.Context, t time.Time) (bool, error) {
+	var found bool
+	err := s.readDB.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM events WHERE ts < ?)`, model.FormatTS(t)).Scan(&found)
+	if err != nil {
+		return false, fmt.Errorf("how old the ledger is: %w", err)
+	}
+	return found, nil
+}
+
 // ServicesFirstSeenSince lists services whose earliest event ever falls
 // inside the window — genuinely new services, not just recently active ones.
 func (s *Store) ServicesFirstSeenSince(ctx context.Context, since time.Time) ([]string, error) {

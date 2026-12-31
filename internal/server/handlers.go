@@ -160,7 +160,7 @@ func (s *Server) handleDORA(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	report, err := query.DORA(r.Context(), s.store, s.tags.Load(), since, until, window, scopeFrom(r), s.previews)
+	report, err := query.DORA(r.Context(), s.store, s.tags.Load(), query.DORAInput{Since: since, Until: until, Window: window, Scope: scopeFrom(r), Previews: s.previews, EnvOrder: s.configView.EnvOrder})
 	if err != nil {
 		s.queryFailed(w, "dora", err)
 		return

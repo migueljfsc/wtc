@@ -46,7 +46,7 @@ type PendingReport struct {
 type PendingService struct {
 	Service string `json:"service"`
 	Repo    string `json:"repo,omitempty"`
-	Current string `json:"current,omitempty"` // version in To; "" = never deployed there
+	Current string `json:"current,omitempty"` // version in To; "" = no deploy there is known
 	Next    string `json:"next"`              // version in From
 	Back    bool   `json:"back"`              // Next is the older one: the changes would be undone
 
@@ -365,10 +365,8 @@ func (p *pending) step(next model.Event, to commit, current model.Event, from co
 	note := func(format string, args ...any) { s.Notes = append(s.Notes, fmt.Sprintf(format, args...)) }
 
 	switch {
-	case !there && !p.kept.IsZero():
-		note("no earlier deploy to %s is known", p.in.To)
 	case !there:
-		note("never deployed to %s before", p.in.To)
+		note("no earlier deploy to %s is known", p.in.To)
 	case to.sha == "" || from.sha == "":
 		note("the versions don't lead to commits, so the changes between them are unknown")
 	case s.Repo == "" || to.at.IsZero():

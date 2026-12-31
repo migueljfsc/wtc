@@ -236,7 +236,7 @@ func TestDORABlamesWhatWasRolledBack(t *testing.T) {
 	const window = time.Hour
 	measure := func(h history) DORAMetrics {
 		t.Helper()
-		r, err := DORA(t.Context(), h.st, resolver(t), pnow.Add(-24*time.Hour), pnow, window, store.AggScope{}, nil)
+		r, err := DORA(t.Context(), h.st, resolver(t), DORAInput{Since: pnow.Add(-24 * time.Hour), Until: pnow, Window: window})
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -288,7 +288,7 @@ func TestLeadTimeLeavesOutRollbacks(t *testing.T) {
 	h := newHistory(t)
 	h.pr("1", "faster checkout", "ana", "aaa1111", 9)
 	h.deploy("api", "prod", "aaa1111", 2, rollback)
-	r, err := DORA(t.Context(), h.st, resolver(t), pnow.Add(-24*time.Hour), pnow, 0, store.AggScope{}, nil)
+	r, err := DORA(t.Context(), h.st, resolver(t), DORAInput{Since: pnow.Add(-24 * time.Hour), Until: pnow})
 	if err != nil || len(r.LeadTime) != 0 {
 		t.Errorf("%+v, %v", r.LeadTime, err)
 	}

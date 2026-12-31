@@ -964,7 +964,7 @@ export interface components {
             more_others: number;
             /** @description Events that should have an env and don't. Builds, merges and pushes don't count. */
             unmapped: number;
-            /** @description First ever seen inside the window. */
+            /** @description Heard of for the first time inside the window. Empty if the ledger is younger than that. */
             new_services: string[];
         };
         HandoffAlert: {
@@ -1216,6 +1216,8 @@ export interface components {
             until: string;
             /** @description Deploy→failure attribution window. */
             window_seconds: number;
+            /** @description The environment that overall and by_owner are about: where changes head to (the last one of env_order that exists, else prod by its name, else the last known stage), of those in the env filter if there is one. Empty if that can't be told; then they are about all. */
+            env: string;
             overall: components["schemas"]["DORAMetrics"];
             by_env: components["schemas"]["DORAGroup"][];
             by_owner: components["schemas"]["DORAGroup"][];

@@ -238,7 +238,7 @@ func TestDeploysOfAChartFromGit(t *testing.T) {
 	o := charted(t)
 	o.pr("2", "Probes", "ana", "bbbbbbb", 20)
 	o.deploy("api", "prod", "x", 19, gitChart("bbbbbbb", "d1d1d1d", "bbbbbbb"))
-	r, err := DORA(t.Context(), o.st, resolver(t), pnow.Add(-35*time.Hour), pnow, 0, store.AggScope{}, nil)
+	r, err := DORA(t.Context(), o.st, resolver(t), DORAInput{Since: pnow.Add(-35 * time.Hour), Until: pnow})
 	if err != nil {
 		t.Fatal(err)
 	}

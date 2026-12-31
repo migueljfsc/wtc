@@ -56,7 +56,11 @@ export function ServiceDetail({ service, scope }: { service: string; scope: Serv
   const row = matrix.data?.services.find((s) => s.service === service);
   const events = useMemo(() => deploys.data ?? [], [deploys.data]);
   const dora = useDORA(scope.since, scope.until, { service, env: scope.env });
-  const m = useMemo(() => serviceMetrics(events.filter((e) => e.kind === "deploy"), dora.data?.overall.deploys), [events, dora.data]);
+  const counted = dora.data?.env; // the environment that the numbers are about
+  const m = useMemo(
+    () => serviceMetrics(events.filter((e) => e.kind === "deploy"), { env: counted, newVersions: dora.data?.overall.deploys }),
+    [events, counted, dora.data],
+  );
 
   // Sorted into groups before picking this service's, like on the board.
   const rows = useMemo(
@@ -106,9 +110,9 @@ export function ServiceDetail({ service, scope }: { service: string; scope: Serv
             <div className="mb-6">
               <Figures
                 items={[
-                  { label: "Deploys a week", value: m.perWeek != null && !dora.isLoading ? m.perWeek.toFixed(1) : "—" },
+                  { label: counted ? `Deploys to ${counted} a week` : "Deploys a week", value: m.perWeek != null && !dora.isLoading ? m.perWeek.toFixed(1) : "—" },
                   {
-                    label: "Failed",
+                    label: counted ? `Failed in ${counted}` : "Failed",
                     value: m.failureRate != null ? `${m.failed} (${Math.round(m.failureRate * 100)}%)` : "—",
                     failed: m.failed > 0,
                   },

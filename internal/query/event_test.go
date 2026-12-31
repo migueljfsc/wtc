@@ -198,7 +198,7 @@ func TestAboutOtherEvents(t *testing.T) {
 	h.deploy("api", "prod", "aaaaaaa", 40, failed)
 	h.put("lost", 30, model.KindDeploy, func(e *model.Event) { e.Status, e.Payload = model.StatusFailed, `{"message":"x"}` })
 
-	if r := h.about("first deploy"); r.Reason != "" || r.Previous != nil || r.Later != nil || !slices.Equal(r.Brought.Notes, []string{"never deployed to prod before"}) {
+	if r := h.about("first deploy"); r.Reason != "" || r.Previous != nil || r.Later != nil || !slices.Equal(r.Brought.Notes, []string{"no earlier deploy to prod is known"}) {
 		t.Errorf("first deploy: %+v, %+v", r, r.Brought)
 	}
 	if r := h.about("broken"); title(r.Previous) != "aaaaaaa" || len(r.Brought.Changes) != 0 || !slices.Equal(r.Brought.Notes, []string{"the same version had worked there before"}) {

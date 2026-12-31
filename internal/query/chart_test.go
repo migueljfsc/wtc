@@ -235,7 +235,7 @@ func TestDORAOfOneChart(t *testing.T) {
 			for _, s := range c.steps {
 				o.deploy("api", "prod", "x", s.at, chartAt(s.chart, s.sha), func(e *model.Event) { e.Status = s.status })
 			}
-			r, err := DORA(t.Context(), o.st, resolver(t), pnow.Add(-5*time.Hour), pnow, 0, store.AggScope{}, nil)
+			r, err := DORA(t.Context(), o.st, resolver(t), DORAInput{Since: pnow.Add(-5 * time.Hour), Until: pnow})
 			if err != nil {
 				t.Fatal(err)
 			}

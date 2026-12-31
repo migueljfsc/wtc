@@ -365,7 +365,7 @@ func TestHandoffSaysWhatIsDifferent(t *testing.T) {
 	text := r.Text()
 	for _, want := range []string{
 		"- back sha-bbb2222 → sha-aaa1111, an older version, without: Sort orders (#2 by alice)\n",
-		"- fresh sha-bbb2222, new here: Sort orders (#2 by alice)\n",
+		"- fresh sha-bbb2222, no version known before: Sort orders (#2 by alice)\n",
 		"\nprod: 5 deploys\n",
 		"\nAlso deployed: staging 1, dev 1\n",
 	} {
@@ -482,7 +482,7 @@ Other changes
 - [prod] remove web from prod, Jul 20 07:00
 - [prod] remove cart from prod, Jul 20 06:00
 
-New services: db, queue, web
+First seen: db, queue, web
 `
 	if got != want {
 		t.Errorf("got\n%s\nwant\n%s", got, want)
@@ -508,7 +508,7 @@ func TestHandoffStep(t *testing.T) {
 	}{
 		"nothing known": {step(func(s *HandoffService) { s.Deploy.Deployed = nil }), "api 1 → 2"},
 		"no list":       {step(func(*HandoffService) {}), "api 1 → 2: Newest (#9)"},
-		"first there":   {step(func(s *HandoffService) { s.Current, s.Complete = "", false }), "api 2, new here: Newest (#9)"},
+		"first there":   {step(func(s *HandoffService) { s.Current, s.Complete = "", false }), "api 2, no version known before: Newest (#9)"},
 		"many":          {step(list(change("#5"), change("#4"), change("#3"), change("#2"))), "api 1 → 2: Change (#5 by bob), Change (#4 by bob), Change (#3 by bob), 1 more"},
 		"maybe more": {step(func(s *HandoffService) { list(change("#5"))(s); s.Complete = false }),
 			"api 1 → 2: Change (#5 by bob), maybe more"},
@@ -553,6 +553,7 @@ func TestHandoffListsOtherChanges(t *testing.T) {
 	}
 	h.put("in a preview", 1, model.KindManual, func(e *model.Event) { e.Env = "pr-12" })
 	h.put("nobody knows where", 1, model.KindManual, nil)
+	h.deploy("web", "prod", "aaa1111", 30)
 	h.put("a failed plan", 1, model.KindInfraChange, func(e *model.Event) { e.Env, e.Status = "prod", model.StatusFailed })
 	r := h.handoff(8)
 	var got []string
@@ -570,7 +571,7 @@ func TestHandoffListsOtherChanges(t *testing.T) {
 		t.Errorf("%d unmapped, new: %q", r.Unmapped, r.NewServices)
 	}
 	text := r.Text()
-	for _, want := range []string{"] a failed plan, failed Jul 20 11:00\n", "New services: api\n", "1 event has no environment, see wtc doctor\n"} {
+	for _, want := range []string{"] a failed plan, failed Jul 20 11:00\n", "First seen: api\n", "1 event has no environment, see wtc doctor\n"} {
 		if !strings.Contains(text, want) {
 			t.Errorf("%q is missing in\n%s", want, text)
 		}
@@ -625,5 +626,23 @@ func TestHandoffOfABusyWindow(t *testing.T) {
 	}
 	if text := r.SlackText(true); strings.Count(text, "restart") != 10 || !strings.Contains(text, "• and 590 more\n") {
 		t.Error(text)
+	}
+}
+
+// In its first days, wtc hasn't seen anything before, which is no news about the services.
+func TestHandoffOfAYoungLedger(t *testing.T) {
+	h := newHistory(t)
+	h.deploy("api", "prod", "aaa1111", 6)
+	h.deploy("web", "prod", "bbb2222", 5)
+	if r := h.handoff(8); len(r.NewServices) != 0 || strings.Contains(r.Text(), "First seen") {
+		t.Errorf("new: %q, although the ledger began after the period", r.NewServices)
+	}
+	h.deploy("api", "prod", "bbb2222", 4)
+	api := h.handoff(8).Envs[0].Changed[0]
+	if want := []string{"no version from before this period is known"}; api.Service != "api" || !slices.Equal(api.Notes, want) {
+		t.Errorf("%s: %q, want %q, since there was an earlier deploy", api.Service, api.Notes, want)
+	}
+	if r := h.handoff(5.5); !slices.Equal(r.NewServices, []string{"web"}) {
+		t.Errorf("new: %q, want web", r.NewServices)
 	}
 }

@@ -48,7 +48,8 @@ What is in it:
 - **The deploys** are listed where changes head to: the last environment of `env_order`, or
   `prod` and the like. A service is there if it runs another version now than at the
   beginning, with the pull requests in between and the
-  [database migrations](pending.md#database-migrations) that they bring. For the
+  [database migrations](pending.md#database-migrations) that they bring. If nothing is on
+  record from before, as in the first days of wtc, it says so. For the
   environments before that, there is only a number, unless you ask for them with `--env`,
   and the same goes for previews.
 - **Resolved** is what fired, was broken or was rolled back meanwhile, and what ended it.
