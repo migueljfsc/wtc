@@ -364,13 +364,13 @@ interface EventFilter {
 }
 
 /**
- * Leaves out the merges and pushes whose deploys are in the list as well: they are one
- * change. A deploy that names nobody gets who asked for it.
+ * Leaves out the merges and pushes with a deploy in the list: they are one change. A deploy
+ * that names nobody gets who asked for it.
  */
 export function joinMerges<E extends TimelineEvent>(events: E[]): E[] {
   const listed = new Set(events.map((e) => e.id));
-  const joined = events.filter((e) => e.deploys?.length && e.deploys.every((id) => listed.has(id)));
-  const askedBy = new Map(joined.flatMap((e) => e.deploys!.map((id) => [id, e.actor])));
+  const joined = events.filter((e) => e.deploys?.some((id) => listed.has(id)));
+  const askedBy = new Map([...joined].reverse().flatMap((e) => e.deploys!.map((id) => [id, e.actor])));
   const gone = new Set(joined.map((e) => e.id));
   return events.filter((e) => !gone.has(e.id)).map((e) => (!e.actor && askedBy.get(e.id) ? { ...e, actor: askedBy.get(e.id) } : e));
 }

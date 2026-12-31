@@ -585,6 +585,8 @@ export interface components {
         Deployed: {
             /** @description The image tag, or the best that is known, such as the short commit. */
             version: string;
+            /** @description The commit of the newest change in it or, when that isn't known, of the version. */
+            ref?: string;
             /** @description The pull request of the newest change in it ("#212", "!5"), or a short sha. This and what follows is absent when the change isn't known, or when the event's own title says more. */
             number?: string;
             title?: string;
@@ -1259,6 +1261,8 @@ export interface components {
             stages: components["schemas"]["ChangeStage"][];
             /** @description Other envs that have applied the commit itself, where it changed nothing. */
             unchanged?: string[];
+            /** @description Other envs that run a newer version of all its services, when nobody can tell whether that has the change. */
+            replaced?: string[];
         };
         ChangeStage: {
             /** @description Empty on the build. */

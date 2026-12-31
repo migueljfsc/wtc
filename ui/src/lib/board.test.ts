@@ -38,33 +38,12 @@ test("a change that does nothing in prod isn't waiting for it", () => {
   assert.deepEqual(cells(rows[1], COLS).map((c) => c.label), ["Built", "No change", "No change", "No change"]);
 });
 
-test("a change is replaced, not waiting, once a newer one is in prod", () => {
-  assert.deepEqual(groups([
-    change("newer", 10, { dev: "succeeded", prod: "succeeded" }),
-    change("older", 1, { dev: "succeeded", staging: "succeeded" }),
-  ]), { newer: "reached", older: "replaced" });
-});
-
-test("a newer change to another service replaces nothing", () => {
-  assert.equal(groups([
-    change("web", 10, { prod: "succeeded" }, { services: ["web"] }),
-    change("api", 1, { dev: "succeeded" }),
-  ]).api, "waiting");
-});
-
-test("a change to two services waits until both are replaced", () => {
-  const both = change("both", 1, { dev: "succeeded" }, { services: ["api", "web"] });
-  const api = change("api", 5, { prod: "succeeded" });
-  const web = change("web", 6, { prod: "succeeded" }, { services: ["web"] });
-  assert.equal(groups([api, both]).both, "waiting");
-  assert.equal(groups([api, web, both]).both, "replaced");
-});
-
-test("a hotfix straight to prod has reached it and replaces what was waiting", () => {
-  assert.deepEqual(groups([
-    change("hotfix", 10, { prod: "succeeded" }),
-    change("queued", 1, { dev: "succeeded" }),
-  ]), { hotfix: "reached", queued: "replaced" });
+test("a change that isn't in the newer version in prod still waits, unless nobody can tell", () => {
+  const newer = change("newer", 10, { dev: "succeeded", prod: "succeeded" });
+  const older = (replaced?: string[]) => change("older", 1, { dev: "succeeded", staging: "succeeded" }, { replaced });
+  assert.deepEqual(groups([newer, older()]), { newer: "reached", older: "waiting" });
+  assert.equal(groups([newer, older(["prod"])]).older, "replaced");
+  assert.equal(groups([newer, older(["dev"])]).older, "waiting");
 });
 
 test("a failed build or deploy is stopped until a newer change gets past it", () => {
@@ -73,8 +52,7 @@ test("a failed build or deploy is stopped until a newer change gets past it", ()
   assert.deepEqual(groups([failed, build]), { bad: "stopped", nobuild: "stopped" });
   const next = change("next", 10, { dev: "succeeded" });
   assert.deepEqual(groups([next, failed, build]), { next: "waiting", bad: "stopped", nobuild: "replaced" });
-  const further = change("next", 10, { dev: "succeeded", staging: "succeeded" });
-  assert.equal(groups([further, failed]).bad, "replaced");
+  assert.equal(groups([next, { ...failed, replaced: ["staging"] }]).bad, "replaced");
 });
 
 test("degraded in prod is stopped even though it got there", () => {
@@ -111,8 +89,7 @@ test("a change that was rolled back waits again", () => {
   // A hotfix has nowhere else to wait.
   const hotfix = change("hotfix", 5, {}, { envs: [], stages: [undone({ env: "prod" })] });
   assert.equal(row(hotfix, back).group, "waiting");
-  // The next change has it as well.
-  assert.equal(row(bad, change("next", 20, { prod: "succeeded" })).group, "replaced");
+  assert.equal(row({ ...bad, replaced: ["prod"] }).group, "replaced");
   // On the way there, it isn't about to go on.
   const early = change("early", 5, {}, {
     envs: ["dev"], stages: [{ env: "dev", status: "succeeded", ts: at(6) }, undone({ env: "staging" })],
@@ -177,11 +154,14 @@ test("a failed preview says nothing about the way to prod", () => {
   assert.equal(groups([change("a", 1, { "pr-7": "failed" })]).a, "undeployed");
 });
 
-test("a hotfix straight to prod also replaces a change that failed on the way", () => {
-  assert.equal(groups([
-    change("hotfix", 10, { prod: "succeeded" }),
-    change("bad", 1, { dev: "succeeded", staging: "failed" }),
-  ]).bad, "replaced");
+test("a change that failed on the way is replaced in prod", () => {
+  assert.equal(groups([change("bad", 1, { dev: "succeeded", staging: "failed" }, { replaced: ["prod"] })]).bad, "replaced");
+});
+
+test("all changes that came to prod last are running there", () => {
+  const came = (h: number) => ({ stages: [{ env: "prod", status: "succeeded", ts: at(h) }], envs: ["prod"] });
+  const rows = classify([change("a", 3, {}, came(9)), change("b", 2, {}, came(9)), change("c", 1, {}, came(8))], COLS, "prod");
+  assert.deepEqual(rows.filter((r) => r.running).map((r) => r.change.sha), ["a", "b"]);
 });
 
 test("a failed workflow doesn't stop a change that was deployed anyway", () => {
@@ -224,6 +204,7 @@ test("an event links to the commit in its image tag, else to its ref", () => {
   assert.equal(changeRef({ ref: "feed0011" }), "feed0011");
   assert.equal(changeRef({ ref: "feed0011", deployed: { version: "103-abcdef1" } }), "abcdef1");
   assert.equal(changeRef({ ref: "feed0011", deployed: { version: "1.4.0" } }), "feed0011");
+  assert.equal(changeRef({ ref: "feed0011", artifact: "acme/api:1.4.0", deployed: { version: "1.4.0", ref: "abcdef1" } }), "abcdef1");
   assert.equal(changeRef({}), undefined);
 });
 

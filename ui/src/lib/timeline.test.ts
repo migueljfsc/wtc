@@ -33,7 +33,8 @@ test("a merge and its deploys are one row, which names who asked for it", () => 
     ev({ id: "d2", h: 3 }), merge("done", "bob", "d2"), merge("partly", "zoe", "d2", "d9"), merge("open", "zoe"),
     ev({ id: "d1", h: 1, actor: "carol" }), merge("older", "bob", "d1"),
   ];
-  assert.deepEqual(joinMerges(list).map((e) => [e.id, e.actor]), [["d2", "bob"], ["partly", "zoe"], ["open", "zoe"], ["d1", "carol"]]);
+  // Another deploy can be in an environment that nobody asked for.
+  assert.deepEqual(joinMerges(list).map((e) => [e.id, e.actor]), [["d2", "bob"], ["open", "zoe"], ["d1", "carol"]]);
   assert.equal(list[0].actor, undefined);
 });
 

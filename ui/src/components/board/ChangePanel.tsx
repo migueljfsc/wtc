@@ -92,8 +92,9 @@ export function ChangePanel({ reference, change, waitingFor, asOf, onClose }: {
         )}
         {report && !known && (
           <Notice>
-            wtc has no events for “{reference}”. Check it for typos, or use the commit sha: chart versions and image digests
-            can’t be traced.
+            {/* A version that several repos have, for one. */}
+            {(!report.sha && report.notes?.join(" ")) ||
+              `wtc has no events for “${reference}”. Check it for typos, or use the commit sha: chart versions and image digests can’t be traced.`}
           </Notice>
         )}
         {report && known && (

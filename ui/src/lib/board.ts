@@ -31,6 +31,7 @@ export interface Change {
   build?: Stage;
   stages: Stage[];
   unchanged?: string[]; // envs that have it, where it changed nothing
+  replaced?: string[]; // envs that run a newer version, which may have it
 }
 
 export type Group = "waiting" | "reached" | "stopped" | "undeployed" | "replaced" | "all";
@@ -60,17 +61,18 @@ export function classify<C extends Change>(changes: C[], columns: string[], targ
   const byService = new Map<string, C[]>();
   for (const c of changes) for (const s of c.services) byService.set(s, [...(byService.get(s) ?? []), c]);
 
-  /** For each of its services, has a newer change got past the same point? */
-  const overtaken = (c: C, passed: (other: C) => boolean) =>
+  /** For each of its services, was something newer built or deployed? */
+  const rebuilt = (c: C) =>
     c.services.length > 0 &&
-    c.services.every((s) => byService.get(s)!.some((o) => o !== c && isNewer(o, c) && passed(o)));
+    c.services.every((s) => byService.get(s)!.some((o) => o !== c && isNewer(o, c) && (o.envs.length > 0 || o.build?.status === "succeeded")));
 
   const reached = (c: C) => c.envs.includes(target);
+  const replacedIn = (c: C, env: string) => !!c.replaced?.includes(env);
   const targetTime = (c: C) => Date.parse(c.stages.find((s) => s.env === target)?.ts ?? c.last_ts);
   const runs = (c: C) =>
     reached(c) &&
     (c.services.length === 0 ||
-      c.services.some((s) => byService.get(s)!.every((o) => o === c || !reached(o) || targetTime(o) < targetTime(c))));
+      c.services.some((s) => byService.get(s)!.every((o) => o === c || !reached(o) || targetTime(o) <= targetTime(c))));
   const earlier = columns.slice(0, columns.indexOf(target));
   /** Position on the way to the target; envs beside the way come first. */
   const place = (s: Stage) => [...earlier, target].indexOf(s.env!);
@@ -86,18 +88,14 @@ export function classify<C extends Change>(changes: C[], columns: string[], targ
     const stuck = stuckIn(c);
     // A failed workflow run can't be what holds back a change that got deployed.
     if (stuck.length > 0 || (broken(c.build) && c.envs.length === 0)) {
-      const passed = (o: C) =>
-        reached(o) ||
-        (stuck.length > 0
-          ? stuck.every((env) => o.envs.includes(env))
-          : o.envs.length > 0 || o.build?.status === "succeeded");
-      if (!overtaken(c, passed)) return "stopped";
+      const passed = replacedIn(c, target) || (stuck.length > 0 ? stuck.every((env) => replacedIn(c, env)) : rebuilt(c));
+      if (!passed) return "stopped";
       return reached(c) ? "reached" : "replaced";
     }
     if (reached(c)) return "reached";
     // It ships no image, or its image is there: there is nothing left to do.
     if (c.envs.length > 0 && c.unchanged?.includes(target)) return "reached";
-    if (overtaken(c, reached)) return "replaced";
+    if (replacedIn(c, target)) return "replaced";
     const undone = c.stages.some((s) => s.env === target && s.rolled_back);
     return undone || earlier.some((env) => c.envs.includes(env)) ? "waiting" : "undeployed";
   };
@@ -219,11 +217,11 @@ function shaIn(artifact: string): string | undefined {
 
 /**
  * What to open for an event. A deploy's ref can be the manifest commit that
- * bumped the image, so the commit in the image tag is the better answer. The server knows
- * that tag when the deploy doesn't name it.
+ * bumped the image, so the commit in the image tag is the better answer, and what the
+ * server found out about it is the best.
  */
-export function changeRef(e: { ref?: string; artifact?: string; deployed?: { version: string } }): string | undefined {
-  return shaIn(e.artifact ?? "") ?? shaIn(e.deployed?.version ?? "") ?? (e.ref || undefined);
+export function changeRef(e: { ref?: string; artifact?: string; deployed?: { version: string; ref?: string } }): string | undefined {
+  return e.deployed?.ref ?? shaIn(e.artifact ?? "") ?? shaIn(e.deployed?.version ?? "") ?? (e.ref || undefined);
 }
 
 /** The change a sha, image tag or manifest commit belongs to. */
