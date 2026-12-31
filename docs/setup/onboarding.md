@@ -50,9 +50,6 @@ in-cluster/outbound from the engine regardless of wtc's exposure.
 
 ## Prerequisites
 
-- A clone of this repo, because the chart is installed from it. Every command below
-  runs in its root:
-  `git clone https://github.com/migueljfsc/wtc.git && cd wtc`
 - The `wtc` command for Step 5, on your own machine: a binary from the
   [releases page](https://github.com/migueljfsc/wtc/releases), or `make build`
   (Go), which writes `bin/wtc`. The portal needs neither.
@@ -224,9 +221,11 @@ env:
 ## Step 3 — Install
 
 ```bash
-helm upgrade --install wtc deploy/helm/wtc -n wtc -f values.yaml
+helm upgrade --install wtc oci://ghcr.io/migueljfsc/charts/wtc -n wtc -f values.yaml
 kubectl -n wtc rollout status deploy/wtc
 ```
+
+To have Flux install and upgrade wtc instead, see [deploy.md](deploy.md#with-flux).
 
 This creates wtc with its portal (Service `wtc:8484`) and the
 Ingress. Open `https://wtc.example.com` and sign in with your `API_TOKEN`. Without an

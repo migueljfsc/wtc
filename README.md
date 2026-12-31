@@ -48,6 +48,11 @@ Open <http://localhost:8484> and sign in with `demo-token`. You get the API, the
 portal and a week of made-up history. Nothing connects to your systems, and the
 data is gone when you stop it.
 
+To run it in your cluster, there is a Helm chart:
+`helm install wtc oci://ghcr.io/migueljfsc/charts/wtc`. The
+[onboarding guide](docs/setup/onboarding.md) connects it to GitHub or GitLab, and to Flux or
+Argo CD.
+
 ## What it answers
 
 ### What changed?

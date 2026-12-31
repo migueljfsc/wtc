@@ -8,11 +8,10 @@ plus `latest` and `sha-<sha7>`.
 
 ## Kubernetes (Helm — the primary packaging)
 
-The chart is installed from a clone of this repo. For the whole path with sources and
-rules, follow [onboarding.md](onboarding.md).
+The chart is in the registry next to the image, with the same version as wtc. For the
+whole path with sources and rules, follow [onboarding.md](onboarding.md).
 
 ```bash
-git clone https://github.com/migueljfsc/wtc.git && cd wtc
 kubectl create namespace wtc
 # ONE operator-managed secret for everything — API tokens, source credentials,
 # and (with a database server) DB auth. Opinionated key names; the full
@@ -23,7 +22,7 @@ kubectl -n wtc create secret generic wtc-secrets \
   --from-literal=WTC_FLUX_HMAC_KEY=<shared key>
   # database server: add WTC_PG_PASSWORD (bundled postgres) or WTC_STORAGE_DSN (external)
 
-helm install wtc ./deploy/helm/wtc -n wtc \
+helm install wtc oci://ghcr.io/migueljfsc/charts/wtc -n wtc \
   --set existingSecret=wtc-secrets \
   --values my-values.yaml
 ```
@@ -38,10 +37,47 @@ SQLite contract, not a limitation to tune away. With
 RollingUpdate upgrades, ledger on a database server — see
 [databases.md](databases.md).
 
-**Upgrade:** `git pull`, then `helm upgrade` with the same values. The chart installs
-the release of wtc it belongs to; set `image.tag` to choose another. An upgrade also restarts wtc when a Secret it reads has changed, except
-from Argo CD or `helm template`, which can't look it up: run
-`kubectl -n wtc rollout restart deploy/wtc` there.
+**Upgrade:** `helm upgrade` with the same values. It takes the newest version; add
+`--version X.Y.Z` for another. The chart installs the release of wtc it belongs to. An
+upgrade also restarts wtc when a Secret it reads has changed, except from Argo CD or
+`helm template`, which can't look it up: run `kubectl -n wtc rollout restart deploy/wtc`
+there.
+
+`helm show values oci://ghcr.io/migueljfsc/charts/wtc` lists what you can set.
+
+### With Flux
+
+```yaml
+apiVersion: source.toolkit.fluxcd.io/v1
+kind: HelmRepository
+metadata:
+  name: wtc
+  namespace: wtc
+spec:
+  type: oci
+  interval: 1h
+  url: oci://ghcr.io/migueljfsc/charts
+---
+apiVersion: helm.toolkit.fluxcd.io/v2
+kind: HelmRelease
+metadata:
+  name: wtc
+  namespace: wtc
+spec:
+  interval: 1h
+  chart:
+    spec:
+      chart: wtc
+      version: "*"        # or a version, to upgrade by hand
+      sourceRef:
+        kind: HelmRepository
+        name: wtc
+  values:
+    existingSecret: wtc-secrets
+    config: {}            # as in my-values.yaml
+```
+
+Flux upgrades wtc when a new version is out.
 
 In-cluster URLs: Flux Provider → `http://wtc.wtc:8484/ingest/flux`;
 CLI from your machine, and the portal without an ingress:

@@ -20,7 +20,7 @@ events with a cluster name; the hub's rules turn that name into an environment.
 
 ## What runs where
 
-- **The hub**: one `wtc serve` (Helm chart, `deploy/helm/wtc`). A database
+- **The hub**: one `wtc serve` ([Helm chart](deploy.md)). A database
   server is recommended for a hub (stateless pod, standard backup) — see
   [databases.md](databases.md). Still **one replica**: pollers and suppression
   windows are per-pod.

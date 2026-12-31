@@ -6,6 +6,10 @@ Notable changes to wtc. Format loosely follows [Keep a Changelog](https://keepac
 
 ### Added
 
+- **The Helm chart is in the registry**, at `oci://ghcr.io/migueljfsc/charts/wtc`, so you
+  don't need a clone of the repo to install wtc. Its version is that of wtc. It used to be
+  0.1.0 all the time, which kept Flux from ever upgrading a wtc that it installed from git.
+  See `docs/setup/deploy.md`.
 - **`wtc resolve` ends an alert** that nobody reported the end of, for example because wtc
   was down at that moment. Without an id, it lists the alerts that fire. In the portal, it is
   "Mark as over". If you don't say when the alert ended, it doesn't count for the time to

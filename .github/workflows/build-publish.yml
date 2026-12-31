@@ -1,8 +1,8 @@
 name: build-publish
 
-# wtc image + version bump. Runs independently of ci.yml: on a main push it
+# wtc image, Helm chart + version bump. Runs independently of ci.yml: on a main push it
 # commitizen-bumps the version when wtc's own code changed, the portal's included,
-# then builds and pushes the multi-arch image.
+# then builds and pushes the multi-arch image and, for a new version, the chart.
 on:
   push:
     branches: [main]
@@ -99,3 +99,14 @@ jobs:
           cache-to: type=gha,mode=max,scope=wtc
           build-args: |
             VERSION=${{ steps.version.outputs.version != '' && format('v{0}', steps.version.outputs.version) || format('sha-{0}', github.sha) }}
+
+      # Last, so that no chart asks for an image that isn't there.
+      - name: publish the Helm chart
+        if: steps.version.outputs.version != ''
+        env:
+          TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          helm package deploy/helm/wtc
+          echo "$TOKEN" | helm registry login ghcr.io --username "$GITHUB_ACTOR" --password-stdin
+          helm push "wtc-$VERSION.tgz" "oci://ghcr.io/$GITHUB_REPOSITORY_OWNER/charts"

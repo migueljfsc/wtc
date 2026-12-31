@@ -3,7 +3,7 @@
 | File | What it does |
 |---|---|
 | `ci.yml` | Checks only, on every push/PR: `test` (go build + vet + test), `lint` (golangci-lint), `ui` (npm ci + client-drift check + lint + typecheck + build), `live-demo` (the server built for browsers, tested under Node), `commits` (commitizen conventional-commit check over the PR range, PR-only). No image builds or version bumps here. |
-| `build-publish.yml` | The image, with the portal in it. On main push (independent of `ci`) + `workflow_dispatch`: commitizen-bumps the version when wtc's own code changed, the portal's included (tag `vX.Y.Z`, updates root `.cz.yaml` + Helm `appVersion`), then pushes `ghcr.io/migueljfsc/wtc:{sha-<sha7>,X.Y.Z,vX.Y.Z,latest}` (semver tags only when the commit is a version). |
+| `build-publish.yml` | The image, with the portal in it, and the Helm chart. On main push (independent of `ci`) + `workflow_dispatch`: commitizen-bumps the version when wtc's own code changed, the portal's included (tag `vX.Y.Z`, updates root `.cz.yaml` + the chart's `version` and `appVersion`), then pushes `ghcr.io/migueljfsc/wtc:{sha-<sha7>,X.Y.Z,vX.Y.Z,latest}` (semver tags only when the commit is a version), and for a version the chart `oci://ghcr.io/migueljfsc/charts/wtc`. |
 | `live-demo.yml` | The browser-only demo at <https://wtc.migueljfsc.dev>. Push touching the server, `ui/**` or `deploy/demo/**`: builds it and deploys the files to Cloudflare. Needs `CLOUDFLARE_ACCOUNT_ID` and `CLOUDFLARE_API_TOKEN` ([deploy/demo](../../deploy/demo/README.md)). |
 
 ## What a version bump needs
@@ -18,9 +18,9 @@
   `http.extraheader` in `.git/config`, which silently overrides any token in
   a push URL. Three GH013 rejections were diagnosed before this stuck.
 
-## When the image of a version is missing
+## When the image or chart of a version is missing
 
-The version goes out before its image does. If the push of the image fails, run the job again.
+The version goes out before they do. If the push of one fails, run the job again.
 If `main` has moved on since, name the version: `gh workflow run build-publish.yml -f ref=vX.Y.Z`.
 
 ## When the version goes up

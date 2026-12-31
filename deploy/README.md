@@ -1,7 +1,8 @@
 # deploy/ — running wtc
 
 Full guide: [../docs/setup/deploy.md](../docs/setup/deploy.md). Image:
-`ghcr.io/migueljfsc/wtc` (`latest` + `sha-<sha7>`, published by CI on main).
+`ghcr.io/migueljfsc/wtc` (`latest` + `sha-<sha7>`, published by CI on main). Chart:
+`oci://ghcr.io/migueljfsc/charts/wtc`, one for each release.
 
 | Path | What |
 |---|---|

@@ -131,7 +131,7 @@ volume is new, so change it in the database first, then in the Secret:
 NEW=<random, URL-safe>
 kubectl -n wtc exec wtc-postgresql-0 -- psql -U wtc -d wtc -c "ALTER ROLE wtc PASSWORD '$NEW'"
 kubectl -n wtc patch secret wtc-secrets --type merge -p "{\"stringData\":{\"WTC_PG_PASSWORD\":\"$NEW\"}}"
-helm upgrade wtc deploy/helm/wtc -n wtc -f values.yaml   # restarts wtc
+helm upgrade wtc oci://ghcr.io/migueljfsc/charts/wtc -n wtc -f values.yaml   # restarts wtc
 ```
 
 With `postgresql.auth.password` instead of the Secret, change that value in the last step.
