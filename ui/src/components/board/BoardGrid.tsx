@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { Link } from "react-router-dom";
 import { AgePill } from "@/components/AgePill";
-import { cells, people, type Cell, type Group, type Row } from "@/lib/board";
+import { cells, type Cell, type Group, type Row } from "@/lib/board";
 import { isPreview } from "@/lib/envOrder";
 import { shortSha } from "@/lib/format";
 import { useHeat } from "@/lib/useHeat";
@@ -80,7 +80,6 @@ function BoardRow({ row, columns, now, selected }: {
   const previews = change.stages
     .filter((s) => isPreview(s.env!))
     .map((s) => (s.status === "failed" || s.status === "degraded" ? `failed in ${s.env}` : s.env));
-  const by = people(change.actors);
   const name = change.services.join(", ") || change.title || shortSha(change.sha);
   return (
     <li className={cn(GRID, "relative rounded-xl transition-colors hover:bg-foreground/5", selected && "bg-foreground/5")}>
@@ -96,7 +95,7 @@ function BoardRow({ row, columns, now, selected }: {
           <span className="sr-only">, {shortSha(change.sha)}</span>
         </Link>
         <p className="truncate text-[13px] text-muted-foreground" title={change.title}>
-          {[shortSha(change.sha), change.title !== name && change.title, by && `by ${by}`, previews.join(", ")]
+          {[shortSha(change.sha), change.title !== name && change.title, change.author && `by ${change.author}`, previews.join(", ")]
             .filter(Boolean)
             .join(", ")}
         </p>

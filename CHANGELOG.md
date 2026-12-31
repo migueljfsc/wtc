@@ -42,6 +42,9 @@ Notable changes to wtc. Format loosely follows [Keep a Changelog](https://keepac
 
 ### Changed
 
+- **A change names its author**, and its journey who brought it to each environment. The
+  board used to say "by alice, bob, carol" about a change that alice wrote and the others
+  promoted. `wtc changes` has the author, too, and so do AI assistants.
 - **A promotion is one entry.** The merge that bumps an image and the deploy that follows
   were two lines in `wtc log` and the timeline, and two rival likely causes of an alert. Now
   there is only the deploy, with the name of whoever opened the pull request, so a merge

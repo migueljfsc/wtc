@@ -138,12 +138,12 @@ revision. Use "wtc where <sha>" to expand one change's full journey.`,
 				return nil
 			}
 			w := tabwriter.NewWriter(out, 2, 4, 2, ' ', 0)
-			_, _ = fmt.Fprintln(w, "CHANGE\tSERVICES\tENVS\tSTATUS\tLATEST\tTITLE")
+			_, _ = fmt.Fprintln(w, "CHANGE\tSERVICES\tENVS\tSTATUS\tLATEST\tTITLE\tAUTHOR")
 			for _, cs := range r.Changesets {
-				_, _ = fmt.Fprintf(w, "%s\t%s\t%s\t%s\t%s\t%s\n",
+				_, _ = fmt.Fprintf(w, "%s\t%s\t%s\t%s\t%s\t%s\t%s\n",
 					short7(cs.Sha), shortList(cs.Services),
 					cmp.Or(strings.Join(cs.Envs, ","), "-"), standing(cs),
-					localTime(cs.LastTS), firstLine(cs.Title))
+					localTime(cs.LastTS), firstLine(cs.Title), cmp.Or(cs.Author, "-"))
 			}
 			return w.Flush()
 		},

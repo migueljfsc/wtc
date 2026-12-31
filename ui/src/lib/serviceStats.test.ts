@@ -6,7 +6,7 @@ import type { Change } from "./board.ts";
 const HOUR = 3_600_000;
 const at = (h: number) => new Date(Date.UTC(2026, 11, 20) + h * HOUR).toISOString();
 const change = (sha: string, built: number | null, prod: number | null, over: Partial<Change> = {}): Change => ({
-  sha, title: sha, services: ["api"], owners: [], repos: [], actors: ["alice"], clusters: [],
+  sha, title: sha, services: ["api"], owners: [], repos: [], author: "alice", actors: ["alice"], clusters: [],
   envs: prod == null ? [] : ["prod"], first_ts: at(built ?? 0), last_ts: at(prod ?? built ?? 0),
   build: built == null ? undefined : { status: "succeeded", ts: at(built) },
   stages: prod == null ? [] : [{ env: "prod", status: "succeeded", ts: at(prod), arrived: at(prod) }], ...over,

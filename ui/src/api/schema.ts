@@ -1234,6 +1234,9 @@ export interface components {
             clusters: string[];
             owners: string[];
             repos: string[];
+            /** @description Who opened its pull request, else who pushed the commit or started its build. Empty if only its deploys are known. */
+            author: string;
+            /** @description Everybody who took part, such as by promoting it. */
             actors: string[];
             kinds: string[];
             /** @description Every ref in the change; filters the timeline to exactly its events. */

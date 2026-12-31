@@ -386,7 +386,32 @@ func TestChangesetsCreditThePullRequest(t *testing.T) {
 	if len(r.Changesets) != 1 {
 		t.Fatalf("%d changes, want only the one that was built: %+v", len(r.Changesets), r.Changesets)
 	}
-	if c := r.Changesets[0]; c.Title != "feat: rate limit" || !slices.Equal(c.Actors, []string{"alice", "bob", "carol", "ci-bot"}) {
-		t.Errorf("title %q, actors %v", c.Title, c.Actors)
+	if c := r.Changesets[0]; c.Title != "feat: rate limit" || c.Author != "bob" || !slices.Equal(c.Actors, []string{"alice", "bob", "carol", "ci-bot"}) {
+		t.Errorf("title %q, author %q, actors %v", c.Title, c.Author, c.Actors)
+	}
+}
+
+// Whoever promotes a change isn't its author, also when nothing says who is.
+func TestAuthorOfAChange(t *testing.T) {
+	promoted := func(e *model.Event) { e.Payload = bump }
+	by := func(actor string) func(*model.Event) {
+		return func(e *model.Event) { e.Ref, e.Actor = sha40("aaa1111"), actor }
+	}
+	h := newHistory(t)
+	h.deploy("api", "prod", "aaa1111", 20, func(e *model.Event) { e.Actor = "alice" })
+	h.pr("5", "promote api to prod", "carol", "ddd4444", 21, promoted)
+	for _, step := range []struct {
+		put  func()
+		want string
+	}{
+		{func() {}, ""},
+		{func() { h.put("Build #7 success (main)", 30, model.KindBuild, by("dave")) }, "dave"},
+		{func() { h.put("feat: rate limit", 31, model.KindPush, by("erin")) }, "erin"},
+		{func() { h.pr("3", "feat: rate limit", "bob", "aaa1111", 32) }, "bob"},
+	} {
+		step.put()
+		if got := h.changes()["aaa1111"].Author; got != step.want {
+			t.Errorf("author %q, want %q", got, step.want)
+		}
 	}
 }

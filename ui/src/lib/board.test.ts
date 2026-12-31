@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { boardTitle, cells, changeRef, classify, emptyBoard, findChange, matchesScope, type Change, type Stage } from "./board.ts";
+import { authorOf, boardTitle, broughtBy, cells, changeRef, classify, emptyBoard, findChange, matchesScope, type Change, type Stage } from "./board.ts";
 
 const COLS = ["dev", "staging", "prod"];
 const at = (h: number) => new Date(Date.UTC(2026, 11, 20, h)).toISOString();
@@ -9,7 +9,7 @@ const at = (h: number) => new Date(Date.UTC(2026, 11, 20, h)).toISOString();
 function change(sha: string, h: number, stages: Record<string, string>, over: Partial<Change> = {}): Change {
   const list = Object.entries(stages).map(([env, status], i) => ({ env, status, ts: at(h + 1 + i) }));
   return {
-    sha, title: `change ${sha}`, services: ["api"], owners: [], repos: ["acme/api"], actors: ["alice"], clusters: [],
+    sha, title: `change ${sha}`, services: ["api"], owners: [], repos: ["acme/api"], author: "alice", actors: ["alice"], clusters: [],
     envs: list.filter((s) => s.status === "succeeded").map((s) => s.env),
     first_ts: at(h), last_ts: list.at(-1)?.ts ?? at(h),
     build: { status: "succeeded", ts: at(h) }, stages: list, ...over,
@@ -225,4 +225,28 @@ test("an event links to the commit in its image tag, else to its ref", () => {
   assert.equal(changeRef({ ref: "feed0011", deployed: { version: "103-abcdef1" } }), "abcdef1");
   assert.equal(changeRef({ ref: "feed0011", deployed: { version: "1.4.0" } }), "feed0011");
   assert.equal(changeRef({}), undefined);
+});
+
+test("the author opened the pull request, else pushed the commit, else started the build", () => {
+  const sha = "a1b2c3d4".padEnd(40, "0");
+  const build = { kind: "build", ref: sha, actor: "dave" };
+  const push = { kind: "push", ref: sha, actor: "erin" };
+  const merge = { kind: "merge", ref: sha, actor: "bob" };
+  const promotion = { kind: "merge", ref: "f".repeat(40), actor: "carol" };
+  assert.equal(authorOf(sha, [build, promotion, push, merge]), "bob");
+  assert.equal(authorOf(sha, [build, promotion, push]), "erin");
+  assert.equal(authorOf("a1b2c3d", [promotion, build]), "dave");
+  assert.equal(authorOf(sha, [promotion]), undefined);
+});
+
+test("a deploy is by who ran it, else by who asked for it in that env", () => {
+  const change = { env: "", actor: "alice" };
+  const promotion = { env: "prod", actor: "bob" };
+  assert.equal(broughtBy("prod", { actor: "carol" }, promotion), "carol");
+  assert.equal(broughtBy("prod", { actor: "" }, promotion), "bob");
+  assert.equal(broughtBy("prod", { actor: "flux-bot" }, { env: "staging", places: [{ env: "staging" }, { env: "prod" }], actor: "bob" }), "bob");
+  // Whoever wrote the change didn't ask for what automation does with it.
+  assert.equal(broughtBy("dev", { actor: "" }, change), undefined);
+  assert.equal(broughtBy("dev", { actor: "" }, { env: "dev", actor: "fluxcdbot" }), undefined);
+  assert.equal(broughtBy("dev", undefined, undefined), undefined);
 });

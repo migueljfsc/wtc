@@ -1214,7 +1214,7 @@
       },
       "Changeset": {
         "type": "object",
-        "required": ["sha", "title", "services", "envs", "clusters", "owners", "repos", "actors", "kinds", "refs", "first_ts", "last_ts", "events", "failed", "deployed", "stages"],
+        "required": ["sha", "title", "author", "services", "envs", "clusters", "owners", "repos", "actors", "kinds", "refs", "first_ts", "last_ts", "events", "failed", "deployed", "stages"],
         "properties": {
           "sha": { "type": "string", "description": "Longest known form of the app commit sha." },
           "title": { "type": "string", "description": "Representative title (merge > push of the commit > build > other)." },
@@ -1223,7 +1223,8 @@
           "clusters": { "type": "array", "items": { "type": "string" }, "description": "Clusters with a succeeded deploy of this sha." },
           "owners": { "type": "array", "items": { "type": "string" } },
           "repos": { "type": "array", "items": { "type": "string" } },
-          "actors": { "type": "array", "items": { "type": "string" } },
+          "author": { "type": "string", "description": "Who opened its pull request, else who pushed the commit or started its build. Empty if only its deploys are known." },
+          "actors": { "type": "array", "items": { "type": "string" }, "description": "Everybody who took part, such as by promoting it." },
           "kinds": { "type": "array", "items": { "type": "string" } },
           "refs": { "type": "array", "items": { "type": "string" }, "description": "Every ref in the change; filters the timeline to exactly its events." },
           "first_ts": { "type": "string", "format": "date-time" },

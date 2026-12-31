@@ -1,6 +1,6 @@
 import type { components } from "@/api/schema";
 import { useHeat } from "@/lib/useHeat";
-import type { Change } from "@/lib/board";
+import { broughtBy, type Change } from "@/lib/board";
 import { isPreview, orderEnvs } from "@/lib/envOrder";
 import { dateTime, duration, relativeTime } from "@/lib/format";
 import { step } from "@/lib/steps";
@@ -67,6 +67,7 @@ function legs(report: WhereReport, change?: Pick<Change, "build" | "stages">, wa
     // The board's time is that of the latest deploy, and the route is about the first.
     const ts = (state === "done" && applied?.ts) || now.ts;
     const gap = previous?.ts && ts ? Date.parse(ts) - Date.parse(previous.ts) : -1;
+    const by = broughtBy(env, applied, intent);
     const merged = typeof lag === "number" && lag >= 0 && `${duration(lag)} after its merge`;
     out.push({
       key: env,
@@ -75,6 +76,7 @@ function legs(report: WhereReport, change?: Pick<Change, "build" | "stages">, wa
       ts,
       url: now.url || applied?.url,
       notes: [
+        by && `By ${by}`,
         gap >= 0 && `${duration(gap)} after ${previous!.key === "build" ? "the build" : previous!.key}`,
         merged && !intent?.url && merged,
       ].filter((n): n is string => !!n),

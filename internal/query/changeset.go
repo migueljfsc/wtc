@@ -19,6 +19,7 @@ import (
 type Changeset struct {
 	Sha      string    `json:"sha"`      // longest known form of the app commit sha
 	Title    string    `json:"title"`    // representative (merge > push of the commit > build > other)
+	Author   string    `json:"author"`   // of the commit's merge > push > build; "" if only its deploys are known
 	Services []string  `json:"services"` // distinct services touched
 	Envs     []string  `json:"envs"`     // envs with a succeeded deploy of this sha that weren't rolled back since
 	Clusters []string  `json:"clusters"` // clusters with a succeeded deploy of this sha
@@ -148,6 +149,8 @@ type csAccum struct {
 	sha       string // longest form seen
 	title     string
 	titleRank int
+	author    string
+	wroteRank int
 	services  set
 	envs      set
 	clusters  set
@@ -185,6 +188,23 @@ func (a *csAccum) rankTitle(e model.Event) int {
 	}
 }
 
+// rankAuthor prefers who opened the pull request, then who pushed the commit, over who
+// started its build. Any other event only says who brought the change somewhere.
+func (a *csAccum) rankAuthor(e model.Event) int {
+	switch {
+	case e.Actor == "" || !refsMatch(e.Ref, a.sha):
+		return 0
+	case e.Kind == model.KindMerge:
+		return 3
+	case e.Kind == model.KindPush:
+		return 2
+	case e.Kind == model.KindBuild:
+		return 1
+	default:
+		return 0
+	}
+}
+
 func (a *csAccum) add(e model.Event, envReached bool) {
 	if len(e.Ref) > len(a.sha) && refsMatch(e.Ref, a.sha) {
 		a.sha = e.Ref // expand to the longest sha form
@@ -194,6 +214,9 @@ func (a *csAccum) add(e model.Event, envReached bool) {
 		if m := mergedTitle.FindStringSubmatch(e.Title); m != nil {
 			a.title = m[3] // the change's own title, without "PR #12 merged: "
 		}
+	}
+	if r := a.rankAuthor(e); r > a.wroteRank {
+		a.author, a.wroteRank = e.Actor, r
 	}
 	a.services.add(e.Service)
 	a.owners.add(e.Owner)
@@ -392,6 +415,7 @@ func Changesets(ctx context.Context, st *store.Store, tags *normalize.TagResolve
 		out = append(out, Changeset{
 			Sha:      g.sha,
 			Title:    g.title,
+			Author:   g.author,
 			Services: g.services.sorted(),
 			Envs:     g.envs.sorted(),
 			Clusters: g.clusters.sorted(),

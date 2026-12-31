@@ -226,9 +226,9 @@ type changeList struct {
 type change struct {
 	Commit   string   `json:"commit"`
 	Title    string   `json:"title"`
+	Author   string   `json:"author,omitempty"`
 	Services []string `json:"services"`
 	Owners   []string `json:"owners,omitempty"`
-	Actors   []string `json:"actors,omitempty"`
 	Build    *stage   `json:"build,omitempty"`
 	Stages   []stage  `json:"stages"`
 }
@@ -459,8 +459,8 @@ func viewChanges(sets []query.Changeset) []change {
 	out := make([]change, len(sets))
 	for i, c := range sets {
 		out[i] = change{
-			Commit: c.Sha, Title: shorten(c.Title), Services: c.Services,
-			Owners: c.Owners, Actors: c.Actors, Stages: []stage{},
+			Commit: c.Sha, Title: shorten(c.Title), Author: c.Author, Services: c.Services,
+			Owners: c.Owners, Stages: []stage{},
 		}
 		if c.Build != nil {
 			out[i].Build = &stage{Status: c.Build.Status, Time: c.Build.TS, URL: c.Build.URL}

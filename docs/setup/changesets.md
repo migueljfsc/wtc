@@ -12,9 +12,9 @@ wtc changes --since 24h --json
 ```
 
 ```
-CHANGE   SERVICES  ENVS              STATUS    LATEST            TITLE
-8f82946  api       dev,staging,prod  deployed  2026-07-21 11:51  feat(api): faster catalog lookup
-5ab1276  web       dev,staging       deployed  2026-07-21 10:14  fix(web): retry flaky upload
+CHANGE   SERVICES  ENVS              STATUS    LATEST            TITLE                             AUTHOR
+8f82946  api       dev,staging,prod  deployed  2026-07-21 11:51  feat(api): faster catalog lookup  alice
+5ab1276  web       dev,staging       deployed  2026-07-21 10:14  fix(web): retry flaky upload      bob
 ```
 
 ## How grouping works
@@ -25,6 +25,11 @@ does — a build's git ref, a merge's image-bump tag, or a deploy's artifact tag
 deploy also joins by matching an intent's manifests revision, so per-env
 overlay bumps still land on the right change. Events with no resolvable app sha
 (flux reconciles with no image artifact, alerts) aren't part of a changeset.
+
+The `author` opened the change's pull request, or else pushed the commit or started its
+build. If only its deploys are known, there is none: whoever promoted it didn't write it.
+The panel of a change names who deployed it to each environment or asked for that in a pull
+request, and `actors` has everybody.
 
 Each changeset reports the services touched, the envs a succeeded deploy
 reached, the owning team(s), whether anything failed, and the event count. `unchanged`

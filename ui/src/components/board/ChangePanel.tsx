@@ -4,7 +4,7 @@ import { Drawer } from "@/components/Drawer";
 import { Notice } from "@/components/Page";
 import { WhatHappened } from "@/components/WhatHappened";
 import { Journey } from "@/components/board/Journey";
-import { people } from "@/lib/board";
+import { authorOf } from "@/lib/board";
 import { isBroken } from "@/lib/failure";
 import { dateTime, duration, shortSha } from "@/lib/format";
 import { listed } from "@/lib/places";
@@ -73,7 +73,7 @@ export function ChangePanel({ reference, change, waitingFor, asOf, onClose }: {
   const sha = change?.sha ?? report?.sha ?? "";
   const services = change?.services ?? unique(events.map((e) => e.service));
   const title = change?.title || report?.intents?.[0]?.title || report?.builds?.[0]?.title;
-  const actors = change?.actors ?? unique(events.map((e) => e.actor));
+  const author = change?.author ?? authorOf(sha, events);
 
   const deploys = (report?.envs ?? []).flatMap((e) => e.applied ?? []);
   const merge = report?.intents?.find((e) => e.url && e.title === title);
@@ -112,7 +112,7 @@ export function ChangePanel({ reference, change, waitingFor, asOf, onClose }: {
               )}
               <p className="text-muted-foreground">
                 <span className="font-medium text-foreground" title={sha}>{shortSha(sha)}</span>
-                {actors.length > 0 && ` by ${people(actors)}`}
+                {author && ` by ${author}`}
                 {change && change.owners.length > 0 && `, owned by ${change.owners.join(", ")}`}
               </p>
             </section>

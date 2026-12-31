@@ -1,6 +1,7 @@
 // The board's rules: which changes wait, which are live, which don't matter any
 // more. No "@/" imports: Node's test runner loads this file directly.
 import { isPreview } from "./envOrder.ts";
+import { envsOf } from "./places.ts";
 import { step, type StepState } from "./steps.ts";
 
 export interface Stage {
@@ -17,6 +18,7 @@ export interface Stage {
 export interface Change {
   sha: string;
   title: string;
+  author: string;
   services: string[];
   owners: string[];
   repos: string[];
@@ -180,10 +182,27 @@ export function matchesScope(c: Change, f: Filters, waitingFor?: string): boolea
 
 export const isBot = (actor: string) => /bot(\])?$/i.test(actor);
 
-/** The people behind a change; automation only when nobody else is listed. */
-export function people(actors: string[]): string {
-  const humans = actors.filter((a) => !isBot(a));
-  return (humans.length > 0 ? humans : actors).join(", ");
+interface Actor {
+  kind?: string;
+  ref?: string;
+  env?: string;
+  places?: { env?: string }[];
+  actor?: string;
+}
+
+/** Who wrote a change that isn't on the board, from the events that are about its commit. */
+export function authorOf(sha: string, events: Actor[]): string | undefined {
+  const about = events.filter((e) => e.actor && e.ref && isSameSha(e.ref, sha));
+  return ["merge", "push", "build"].map((kind) => about.find((e) => e.kind === kind)?.actor).find(Boolean);
+}
+
+/**
+ * Who brought a change to an environment: whoever ran the deploy or, when automation did,
+ * whoever asked for it there. Undefined when nobody did.
+ */
+export function broughtBy(env: string, deploy?: Actor | null, intent?: Actor | null): string | undefined {
+  const asked = intent && envsOf(intent).includes(env) ? intent.actor : undefined;
+  return [deploy?.actor, asked].find((actor) => actor && !isBot(actor));
 }
 
 /** Links may carry a shorter or longer form of the same sha. */
