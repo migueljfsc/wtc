@@ -1,6 +1,7 @@
 package query
 
 import (
+	"cmp"
 	"context"
 	"maps"
 	"slices"
@@ -39,6 +40,8 @@ type Changeset struct {
 
 	// Other envs that have applied the commit itself, where it changed nothing.
 	Unchanged []string `json:"unchanged,omitempty"`
+	// Other envs that run a newer version, when nobody can tell whether it has the change.
+	Replaced []string `json:"replaced,omitempty"`
 }
 
 // ChangeStage is a change's current state at one stop of its journey.
@@ -92,25 +95,6 @@ func spotOf(e model.Event) spot {
 	return s
 }
 
-// stay is when a change came to a spot.
-type stay struct {
-	times    []time.Time // oldest first
-	rollback bool        // the first was one: it had been there before
-}
-
-// and is a stay at two spots that are the same.
-func (s stay) and(o stay) stay {
-	switch {
-	case len(o.times) == 0:
-		return s
-	case len(s.times) == 0 || o.times[0].Before(s.times[0]):
-		s.rollback = o.rollback
-	}
-	s.times = slices.Concat(s.times, o.times)
-	slices.SortFunc(s.times, time.Time.Compare)
-	return s
-}
-
 // workflow is one of the builds a commit gets. Its runs replace each other; a
 // lint run says nothing about the image build.
 type workflow struct{ repo, service, name string }
@@ -141,6 +125,7 @@ func (r *ChangesetsReport) SortEnvs(order []string) {
 	for _, c := range r.Changesets {
 		slices.SortStableFunc(c.Envs, compare)
 		slices.SortStableFunc(c.Unchanged, compare)
+		slices.SortStableFunc(c.Replaced, compare)
 		slices.SortStableFunc(c.Stages, func(a, b ChangeStage) int { return compare(a.Env, b.Env) })
 	}
 }
@@ -167,17 +152,17 @@ type csAccum struct {
 	deployed  bool
 	builds    map[workflow]model.Event // latest run per workflow
 	latest    map[target]model.Event   // latest deploy per target
-	stays     map[spot]stay
 }
 
-// rankTitle prefers a merge's PR title, then the message of the commit itself, over
-// anything else: they describe the change best. The push that only brings its image tag
-// comes last.
+// rankTitle prefers the title of its pull request, then the message of the commit itself, over
+// anything else: they describe the change best. What only brings its image tag says less.
 func (a *csAccum) rankTitle(e model.Event) int {
 	switch {
-	case e.Kind == model.KindMerge:
-		return 4
+	case e.Kind == model.KindMerge && refsMatch(e.Ref, a.sha):
+		return 5
 	case e.Kind == model.KindPush && refsMatch(e.Ref, a.sha):
+		return 4
+	case e.Kind == model.KindMerge:
 		return 3
 	case e.Kind == model.KindBuild:
 		return 2
@@ -255,13 +240,6 @@ func (a *csAccum) add(e model.Event, envReached bool) {
 		if prev, ok := a.latest[k]; !ok || !e.TS.Before(prev.TS) {
 			a.latest[k] = e
 		}
-		if e.Status == model.StatusSucceeded {
-			at := spotOf(e)
-			s, ok := a.stays[at]
-			s.rollback = s.rollback || !ok && e.Kind == model.KindRollback
-			s.times = append(s.times, e.TS)
-			a.stays[at] = s
-		}
 	}
 }
 
@@ -313,7 +291,7 @@ func (a *csAccum) buildStage() *ChangeStage {
 }
 
 // stages folds the latest state of every target into one stage per env.
-func (a *csAccum) stages() []ChangeStage {
+func (a *csAccum) stages(stays stays) []ChangeStage {
 	byEnv := map[string]ChangeStage{}
 	clusters := map[string]set{}
 	targets := make([]target, 0, len(a.latest))
@@ -336,17 +314,14 @@ func (a *csAccum) stages() []ChangeStage {
 			byEnv[k.env] = s
 		}
 	}
-	arrived := map[string]time.Time{}
-	for at, s := range a.stays {
-		if first, ok := arrived[at.env]; !s.rollback && (!ok || s.times[0].Before(first)) {
-			arrived[at.env] = s.times[0]
-		}
-	}
 	out := make([]ChangeStage, 0, len(byEnv))
 	for _, s := range byEnv {
 		s.Clusters = clusters[s.Env].sorted()
-		if at, ok := arrived[s.Env]; ok {
+		if at, ok := stays.arrived[s.Env]; ok {
 			s.Arrived = &at
+		}
+		if at, ok := stays.gone[s.Env]; ok && s.Status == model.StatusSucceeded {
+			s.RolledBack = &at
 		}
 		out = append(out, s)
 	}
@@ -354,60 +329,55 @@ func (a *csAccum) stages() []ChangeStage {
 	return out
 }
 
-// Changesets groups the window's build/merge/push/deploy events by the app
-// commit sha they carry, mirroring `where`: a deploy joins via its artifact tag
-// or via a manifests revision an intent bumped.
-func Changesets(ctx context.Context, st *store.Store, tags *normalize.TagResolver, since, until time.Time, scope store.AggScope) (*ChangesetsReport, error) {
-	evs, err := st.EventsInWindow(ctx, since, until,
-		[]model.Kind{model.KindBuild, model.KindMerge, model.KindPush, model.KindDeploy, model.KindRollback})
+// Changesets lists the changes of a window, and how far each of them got: a deploy brings
+// the commit that its image was built from, or its manifests, and what was merged before.
+func Changesets(ctx context.Context, st *store.Store, tags *normalize.TagResolver, since, until time.Time, scope store.AggScope, previews model.Previews) (*ChangesetsReport, error) {
+	evs, err := st.HistoryInWindow(ctx, since, until, slices.Concat(commitKinds, model.DeployKinds))
 	if err != nil {
 		return nil, err
 	}
-
-	img, err := imagesAmong(ctx, st, evs, until)
+	before, err := ranBefore(ctx, st, since)
+	if err != nil {
+		return nil, err
+	}
+	img, err := imagesAmong(ctx, st, slices.Concat(evs, before), until)
+	if err != nil {
+		return nil, err
+	}
+	j, err := journeyIn(ctx, st, tags, img, evs, before, since)
 	if err != nil {
 		return nil, err
 	}
 
 	groups := map[string]*csAccum{}
-	get := func(key, full string) *csAccum {
-		g := groups[key]
+	j.tell(func(s stop) {
+		g := groups[s.key]
 		if g == nil {
-			g = &csAccum{sha: full, services: set{}, envs: set{}, clusters: set{}, owners: set{}, repos: set{}, actors: set{}, kinds: set{}, refs: set{}, builds: map[workflow]model.Event{}, latest: map[target]model.Event{}, stays: map[spot]stay{}}
-			groups[key] = g
+			g = &csAccum{sha: s.sha, services: set{}, envs: set{}, clusters: set{}, owners: set{}, repos: set{}, actors: set{}, kinds: set{}, refs: set{}, builds: map[workflow]model.Event{}, latest: map[target]model.Event{}}
+			groups[s.key] = g
 		}
-		return g
-	}
-	joinChanges(evs, tags, img, func(key, sha string, e model.Event) {
-		get(key, sha).add(e, e.Kind.Deploys() && e.Status == model.StatusSucceeded)
-	})
-	// The pull request a listed change came from brings its title and author. Not
-	// part of joinChanges, where it would move the start of lead time.
-	for _, e := range evs {
-		if e.Kind == model.KindMerge && hexRef.MatchString(e.Ref) && intentSha(e, tags) == "" {
-			if g := groups[short(e.Ref)]; g != nil {
-				g.title, g.titleRank = "", 0 // it beats the title of a promotion
-				g.add(e, false)
+		if s.event.Kind.Deploys() && titledByTool(s.event) {
+			version := img.tag(s.event)
+			if version == "" && s.event.Artifact != "" {
+				version = versionOf(s.event)
 			}
+			s.event.Title = cmp.Or(version, s.event.Title)
 		}
-	}
+		g.add(s.event, s.event.Kind.Deploys() && s.event.Status == model.StatusSucceeded)
+	})
 
-	unchanged, err := unchangedBy(ctx, st, groups)
+	unchanged, err := unchangedBy(ctx, st, j, groups)
 	if err != nil {
 		return nil, err
 	}
 	out := make([]Changeset, 0, len(groups))
 	gotTo := map[string][]string{} // the envs, whether it is still there or not
-	locate(groups)
-	undone := undoneIn(groups)
 	for key, g := range groups {
-		stages := g.stages()
+		stays := g.stays(j, key)
+		stages := g.stages(stays)
 		gotTo[g.sha] = g.envs.sorted()
-		for env, at := range undone[g] {
+		for env := range stays.gone {
 			delete(g.envs, env)
-			if i := slices.IndexFunc(stages, func(s ChangeStage) bool { return s.Env == env }); i >= 0 && stages[i].Status == model.StatusSucceeded {
-				stages[i].RolledBack = &at
-			}
 		}
 		for _, s := range stages {
 			delete(unchanged[key], s.Env)
@@ -433,6 +403,7 @@ func Changesets(ctx context.Context, st *store.Store, tags *normalize.TagResolve
 			Stages:   stages,
 
 			Unchanged: unchanged[key].sorted(),
+			Replaced:  replacedIn(j, groups, key, previews),
 		})
 	}
 
@@ -455,82 +426,86 @@ func Changesets(ctx context.Context, st *store.Store, tags *normalize.TagResolve
 	return &ChangesetsReport{Since: since.UTC(), Until: until.UTC(), Changesets: out}, nil
 }
 
-// locate moves what happened to a spot that lacks a cluster or an object to the ones that
-// it can have been.
-func locate(groups map[string]*csAccum) {
-	near := map[target][]spot{} // by env and service
-	for _, g := range groups {
-		for at := range g.stays {
-			if k := (target{env: at.env, service: at.service}); !slices.Contains(near[k], at) {
-				near[k] = append(near[k], at)
-			}
-		}
+// ranBefore is what ran everywhere when a period began.
+func ranBefore(ctx context.Context, st *store.Store, since time.Time) ([]model.Event, error) {
+	before := since.Add(-time.Millisecond)
+	envs, err := st.Envs(ctx, before)
+	if err != nil {
+		return nil, err
 	}
-	for _, spots := range near {
-		for _, vague := range spots {
-			for _, at := range spots {
-				if !vague.covers(at) {
-					continue
-				}
-				for _, g := range groups {
-					if s, ok := g.stays[vague]; ok {
-						g.stays[at] = g.stays[at].and(s)
-					}
-				}
-			}
-		}
-		for _, vague := range spots {
-			if slices.ContainsFunc(spots, vague.covers) {
-				for _, g := range groups {
-					delete(g.stays, vague)
-				}
-			}
-		}
-	}
+	return st.LatestSucceededPerCluster(ctx, envs, before, store.AggScope{})
 }
 
-// undoneIn finds the envs that each change is gone from because an earlier one runs there
-// again, and since when.
-func undoneIn(groups map[string]*csAccum) map[*csAccum]map[string]time.Time {
-	now := map[spot]*csAccum{}
-	last := func(g *csAccum, at spot) time.Time { times := g.stays[at].times; return times[len(times)-1] }
-	for _, g := range groups {
-		for at := range g.stays {
-			other := now[at]
-			if other == nil || last(g, at).After(last(other, at)) || last(g, at).Equal(last(other, at)) && g.sha < other.sha {
-				now[at] = g
-			}
+// replacedIn finds the envs where all services of a change run a newer version, but nobody
+// can tell whether that has it.
+func replacedIn(j *journey, groups map[string]*csAccum, key string, previews model.Previews) []string {
+	c := groups[key]
+	newer := func(key string) bool { return groups[key] != nil && groups[key].newer(c) }
+	out := set{}
+	for env := range j.inEnv {
+		if env == "" || c.envs[env] || previews.Match(env) || len(c.services) == 0 {
+			continue
+		}
+		passed := true
+		for service := range c.services {
+			passed = passed && slices.ContainsFunc(j.spots(env, service), func(at spot) bool {
+				runs := j.runs[at]
+				now := runs[len(runs)-1]
+				has, known := j.has(now, key)
+				return !has && !known && slices.ContainsFunc(now.changes, newer)
+			})
+		}
+		if passed {
+			out.add(env)
 		}
 	}
-	out := map[*csAccum]map[string]time.Time{}
-	for _, g := range groups {
-		still, gone := set{}, map[string]time.Time{}
-		for at, s := range g.stays {
-			runs := now[at].stays[at]
-			if now[at] == g || !runs.rollback && !runs.times[0].Before(s.times[0]) {
-				still.add(at.env)
+	return out.sorted()
+}
+
+// newer reports whether a change was made after another. One that is only known from its
+// deploys was made before the period.
+func (a *csAccum) newer(than *csAccum) bool {
+	made := func(c *csAccum) bool {
+		return slices.ContainsFunc(commitKinds, func(k model.Kind) bool { return c.kinds[string(k)] })
+	}
+	if made(a) != made(than) {
+		return made(a)
+	}
+	return a.firstTS.After(than.firstTS)
+}
+
+// stays say by environment when a change arrived, and since when an earlier version runs
+// there again.
+type stays struct{ arrived, gone map[string]time.Time }
+
+func (a *csAccum) stays(j *journey, key string) stays {
+	s := stays{map[string]time.Time{}, map[string]time.Time{}}
+	still := set{}
+	for t := range a.latest {
+		for _, at := range j.spots(t.env, t.service) {
+			came, left, was := j.stay(at, key)
+			if !was {
 				continue
 			}
-			for _, back := range runs.times {
-				if back.After(last(g, at)) {
-					if back.After(gone[at.env]) {
-						gone[at.env] = back
-					}
-					break
-				}
+			if first, ok := s.arrived[t.env]; !came.IsZero() && (!ok || came.Before(first)) {
+				s.arrived[t.env] = came
+			}
+			if left.IsZero() {
+				still.add(t.env)
+			} else if left.After(s.gone[t.env]) {
+				s.gone[t.env] = left
 			}
 		}
-		for env := range still {
-			delete(gone, env)
-		}
-		out[g] = gone
 	}
-	return out
+	for env := range still {
+		delete(s.gone, env)
+	}
+	return s
 }
 
 // unchangedBy finds the envs where the commits, given by their short shas, were applied
-// and changed nothing.
-func unchangedBy(ctx context.Context, st *store.Store, groups map[string]*csAccum) (map[string]set, error) {
+// and changed nothing. That says nothing about one that arrives with an image.
+func unchangedBy(ctx context.Context, st *store.Store, j *journey, groups map[string]*csAccum) (map[string]set, error) {
 	reconciles, err := st.EventsByShortRefs(ctx, slices.Collect(maps.Keys(groups)), []model.Kind{model.KindReconcile})
 	if err != nil {
 		return nil, err
@@ -541,6 +516,9 @@ func unchangedBy(ctx context.Context, st *store.Store, groups map[string]*csAccu
 	}
 	out := map[string]set{}
 	for commit, reconciles := range byCommit {
+		if !j.arrivesApplied(commit) {
+			continue
+		}
 		services := set{}
 		for t := range groups[commit].latest {
 			services.add(t.service)
@@ -550,59 +528,23 @@ func unchangedBy(ctx context.Context, st *store.Store, groups map[string]*csAccu
 	return out, nil
 }
 
-// joinChanges works out which commit each event belongs to, and calls visit with that
-// commit's short sha, the longest form this event knows, and the event. Builds, merges
-// and pushes come first, in the order given, then deploys. Events that lead to no commit
-// are skipped, and one that sets tags in several places is visited for each.
-func joinChanges(evs []model.Event, tags *normalize.TagResolver, img *images, visit func(key, sha string, e model.Event)) {
-	from := newOrigins(tags, img)
-	brings := map[string]bool{} // by event id
-	var deploys []model.Event
-	for _, e := range evs {
-		switch e.Kind {
-		case model.KindDeploy, model.KindRollback:
-			deploys = append(deploys, e)
-		case model.KindBuild, model.KindMerge, model.KindPush:
-			brings[e.ID] = from.learn(e)
-		}
-	}
-	join := func(sha string, e model.Event) {
-		if sha != "" {
-			from.known.add(short(sha))
-			visit(short(sha), sha, e)
-		}
-	}
-	for _, e := range evs {
-		other, commits := brings[e.ID]
-		if !commits || e.Kind == model.KindPush && !other && from.bumps[short(e.Ref)] {
-			continue // or the git host tells of the same commit, without what it brings
-		}
-		for _, e := range byPlace(e) {
-			join(intentSha(e, tags), e)
-		}
-	}
-	for _, d := range deploys {
-		join(from.of(d), d)
-	}
-}
-
 // sameEnv reports whether two envs can be one: "" is unknown.
 func sameEnv(a, b string) bool { return a == "" || b == "" || a == b }
 
-// intentSha resolves the app sha a build/merge/push carries: a build's or push's
-// hex ref, or the tag that a merge or push sets.
+// intentSha is the change that a build, merge or push is about: the tag that it sets, or its
+// own commit.
 func intentSha(e model.Event, tags *normalize.TagResolver) string {
 	if e.Artifact != "" {
-		if s := tags.Resolve(e.Artifact); s != "" {
+		if s := tags.Commit(e.Artifact, e.Service); s != "" {
 			return s
 		}
 	}
 	if e.Kind == model.KindMerge || e.Kind == model.KindPush {
-		if s := firstBumpSha(e.Payload, tags); s != "" {
+		if s := firstBumpSha(e.Payload, e.Service, tags); s != "" {
 			return s
 		}
 	}
-	if (e.Kind == model.KindBuild || e.Kind == model.KindPush) && hexRef.MatchString(e.Ref) {
+	if hexRef.MatchString(e.Ref) {
 		return e.Ref
 	}
 	return ""
@@ -620,11 +562,11 @@ func bumpedTags(payload string) []string {
 	return tags
 }
 
-// firstBumpSha returns the sha the first resolvable image bump in payload maps
-// to, "" when none.
-func firstBumpSha(payload string, tags *normalize.TagResolver) string {
+// firstBumpSha returns the commit of the first image tag in a payload that leads to one, ""
+// when none does.
+func firstBumpSha(payload, service string, tags *normalize.TagResolver) string {
 	for _, tag := range bumpedTags(payload) {
-		if s := tags.Resolve(tag); s != "" {
+		if s := tags.Commit(tag, service); s != "" {
 			return s
 		}
 	}

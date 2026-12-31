@@ -6,7 +6,6 @@ import (
 	"time"
 
 	"github.com/migueljfsc/wtc/internal/model"
-	"github.com/migueljfsc/wtc/internal/normalize"
 	"github.com/migueljfsc/wtc/internal/store"
 )
 
@@ -35,17 +34,15 @@ type ltAccum struct {
 	owners   set
 }
 
-// leadTime groups the window's build/merge/push/deploy events by the app commit
-// sha they carry, joined like Changesets, and derives per env the median and p90
-// of the intent→deploy durations.
-func leadTime(evs []model.Event, tags *normalize.TagResolver, img *images, scope store.AggScope) []LeadTimeGroup {
+// leadTime derives per env the median and p90 of how long the changes that arrived took.
+func leadTime(j *journey, scope store.AggScope) []LeadTimeGroup {
 	groups := map[string]*ltAccum{}
-	joinChanges(evs, tags, img, func(key, _ string, e model.Event) {
-		g := groups[key]
+	j.tell(func(s stop) {
+		g, e := groups[s.key], s.event
 		if e.Kind.Deploys() {
-			// A sha that never entered the pipeline in-window can't be timed, and going
-			// back to one says nothing about how long it took.
-			if g == nil || e.Status != model.StatusSucceeded || e.WasThere() || e.Kind == model.KindRollback {
+			// A change of which only deploys are known can't be timed, and going back to one
+			// says nothing about how long it took.
+			if g == nil || s.unsure || e.Status != model.StatusSucceeded || e.WasThere() || e.Kind == model.KindRollback {
 				return
 			}
 			if cur, ok := g.deployTS[e.Env]; !ok || e.TS.Before(cur) {
@@ -54,7 +51,7 @@ func leadTime(evs []model.Event, tags *normalize.TagResolver, img *images, scope
 		} else {
 			if g == nil {
 				g = &ltAccum{startTS: e.TS, deployTS: map[string]time.Time{}, services: set{}, owners: set{}}
-				groups[key] = g
+				groups[s.key] = g
 			}
 			if e.TS.Before(g.startTS) {
 				g.startTS = e.TS

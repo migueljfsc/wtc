@@ -84,6 +84,6 @@ func placesChanged(e model.Event) []model.Event {
 // tags that it sets.
 func carries(tags *normalize.TagResolver, d model.Event, commit string, sets []string) bool {
 	return refsMatch(d.Ref, commit) || d.Artifact != "" && slices.ContainsFunc(sets, func(tag string) bool {
-		return versionOf(d) == tag || sameTag(d.Artifact, tag) || refsMatch(tags.Resolve(d.Artifact), tags.Resolve(tag))
+		return versionOf(d) == tag || sameTag(d.Artifact, tag) || refsMatch(tags.Commit(d.Artifact, d.Service), tags.Commit(tag, d.Service))
 	})
 }

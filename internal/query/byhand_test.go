@@ -68,7 +68,7 @@ func TestWhereKnowsWhatWasDoneByHand(t *testing.T) {
 func TestChangesetsKnowWhatWasDoneByHand(t *testing.T) {
 	stage := func(h history, sha string) ChangeStage {
 		t.Helper()
-		r, err := Changesets(t.Context(), h.st, resolver(t), pnow.Add(-48*time.Hour), pnow, store.AggScope{})
+		r, err := Changesets(t.Context(), h.st, resolver(t), pnow.Add(-48*time.Hour), pnow, store.AggScope{}, model.DefaultPreviews)
 		if err != nil {
 			t.Fatal(err)
 		}

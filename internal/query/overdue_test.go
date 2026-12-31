@@ -9,21 +9,16 @@ import (
 	"time"
 
 	"github.com/migueljfsc/wtc/internal/model"
-	"github.com/migueljfsc/wtc/internal/normalize"
 	"github.com/migueljfsc/wtc/internal/store"
 )
 
 func (h history) overdue(muts ...func(*OverdueInput)) []OverdueItem {
 	h.t.Helper()
-	tags, err := normalize.NewTagResolver(nil)
-	if err != nil {
-		h.t.Fatal(err)
-	}
 	in := OverdueInput{Now: pnow, Previews: model.Previews{"pr-*"}}
 	for _, m := range muts {
 		m(&in)
 	}
-	r, err := Overdue(context.Background(), h.st, tags, in)
+	r, err := Overdue(context.Background(), h.st, h.resolver(), in)
 	if err != nil {
 		h.t.Fatal(err)
 	}
@@ -234,6 +229,44 @@ func TestOverdueWaiting(t *testing.T) {
 		h.pr("1", "staged", "bob", "ddd1111", 7*day)
 		h.pr("2", "hotfix", "bob", "eee1111", 5*day)
 		h.deploy("web", "prod", "eee1111", 4.9*day)
+		expect(t, h.overdue())
+	})
+	t.Run("prod runs something newer without it", func(t *testing.T) {
+		h := setup(t, 6*day)
+		h.push("staged", "ddd1111", 7*day, after("ccc0005"))
+		h.push("hotfix", "eee1111", 5*day, after("ccc0005"), otherBranch)
+		h.push("before both", "ccc0005", 8*day, after("ccc0004"))
+		h.deploy("web", "prod", "eee1111", 4.9*day)
+		expect(t, h.overdue(), "waiting web")
+	})
+	t.Run("versions", func(t *testing.T) {
+		h := newHistory(t)
+		h.push("first", "ccc0000", 29*day, after("bbb0000"))
+		// Staging gets two versions between those that go on to prod, 36 and 12 h later.
+		for i := range 6 {
+			at := 28*day - float64(i)*3*day
+			a, b := sha7("ccc", 2*i+1), sha7("ccc", 2*i+2)
+			h.push("change "+a, a, at+2, after(sha7("ccc", 2*i)))
+			h.push("change "+b, b, at-day+2, after(a))
+			h.tag(fmt.Sprintf("v0.%d.0", 2*i+1), a)
+			h.tag(fmt.Sprintf("v0.%d.0", 2*i+2), b)
+			h.deploy("api", "staging", "", at, version(fmt.Sprintf("0.%d.0", 2*i+1)))
+			h.deploy("api", "staging", "", at-day, version(fmt.Sprintf("0.%d.0", 2*i+2)))
+			h.deploy("api", "prod", "", at-1.5*day, version(fmt.Sprintf("0.%d.0", 2*i+2)))
+		}
+		expect(t, h.overdue())
+		h.push("next", "ddd1111", 6*day, after("ccc0012"))
+		h.tag("v0.13.0", "ddd1111")
+		h.deploy("api", "staging", "", 5.9*day, version("0.13.0"))
+		items := h.overdue()
+		expect(t, items, "waiting api")
+		if !strings.HasSuffix(items[0].Detail, "usually in prod within 36 h") {
+			t.Errorf("both versions count: %q", items[0].Detail)
+		}
+		// Prod skips it.
+		h.push("the one after", "ddd1112", 4*day, after("ddd1111"))
+		h.tag("v0.14.0", "ddd1112")
+		h.deploy("api", "prod", "", 3.9*day, version("0.14.0"), failed)
 		expect(t, h.overdue())
 	})
 	t.Run("its promotion is merged", func(t *testing.T) {

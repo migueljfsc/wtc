@@ -289,9 +289,9 @@ func promotion(run, svc, env, sha string, number int, ts time.Time, author strin
 	r := merge(run, svc, fakeSHA(run, svc+"-to-"+env, number), fmt.Sprintf("promote %s to %s in %s", svc, tag, env), number, ts, author)
 	r.Env = env
 	r.DedupKey = fmt.Sprintf("demo:%s:promote-%s:%s:%d", run, env, svc, number)
-	r.Details = map[string]any{"image_bumps": []map[string]string{
-		{"file": "infrastructure/overlays/" + env + "/kustomization.yaml", "new": tag},
-	}}
+	file := "infrastructure/overlays/" + env + "/kustomization.yaml"
+	r.Files = []string{file}
+	r.Details = map[string]any{"image_bumps": []map[string]string{{"file": file, "new": tag}}}
 	return r
 }
 

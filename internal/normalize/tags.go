@@ -12,6 +12,7 @@ import (
 // on. It knows the usual ways to put one there (commitIn), and tag_patterns adds others.
 type TagResolver struct {
 	patterns []*regexp.Regexp
+	releases *Releases // nil when no git tags are known
 }
 
 // NewTagResolver compiles patterns. Each must contain a group named `sha`; errors

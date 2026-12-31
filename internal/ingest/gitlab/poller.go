@@ -15,8 +15,8 @@ import (
 	"github.com/migueljfsc/wtc/internal/store"
 )
 
-// Poller periodically pulls pipelines, merged MRs, and default-branch commits
-// for the configured projects and feeds them through the normalization
+// Poller periodically pulls pipelines, merged MRs, default-branch commits and git
+// tags for the configured projects and feeds them through the normalization
 // pipeline. Idempotent by dedup_key, so it doubles as the webhook-loss sweeper
 // and can run alongside webhooks. Mirrors internal/ingest/github.Poller.
 type Poller struct {
@@ -105,7 +105,36 @@ func (p *Poller) Sweep(ctx context.Context) {
 			})
 		}}
 	}
-	p.Poller.Sweep(ctx, p.resolveScope, step("pipelines", p.pipelines), step("mrs", p.mergedMRs), step("commits", p.commits))
+	p.Poller.Sweep(ctx, p.resolveScope, step("pipelines", p.pipelines), step("mrs", p.mergedMRs), step("commits", p.commits),
+		poll.Step{Name: "tags", Read: p.tags})
+}
+
+func (p *Poller) tags(ctx context.Context, project string) error {
+	return p.Tags(ctx, project, true, func(ctx context.Context, page int, _ string) (poll.TagPage, error) {
+		raw, err := p.client.ListTags(ctx, project, page)
+		if err != nil {
+			return poll.TagPage{}, err
+		}
+		tags, err := parseTags(raw, project)
+		return poll.TagPage{Answer: poll.Answer{Body: raw}, Tags: tags}, err
+	})
+}
+
+func parseTags(raw []byte, project string) ([]model.GitTag, error) {
+	var list []struct {
+		Name   string `json:"name"`
+		Commit struct {
+			ID string `json:"id"`
+		} `json:"commit"`
+	}
+	if err := json.Unmarshal(raw, &list); err != nil {
+		return nil, fmt.Errorf("decode tags: %w", err)
+	}
+	out := make([]model.GitTag, len(list))
+	for i, t := range list {
+		out[i] = model.GitTag{Source: model.SourceGitLab, Repo: project, Name: t.Name, Commit: t.Commit.ID}
+	}
+	return out, nil
 }
 
 func (p *Poller) pipelines(ctx context.Context, project string, q poll.Query) (poll.Page, error) {

@@ -1,6 +1,7 @@
 package query
 
 import (
+	"maps"
 	"testing"
 
 	"github.com/migueljfsc/wtc/internal/model"
@@ -24,7 +25,7 @@ func (h history) named(f store.Filter) map[string]string {
 	if err != nil {
 		h.t.Fatal(err)
 	}
-	if err := NameDeploys(h.t.Context(), h.st, defaultTags(h.t), events); err != nil {
+	if err := NameDeploys(h.t.Context(), h.st, h.resolver(), events); err != nil {
 		h.t.Fatal(err)
 	}
 	out := map[string]string{}
@@ -118,5 +119,66 @@ func TestNameDeploysOnItsCluster(t *testing.T) {
 		if name != "sha-aaa1111 | List orders (#1 by alice)" {
 			t.Errorf("%s: %s", key, name)
 		}
+	}
+}
+
+// Whoever gives a version to the changes says nothing about them.
+func TestNameDeploysOfARelease(t *testing.T) {
+	h := newHistory(t)
+	deploy := func(name, version string, hours float64, muts ...func(*model.Event)) {
+		h.deploy("api", "prod", "", hours, append(muts, func(e *model.Event) {
+			e.DedupKey, e.Title, e.Artifact = name, "HelmRelease prod/api: UpgradeSucceeded", "ghcr.io/acme/api:"+version
+		})...)
+	}
+	h.pr("1", "List orders", "ana", "aaa0001", 100)
+	h.push("List orders (#1)", "aaa0001", 100)
+	h.push("bump: version 0.4.0 → 0.5.0", "aaa0002", 99, after("aaa0001"))
+	h.tag("v0.5.0", "aaa0002")
+	h.push("bump: prepare 0.6.0-SNAPSHOT [skip ci]", "aaa0003", 98, after("aaa0002"))
+	h.push("bump: version 0.5.0 → 0.5.1", "aaa0004", 97, after("aaa0003"))
+	h.tag("v0.5.1", "aaa0004")
+	deploy("first", "0.5.0", 96)
+	deploy("nothing new", "0.5.1", 95)
+
+	h.pr("7", "New menu", "bob", "bbb0001", 60)
+	h.push("New menu (#7)", "bbb0001", 60, after("aaa0004"))
+	h.push("chore(deploy): api main-bbb0001 to dev", "bbb0002", 59, after("bbb0001"), func(e *model.Event) {
+		e.Payload = `{"image_bumps":[{"file":"infrastructure/flux/dev/api.yaml","old":"main-aaa0001","new":"main-bbb0001"}]}`
+	})
+	h.push("bump: version 0.5.1 → 0.6.0", "bbb0003", 50, after("bbb0002"))
+	h.tag("v0.6.0", "bbb0003")
+	deploy("second", "0.6.0", 40)
+
+	// Nobody has told of what came before this one.
+	h.push("bump: version 0.6.0 → 0.7.0", "ccc0003", 30, after("ccc0002"))
+	h.tag("v0.7.0", "ccc0003")
+	deploy("third", "0.7.0", 20)
+
+	want := map[string]string{
+		"first":       "0.5.0 | List orders (#1 by ana)",
+		"nothing new": "0.5.1 | bump: version 0.5.0 → 0.5.1 (aaa0004 by carol)",
+		"second":      "0.6.0 | New menu (#7 by bob)",
+		"third":       "0.7.0 | bump: version 0.6.0 → 0.7.0 (ccc0003 by carol)",
+	}
+	got := h.named(store.Filter{})
+	for key, w := range want {
+		if got[key] != w {
+			t.Errorf("%s:\n got %s\nwant %s", key, got[key], w)
+		}
+	}
+
+	events, _, err := h.st.ListEvents(t.Context(), store.Filter{Kinds: []string{"deploy"}})
+	if err == nil {
+		err = NameDeploys(t.Context(), h.st, h.resolver(), events)
+	}
+	if err != nil {
+		t.Fatal(err)
+	}
+	refs := map[string]string{}
+	for _, e := range events {
+		refs[e.DedupKey] = short(e.Deployed.Ref)
+	}
+	if want := map[string]string{"first": "aaa0001", "nothing new": "aaa0004", "second": "bbb0001", "third": "ccc0003"}; !maps.Equal(refs, want) {
+		t.Errorf("commits: %v, want %v", refs, want)
 	}
 }

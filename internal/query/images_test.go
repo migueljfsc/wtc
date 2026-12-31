@@ -296,7 +296,7 @@ func TestChangesByImage(t *testing.T) {
 	o.bump("ccc3333", "api", "prod", 9.5, prodFile+"=sha-0000000>sha-0000001")
 	o.apply("abc1234", 8.9, "dev", "prod")
 	o.apply("bbb2222", 7.9, "dev", "prod")
-	r, err := Changesets(t.Context(), o.st, resolver(t), pnow.Add(-24*time.Hour), pnow, store.AggScope{})
+	r, err := Changesets(t.Context(), o.st, resolver(t), pnow.Add(-24*time.Hour), pnow, store.AggScope{}, model.DefaultPreviews)
 	if err != nil {
 		t.Fatal(err)
 	}

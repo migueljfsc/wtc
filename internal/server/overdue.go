@@ -38,7 +38,7 @@ func (h *heard) all() map[query.Stream]time.Time {
 }
 
 func (s *Server) overdue(ctx context.Context, now time.Time, scope store.AggScope) (*query.OverdueReport, error) {
-	return query.Overdue(ctx, s.store, s.tags.Load(), query.OverdueInput{
+	return query.Overdue(ctx, s.store, s.commits(ctx), query.OverdueInput{
 		Now: now, EnvOrder: s.configView.EnvOrder, Previews: s.previews, Ignore: s.overdueIgnore,
 		Heard: s.heard.all(), Polled: s.polls.Health(), Scope: scope,
 	})

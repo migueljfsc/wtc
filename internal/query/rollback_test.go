@@ -137,7 +137,7 @@ func TestChangesetsKnowRollbacks(t *testing.T) {
 	// where says for each env that a change got to whether it is still there.
 	where := func(h history, sha string, since float64) map[string]string {
 		t.Helper()
-		r, err := Changesets(t.Context(), h.st, resolver(t), pnow.Add(-time.Duration(since*float64(time.Hour))), pnow, store.AggScope{Envs: []string{"prod"}})
+		r, err := Changesets(t.Context(), h.st, resolver(t), pnow.Add(-time.Duration(since*float64(time.Hour))), pnow, store.AggScope{Envs: []string{"prod"}}, model.DefaultPreviews)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -215,7 +215,7 @@ func TestChangesetsKnowRollbacks(t *testing.T) {
 func TestArrivalOfAChange(t *testing.T) {
 	h := rolledBack(t)
 	for since, want := range map[float64]string{48: "30h0m0s", 21: "unknown"} {
-		r, err := Changesets(t.Context(), h.st, resolver(t), pnow.Add(-time.Duration(since*float64(time.Hour))), pnow, store.AggScope{})
+		r, err := Changesets(t.Context(), h.st, resolver(t), pnow.Add(-time.Duration(since*float64(time.Hour))), pnow, store.AggScope{}, model.DefaultPreviews)
 		if err != nil {
 			t.Fatal(err)
 		}

@@ -6,6 +6,11 @@ Notable changes to wtc. Format loosely follows [Keep a Changelog](https://keepac
 
 ### Added
 
+- **A version such as `0.6.0` leads to its commit**, through the git tag of that name. The
+  pollers for GitHub and GitLab read the tags with the permissions they already have, and
+  webhooks bring new ones (GitLab needs "Tag push events" for that). Without a commit,
+  `wtc pending` could only say that the changes are unknown, and the board stopped at dev.
+  `wtc where 0.6.0` works, too.
 - **The Helm chart is in the registry**, at `oci://ghcr.io/migueljfsc/charts/wtc`, so you
   don't need a clone of the repo to install wtc. Its version is that of wtc. It used to be
   0.1.0 all the time, which kept Flux from ever upgrading a wtc that it installed from git.
@@ -49,8 +54,8 @@ Notable changes to wtc. Format loosely follows [Keep a Changelog](https://keepac
   promoted. `wtc changes` has the author, too, and so do AI assistants.
 - **A promotion is one entry.** The merge that bumps an image and the deploy that follows
   were two lines in `wtc log` and the timeline, and two rival likely causes of an alert. Now
-  there is only the deploy, with the name of whoever opened the pull request, so a merge
-  that is still listed hasn't been deployed. In the API, `deploys` of a merge has the ids.
+  there is only the deploy, with the name of whoever opened the pull request. In the API,
+  `deploys` of a merge has the ids.
 - **The portal is part of the wtc binary and its image**, on the same port as the API. There
   is no second image, pod or version number any more, and it replaces the small timeline that
   wtc served before. In the chart, `ui.*` and `ingress.ingest` are gone, and the ingress sends
@@ -131,6 +136,20 @@ Notable changes to wtc. Format loosely follows [Keep a Changelog](https://keepac
 
 ### Fixed
 
+- **A deploy brings everything that was merged before it.** Only the very commit that an
+  image was built from counted as deployed. If staging and prod get releases, that was the
+  last commit before each one, and all other pull requests seemed to wait for ever. wtc now
+  follows the parents of the commits, which leaves out what was merged to another branch.
+  The board, `wtc changes`, `wtc where`, lead time, `wtc pending` and `wtc overdue` go by
+  the same rules. See `docs/setup/changesets.md`.
+- **The board lists only changes.** Version bumps, promotions and commits that skip CI made
+  up half of it. Changes to manifests that are in the repo of the service no longer get
+  lost, and a commit that Flux applied without any effect doesn't count as arrived.
+- **The board no longer guesses that a change was replaced** because something newer is in
+  prod. If the newer version doesn't have it, it waits. If nobody can tell, the API says so
+  in `replaced`.
+- **`wtc log --env prod` could still list a promotion twice**, if its pull request was for
+  staging as well.
 - **The change failure rate is that of production.** Insights and `wtc dora` mixed in dev and
   staging, whose many deploys made it look much better than it was. The same goes for the
   time to recover and the numbers per team, and for the deploys a week on the page of a

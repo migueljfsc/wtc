@@ -20,11 +20,32 @@ CHANGE   SERVICES  ENVS              STATUS    LATEST            TITLE          
 ## How grouping works
 
 wtc resolves each event's app commit sha the same way [`wtc where`](../SPEC.md)
-does — a build's git ref, a merge's image-bump tag, or a deploy's artifact tag
-(via `tag_patterns`) — and folds events sharing that sha into one changeset. A
+does — a build's git ref, a merge's image-bump tag, or a deploy's artifact tag — and folds
+events sharing that sha into one changeset. A
 deploy also joins by matching an intent's manifests revision, so per-env
 overlay bumps still land on the right change. Events with no resolvable app sha
 (flux reconciles with no image artifact, alerts) aren't part of a changeset.
+
+A deploy brings everything that was merged since the version before it, and not only the
+commit that its image was built from. If staging goes from 0.5.0 to 0.6.0 and twelve pull
+requests lie between them, all twelve are in staging from then on. Three things tell wtc
+what a version holds:
+
+- **The commit of the version.** Either the image tag has it, as in `sha-abc1234` or
+  `main-abc1234-1700000000`, or a git tag does: `v0.6.0` in the repo gives a commit to the
+  image `api:0.6.0`. The [GitHub](github-poller.md) and [GitLab](gitlab.md) pollers read the
+  git tags, and webhooks bring new ones. The image or the service has to have the name of
+  the repo, or [a rule](onboarding.md) files the repo under the service. In a repo with
+  several services, the git tag names the one it is for (`auth-v1.4.2`, `@acme/cron@1.4.2`).
+- **The commits before that one**, by the parents that the code host names. What was merged
+  to another branch isn't in it. Where nobody knows the parents, the time of the merge
+  decides.
+- **The changed files.** Manifests that are in the repo of the service reach an
+  environment when Flux or Argo CD applies them, and not with an image.
+
+Commits that aren't changes have no row: those that only set an image tag, those that a git
+tag names and that only raise the version, those with `[skip ci]`, and the single commits
+of a merged pull request.
 
 The `author` opened the change's pull request, or else pushed the commit or started its
 build. If only its deploys are known, there is none: whoever promoted it didn't write it.
@@ -33,9 +54,11 @@ request, and `actors` has everybody.
 
 Each changeset reports the services touched, the envs a succeeded deploy
 reached, the owning team(s), whether anything failed, and the event count. `unchanged`
-lists the other envs where Flux applied the commit and nothing changed. A stage with
-`rolled_back` is one where an earlier version took its place, and `envs` leaves that one out. The board shows
-"No change" there and doesn't count the change as waiting for them.
+lists the other envs where Flux applied the commit and nothing changed. The board shows
+"No change" there and doesn't count the change as waiting for them. A stage with
+`rolled_back` is one where an earlier version took its place, and `envs` leaves that one
+out. `replaced` lists the envs that run something newer when nobody can tell whether that
+has the change, for example because wtc only knows the builds of the repo.
 Expand the full journey for one change with `wtc where <sha>`.
 
 ## Surfaces

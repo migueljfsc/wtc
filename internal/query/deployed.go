@@ -64,7 +64,7 @@ func (p *pending) brought(e, previous model.Event, there bool) (*model.Deployed,
 	if err != nil {
 		return nil, err
 	}
-	d := &model.Deployed{Version: p.versionFrom(e, to)}
+	d := &model.Deployed{Version: p.versionFrom(e, to), Ref: to.sha}
 	if d.Version == "" {
 		return nil, nil
 	}
@@ -79,7 +79,7 @@ func (p *pending) brought(e, previous model.Event, there bool) (*model.Deployed,
 	}
 	var commits []string
 	if !there || !p.sameVersion(e, previous, to, from) {
-		commits = append(commits, to.sha)
+		commits = append(commits, p.released(to.sha, from.sha), to.sha)
 	}
 	if manifestsOnly(e) {
 		for _, ref := range madeOf(e) {
@@ -98,11 +98,28 @@ func (p *pending) brought(e, previous model.Event, there bool) (*model.Deployed,
 		}
 		d.Unknown = true
 		if c := changeOf(events); c != nil {
-			d.Number, d.Title, d.Author, d.URL, d.Unknown = c.Number, c.Title, c.Actor, c.URL, false
+			d.Ref, d.Number, d.Title, d.Author, d.URL, d.Unknown = c.Ref, c.Number, c.Title, c.Actor, c.URL, false
 			break
 		}
 	}
 	return d, nil
+}
+
+// released returns the newest change in a version whose own commit is none, "" if nobody has
+// told of one since the version before it.
+func (p *pending) released(sha, since string) string {
+	at := p.beneath(sha)
+	for range releasedSteps {
+		if at == "" || refsMatch(at, since) {
+			break
+		}
+		next := p.beneath(at)
+		if next == "" {
+			return at
+		}
+		at = next
+	}
+	return ""
 }
 
 // sameVersion reports whether a deploy runs what the one before it did, as far as anyone

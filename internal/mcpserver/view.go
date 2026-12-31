@@ -472,20 +472,13 @@ func viewChanges(sets []query.Changeset) []change {
 	return out
 }
 
-// waitingFor keeps the changes that run in some lasting environment but not in
-// env, unless a newer change to the same services got there first.
+// waitingFor keeps the changes that run in some lasting environment but not in env, unless
+// something newer took their place there.
 func waitingFor(env string, sets []query.Changeset, previews model.Previews) []query.Changeset {
 	lasting := func(e string) bool { return !previews.Match(e) }
-	replaced := func(c query.Changeset) bool {
-		return len(c.Services) > 0 && !slices.ContainsFunc(c.Services, func(svc string) bool {
-			return !slices.ContainsFunc(sets, func(o query.Changeset) bool {
-				return o.FirstTS.After(c.FirstTS) && slices.Contains(o.Services, svc) && slices.Contains(o.Envs, env)
-			})
-		})
-	}
 	var out []query.Changeset
 	for _, c := range sets {
-		if slices.ContainsFunc(c.Envs, lasting) && !slices.Contains(c.Envs, env) && !slices.Contains(c.Unchanged, env) && !replaced(c) {
+		if slices.ContainsFunc(c.Envs, lasting) && !slices.Contains(slices.Concat(c.Envs, c.Unchanged, c.Replaced), env) {
 			out = append(out, c)
 		}
 	}

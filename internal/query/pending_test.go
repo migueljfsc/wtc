@@ -72,13 +72,27 @@ func (h history) deploy(svc, env, sha string, hours float64, muts ...func(*model
 	})
 }
 
-func (h history) pending(scope store.AggScope) *PendingReport {
+// resolver knows the git tags of the ledger, as the server does.
+func (h history) resolver() *normalize.TagResolver {
 	h.t.Helper()
-	tags, err := normalize.NewTagResolver(nil)
+	tags, err := h.st.GitTags(context.Background())
 	if err != nil {
 		h.t.Fatal(err)
 	}
-	r, err := Pending(context.Background(), h.st, tags, PendingInput{From: "staging", To: "prod", Now: pnow, Scope: scope})
+	return resolver(h.t).With(normalize.NewReleases(tags, func(model.GitTag) string { return "" }))
+}
+
+// tag names a commit of acme/api.
+func (h history) tag(name, sha string) {
+	h.t.Helper()
+	if _, err := h.st.SaveGitTags(h.t.Context(), []model.GitTag{{Source: model.SourceGitHub, Repo: "acme/api", Name: name, Commit: sha40(sha)}}); err != nil {
+		h.t.Fatal(err)
+	}
+}
+
+func (h history) pending(scope store.AggScope) *PendingReport {
+	h.t.Helper()
+	r, err := Pending(context.Background(), h.st, h.resolver(), PendingInput{From: "staging", To: "prod", Now: pnow, Scope: scope})
 	if err != nil {
 		h.t.Fatal(err)
 	}
@@ -365,13 +379,79 @@ func TestPendingMarkdown(t *testing.T) {
 	}
 }
 
+// Two versions say which commits lie between them, whenever those were made.
+func TestPendingFollowsTheCommits(t *testing.T) {
+	h := newHistory(t)
+	h.push("first", "aaa0001", 100, after("aaa0000"))
+	h.push("start of the branch", "bbb0001", 90, after("aaa0001"))
+	h.pr("1", "list orders", "ana", "aaa0002", 80)
+	h.push("list orders (#1)", "aaa0002", 80, after("aaa0001"))
+	h.push("bump: version 0.4.0 → 0.5.0", "aaa0003", 79, after("aaa0002"))
+	h.tag("v0.5.0", "aaa0003")
+	h.push("bump: prepare 0.6.0-SNAPSHOT [skip ci]", "aaa0004", 78, after("aaa0003"))
+	h.pr("7", "new menu", "bob", "ccc0001", 60)
+	h.push("Merge pull request #7 from acme/menu", "ccc0001", 60, after("aaa0004", "bbb0001"))
+	h.push("fix typo", "ccc0002", 55, after("ccc0001"))
+	h.push("bump: version 0.5.0 → 0.6.0", "ccc0003", 50, after("ccc0002"))
+	h.tag("v0.6.0", "ccc0003")
+	h.push("hotfix", "ddd0001", 52, onBranch("hotfix"))
+	h.deploy("api", "prod", "", 70, version("0.5.0"))
+	h.deploy("api", "staging", "", 40, version("0.6.0"))
+
+	s := h.only()
+	if got := numbers(s); !slices.Equal(got, []string{"#7"}) || !s.Complete || s.Current != "0.5.0" || s.Next != "0.6.0" {
+		t.Errorf("%s to %s: %q, complete %v", s.Current, s.Next, got, s.Complete)
+	}
+	if s.OtherCommits != 1 {
+		t.Errorf("%d other commits, want only the typo", s.OtherCommits)
+	}
+	h.age()
+
+	// The image of something else in the repo is no change of the service.
+	h = newHistory(t)
+	h.pr("1", "list orders", "ana", "aaa0001", 50)
+	h.pr("2", "upgrade redis", "bob", "bbb0001", 45, func(e *model.Event) {
+		e.Payload = `{"image_bumps":[{"file":"infrastructure/redis.yaml","old":"7.2","new":"7.4"}]}`
+	})
+	h.pr("3", "cache prices", "ana", "ccc0001", 40)
+	h.deploy("api", "prod", "aaa0001", 30)
+	h.deploy("api", "staging", "ccc0001", 20)
+	if got := numbers(h.only()); !slices.Equal(got, []string{"#3"}) {
+		t.Errorf("with another image: %q", got)
+	}
+
+	// Manifests don't come with an image.
+	o := overlays{newHistory(t)}
+	const flux = "infrastructure/flux/"
+	o.pr("1", "list orders", "ana", "aaa0001", 50, touching("src/orders.go"))
+	o.bump("bbb0001", "api", "prod", 45, flux+"prod/api.yaml=sha-0000000>sha-aaa0001")
+	o.pr("2", "more memory in prod", "bob", "ccc0001", 40, touching(flux+"prod/api.yaml"))
+	o.pr("3", "cache prices", "ana", "ddd0001", 30, touching("src/prices.go"))
+	o.bump("eee0001", "api", "staging", 20, flux+"staging/api.yaml=sha-aaa0001>sha-ddd0001")
+	o.apply("eee0001", 19, "staging", "prod")
+	if got := numbers(o.only()); !slices.Equal(got, []string{"#3"}) {
+		t.Errorf("with manifests in the same repo: %q", got)
+	}
+
+	// Where nothing is known but manifests, they are what changes.
+	o = overlays{newHistory(t)}
+	o.pr("1", "set up", "ana", "aaa0001", 50, touching(flux+"base/values.yaml"))
+	o.bump("bbb0001", "web", "prod", 45, flux+"base/web.yaml=sha-0000000>sha-fff0001")
+	o.pr("2", "more memory", "bob", "ccc0001", 40, touching(flux+"base/values.yaml"))
+	o.apply("aaa0001", 49, "staging", "prod")
+	o.apply("ccc0001", 39, "staging")
+	if got := numbers(o.only()); !slices.Equal(got, []string{"#2"}) {
+		t.Errorf("without an image: %q", got)
+	}
+}
+
 // The Board shows who wrote a change, not only who promoted it.
 func TestChangesetsCreditThePullRequest(t *testing.T) {
 	h := newHistory(t)
 	h.pr("3", "feat: rate limit", "bob", "bbb2222", 30)
 	h.put("Build #7 success (main)", 29, model.KindBuild, func(e *model.Event) { e.Ref, e.Actor = sha40("bbb2222"), "ci-bot" })
 	h.deploy("api", "prod", "bbb2222", 20, func(e *model.Event) { e.Actor = "alice" })
-	h.pr("4", "docs: never built", "zoe", "ccc3333", 10)
+	h.pr("4", "docs: not built", "zoe", "ccc3333", 10)
 	h.pr("5", "promote api to prod", "carol", "ddd4444", 21, func(e *model.Event) {
 		e.Payload = strings.ReplaceAll(bump, "aaa1111", "bbb2222")
 	})
@@ -379,14 +459,14 @@ func TestChangesetsCreditThePullRequest(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	r, err := Changesets(context.Background(), h.st, tags, pnow.Add(-48*time.Hour), pnow, store.AggScope{})
+	r, err := Changesets(context.Background(), h.st, tags, pnow.Add(-48*time.Hour), pnow, store.AggScope{}, model.DefaultPreviews)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(r.Changesets) != 1 {
-		t.Fatalf("%d changes, want only the one that was built: %+v", len(r.Changesets), r.Changesets)
+	if len(r.Changesets) != 2 {
+		t.Fatalf("%d changes, want the two pull requests without the promotion: %+v", len(r.Changesets), r.Changesets)
 	}
-	if c := r.Changesets[0]; c.Title != "feat: rate limit" || c.Author != "bob" || !slices.Equal(c.Actors, []string{"alice", "bob", "carol", "ci-bot"}) {
+	if c := r.Changesets[slices.IndexFunc(r.Changesets, func(c Changeset) bool { return refsMatch(c.Sha, "bbb2222") })]; c.Title != "feat: rate limit" || c.Author != "bob" || !slices.Equal(c.Actors, []string{"alice", "bob", "carol", "ci-bot"}) {
 		t.Errorf("title %q, author %q, actors %v", c.Title, c.Author, c.Actors)
 	}
 }

@@ -1,0 +1,22 @@
+[
+  {
+    "name": "wtc-ui-v0.72.1",
+    "zipball_url": "https://api.github.com/repos/migueljfsc/wtc/zipball/refs/tags/wtc-ui-v0.72.1",
+    "tarball_url": "https://api.github.com/repos/migueljfsc/wtc/tarball/refs/tags/wtc-ui-v0.72.1",
+    "commit": {
+      "sha": "b70748d0996fc2fc86bbd32f528d23d34616f98b",
+      "url": "https://api.github.com/repos/migueljfsc/wtc/commits/b70748d0996fc2fc86bbd32f528d23d34616f98b"
+    },
+    "node_id": "REF_kwDOTWgC5rhyZWZzL3RhZ3Mvd3RjLXVpLXYwLjcyLjE"
+  },
+  {
+    "name": "wtc-ui-v0.72.0",
+    "zipball_url": "https://api.github.com/repos/migueljfsc/wtc/zipball/refs/tags/wtc-ui-v0.72.0",
+    "tarball_url": "https://api.github.com/repos/migueljfsc/wtc/tarball/refs/tags/wtc-ui-v0.72.0",
+    "commit": {
+      "sha": "41398fba17b1fe6a151ea6fe255a8e01657510c6",
+      "url": "https://api.github.com/repos/migueljfsc/wtc/commits/41398fba17b1fe6a151ea6fe255a8e01657510c6"
+    },
+    "node_id": "REF_kwDOTWgC5rhyZWZzL3RhZ3Mvd3RjLXVpLXYwLjcyLjA"
+  }
+]

@@ -6,6 +6,8 @@ import (
 	"strings"
 	"time"
 
+	"github.com/migueljfsc/wtc/internal/ingest/enrich"
+	"github.com/migueljfsc/wtc/internal/model"
 	"github.com/migueljfsc/wtc/internal/normalize"
 )
 
@@ -39,6 +41,7 @@ func (t *glTime) UnmarshalJSON(b []byte) error {
 
 type webhookProject struct {
 	PathWithNamespace string `json:"path_with_namespace"`
+	DefaultBranch     string `json:"default_branch"`
 }
 
 type pipelineHook struct {
@@ -73,8 +76,27 @@ type mergeRequestHook struct {
 	Project webhookProject `json:"project"`
 }
 
+// tagPushHook is about a git tag. CheckoutSHA is the commit it leads to, null after a deletion.
+type tagPushHook struct {
+	ObjectKind  string         `json:"object_kind"`
+	Ref         string         `json:"ref"`
+	CheckoutSHA string         `json:"checkout_sha"`
+	Project     webhookProject `json:"project"`
+}
+
+// PushedTag reads the git tag from a delivery, if it is about one.
+func PushedTag(raw []byte) (model.GitTag, bool) {
+	var h tagPushHook
+	if json.Unmarshal(raw, &h) != nil || h.ObjectKind != "tag_push" {
+		return model.GitTag{}, false
+	}
+	t := model.GitTag{Source: model.SourceGitLab, Repo: h.Project.PathWithNamespace, Name: enrich.TagIn(h.Ref), Commit: h.CheckoutSHA}
+	return t, t.Name != "" && t.Commit != ""
+}
+
 type pushHook struct {
 	Ref          string         `json:"ref"`
+	Before       string         `json:"before"`
 	UserUsername string         `json:"user_username"`
 	UserName     string         `json:"user_name"`
 	Project      webhookProject `json:"project"`
@@ -123,6 +145,7 @@ func ParseWebhook(raw []byte, now time.Time) ([]normalize.EventFacts, error) {
 			return nil, nil // only the merge transition is a change intent
 		}
 		ev, facts := mergedMREvent(h.Project.PathWithNamespace, oa.IID, oa.Title, oa.MergeCommitSHA, oa.TargetBranch, oa.URL, h.User.actor(), oa.UpdatedAt.Time, now)
+		facts.OtherBranch = enrich.OtherBranch(oa.TargetBranch, h.Project.DefaultBranch)
 		return []normalize.EventFacts{{Event: ev, Facts: facts}}, nil
 	case "push":
 		var h pushHook
@@ -133,8 +156,12 @@ func ParseWebhook(raw []byte, now time.Time) ([]normalize.EventFacts, error) {
 		if actor == "" {
 			actor = h.UserName
 		}
-		var out []normalize.EventFacts
+		pushed := enrich.Pushed{Before: h.Before}
 		for _, c := range h.Commits {
+			pushed.Commits = append(pushed.Commits, c.ID)
+		}
+		var out []normalize.EventFacts
+		for i, c := range h.Commits {
 			paths := append(append(append([]string{}, c.Added...), c.Modified...), c.Removed...)
 			title := c.Title
 			if title == "" {
@@ -144,6 +171,7 @@ func ParseWebhook(raw []byte, now time.Time) ([]normalize.EventFacts, error) {
 			// are known (not truncated) even when empty — a real "touched
 			// nothing under an env path" push resolves to env="" honestly.
 			ev, facts := pushEvent(h.Project.PathWithNamespace, c.ID, title, c.URL, actor, paths, false, c.Timestamp.Time, now)
+			facts.OtherBranch, facts.Parents = enrich.OtherBranch(h.Ref, h.Project.DefaultBranch), pushed.Parents(i)
 			out = append(out, normalize.EventFacts{Event: ev, Facts: facts})
 		}
 		return out, nil

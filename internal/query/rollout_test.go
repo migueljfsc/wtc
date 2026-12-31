@@ -17,7 +17,7 @@ func (h history) led() map[string][]string {
 	if err != nil {
 		h.t.Fatal(err)
 	}
-	if err := LinkDeploys(h.t.Context(), h.st, resolver(h.t), events); err != nil {
+	if err := LinkDeploys(h.t.Context(), h.st, h.resolver(), events); err != nil {
 		h.t.Fatal(err)
 	}
 	titles := map[string]string{}

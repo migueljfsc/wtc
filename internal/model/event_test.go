@@ -139,7 +139,8 @@ func TestJoinMerges(t *testing.T) {
 	for _, e := range JoinMerges(list) {
 		got = append(got, strings.TrimSpace(e.ID+" "+e.Actor))
 	}
-	if want := []string{"d2 bob", "partly zoe", "open zoe", "d1 carol"}; !slices.Equal(got, want) {
+	// Another deploy can be in an environment that nobody asked for.
+	if want := []string{"d2 bob", "open zoe", "d1 carol"}; !slices.Equal(got, want) {
 		t.Errorf("got %q, want %q", got, want)
 	}
 	if len(list) != 6 || list[0].Actor != "" || list[1].ID != "done" {

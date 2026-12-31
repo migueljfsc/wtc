@@ -121,3 +121,41 @@ func TestRepeatFillsWhatIsMissing(t *testing.T) {
 		t.Errorf("%d notifications", transitions)
 	}
 }
+
+// A commit can be pushed to a branch first, and get to the default branch as it is.
+func TestCommitMovesOnToTheDefaultBranch(t *testing.T) {
+	st := openTestStore(t)
+	put := func(facts string) string {
+		t.Helper()
+		ts := time.Date(2026, 7, 14, 9, 0, 0, 0, time.UTC)
+		id, _, err := st.Ingest(t.Context(), &model.Event{
+			ID: model.NewID(), TS: ts, IngestedAt: ts, Source: model.SourceGitHub, Kind: model.KindPush,
+			Status: model.StatusSucceeded, Title: "fix login", DedupKey: "push:1", Facts: facts,
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+		e, err := st.EventByID(t.Context(), id)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return e.Facts
+	}
+	const (
+		branch = `{"facts":{"source":"github","branch":"fix","other_branch":true,"paths":["a"]}}`
+		main   = `{"facts":{"source":"github","paths_truncated":true}}`
+		moved  = `{"facts":{"source":"github","branch":"fix","paths":["a"]}}`
+	)
+	put(branch)
+	for _, facts := range []string{branch, ""} {
+		if got := put(facts); got != branch {
+			t.Errorf("still on the branch: %s", got)
+		}
+	}
+	if got := put(main); got != moved {
+		t.Errorf("on the default branch: %s", got)
+	}
+	if got := put(branch); got != moved {
+		t.Errorf("pushed to a branch again: %s", got)
+	}
+}

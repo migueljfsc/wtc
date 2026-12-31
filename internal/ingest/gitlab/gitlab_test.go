@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
+	"slices"
 	"testing"
 	"time"
 
@@ -165,6 +166,9 @@ func TestGoldenCommit(t *testing.T) {
 	}
 	if !facts.PathsTruncated {
 		t.Error("commit-list push must be paths-truncated")
+	}
+	if len(facts.Parents) == 0 || !slices.Equal(facts.Parents, c.ParentIDs) {
+		t.Errorf("parents = %q, want %q", facts.Parents, c.ParentIDs)
 	}
 	if err := ev.Validate(); err != nil {
 		t.Errorf("validate: %v", err)

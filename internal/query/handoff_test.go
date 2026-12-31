@@ -18,7 +18,7 @@ func (h history) handoff(hours float64, muts ...func(*HandoffInput)) *HandoffRep
 	for _, m := range muts {
 		m(&in)
 	}
-	r, err := Handoff(h.t.Context(), h.st, defaultTags(h.t), in)
+	r, err := Handoff(h.t.Context(), h.st, h.resolver(), in)
 	if err != nil {
 		h.t.Fatal(err)
 	}

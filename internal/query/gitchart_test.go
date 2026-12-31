@@ -294,8 +294,9 @@ func TestWhatAChartFromGitBrought(t *testing.T) {
 	// A change to the chart that the release overtook.
 	for _, version := range []string{"1.0.0", "1.1.0"} {
 		o := charted(t)
+		o.bump("fffffff", "web", "prod", 45, "chart/web.yaml=1.0>1.1") // which tells where the manifests are
 		o.pr("2", "Probes", "ana", "bbbbbbb", 35)
-		o.pr("3", "Limits", "ana", "ccccccc", 20)
+		o.pr("3", "Limits", "ana", "ccccccc", 20, touching("chart/values.yaml"))
 		o.deploy("api", "prod", "x", 19, gitChart("ccccccc", "d1d1d1d", "ccccccc"), func(e *model.Event) { e.Artifact = "api@" + version + "+ccccccc00000" })
 		if b := brought(o); !slices.Equal(numbers(*b), []string{"#3", "#2"}) || !b.Complete {
 			t.Errorf("chart %s: %+v", version, b)

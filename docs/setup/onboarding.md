@@ -178,7 +178,8 @@ config:
       set:   { service: "{{ .ObjectName }}" }
 
   # wtc finds a commit in image tags such as sha-abc1234, 1.4.2-abc1234, 102-abc1234
-  # or main-abc1234-1700000000. Set tag_patterns only if yours hold it in another way.
+  # or main-abc1234-1700000000, and that of a version such as 1.4.2 through the git tag
+  # v1.4.2. Set tag_patterns only if yours hold it in another way.
 ```
 
 Notes:

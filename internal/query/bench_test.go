@@ -85,7 +85,7 @@ func BenchmarkWindowQueries(b *testing.B) {
 			return err
 		},
 		"changesets": func() error {
-			_, err := Changesets(ctx, st, tags, start, now, store.AggScope{})
+			_, err := Changesets(ctx, st, tags, start, now, store.AggScope{}, model.DefaultPreviews)
 			return err
 		},
 	} {

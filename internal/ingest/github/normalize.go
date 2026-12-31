@@ -5,6 +5,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/migueljfsc/wtc/internal/ingest/enrich"
 	"github.com/migueljfsc/wtc/internal/model"
 	"github.com/migueljfsc/wtc/internal/normalize"
 )
@@ -41,7 +42,8 @@ type restUser struct {
 }
 
 type restRepo struct {
-	FullName string `json:"full_name"`
+	FullName      string `json:"full_name"`
+	DefaultBranch string `json:"default_branch"`
 }
 
 type restPullRequest struct {
@@ -75,6 +77,9 @@ type restCommit struct {
 			Date time.Time `json:"date"`
 		} `json:"committer"`
 	} `json:"commit"`
+	Parents []struct {
+		SHA string `json:"sha"`
+	} `json:"parents"`
 }
 
 // runStatus maps GitHub's status/conclusion pair onto the event lifecycle.
@@ -190,8 +195,10 @@ func NormalizeMergedPR(pr restPullRequest, repo string, now time.Time) (*model.E
 		Source: "github",
 		Repo:   repo,
 		Branch: pr.Base.Ref,
-		Event:  "pull_request",
-		Actor:  pr.User.Login,
+
+		OtherBranch: enrich.OtherBranch(pr.Base.Ref, pr.Base.Repo.DefaultBranch),
+		Event:       "pull_request",
+		Actor:       pr.User.Login,
 		// Changed files need the PR-files API — unknown here.
 		PathsTruncated: true,
 	}
@@ -213,7 +220,11 @@ func NormalizeCommit(c restCommit, repo string, now time.Time) (*model.Event, no
 	}
 	// Commit-list payloads carry no files[]; per-commit detail fetch is a
 	// separate enrichment step. Unknown ≠ no match.
-	return pushEvent(repo, c.SHA, title, c.HTMLURL, actor, nil, true, ts, now)
+	ev, facts := pushEvent(repo, c.SHA, title, c.HTMLURL, actor, nil, true, ts, now)
+	for _, p := range c.Parents {
+		facts.Parents = append(facts.Parents, p.SHA)
+	}
+	return ev, facts
 }
 
 // pushEvent builds the Event + facts for one commit, shared by the poller

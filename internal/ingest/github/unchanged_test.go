@@ -99,7 +99,7 @@ func TestPollerPaysOnlyForWhatChanged(t *testing.T) {
 func TestPollerPaysOnceForAQuietRepo(t *testing.T) {
 	g := &pagedGitHub{}
 	p, _ := g.poller(t)
-	if paid := g.sweeps(p); paid != "/actions/runs /pulls /commits" {
+	if paid := g.sweeps(p); paid != "/actions/runs /pulls /commits /tags" {
 		t.Errorf("first: paid for %q", paid)
 	}
 	time.Sleep(1100 * time.Millisecond) // the API counts in seconds

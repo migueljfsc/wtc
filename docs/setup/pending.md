@@ -39,9 +39,14 @@ The same in both: catalog, checkout
 1. It takes the version running in each environment and finds the commit it was
    built from, the way `wtc where` does.
 2. It lists what was merged to that repo after the older commit, up to and
-   including the newer one. Pull requests that only bump an image tag are left out.
+   including the newer one, by [the parents of the commits](changesets.md#how-grouping-works).
+   What only bumps an image tag or the version is left out, and so are manifests that are
+   in the repo of the service: Flux or Argo CD applies those by themselves.
 3. A repo with no recorded pull requests shows its pushed commits instead, and one
    with neither shows its successful builds.
+
+A version such as `0.6.0` holds no commit, but a git tag of the same name does. The pollers
+and webhooks for GitHub and GitLab bring those.
 
 Everything comes from what wtc has recorded. It doesn't call GitHub or GitLab.
 
@@ -75,8 +80,9 @@ changed: `"files": ["migrations/0042_orders.sql"]`.
 
 ## When to doubt it
 
-wtc orders changes by when they were merged and doesn't read the git history, so a
-version built from another branch can mislead the list. The compare link shows
+wtc goes by the parents of the commits that it has recorded. Where it knows none, because
+the events come from another source than GitHub or GitLab, it goes by when they were merged,
+and a version built from another branch can mislead the list. The compare link shows
 exactly what the code host knows. The output says so when:
 
 | It says | Because |
@@ -86,7 +92,8 @@ exactly what the code host knows. The output says so when:
 | "may not affect api" | the repo holds several services and the change names none ([rules](onboarding.md) can set one) |
 | "other commits in between" | commits were pushed that wtc can't tie to a pull request |
 | "the files of 2 changes aren't known" | the source named none or not all of them, as with commits pushed without a pull request that the poller reads, or with very large pull requests |
-| "the versions don't lead to commits" | the image tag holds no commit, or in a way that needs a [`tag_patterns`](../SPEC.md) entry |
+| "the versions don't lead to commits" | the image tag holds no commit and there is no git tag for it, or it holds one in a way that needs a [`tag_patterns`](../SPEC.md) entry |
+| "the commit running in prod isn't in the ledger" | that version was built before wtc was connected, so the list can have changes that are in prod already |
 
 Services that run from the same manifests commit in both, without wtc knowing their
 images, are listed on their own ([why](flux.md#which-image-an-environment-runs)).

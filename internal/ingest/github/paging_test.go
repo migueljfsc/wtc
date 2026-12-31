@@ -27,6 +27,7 @@ type pagedGitHub struct {
 	runs    []map[string]any
 	prs     []map[string]any
 	commits []map[string]any
+	tags    []map[string]any
 	calls   map[string]int
 	count   *counted
 
@@ -92,6 +93,7 @@ func (g *pagedGitHub) start(t *testing.T) *httptest.Server {
 		}
 		reply(w, page(r, g.commits))
 	})
+	mux.HandleFunc("GET /repos/"+pagedRepo+"/tags", func(w http.ResponseWriter, r *http.Request) { reply(w, page(r, g.tags)) })
 	g.count = &counted{next: mux}
 	srv := httptest.NewServer(g.count)
 	t.Cleanup(srv.Close)

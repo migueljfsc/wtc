@@ -14,6 +14,7 @@ import (
 	"path/filepath"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/migueljfsc/wtc/internal/metrics"
@@ -55,6 +56,8 @@ type Store struct {
 	idByDedupStmt *sql.Stmt
 
 	broadcast *broadcaster // fans new and changed events out to SSE subscribers
+
+	gitTagsVersion atomic.Int64
 
 	// onChange are called from the writer for every stored
 	// NEW row and every status-changing upsert — never for a
@@ -162,6 +165,12 @@ UPDATE events SET
   service   = coalesce(nullif(?, ''), service),
   owner     = coalesce(nullif(?, ''), owner)
 WHERE dedup_key = ? AND status = ? AND `
+
+// otherBranch marks what was pushed to a branch, as it is stored.
+const otherBranch = `,"other_branch":true`
+
+// movedOnSQL is for a repeated delivery that has a commit on the default branch.
+const movedOnSQL = `UPDATE events SET facts = replace(facts, '` + otherBranch + `', '') WHERE dedup_key = ? AND facts LIKE '%` + otherBranch + `%'`
 
 // fileFacts are the facts that only the changed files tell, as they are stored.
 var fileFacts = []string{`"paths":[`, `"image_bumps":[`}
@@ -467,6 +476,11 @@ func (s *Store) upsert(ev *model.Event) writeResp {
 			if _, err := s.writeDB.ExecContext(context.Background(), fillSQL+more, payload, facts, places, ev.Env, ev.Cluster, ev.Namespace,
 				ev.Service, ev.Owner, ev.DedupKey, string(ev.Status)); err != nil {
 				return writeResp{err: fmt.Errorf("fill event: %w", err)}
+			}
+		}
+		if ev.Kind == model.KindPush && ev.Facts != "" && !strings.Contains(ev.Facts, otherBranch) {
+			if _, err := s.writeDB.ExecContext(context.Background(), movedOnSQL, ev.DedupKey); err != nil {
+				return writeResp{err: fmt.Errorf("move commit to the default branch: %w", err)}
 			}
 		}
 		if ev.Kind == model.KindAlert {

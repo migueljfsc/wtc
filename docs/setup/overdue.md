@@ -69,7 +69,7 @@ that time, and twice that is overdue.
 | **Can't update image tags**: a Flux `ImageUpdateAutomation` that keeps failing | 15 min | the same |
 | **Held up by a dependency**: Flux Kustomizations and HelmReleases that wait for what is in their `dependsOn` | 15 min | the same |
 | **Stopped reconciling**: a Flux Kustomization that reports no more runs, while others in its cluster do | 1 h and three of its intervals | the same |
-| **Waiting longer than usual**: the newest version of one environment that the next one never had | 1 day | 7 days |
+| **Waiting longer than usual**: the newest version of one environment that the next one never had, by itself or in a later one | 1 day | 7 days |
 | **Gone quiet**: a source, per cluster, silent for half again its longest silence | 1 h | not judged |
 
 A source needs 20 events over at least a week before it is judged, so weekends are

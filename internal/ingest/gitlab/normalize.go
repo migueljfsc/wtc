@@ -56,6 +56,7 @@ type restCommit struct {
 	AuthorName    string    `json:"author_name"`
 	CommittedDate time.Time `json:"committed_date"`
 	WebURL        string    `json:"web_url"`
+	ParentIDs     []string  `json:"parent_ids"`
 }
 
 // NormalizePipeline maps a REST pipeline onto an Event + facts.
@@ -87,5 +88,7 @@ func NormalizeCommit(c restCommit, project string, now time.Time) (*model.Event,
 		title, _, _ = strings.Cut(c.Message, "\n")
 	}
 	// List payloads carry no files[]; unknown ≠ no match.
-	return pushEvent(project, c.ID, title, c.WebURL, c.AuthorName, nil, true, c.CommittedDate, now)
+	ev, facts := pushEvent(project, c.ID, title, c.WebURL, c.AuthorName, nil, true, c.CommittedDate, now)
+	facts.Parents = c.ParentIDs
+	return ev, facts
 }

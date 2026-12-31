@@ -200,23 +200,23 @@ type Event struct {
 	Deploys  []string  `json:"deploys,omitempty"`  // ids of what a merge or push led to, once it is everywhere it should be
 }
 
-// JoinMerges leaves out the merges and pushes whose deploys are in the list as well: they
-// are one change. A deploy that names nobody gets who asked for it.
+// JoinMerges leaves out the merges and pushes with a deploy in the list: they are one
+// change. A deploy that names nobody gets who asked for it.
 func JoinMerges(events []Event) []Event {
 	at := make(map[string]int, len(events))
 	for i, e := range events {
 		at[e.ID] = i
 	}
-	missing := func(id string) bool { _, listed := at[id]; return !listed }
 	out, joined := slices.Clone(events), map[string]bool{}
 	for _, e := range events {
-		if len(e.Deploys) == 0 || slices.ContainsFunc(e.Deploys, missing) {
-			continue
-		}
-		joined[e.ID] = true
 		for _, id := range e.Deploys {
-			if d := &out[at[id]]; d.Actor == "" {
-				d.Actor = e.Actor
+			i, listed := at[id]
+			if !listed {
+				continue
+			}
+			joined[e.ID] = true
+			if out[i].Actor == "" {
+				out[i].Actor = e.Actor
 			}
 		}
 	}
@@ -226,7 +226,8 @@ func JoinMerges(events []Event) []Event {
 // Deployed is what a deploy or rollback brought. A GitOps engine only names the commit of
 // its manifests, so this comes from the events around it.
 type Deployed struct {
-	Version string `json:"version"` // the image tag, or the best that is known
+	Version string `json:"version"`       // the image tag, or the best that is known
+	Ref     string `json:"ref,omitempty"` // the commit of the change below or, failing that, of the version
 	// The newest change that came with it, empty when that isn't known or the event's own
 	// title says more.
 	Number string `json:"number,omitempty"` // of the pull request, or the short sha

@@ -54,7 +54,7 @@ func (h *named) event(repo string, kind model.Kind, sha string, hours float64, p
 
 func (h *named) aliases() []store.Alias {
 	h.t.Helper()
-	got, err := Aliases(h.t.Context(), h.st, resolver(h.t), model.DefaultPreviews)
+	got, err := Aliases(h.t.Context(), h.st, h.resolver(), model.DefaultPreviews)
 	if err != nil {
 		h.t.Fatal(err)
 	}

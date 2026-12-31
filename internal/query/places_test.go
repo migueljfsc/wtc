@@ -152,7 +152,7 @@ func TestWhereOnePullRequestSeveralPlaces(t *testing.T) {
 func TestChangesetsOnePullRequestSeveralPlaces(t *testing.T) {
 	o := onePullRequest(t)
 	o.applyTo("aaa1111", 8, "api/staging", "web/prod")
-	r, err := Changesets(t.Context(), o.st, resolver(t), pnow.Add(-48*time.Hour), pnow, store.AggScope{})
+	r, err := Changesets(t.Context(), o.st, resolver(t), pnow.Add(-48*time.Hour), pnow, store.AggScope{}, model.DefaultPreviews)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -168,7 +168,7 @@ func TestChangesetsOnePullRequestSeveralPlaces(t *testing.T) {
 	o = overlays{newHistory(t)}
 	o.promoteAll("aaa1111", "api", "staging", 9, "api/staging=x>sha-abc1234", "api/prod=x>sha-abc1234")
 	o.applyTo("aaa1111", 8, "api/staging", "api/prod")
-	if r, err = Changesets(t.Context(), o.st, resolver(t), pnow.Add(-48*time.Hour), pnow, store.AggScope{}); err != nil {
+	if r, err = Changesets(t.Context(), o.st, resolver(t), pnow.Add(-48*time.Hour), pnow, store.AggScope{}, model.DefaultPreviews); err != nil {
 		t.Fatal(err)
 	}
 	if len(r.Changesets) != 1 || r.Changesets[0].Events != 3 || !slices.Equal(r.Changesets[0].Envs, []string{"prod", "staging"}) {

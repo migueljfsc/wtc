@@ -6,6 +6,8 @@ import (
 	"strings"
 	"time"
 
+	"github.com/migueljfsc/wtc/internal/ingest/enrich"
+	"github.com/migueljfsc/wtc/internal/model"
 	"github.com/migueljfsc/wtc/internal/normalize"
 )
 
@@ -32,6 +34,7 @@ type pullRequestHook struct {
 
 type pushHook struct {
 	Ref        string   `json:"ref"`
+	Before     string   `json:"before"`
 	Repository restRepo `json:"repository"`
 	Sender     restUser `json:"sender"`
 	Commits    []struct {
@@ -47,6 +50,19 @@ type pushHook struct {
 		Modified  []string  `json:"modified"`
 		Removed   []string  `json:"removed"`
 	} `json:"commits"`
+	HeadCommit struct {
+		ID string `json:"id"`
+	} `json:"head_commit"` // null after a deletion
+}
+
+// PushedTag reads the git tag from the delivery of a push, if it is about one.
+func PushedTag(event string, raw []byte) (model.GitTag, bool) {
+	var h pushHook
+	if event != "push" || json.Unmarshal(raw, &h) != nil {
+		return model.GitTag{}, false
+	}
+	t := model.GitTag{Source: model.SourceGitHub, Repo: h.Repository.FullName, Name: enrich.TagIn(h.Ref), Commit: h.HeadCommit.ID}
+	return t, t.Name != "" && t.Commit != ""
 }
 
 // ParseWebhook decodes a delivery body, dispatching on the X-GitHub-Event
@@ -89,8 +105,12 @@ func ParseWebhook(event string, raw []byte, now time.Time) ([]normalize.EventFac
 			return nil, fmt.Errorf("decode push hook: %w", err)
 		}
 		repo := h.Repository.FullName
-		var out []normalize.EventFacts
+		pushed := enrich.Pushed{Before: h.Before}
 		for _, c := range h.Commits {
+			pushed.Commits = append(pushed.Commits, c.ID)
+		}
+		var out []normalize.EventFacts
+		for i, c := range h.Commits {
 			actor := c.Author.Username
 			if actor == "" {
 				actor = c.Author.Name
@@ -106,6 +126,7 @@ func ParseWebhook(event string, raw []byte, now time.Time) ([]normalize.EventFac
 			// commit the webhook missed (idempotent by dedup key), so a capped
 			// push under-reports at worst, never misroutes.
 			ev, facts := pushEvent(repo, c.ID, title, c.URL, actor, paths, false, c.Timestamp, now)
+			facts.OtherBranch, facts.Parents = enrich.OtherBranch(h.Ref, h.Repository.DefaultBranch), pushed.Parents(i)
 			out = append(out, normalize.EventFacts{Event: ev, Facts: facts})
 		}
 		return out, nil

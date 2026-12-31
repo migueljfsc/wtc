@@ -71,6 +71,7 @@ type Poller struct {
 	// One sweep runs at a time.
 	known    map[string]*change  // by id
 	listings map[string]*listing // by repo and resource
+	tagPages map[string][]string // the ETags of the pages of git tags, by repo
 	refused  map[string]refusal  // by repo and step
 	pause    pause
 	now      func() time.Time // for tests; nil = time.Now

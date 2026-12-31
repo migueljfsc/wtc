@@ -3,6 +3,7 @@
 package query
 
 import (
+	"cmp"
 	"context"
 	"fmt"
 	"maps"
@@ -46,19 +47,34 @@ type WhereReport struct {
 	// Objects that an earlier commit broke, and that this one doesn't repair.
 	StillFailing []StillFailing `json:"still_failing,omitempty"`
 	Notes        []string       `json:"notes,omitempty"`
+
+	noted set // the environments that a note says about what they run instead
 }
 
-// Where composes a change's journey. input is a git sha (short or full) or
-// an image tag resolvable through tag_patterns.
+// Where composes a change's journey. input is a git sha (short or full), an image tag that
+// leads to one, or a version that a git tag gave to one.
 func Where(ctx context.Context, st *store.Store, tags *normalize.TagResolver, input string, previews model.Previews) (*WhereReport, error) {
 	// Envs starts non-nil: it is built by conditional appends, and the JSON
 	// contract says array, never null (a sha legitimately reaches no env —
 	// e.g. superseded before any reconcile — and clients index the list).
-	r := &WhereReport{Input: input, Envs: []WhereEnv{}}
+	r := &WhereReport{Input: input, Envs: []WhereEnv{}, noted: set{}}
 
 	sha := strings.ToLower(strings.TrimSpace(input))
 	if !hexRef.MatchString(sha) {
-		resolved := tags.Resolve(input)
+		resolved := tags.Commit(strings.TrimSpace(input), "")
+		if named := tags.Named(strings.TrimSpace(input)); resolved == "" && len(named) > 0 {
+			var where []string
+			for _, at := range slices.Sorted(maps.Keys(named)) {
+				resolved = named[at]
+				where = append(where, short(named[at])+" of "+at)
+			}
+			if len(named) > 1 {
+				first := slices.Min(slices.Collect(maps.Keys(named)))
+				r.Notes = append(r.Notes, fmt.Sprintf("%q can be %s. Name the image as well, as in %s:%s",
+					input, model.Names(where), first[strings.LastIndexAny(first, "/ ")+1:], input))
+				return r, nil
+			}
+		}
 		if resolved == "" {
 			// Not a git sha, and no commit in it — e.g. an OCI content
 			// digest (`name@sha256:…`) or a Helm chart version, both of which
@@ -66,7 +82,7 @@ func Where(ctx context.Context, st *store.Store, tags *normalize.TagResolver, in
 			// "nothing to trace" answer, not a client error: return an empty
 			// journey with a note so the UI/CLI explain rather than 400.
 			r.Notes = append(r.Notes, fmt.Sprintf(
-				"%q is no git commit and holds none, so there is nothing to trace. If your image tags hold one, add a tag_pattern", input))
+				"%q is no git commit and no version of one, so there is nothing to trace. If your image tags hold a commit, add a tag_pattern", input))
 			return r, nil
 		}
 		r.Notes = append(r.Notes, fmt.Sprintf("tag %q resolved to sha %s", input, resolved))
@@ -100,12 +116,30 @@ func Where(ctx context.Context, st *store.Store, tags *normalize.TagResolver, in
 	if err != nil {
 		return nil, err
 	}
+	artifactHits, err := st.EventsArtifactContaining(ctx, needle, model.DeployKinds)
+	if err != nil {
+		return nil, err
+	}
+	for _, version := range tags.Versions(sha) { // these hold no sha
+		if !strings.Contains(version, ".") {
+			continue // "1" is in nearly every event
+		}
+		more, err := st.EventsPayloadContaining(ctx, version, []model.Kind{model.KindMerge, model.KindPush})
+		if err != nil {
+			return nil, err
+		}
+		candidates = append(candidates, more...)
+		if more, err = st.EventsArtifactContaining(ctx, version, model.DeployKinds); err != nil {
+			return nil, err
+		}
+		artifactHits = append(artifactHits, more...)
+	}
 	intents := map[string]model.Event{}
 	for _, ev := range direct {
 		intents[ev.ID] = ev
 	}
 	for _, ev := range candidates {
-		if bumpsResolveTo(ev.Payload, tags, r.Sha) {
+		if slices.ContainsFunc(byPlace(ev), func(part model.Event) bool { return bumpsResolveTo(part, tags, r.Sha) }) {
 			intents[ev.ID] = ev
 		}
 	}
@@ -129,14 +163,8 @@ func Where(ctx context.Context, st *store.Store, tags *normalize.TagResolver, in
 			deploysByID[d.ID] = d
 		}
 	}
-	artifactHits, err := st.EventsArtifactContaining(ctx, needle, model.DeployKinds)
-	if err != nil {
-		return nil, err
-	}
 	for _, d := range artifactHits {
-		if chart, _ := d.ChartFromGit(); refsMatch(chart, r.Sha) || slices.ContainsFunc(append(d.Artifacts(), d.Artifact), func(image string) bool {
-			return resolvesTo(tags, image, r.Sha)
-		}) {
+		if chart, _ := d.ChartFromGit(); refsMatch(chart, r.Sha) || namesCommit(d, tags, r.Sha) {
 			deploysByID[d.ID] = d
 		}
 	}
@@ -144,12 +172,23 @@ func Where(ctx context.Context, st *store.Store, tags *normalize.TagResolver, in
 	if err := addSkipped(ctx, st, tags, r, deploysByID); err != nil {
 		return nil, err
 	}
-	unsure, err := onlyRunning(ctx, st, tags, r, deploysByID)
+	j, err := journeyOf(ctx, st, tags, r.Sha, direct)
+	if err != nil {
+		return nil, err
+	}
+	with := j.deploysWith(r.Sha)
+	unsure, err := onlyRunning(ctx, st, tags, r, deploysByID, with)
 	if err != nil {
 		return nil, err
 	}
 	if err := addReplaced(ctx, st, tags, r, candidates, deploysByID); err != nil {
 		return nil, err
+	}
+	brought := map[string]bool{} // by a version that was built later
+	for _, d := range with {
+		if _, ok := deploysByID[d.ID]; !ok {
+			deploysByID[d.ID], brought[d.ID] = d, true
+		}
 	}
 
 	// Group per env: latest deploy wins; pair with the merge that bumped this
@@ -169,7 +208,7 @@ func Where(ctx context.Context, st *store.Store, tags *normalize.TagResolver, in
 			return nil, err
 		}
 		if env != "" && we.Removed == nil {
-			if err = we.after(ctx, st, ds); err != nil {
+			if err = we.after(ctx, st, ds, j, r.Sha); err != nil {
 				return nil, err
 			}
 		}
@@ -178,9 +217,12 @@ func Where(ctx context.Context, st *store.Store, tags *normalize.TagResolver, in
 			we.Unknown = append(we.Unknown, why)
 		}
 
-		var intent, promotion *model.Event
+		var intent, promotion, own *model.Event
 		for i := range r.Intents { // later intents win (list is ts-ascending)
 			in := &r.Intents[i]
+			if refsMatch(in.Ref, r.Sha) {
+				own = in
+			}
 			if chart, _ := applied.ChartFromGit(); refsMatch(in.Ref, applied.Ref) || refsMatch(in.Ref, chart) {
 				intent = in
 			}
@@ -189,6 +231,9 @@ func Where(ctx context.Context, st *store.Store, tags *normalize.TagResolver, in
 			}) {
 				promotion = in
 			}
+		}
+		if promotion == nil && brought[applied.ID] {
+			promotion = cmp.Or(j.promotionOf(applied), intent, own)
 		}
 		if promotion != nil {
 			intent = promotion
@@ -216,10 +261,15 @@ func Where(ctx context.Context, st *store.Store, tags *normalize.TagResolver, in
 	for _, d := range deploysByID {
 		services.add(d.Service)
 	}
-	notes, err := changedNothing(ctx, st, r, services)
+	notes, err := changedNothing(ctx, st, r, services, j == nil || j.arrivesApplied(short(r.Sha)))
 	if err != nil {
 		return nil, err
 	}
+	without, err := j.without(ctx, st, r, previews)
+	if err != nil {
+		return nil, err
+	}
+	notes = append(notes, without...)
 	known := len(r.Builds)+len(r.Intents)+len(r.Envs) > 0
 	if known && len(r.Builds) == 0 {
 		r.Notes = append(r.Notes, "no build events for this sha (unknown, not fatal)")
@@ -301,22 +351,28 @@ func arrival(deploys []model.Event) model.Event {
 }
 
 // after fills in what came after the deploys of a version, which are sorted, oldest first.
-// Another version only counts if it took this one's place for every service and cluster.
-func (we *WhereEnv) after(ctx context.Context, st *store.Store, deploys []model.Event) error {
+// Another version only counts if it took this one's place for every service, cluster and
+// object.
+// j tells which of them have the change sha as well, nil if that isn't known.
+func (we *WhereEnv) after(ctx context.Context, st *store.Store, deploys []model.Event, j *journey, sha string) error {
 	latest := func(a, b *model.Event) *model.Event {
-		if a == nil || b.TS.After(a.TS) {
+		if a == nil || b != nil && b.TS.After(a.TS) {
 			return b
 		}
 		return a
 	}
+	perSpot := map[spot][]model.Event{}
+	for _, d := range deploys {
+		perSpot[spotOf(d)] = append(perSpot[spotOf(d)], d)
+	}
 	var now *model.Event
 	stays, back := false, true
-	for at, ds := range perTarget(deploys) {
+	for at, ds := range perSpot {
 		if at.service == "" {
 			stays = true
 			continue
 		}
-		first, last := ds[0], ds[len(ds)-1]
+		last := ds[len(ds)-1]
 		f := store.Filter{
 			Envs: []string{at.env}, Services: []string{at.service}, Kinds: deployKinds,
 			Statuses: []string{string(model.StatusSucceeded)}, Limit: skippedMax,
@@ -326,53 +382,33 @@ func (we *WhereEnv) after(ctx context.Context, st *store.Store, deploys []model.
 		if err != nil {
 			return err
 		}
-		all = slices.DeleteFunc(all, func(e model.Event) bool { return !store.Follows(e, last) && !store.Follows(last, e) })
 		slices.Reverse(all) // oldest first
 		img, err := imagesNear(ctx, st, append(slices.Clone(all), last))
 		if err != nil {
 			return err
 		}
-
-		has := make([]bool, len(all))
-		for i, e := range all {
-			has[i] = img.again(e, last) || slices.ContainsFunc(ds, func(d model.Event) bool { return d.ID == e.ID })
-		}
-		start := func(i int, same func(int) bool) int {
-			for i > 0 && same(i-1) {
-				i--
+		has := func(e model.Event) bool {
+			if there, known := j.inDeploy(e, sha); known {
+				return there
 			}
-			return i
+			return img.again(e, last) || slices.ContainsFunc(ds, func(d model.Event) bool { return d.ID == e.ID })
 		}
-		end := len(all) - 1
-		for end >= 0 && !has[end] {
-			end--
-		}
-		if end >= 0 {
-			if came := start(end, func(i int) bool { return has[i] }); slices.Contains(has[:came], true) {
-				we.Again = latest(we.Again, &all[came])
+		for _, on := range at.within(all) {
+			there := slices.DeleteFunc(slices.Clone(all), func(e model.Event) bool {
+				in := spotOf(e)
+				return in != on && !in.covers(on) || !store.Follows(e, last) && !store.Follows(last, e)
+			})
+			again, other, wentBack := instead(there, ds, img, has)
+			we.Again = latest(we.Again, again)
+			if other == nil {
+				stays = true
+				continue
 			}
-		} else { // it never worked, and this did before
-			for end = len(all) - 1; end >= 0 && !store.Follows(last, all[end]); {
-				end--
+			now = latest(now, other)
+			if _, known := j.inDeploy(*other, sha); !known { // otherwise it is one from before the change
+				back = back && wentBack
 			}
 		}
-		if end == len(all)-1 {
-			stays = true
-			continue
-		}
-
-		newest := all[len(all)-1]
-		since := start(len(all)-1, func(i int) bool { return i > end && img.again(all[i], newest) })
-		now = latest(now, &all[since])
-		before, after := false, false
-		for _, e := range all[:since] {
-			if img.again(newest, e) {
-				earlier := store.Follows(first, e)
-				before, after = before || earlier, after || !earlier
-			}
-		}
-		// The deploy that a rollback goes back to can be too long ago to know.
-		back = back && (before || !after && newest.Kind == model.KindRollback)
 	}
 	switch {
 	case stays:
@@ -382,6 +418,83 @@ func (we *WhereEnv) after(ctx context.Context, st *store.Store, deploys []model.
 		we.Replaced = now
 	}
 	return nil
+}
+
+// within lists the spots that something without a cluster or an object can have happened to,
+// among those of the deploys given. Mostly that is the spot itself.
+func (s spot) within(deploys []model.Event) []spot {
+	in := map[spot]bool{}
+	for _, d := range deploys {
+		if o := spotOf(d); s.covers(o) {
+			in[o] = true
+		}
+	}
+	for v := range in {
+		for o := range in {
+			if v.covers(o) {
+				delete(in, v)
+			}
+		}
+	}
+	if len(in) == 0 {
+		return []spot{s}
+	}
+	return slices.Collect(maps.Keys(in))
+}
+
+// instead finds what runs in a spot now instead of a version, nil if that is still there:
+// the first deploy of it, and whether it went back to what ran before. again is the deploy
+// that brought the version back the last time. all has the deploys that worked, oldest first,
+// and ds those of the version.
+func instead(all, ds []model.Event, img *images, has func(model.Event) bool) (again, now *model.Event, back bool) {
+	first, last := ds[0], ds[len(ds)-1]
+	start := func(i int, same func(model.Event) bool) int {
+		for i > 0 && same(all[i-1]) {
+			i--
+		}
+		return i
+	}
+	end := len(all) - 1
+	for end >= 0 && !has(all[end]) {
+		end--
+	}
+	if end >= 0 {
+		if came := start(end, has); slices.ContainsFunc(all[:came], has) {
+			again = &all[came]
+		}
+	} else { // it never worked, and this did before
+		for end = len(all) - 1; end >= 0 && !store.Follows(last, all[end]); {
+			end--
+		}
+	}
+	later := all[end+1:]
+	if len(later) == 0 {
+		return again, nil, false
+	}
+
+	// Of several in the same second, any can have been the last. One that ran before says most.
+	newest := &later[len(later)-1]
+	for i := range later {
+		if later[i].TS.Equal(newest.TS) && slices.ContainsFunc(all[:end+1], func(e model.Event) bool {
+			return store.Follows(first, e) && img.again(later[i], e)
+		}) {
+			later[i], *newest = *newest, later[i]
+			break
+		}
+	}
+	since := len(later) - 1
+	for since > 0 && img.again(later[since-1], *newest) {
+		since--
+	}
+	before, after := false, false
+	for _, e := range all[:end+1+since] {
+		if img.again(*newest, e) {
+			earlier := store.Follows(first, e)
+			before, after = before || earlier, after || !earlier
+		}
+	}
+	// The deploy that a rollback goes back to can be too long ago to know.
+	return again, &later[since], before || !after && newest.Kind == model.KindRollback
 }
 
 // nameDeploys says which versions the deploys brought.
@@ -396,7 +509,8 @@ func (r *WhereReport) nameDeploys(ctx context.Context, st *store.Store, tags *no
 
 // changedNothing says which of the other environments the commit was applied to, and
 // what came of it. Services are those that it was deployed to somewhere.
-func changedNothing(ctx context.Context, st *store.Store, r *WhereReport, services set) ([]string, error) {
+// A commit that isn't there until its image is has changed nothing for another reason.
+func changedNothing(ctx context.Context, st *store.Store, r *WhereReport, services set, arrivesApplied bool) ([]string, error) {
 	reconciles, err := st.EventsByRefPrefix(ctx, r.Sha, []model.Kind{model.KindReconcile})
 	if err != nil {
 		return nil, err
@@ -405,7 +519,7 @@ func changedNothing(ctx context.Context, st *store.Store, r *WhereReport, servic
 		return e.Env == "" || slices.ContainsFunc(r.Envs, func(we WhereEnv) bool { return we.Env == e.Env })
 	}), services)
 	var notes []string
-	if len(found.unchanged) > 0 {
+	if len(found.unchanged) > 0 && arrivesApplied {
 		r.Unchanged = found.unchanged.sorted()
 		notes = append(notes, model.Names(r.Unchanged)+" applied this commit, which changed nothing there")
 	}
@@ -453,7 +567,7 @@ func brings(placed []model.Event, d model.Event, tags *normalize.TagResolver, sh
 // promotes reports whether an intent brings the sha to its env, or is itself the
 // commit asked for and brings something else there.
 func promotes(in model.Event, tags *normalize.TagResolver, sha string) bool {
-	return bumpsResolveTo(in.Payload, tags, sha) || refsMatch(in.Ref, sha) && len(bumpedTags(in.Payload)) > 0
+	return bumpsResolveTo(in, tags, sha) || refsMatch(in.Ref, sha) && len(bumpedTags(in.Payload)) > 0
 }
 
 // skippedMax bounds how many deploys after a promotion are looked at.
@@ -505,7 +619,7 @@ func addSkipped(ctx context.Context, st *store.Store, tags *normalize.TagResolve
 func addReplaced(ctx context.Context, st *store.Store, tags *normalize.TagResolver, r *WhereReport, merges []model.Event, deploys map[string]model.Event) error {
 	for i := range merges {
 		for _, b := range bumpedPlaces(&merges[i]) {
-			if b.place.env == "" || b.place.service == "" || !slices.ContainsFunc(b.changes(), func(c model.ImageBump) bool { return resolvesTo(tags, c.Old, r.Sha) }) {
+			if b.place.env == "" || b.place.service == "" || !slices.ContainsFunc(b.changes(), func(c model.ImageBump) bool { return resolvesTo(tags, c.Old, b.place.service, r.Sha) }) {
 				continue
 			}
 			known := false
@@ -527,7 +641,7 @@ func addReplaced(ctx context.Context, st *store.Store, tags *normalize.TagResolv
 				return err
 			}
 			for _, d := range before {
-				if resolvesTo(tags, img.tag(d), r.Sha) {
+				if resolvesTo(tags, img.tag(d), d.Service, r.Sha) {
 					deploys[d.ID] = d
 				}
 			}
@@ -539,8 +653,8 @@ func addReplaced(ctx context.Context, st *store.Store, tags *normalize.TagResolv
 // onlyRunning takes out the deploys that have the commit's manifests but run another
 // image: a service repo that holds the overlays of all environments is applied to
 // all of them with every commit. It returns the ids of those that it can't tell
-// about, and why.
-func onlyRunning(ctx context.Context, st *store.Store, tags *normalize.TagResolver, r *WhereReport, deploys map[string]model.Event) (map[string]string, error) {
+// about, and why. with are deploys that are known to have it.
+func onlyRunning(ctx context.Context, st *store.Store, tags *normalize.TagResolver, r *WhereReport, deploys map[string]model.Event, with []model.Event) (map[string]string, error) {
 	img, err := imagesFor(ctx, st, slices.Collect(maps.Values(deploys)), time.Time{})
 	if err != nil {
 		return nil, err
@@ -553,19 +667,34 @@ func onlyRunning(ctx context.Context, st *store.Store, tags *normalize.TagResolv
 	unsure := map[string]string{}
 	other, has := map[string]model.Event{}, map[string]string{} // latest per env, and what it has of the commit
 	runs := set{}
+	for _, d := range with {
+		runs.add(d.Env)
+	}
 	for id, d := range deploys {
 		direct, part := refsMatch(d.Ref, r.Sha), "manifests"
 		if chart, manifests := d.ChartFromGit(); refsMatch(chart, r.Sha) && !refsMatch(manifests, r.Sha) {
 			direct, part = true, "chart"
 		}
-		if !manifestsOnly(d) || asked && (direct || refsMatch(img.of(d).by, r.Sha)) { // the question is about the manifests
+		if asked && (direct || refsMatch(img.of(d).by, r.Sha)) { // the question is about the manifests
 			runs.add(d.Env)
 			continue
 		}
 		tag := img.tag(d)
-		sha := tags.Resolve(tag)
+		if !manifestsOnly(d) {
+			if tag == "" && chart(d) == "" {
+				tag = d.Artifact
+			}
+			if direct || tag == "" || namesCommit(d, tags, r.Sha) {
+				runs.add(d.Env)
+				continue
+			}
+		}
+		sha := tags.Commit(tag, d.Service)
 		switch {
 		case refsMatch(sha, r.Sha):
+		case sha == "" && tag != "" && !direct:
+			delete(deploys, id) // the promotion was for another service
+			continue
 		case sha != "":
 			delete(deploys, id)
 			if o, ok := other[d.Env]; direct && (!ok || d.TS.After(o.TS)) {
@@ -585,6 +714,7 @@ func onlyRunning(ctx context.Context, st *store.Store, tags *normalize.TagResolv
 	for _, env := range slices.Sorted(maps.Keys(other)) {
 		if !runs[env] && env != "" {
 			r.Notes = append(r.Notes, fmt.Sprintf("%s has the %s of this commit, but runs the image %s", env, has[env], img.tag(other[env])))
+			r.noted.add(env)
 		}
 	}
 	return unsure, nil
@@ -597,18 +727,20 @@ func (r *WhereReport) SortEnvs(order []string) {
 	slices.SortStableFunc(r.Unchanged, compare)
 }
 
-// bumpsResolveTo reports whether payload's image_bumps contain a new tag
-// resolving to sha (prefix match — tags may embed the short form).
-func bumpsResolveTo(payload string, tags *normalize.TagResolver, sha string) bool {
-	return slices.ContainsFunc(bumpedTags(payload), func(tag string) bool { return resolvesTo(tags, tag, sha) })
+// bumpsResolveTo reports whether a merge or push sets a tag that leads to the sha.
+func bumpsResolveTo(e model.Event, tags *normalize.TagResolver, sha string) bool {
+	return slices.ContainsFunc(bumpedTags(e.Payload), func(tag string) bool { return resolvesTo(tags, tag, e.Service, sha) })
 }
 
-func resolvesTo(tags *normalize.TagResolver, tag, sha string) bool {
-	got := tags.Resolve(tag)
-	if got == "" {
-		return false
-	}
-	return refsMatch(got, sha)
+// namesCommit reports whether one of the images of a deploy leads to the sha.
+func namesCommit(d model.Event, tags *normalize.TagResolver, sha string) bool {
+	return slices.ContainsFunc(append(d.Artifacts(), d.Artifact), func(image string) bool {
+		return resolvesTo(tags, image, d.Service, sha)
+	})
+}
+
+func resolvesTo(tags *normalize.TagResolver, tag, service, sha string) bool {
+	return refsMatch(tags.Commit(tag, service), sha)
 }
 
 // refsMatch reports whether two non-empty shas denote the same commit —

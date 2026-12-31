@@ -29,7 +29,7 @@ func csContains(list []string, v string) bool {
 // carries a different manifests revision.
 func TestChangesets(t *testing.T) {
 	st := seed(t)
-	r, err := Changesets(context.Background(), st, resolver(t), t0.Add(-time.Hour), t0.Add(4*time.Hour), store.AggScope{})
+	r, err := Changesets(context.Background(), st, resolver(t), t0.Add(-time.Hour), t0.Add(4*time.Hour), store.AggScope{}, model.DefaultPreviews)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -104,7 +104,7 @@ func TestReleaseCommitIsNoChange(t *testing.T) {
 				}
 				ingestEv(t, st, &e)
 			}
-			r, err := Changesets(t.Context(), st, resolver(t), base.Add(-time.Hour), base.Add(time.Hour), store.AggScope{})
+			r, err := Changesets(t.Context(), st, resolver(t), base.Add(-time.Hour), base.Add(time.Hour), store.AggScope{}, model.DefaultPreviews)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -127,7 +127,7 @@ func TestChangesetFailedRollup(t *testing.T) {
 	ingestEv(t, st, &model.Event{DedupKey: "b", Source: model.SourceGitHub, Kind: model.KindBuild, Service: "api", Ref: "abcdef1234567890abcdef1234567890abcdef12", TS: base})
 	ingestEv(t, st, &model.Event{DedupKey: "d", Source: model.SourceFlux, Kind: model.KindDeploy, Env: "prod", Service: "api", Status: model.StatusFailed, Artifact: "registry/api:sha-abcdef1", TS: base.Add(time.Minute)})
 
-	r, err := Changesets(context.Background(), st, resolver(t), base.Add(-time.Hour), base.Add(time.Hour), store.AggScope{})
+	r, err := Changesets(context.Background(), st, resolver(t), base.Add(-time.Hour), base.Add(time.Hour), store.AggScope{}, model.DefaultPreviews)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -155,7 +155,7 @@ func TestChangesetsScoped(t *testing.T) {
 	st := seed(t)
 	ctx := context.Background()
 	win := func(scope store.AggScope) []Changeset {
-		r, err := Changesets(ctx, st, resolver(t), t0.Add(-time.Hour), t0.Add(4*time.Hour), scope)
+		r, err := Changesets(ctx, st, resolver(t), t0.Add(-time.Hour), t0.Add(4*time.Hour), scope, model.DefaultPreviews)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -234,7 +234,7 @@ func TestChangesetStages(t *testing.T) {
 			for _, e := range tt.events {
 				ingestEv(t, st, e)
 			}
-			r, err := Changesets(context.Background(), st, resolver(t), at(-60), at(60), store.AggScope{})
+			r, err := Changesets(context.Background(), st, resolver(t), at(-60), at(60), store.AggScope{}, model.DefaultPreviews)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -271,7 +271,7 @@ func TestChangesetStageClusters(t *testing.T) {
 		ingestEv(t, st, &model.Event{DedupKey: d.cluster, Source: model.SourceFlux, Kind: model.KindDeploy, Env: "prod",
 			Cluster: d.cluster, Service: "api", Status: d.status, Artifact: "registry/api:sha-abcdef1", TS: ts})
 	}
-	r, err := Changesets(context.Background(), st, resolver(t), ts.Add(-time.Hour), ts.Add(time.Hour), store.AggScope{})
+	r, err := Changesets(context.Background(), st, resolver(t), ts.Add(-time.Hour), ts.Add(time.Hour), store.AggScope{}, model.DefaultPreviews)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -312,7 +312,7 @@ func TestChangesetBuild(t *testing.T) {
 			for _, e := range tt.events {
 				ingestEv(t, st, e)
 			}
-			r, err := Changesets(context.Background(), st, resolver(t), base.Add(-time.Hour), base.Add(time.Hour), store.AggScope{})
+			r, err := Changesets(context.Background(), st, resolver(t), base.Add(-time.Hour), base.Add(time.Hour), store.AggScope{}, model.DefaultPreviews)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -334,7 +334,7 @@ func TestChangesetTitle(t *testing.T) {
 	})
 	h.put("CI #8 success (main)", 4.2, model.KindBuild, func(e *model.Event) { e.Ref = sha40("bbbbbbb") })
 
-	r, err := Changesets(t.Context(), h.st, resolver(t), pnow.AddDate(0, 0, -1), pnow, store.AggScope{})
+	r, err := Changesets(t.Context(), h.st, resolver(t), pnow.AddDate(0, 0, -1), pnow, store.AggScope{}, model.DefaultPreviews)
 	if err != nil {
 		t.Fatal(err)
 	}

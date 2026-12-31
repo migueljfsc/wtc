@@ -201,7 +201,7 @@ func (c *OverdueIgnores) match(i OverdueItem) bool {
 // same thing took before. It can only say what wtc has heard: a lost webhook looks
 // like a deploy that never came.
 func Overdue(ctx context.Context, st *store.Store, tags *normalize.TagResolver, in OverdueInput) (*OverdueReport, error) {
-	events, err := st.EventsInWindow(ctx, in.Now.Add(-overdueWindow), in.Now, nil)
+	events, err := st.HistoryInWindow(ctx, in.Now.Add(-overdueWindow), in.Now, nil)
 	if err != nil {
 		return nil, err
 	}
@@ -639,11 +639,11 @@ func (o *overdue) waitingIn(here, next place, now map[place]model.Event) (Overdu
 	if v == "" || w == "" || v == w || o.coming[next] {
 		return OverdueItem{}, false
 	}
-	if a, b := o.made[v], o.made[w]; !a.IsZero() && b.After(a) {
-		return OverdueItem{}, false // the next one is ahead
+	if a, b := o.made[v], o.made[w]; !a.IsZero() && b.After(a) && !o.from.line.lacks(v, w) {
+		return OverdueItem{}, false // the next one is ahead, as far as anyone knows
 	}
 	for _, e := range o.deploys[next] {
-		if version(e) == v {
+		if o.from.line.within(v, version(e)) {
 			return OverdueItem{}, false // it was there, or it was tried
 		}
 	}
@@ -680,24 +680,20 @@ func (o *overdue) waitingIn(here, next place, now map[place]model.Event) (Overdu
 	return i, true
 }
 
-// promotions says how long versions took from one environment to the next.
+// promotions says how long versions took from one environment to the next, by themselves or
+// in a later one.
 func (o *overdue) promotions(here, next place, version func(model.Event) string) []time.Duration {
-	first := map[string]time.Time{}
-	for _, e := range o.deploys[here] {
-		if v := version(e); v != "" && e.Status == model.StatusSucceeded && first[v].IsZero() {
-			first[v] = e.TS
-		}
-	}
 	var took []time.Duration
 	seen := set{}
-	for _, e := range o.deploys[next] {
+	for _, e := range o.deploys[here] {
 		v := version(e)
-		if v == "" || seen[v] || e.Status != model.StatusSucceeded {
+		if v == "" || seen[v] || !worked(e) {
 			continue
 		}
 		seen.add(v)
-		if at, ok := first[v]; ok && e.TS.After(at) {
-			took = append(took, e.TS.Sub(at))
+		i := slices.IndexFunc(o.deploys[next], func(d model.Event) bool { return worked(d) && o.from.line.within(v, version(d)) })
+		if i >= 0 && o.deploys[next][i].TS.After(e.TS) {
+			took = append(took, o.deploys[next][i].TS.Sub(e.TS))
 		}
 	}
 	return took

@@ -241,7 +241,7 @@ func (p *pending) loadCommits(deploys []model.Event) error {
 	p.from = newOrigins(p.tags, p.img)
 	var manifests []string
 	for _, d := range deploys {
-		if p.tags.Resolve(d.Artifact) == "" && hexRef.MatchString(d.Ref) {
+		if p.tags.Commit(d.Artifact, d.Service) == "" && hexRef.MatchString(d.Ref) {
 			manifests = append(manifests, d.Ref)
 		}
 	}
@@ -252,7 +252,43 @@ func (p *pending) loadCommits(deploys []model.Event) error {
 	for _, d := range deploys {
 		apps = append(apps, p.from.version(d))
 	}
-	return p.load(apps)
+	if err := p.load(apps); err != nil {
+		return err
+	}
+	return p.loadReleased(apps)
+}
+
+// releasedSteps is how many commits can lie between that which gives a version and the
+// newest change in it.
+const releasedSteps = 6
+
+// loadReleased looks up what came before the commits that only give a version.
+func (p *pending) loadReleased(apps []string) error {
+	for range releasedSteps {
+		var before []string
+		for _, sha := range apps {
+			if parent := p.beneath(sha); parent != "" {
+				before = append(before, parent)
+			}
+		}
+		if len(before) == 0 {
+			break
+		}
+		if err := p.load(before); err != nil {
+			return err
+		}
+		apps = before
+	}
+	return nil
+}
+
+// beneath returns the commit before one that brings no change itself, "" if it does.
+func (p *pending) beneath(sha string) string {
+	n := p.from.line.commits[short(sha)]
+	if n == nil || len(n.parents) == 0 || !p.from.release(n) && !p.from.skipped(n) && !p.from.promotes(n) {
+		return ""
+	}
+	return n.parents[0]
 }
 
 // load fills byShort for the refs it doesn't hold yet.
@@ -372,7 +408,9 @@ func (p *pending) step(next model.Event, to commit, current model.Event, from co
 	case s.Repo == "" || to.at.IsZero():
 		note("the commit of %s isn't in the ledger, so the changes are unknown", s.Next)
 	default:
-		if err := p.changes(&s, from, to); err != nil {
+		// Manifests get there by themselves, not with an image.
+		image := p.img.tag(next) != "" && !p.onlyChart(next, current) && !p.onlyChartCommit(next, current)
+		if err := p.changes(&s, from, to, image); err != nil {
 			return s, err
 		}
 		s.Complete = !from.at.IsZero()
@@ -408,8 +446,9 @@ func (p *pending) step(next model.Event, to commit, current model.Event, from co
 	return s, nil
 }
 
-// changes fills in what was merged between two commits, whichever is older.
-func (p *pending) changes(s *PendingService, from, to commit) error {
+// changes fills in what was merged between two commits, whichever is older. image is true
+// for those of an application, which its manifests are no part of.
+func (p *pending) changes(s *PendingService, from, to commit, image bool) error {
 	older, newer := from, to
 	if s.Back = to.at.Before(from.at); s.Back {
 		older, newer = to, from
@@ -419,18 +458,37 @@ func (p *pending) changes(s *PendingService, from, to commit) error {
 		return err
 	}
 
+	for _, e := range window {
+		p.from.learn(e)
+	}
+	line := p.from.line
+	until, before := line.holds(newer.sha), line.holds(older.sha)
+	between := func(n *node) bool {
+		if n.repo != until.repo || until.repo != before.repo || until.upTo < 0 || before.upTo < 0 || n.pos < 0 && !n.other {
+			return true // as far as anyone knows
+		}
+		return until.has(n) && !before.has(n)
+	}
+
 	shared := false // the repo holds other deployed services
 	var merges, pushes, builds []model.Event
 	for _, e := range slices.Backward(window) { // newest first
 		if refsMatch(e.Ref, older.sha) || e.Ref == "" {
 			continue
 		}
+		if n := line.commits[short(e.Ref)]; n != nil && len(n.told) > 0 {
+			switch {
+			case !between(n), p.from.noChange(n.sha), image && p.from.onlyManifests(n):
+				continue
+			case n.setsTags() && !n.bringsMore(): // a promotion, not content
+				continue
+			}
+		}
 		if e.Service != "" && e.Service != s.Service && p.deployed[e.Service] {
 			shared = true
 			continue
 		}
 		switch {
-		case len(bumpedTags(e.Payload)) > 0: // a promotion, not content
 		case e.Kind == model.KindMerge:
 			merges = append(merges, e)
 		case e.Kind == model.KindPush:

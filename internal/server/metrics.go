@@ -309,7 +309,7 @@ func (s *Server) pendingMetrics(ctx context.Context, now time.Time) ([]prometheu
 	envs := query.Stages(matrix.Envs, s.configView.EnvOrder)
 	for i := 1; i < len(envs); i++ {
 		from, to := envs[i-1], envs[i]
-		r, err := query.Pending(ctx, s.store, s.tags.Load(), query.PendingInput{From: from, To: to, Now: now, ChangesOnly: true, Migrations: s.migrations})
+		r, err := query.Pending(ctx, s.store, s.commits(ctx), query.PendingInput{From: from, To: to, Now: now, ChangesOnly: true, Migrations: s.migrations})
 		if err != nil {
 			return nil, err
 		}
@@ -346,7 +346,7 @@ func (s *Server) overdueMetrics(ctx context.Context, now time.Time) ([]prometheu
 }
 
 func (s *Server) doraMetrics(ctx context.Context, now time.Time) ([]prometheus.Collector, error) {
-	r, err := query.DORA(ctx, s.store, s.tags.Load(), query.DORAInput{Since: now.Add(-doraPeriod), Until: now, Previews: s.previews, EnvOrder: s.configView.EnvOrder})
+	r, err := query.DORA(ctx, s.store, s.commits(ctx), query.DORAInput{Since: now.Add(-doraPeriod), Until: now, Previews: s.previews, EnvOrder: s.configView.EnvOrder})
 	if err != nil {
 		return nil, err
 	}

@@ -182,8 +182,8 @@ func TestFollowACommitAndCompare(t *testing.T) {
 
 	older := ask[eventList](t, s, "what_changed", map[string]any{"since": "7d", "env": "dev", "kind": "deploy", "service": "api"})
 	where = ask[journey](t, s, "where_is", map[string]any{"ref": older.Events[len(older.Events)-1].Ref})
-	if i := slices.IndexFunc(where.Envs, func(a arrival) bool { return a.Env == "dev" }); i < 0 || where.Envs[i].Replaced == nil {
-		t.Errorf("doesn't say that another version runs in dev now: %+v", where.Envs)
+	if i := slices.IndexFunc(where.Envs, func(a arrival) bool { return a.Env == "dev" }); i < 0 || where.Envs[i].Replaced != nil || where.Envs[i].RolledBack != nil {
+		t.Errorf("the versions after it have it as well: %+v", where.Envs)
 	}
 
 	diff := ask[comparison](t, s, "compare_envs", map[string]any{"a": "staging", "b": "prod"})
@@ -327,9 +327,10 @@ func TestChangesNotYetInAnEnv(t *testing.T) {
 		}
 		seen[strings.Join(c.Services, ",")] = true
 	}
-	// The demo's newest api, web and worker releases stop at staging, and so does
-	// the worker one before, whose prod deploy failed.
-	if !seen["api"] || !seen["web"] || !seen["worker"] || len(waiting.Changes) != 4 {
+	// The demo's newest api, web and worker releases stop at staging, and so does the
+	// worker one before, whose prod deploy failed. Two of them bring a second change, whose
+	// own build had failed.
+	if !seen["api"] || !seen["web"] || !seen["worker"] || len(waiting.Changes) != 6 {
 		t.Errorf("%d waiting, from %v", len(waiting.Changes), seen)
 	}
 }

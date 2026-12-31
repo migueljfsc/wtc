@@ -288,7 +288,7 @@ func (i *images) appSha(tags *normalize.TagResolver, d model.Event) string {
 	if ownCommit(d) {
 		return d.Ref
 	}
-	return cmp.Or(tags.Resolve(i.tag(d)), tags.Resolve(d.Artifact))
+	return cmp.Or(tags.Commit(i.tag(d), d.Service), tags.Commit(d.Artifact, d.Service))
 }
 
 func (i *images) of(d model.Event) image {

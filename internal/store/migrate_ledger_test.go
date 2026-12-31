@@ -55,6 +55,9 @@ func TestMigrateLedger(t *testing.T) {
 	if err := src.NoteBlocked(ctx, model.Blocked{Cluster: "prod", Object: "Kustomization/shop/web", Heard: now}); err != nil {
 		t.Fatal(err)
 	}
+	if _, err := src.SaveGitTags(ctx, []model.GitTag{{Source: model.SourceGitHub, Repo: "acme/api", Name: "v1.0.0", Commit: "aaa1111"}}); err != nil {
+		t.Fatal(err)
+	}
 	if _, err := src.Retain(ctx, now, 24*time.Hour, 0, nil, nil); err != nil { // deletes "gone"
 		t.Fatal(err)
 	}
@@ -114,6 +117,9 @@ func TestMigrateLedger(t *testing.T) {
 	}
 	if all, err := dst.Blocked(ctx); err != nil || len(all) != 1 || all[0].Object != "Kustomization/shop/web" {
 		t.Errorf("migrated blocked = %+v err=%v", all, err)
+	}
+	if all, err := dst.GitTags(ctx); err != nil || len(all) != 1 || all[0].Commit != "aaa1111" {
+		t.Errorf("migrated git tags = %+v err=%v", all, err)
 	}
 }
 

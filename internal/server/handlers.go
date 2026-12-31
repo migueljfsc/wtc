@@ -96,7 +96,7 @@ func (s *Server) queryFailed(w http.ResponseWriter, what string, err error) {
 }
 
 func (s *Server) handleWhere(w http.ResponseWriter, r *http.Request) {
-	report, err := query.Where(r.Context(), s.store, s.tags.Load(), r.PathValue("ref"), s.previews)
+	report, err := query.Where(r.Context(), s.store, s.commits(r.Context()), r.PathValue("ref"), s.previews)
 	if err != nil { // an unresolvable ref is an empty journey, not an error
 		s.queryFailed(w, "where", err)
 		return
@@ -143,7 +143,7 @@ func (s *Server) Handoff(ctx context.Context, since time.Time, scope store.AggSc
 	if err != nil {
 		return nil, err
 	}
-	return query.Handoff(ctx, s.store, s.tags.Load(), query.HandoffInput{
+	return query.Handoff(ctx, s.store, s.commits(ctx), query.HandoffInput{
 		Since: since, Now: now, Scope: scope, EnvOrder: s.configView.EnvOrder, Previews: s.previews, Migrations: s.migrations,
 		Overdue: late.Items,
 	})
@@ -160,7 +160,7 @@ func (s *Server) handleDORA(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	report, err := query.DORA(r.Context(), s.store, s.tags.Load(), query.DORAInput{Since: since, Until: until, Window: window, Scope: scopeFrom(r), Previews: s.previews, EnvOrder: s.configView.EnvOrder})
+	report, err := query.DORA(r.Context(), s.store, s.commits(r.Context()), query.DORAInput{Since: since, Until: until, Window: window, Scope: scopeFrom(r), Previews: s.previews, EnvOrder: s.configView.EnvOrder})
 	if err != nil {
 		s.queryFailed(w, "dora", err)
 		return
@@ -175,7 +175,7 @@ func (s *Server) handleChangesets(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	report, err := query.Changesets(r.Context(), s.store, s.tags.Load(), since, until, scopeFrom(r))
+	report, err := query.Changesets(r.Context(), s.store, s.commits(r.Context()), since, until, scopeFrom(r), s.previews)
 	if err != nil {
 		s.queryFailed(w, "changesets", err)
 		return
@@ -190,7 +190,7 @@ func (s *Server) handleEvent(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	report, err := query.AboutEvent(r.Context(), s.store, s.tags.Load(), s.migrations, *ev)
+	report, err := query.AboutEvent(r.Context(), s.store, s.commits(r.Context()), s.migrations, *ev)
 	if err != nil {
 		s.queryFailed(w, "event", err)
 		return
@@ -204,13 +204,13 @@ func (s *Server) AboutEvent(ctx context.Context, id string) (*query.EventReport,
 	if err != nil {
 		return nil, err
 	}
-	return query.AboutEvent(ctx, s.store, s.tags.Load(), s.migrations, *ev)
+	return query.AboutEvent(ctx, s.store, s.commits(ctx), s.migrations, *ev)
 }
 
 // name says what the deploys among the events brought. On failure it writes the error
 // response and returns false.
 func (s *Server) name(w http.ResponseWriter, r *http.Request, events []model.Event) bool {
-	if err := query.NameDeploys(r.Context(), s.store, s.tags.Load(), events); err != nil {
+	if err := query.NameDeploys(r.Context(), s.store, s.commits(r.Context()), events); err != nil {
 		s.queryFailed(w, "name deploys", err)
 		return false
 	}
@@ -270,7 +270,7 @@ func (s *Server) handleBlast(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	report, err := query.Blast(r.Context(), s.store, query.BlastInput{
-		Tags:    s.tags.Load(),
+		Tags:    s.commits(r.Context()),
 		Anchor:  anchorEv,
 		TS:      anchorTS,
 		Env:     q.Get("env"),
@@ -324,7 +324,7 @@ func (s *Server) doctor(ctx context.Context, now time.Time) (*store.DoctorReport
 	if report.Conflicts, err = s.store.Conflicts(ctx, now.Add(-unheardWindow)); err != nil {
 		return nil, err
 	}
-	report.Aliases, err = query.Aliases(ctx, s.store, s.tags.Load(), s.previews)
+	report.Aliases, err = query.Aliases(ctx, s.store, s.commits(ctx), s.previews)
 	return report, err
 }
 
@@ -378,7 +378,7 @@ func (s *Server) handleListEvents(w http.ResponseWriter, r *http.Request) {
 	if !s.name(w, r, events) {
 		return
 	}
-	if err := query.LinkDeploys(r.Context(), s.store, s.tags.Load(), events); err != nil {
+	if err := query.LinkDeploys(r.Context(), s.store, s.commits(r.Context()), events); err != nil {
 		s.queryFailed(w, "link deploys", err)
 		return
 	}

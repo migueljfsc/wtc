@@ -90,7 +90,7 @@ func DORA(ctx context.Context, st *store.Store, tags *normalize.TagResolver, in 
 	}
 	// Work in progress says nothing about how well changes ship.
 	preview := func(e model.Event) bool { return previews.Match(e.Env) && !slices.Contains(scope.Envs, e.Env) }
-	evs, err := st.EventsInWindow(ctx, since, until, []model.Kind{
+	evs, err := st.HistoryInWindow(ctx, since, until, []model.Kind{
 		model.KindDeploy, model.KindAlert, model.KindRollback, // change failures, time to restore
 		model.KindBuild, model.KindMerge, model.KindPush, // lead time
 	})
@@ -107,7 +107,11 @@ func DORA(ctx context.Context, st *store.Store, tags *normalize.TagResolver, in 
 		return nil, err
 	}
 
-	running, img, err := versionsBefore(ctx, st, evs, since, until)
+	before, err := ranBefore(ctx, st, since)
+	if err != nil {
+		return nil, err
+	}
+	running, img, err := versionsBefore(ctx, st, evs, before, until)
 	if err != nil {
 		return nil, err
 	}
@@ -249,6 +253,10 @@ func DORA(ctx context.Context, st *store.Store, tags *normalize.TagResolver, in 
 		}
 	}
 
+	j, err := journeyIn(ctx, st, tags, img, evs, before, since)
+	if err != nil {
+		return nil, err
+	}
 	return &DORAReport{
 		Since:         since.UTC(),
 		Until:         until.UTC(),
@@ -257,7 +265,7 @@ func DORA(ctx context.Context, st *store.Store, tags *normalize.TagResolver, in 
 		Overall:       overall.metrics(),
 		ByEnv:         doraGroups(byEnv),
 		ByOwner:       doraGroups(byOwner),
-		LeadTime:      leadTime(evs, tags, img, scope),
+		LeadTime:      leadTime(j, scope),
 	}, nil
 }
 
@@ -307,20 +315,7 @@ func (v *versions) isNew(d model.Event, window time.Duration) bool {
 }
 
 // versionsBefore starts from what ran when the period began.
-func versionsBefore(ctx context.Context, st *store.Store, evs []model.Event, since, until time.Time) (*versions, *images, error) {
-	envs := set{}
-	for _, e := range evs {
-		if e.Kind.Deploys() && (manifestsOnly(e) || ownCommit(e)) {
-			envs.add(e.Env)
-		}
-	}
-	var before []model.Event
-	if len(envs) > 0 {
-		var err error
-		if before, err = st.LatestSucceededPerCluster(ctx, envs.sorted(), since.Add(-time.Millisecond), store.AggScope{}); err != nil {
-			return nil, nil, err
-		}
-	}
+func versionsBefore(ctx context.Context, st *store.Store, evs, before []model.Event, until time.Time) (*versions, *images, error) {
 	img, err := imagesAmong(ctx, st, slices.Concat(evs, before), until)
 	if err != nil {
 		return nil, nil, err

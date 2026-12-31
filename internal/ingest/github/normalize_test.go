@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
+	"slices"
 	"testing"
 	"time"
 
@@ -156,8 +157,12 @@ func TestGoldenMergedPR(t *testing.T) {
 	if ev.Actor != "dependabot[bot]" {
 		t.Errorf("actor = %q", ev.Actor)
 	}
-	if facts.Branch != "main" || facts.Event != "pull_request" || !facts.PathsTruncated {
+	if facts.Branch != "main" || facts.OtherBranch || facts.Event != "pull_request" || !facts.PathsTruncated {
 		t.Errorf("facts = %+v", facts)
+	}
+	pr.Base.Ref = "release/1.x"
+	if _, facts := NormalizeMergedPR(pr, "x/y", testNow); !facts.OtherBranch {
+		t.Errorf("merged to another branch: %+v", facts)
 	}
 
 	// Unmerged PR (merged_at null) must be dropped.
@@ -215,6 +220,9 @@ func TestGoldenCommit(t *testing.T) {
 	}
 	if !facts.PathsTruncated {
 		t.Error("commit list has no files — PathsTruncated must be true")
+	}
+	if want := []string{"f973aa02bfac7eb53590af5084b9f497b9110e8b"}; !slices.Equal(facts.Parents, want) {
+		t.Errorf("parents = %q, want %q", facts.Parents, want)
 	}
 }
 

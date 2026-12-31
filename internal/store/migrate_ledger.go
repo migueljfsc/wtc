@@ -68,6 +68,7 @@ func MigrateLedger(ctx context.Context, sqlitePath, address string) (*MigrateRes
 		{"ledger_state", "name, value", "value"},
 		{"flux_reconcilers", reconcilerColumns, "expected"},
 		{"flux_blocked", blockedColumns, "owner"},
+		{"git_tags", gitTagColumns, "commit_sha"},
 	} {
 		if err := src.QueryRowContext(ctx, `SELECT COUNT(*) FROM pragma_table_info(?) WHERE name = ?`, t.name, t.latest).Scan(&n); err != nil {
 			return nil, fmt.Errorf("read sqlite tables: %w", err)

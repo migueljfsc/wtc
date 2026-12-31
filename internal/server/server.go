@@ -122,6 +122,7 @@ type Server struct {
 	engine             *normalize.EngineHolder
 	ownerResolver      normalize.OwnerResolver
 	tags               *normalize.TagResolverHolder
+	releases           atomic.Pointer[releases]
 	mappers            map[string]*mapping.Mapper
 	mapErrs            *sourceErrors // templates of mapping webhooks that failed
 	refused            *sourceErrors // deliveries turned away

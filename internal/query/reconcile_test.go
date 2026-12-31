@@ -143,7 +143,7 @@ func TestChangesThatChangeNothing(t *testing.T) {
 	h.stillFails("proxy", "stg", "ccccccc", 1.9)
 	h.reconcile("cert", "stg", "ccccccc", 1.9)
 
-	r, err := Changesets(t.Context(), h.st, resolver(t), pnow.AddDate(0, 0, -1), pnow, store.AggScope{})
+	r, err := Changesets(t.Context(), h.st, resolver(t), pnow.AddDate(0, 0, -1), pnow, store.AggScope{}, model.DefaultPreviews)
 	if err != nil {
 		t.Fatal(err)
 	}

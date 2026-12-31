@@ -143,6 +143,14 @@ func (c *Client) ListCommits(ctx context.Context, project string, since time.Tim
 	return c.get(ctx, "/projects/"+encodeProject(project)+"/repository/commits", params)
 }
 
+// ListTags returns raw JSON of one page of the git tags, latest first.
+func (c *Client) ListTags(ctx context.Context, project string, page int) ([]byte, error) {
+	params := pageParams(page)
+	params.Set("order_by", "updated")
+	params.Set("sort", "desc")
+	return c.get(ctx, "/projects/"+encodeProject(project)+"/repository/tags", params)
+}
+
 // mrChanges is GET /projects/:id/merge_requests/:iid/changes — shape verified
 // against testdata/gitlab/api/merge_request_changes.json.
 type mrChanges struct {

@@ -632,6 +632,7 @@
         "required": ["version"],
         "properties": {
           "version": { "type": "string", "description": "The image tag, or the best that is known, such as the short commit." },
+          "ref": { "type": "string", "description": "The commit of the newest change in it or, when that isn't known, of the version." },
           "number": { "type": "string", "description": "The pull request of the newest change in it (\"#212\", \"!5\"), or a short sha. This and what follows is absent when the change isn't known, or when the event's own title says more." },
           "title": { "type": "string" },
           "author": { "type": "string" },
@@ -1235,7 +1236,8 @@
           "deployed": { "type": "boolean", "description": "Any succeeded deploy." },
           "build": { "$ref": "#/components/schemas/ChangeStage", "description": "State of this sha's builds: the latest run per workflow, a failing one first. Absent when none was ingested." },
           "stages": { "type": "array", "items": { "$ref": "#/components/schemas/ChangeStage" }, "description": "Where the change stands per env: its latest deploy, or the one still failing or running when an env has several clusters or services. In promotion order." },
-          "unchanged": { "type": "array", "items": { "type": "string" }, "description": "Other envs that have applied the commit itself, where it changed nothing." }
+          "unchanged": { "type": "array", "items": { "type": "string" }, "description": "Other envs that have applied the commit itself, where it changed nothing." },
+          "replaced": { "type": "array", "items": { "type": "string" }, "description": "Other envs that run a newer version of all its services, when nobody can tell whether that has the change." }
         }
       },
       "ChangeStage": {

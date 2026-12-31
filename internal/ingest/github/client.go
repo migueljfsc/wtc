@@ -100,6 +100,11 @@ func (c *Client) ListCommits(ctx context.Context, repo string, since time.Time, 
 	return a, err
 }
 
+// ListTags returns raw JSON of one page of the git tags, sorted by name.
+func (c *Client) ListTags(ctx context.Context, repo string, page int, etag string) (poll.Answer, error) {
+	return c.api.Get(ctx, "/repos/"+repo+"/tags", pageParams(page), poll.IfChanged(etag))
+}
+
 // prFile is one item of GET /repos/{repo}/pulls/{n}/files — shape verified
 // against testdata/github/rest/pull_request_files.json.
 type prFile struct {

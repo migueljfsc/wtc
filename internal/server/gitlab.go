@@ -41,6 +41,8 @@ func (s *Server) handleIngestGitLab(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	tag, tagged := gitlab.PushedTag(body)
+	s.saveTag(r.Context(), tag, tagged)
 	n, ok := s.ingestAll(w, r, "gitlab", efs)
 	if !ok {
 		return

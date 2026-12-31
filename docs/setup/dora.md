@@ -53,9 +53,12 @@ can't tell, because none has a known name, they are about all environments.
 
 **Lead time** — how long a change took to reach an environment, from when it
 first entered the pipeline (its earliest `build`/`merge`/`push`) to its first
-succeeded deploy there. wtc groups every event carrying one app commit sha (the
-same tag↔sha join `wtc where` performs) and reports the **median** and **p90**
-per env. This is pipeline lead time, not literal first-commit→deploy — the
+succeeded deploy there. A deploy counts for every change that
+[its version brought](changesets.md#how-grouping-works), so a release of ten pull requests
+gives ten lead times. wtc reports the **median** and **p90**
+per env. A change to manifests that sit next to the code takes only as long as Flux or
+Argo CD needs to apply it, and pulls the median down where there are many of them.
+This is pipeline lead time, not literal first-commit→deploy — the
 commit's authored time would need compare-API enrichment. It's windowed like
 the rest of DORA, so use a window at least as long as your promotion cycle: a
 build that falls outside the window can't anchor a change's start.

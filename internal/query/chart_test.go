@@ -112,7 +112,7 @@ func TestPendingOfOneChart(t *testing.T) {
 	o := oneChart(t, true)
 	o.bump("4444ddd", "api", "prod", 7, prodFile+"=sha-aaaaaaa>sha-ccccccc")
 	o.deploy("api", "prod", "4444ddd", 6, chartAt("2.0.0", "4444ddd"))
-	o.pr("9", "Chart 2.1.0 in staging", "bob", "5555eee", 5)
+	o.pr("9", "Chart 2.1.0 in staging", "bob", "5555eee", 5, touching("infrastructure/overlays/prod/chart.yaml"))
 	o.deploy("api", "staging", "5555eee", 4, chartAt("2.1.0", "5555eee"))
 	s := o.only()
 	if s.Current != "api@2.0.0" || s.Next != "api@2.1.0" || !slices.Equal(numbers(s), []string{"#9"}) {

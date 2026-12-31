@@ -1,6 +1,6 @@
 # Wiring GitHub via the API poller (primary path)
 
-The poller pulls workflow runs, merged PRs, and default-branch commits for
+The poller pulls workflow runs, merged PRs, default-branch commits, and git tags for
 each configured repo. It needs only **outbound** HTTPS to api.github.com — no
 public endpoint, no webhooks. It is idempotent (stable dedup keys), so it also
 backfills anything a webhook deployment missed.
@@ -10,7 +10,7 @@ backfills anything a webhook deployment missed.
 Fine-grained PAT scoped to the repos you want watched, **read-only**:
 
 - Actions (workflow runs)
-- Contents (commits, and files that an [image pattern](flux.md#one-file-for-several-environments) has a path for)
+- Contents (commits, git tags, and files that an [image pattern](flux.md#one-file-for-several-environments) has a path for)
 - Pull requests
 - Metadata (implicit)
 
@@ -22,8 +22,8 @@ GitHub allows 5,000 requests an hour, but doesn't count those that find nothing 
 repo that nothing happens in costs nothing, so hundreds of them work with one token. What
 counts:
 
-- one or two requests for each listing that changed (runs, pull requests, commits), at
-  most 3 per repo and poll
+- one or two requests for each listing that changed (runs, pull requests, commits, git
+  tags), and one for every 100 git tags of a repo the first time
 - one for every merged pull request, and one for every file that an image pattern with a
   `path` needs from it
 - one per 100 repos and poll to find them, if `repos` is empty or has globs

@@ -36,7 +36,7 @@ func (s *Server) handlePending(w http.ResponseWriter, r *http.Request) {
 		s.writeError(w, http.StatusBadRequest, "pending needs two distinct envs: ?from=staging&to=prod")
 		return
 	}
-	report, err := query.Pending(r.Context(), s.store, s.tags.Load(), query.PendingInput{
+	report, err := query.Pending(r.Context(), s.store, s.commits(r.Context()), query.PendingInput{
 		From: from, To: to, At: at, Now: time.Now().UTC(), Scope: scopeSvcOwner(r), Migrations: s.migrations,
 	})
 	if err != nil {

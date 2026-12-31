@@ -16,6 +16,7 @@ headers (`raw/` is gitignored). Fixtures here are curated copies:
   the queued/in_progress pair captured by re-running a live build under a
   5s poll), a merged PR, a PR file list, a default-branch commit, and empty
   responses.
+  `tags.json` is from December 2026.
 - `flux/` — notification-controller deliveries from a kind cluster
   running Flux v2.9 (podinfo reconciles): Kustomization success + failure,
   HelmRelease install. These pinned the real `X-Signature: sha256=<hex>`
@@ -99,13 +100,15 @@ headers (`raw/` is gitignored). Fixtures here are curated copies:
   (`migueljfsc/wtc-demo-gitlab`, GitLab 19.x): pipeline detail
   success/failed, the sparse pipelines list, merged MRs, an MR *changes* diff
   carrying the kustomize `newTag` bump (`sha-0000000`→`sha-190b65d7`), a
-  commit, all captured via `curl` with `PRIVATE-TOKEN`.
+  commit, all captured via `curl` with `PRIVATE-TOKEN`. `tags.json` is from the public
+  project `gitlab-org/gitlab-runner`, with the names and email addresses replaced.
 - `gitlab/webhook/` — Pipeline / Merge Request / Push hook bodies read back
   from the project **hook-events log** (`GET
   /projects/:id/hooks/:id/events` — GitLab records the real request body even
   when delivery to an unreachable URL fails, so no tunnel is needed;
   `X-Gitlab-Token` comes back `[REDACTED]`, never a secret on disk).
-  `push_root_only.json` touches only a root file → the `env=""` case.
+  `push_root_only.json` touches only a root file → the `env=""` case. `tag_push.json` is
+  the sample from GitLab's documentation.
 - `github/webhook/` — real deliveries from `migueljfsc/wtc` read back via the
   **hook-deliveries API** (`GET /repos/:o/:r/hooks/:id/deliveries/:id` —
   GitHub records the request body even when the target 404s, so no tunnel is

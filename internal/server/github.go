@@ -41,6 +41,8 @@ func (s *Server) handleIngestGitHub(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	tag, tagged := github.PushedTag(event, body)
+	s.saveTag(r.Context(), tag, tagged)
 	n, ok := s.ingestAll(w, r, "github", efs)
 	if !ok {
 		return

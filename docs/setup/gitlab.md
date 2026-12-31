@@ -17,13 +17,13 @@ Works against gitlab.com and self-managed GitLab (`base_url`).
 
 A **project**, **group**, or **personal** access token with:
 
-- `api` scope (or `read_api`) — pipelines, MRs, commits, MR *changes*, and the files that
+- `api` scope (or `read_api`) — pipelines, MRs, commits, git tags, MR *changes*, and the files that
   an [image pattern](flux.md#one-file-for-several-environments) has a path for.
 - `read_repository` is implied by `api`; not needed separately for ingest.
 
 Read-only is enough. A project access token scoped to each watched project is
-the least-privilege choice. Rate budget is generous; one project costs ~4
-requests per poll (three lists + one detail per new pipeline).
+the least-privilege choice. Rate budget is generous; one project costs ~5
+requests per poll (four lists + one detail per new pipeline).
 
 ## 2. Poller config
 
@@ -86,12 +86,14 @@ Project (or group) → **Settings → Webhooks → Add new webhook**:
 
 - URL: `https://wtc.example.com/ingest/gitlab`
 - Secret token: the value of `WTC_GITLAB_WEBHOOK_SECRET`
-- Triggers: **Pipeline events**, **Push events**, **Merge request events**
+- Triggers: **Pipeline events**, **Push events**, **Tag push events**, **Merge request events**
 - Enable SSL verification (recommended when wtc has a real certificate).
 
 A `401` means the token doesn't match; a `503` means `webhook_secret` is unset.
 A push hook fans out to one event per commit; a non-merge MR action (open,
-update, approve) is acknowledged and intentionally dropped.
+update, approve) is acknowledged and intentionally dropped. A tag push adds no event: it
+tells which commit [a version](changesets.md#how-grouping-works) such as `1.4.2` was built
+from.
 
 ### Webhook + poller together
 

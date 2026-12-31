@@ -108,7 +108,7 @@ func promotionsOf(e model.Event, tags *normalize.TagResolver) []promotion {
 	var out []promotion
 	for _, part := range byPlace(e) {
 		if len(bumpedTags(part.Payload)) > 0 {
-			out = append(out, promotion{e.Ref, place{part.Service, part.Env}, firstBumpSha(part.Payload, tags)})
+			out = append(out, promotion{e.Ref, place{part.Service, part.Env}, firstBumpSha(part.Payload, part.Service, tags)})
 		}
 	}
 	return out

@@ -34,11 +34,15 @@ type Facts struct {
 	// Argo-per-env install sets a static label in its notification template.
 	// Env inference for argocd runs off EnvLabel/Namespace/ObjectName; a
 	// cluster→env rule is opt-in, never automatic cluster=env.
-	Project    string   `json:"project,omitempty"`
-	DestServer string   `json:"dest_server,omitempty"`
-	SourcePath string   `json:"source_path,omitempty"`
-	EnvLabel   string   `json:"env_label,omitempty"` // the Application's `env` label; "" when absent
-	Paths      []string `json:"paths,omitempty"`
+	Project    string `json:"project,omitempty"`
+	DestServer string `json:"dest_server,omitempty"`
+	SourcePath string `json:"source_path,omitempty"`
+	EnvLabel   string `json:"env_label,omitempty"` // the Application's `env` label; "" when absent
+	// OtherBranch is set for what was merged or pushed to one that isn't the default branch.
+	OtherBranch bool `json:"other_branch,omitempty"`
+	// Parents are the commits before a pushed one, which tell what else a version holds.
+	Parents []string `json:"parents,omitempty"`
+	Paths   []string `json:"paths,omitempty"`
 	// PathsTruncated marks an unknown/truncated changed-file list (GitHub
 	// caps push payloads; list APIs omit files). Path-based rules are then
 	// SKIPPED — never treated as "no match".

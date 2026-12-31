@@ -45,7 +45,7 @@ build/merge/push. Response codes:
 | GitHub event | Rows | Notes |
 |---|---|---|
 | `workflow_run` | one build per run | status upserts across `requested`→`in_progress`→`completed`; one row per run id + attempt |
-| `push` | one push per commit | commit file lists drive path env inference; a very large push is capped by GitHub, and the poller sweeps the remainder |
+| `push` | one push per commit, none for a git tag | a git tag tells which commit [a version](changesets.md#how-grouping-works) such as `1.4.2` was built from; commit file lists drive path env inference; a very large push is capped by GitHub, and the poller sweeps the remainder |
 | `pull_request` | one merge per **merged** PR | `opened`/`synchronize`/closed-without-merge are acknowledged and dropped |
 
 A merged revert is a merge like any other: it says what should run, and the deploy that

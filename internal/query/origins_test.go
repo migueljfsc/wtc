@@ -14,8 +14,8 @@ import (
 // in these tests goes through it.
 func (h history) agree() {
 	// The test's own context has ended by now.
-	ctx, tags, until := context.Background(), resolver(h.t), pnow.Add(365*24*time.Hour)
-	events, err := h.st.EventsInWindow(ctx, time.Time{}, until, nil)
+	ctx, tags, until := context.Background(), h.resolver(), pnow.Add(365*24*time.Hour)
+	events, err := h.st.HistoryInWindow(ctx, time.Time{}, until, slices.Concat(commitKinds, model.DeployKinds))
 	if err != nil {
 		h.t.Fatal(err)
 	}
@@ -29,12 +29,14 @@ func (h history) agree() {
 			deploys = append(deploys, e)
 		}
 	}
+	j, err := journeyIn(ctx, h.st, tags, img, events, nil, time.Time{})
+	if err != nil {
+		h.t.Fatal(err)
+	}
 	changes := map[string]string{} // by event id
-	joinChanges(events, tags, img, func(_, sha string, e model.Event) {
-		if e.Kind.Deploys() {
-			changes[e.ID] = sha
-		}
-	})
+	for _, d := range deploys {
+		changes[d.ID] = j.from.of(d)
+	}
 	p := pending{ctx: ctx, st: h.st, tags: tags, deployed: set{}}
 	if err := p.loadCommits(deploys); err != nil {
 		h.t.Fatal(err)
@@ -63,11 +65,44 @@ func (h history) agree() {
 			h.t.Errorf("%s of %s in %s: wtc changes has it under %s, which wtc where only finds in %v", versionOf(d), d.Service, d.Env, change, where[change].sorted())
 		}
 	}
+
+	r, err := Changesets(ctx, h.st, tags, time.Time{}, until, store.AggScope{}, model.DefaultPreviews)
+	if err != nil {
+		h.t.Fatal(err)
+	}
+	for _, c := range r.Changesets {
+		w, err := Where(ctx, h.st, tags, c.Sha, model.Previews{})
+		if err != nil {
+			h.t.Fatal(err)
+		}
+		envs := func(states map[string]bool) (out []string) {
+			for env, there := range states {
+				if !there {
+					env += " (gone)"
+				}
+				out = append(out, env)
+			}
+			slices.Sort(out)
+			return out
+		}
+		board, trace := map[string]bool{}, map[string]bool{}
+		for _, s := range c.Stages {
+			board[s.Env] = s.RolledBack == nil
+		}
+		for _, we := range w.Envs {
+			if we.Env != "" {
+				trace[we.Env] = we.RolledBack == nil || !worked(*we.Applied)
+			}
+		}
+		if a, b := envs(board), envs(trace); !slices.Equal(a, b) {
+			h.t.Errorf("%s %q: wtc changes has it in %q, wtc where in %q", short(c.Sha), c.Title, a, b)
+		}
+	}
 }
 
 func (h history) changes() map[string]Changeset {
 	h.t.Helper()
-	r, err := Changesets(h.t.Context(), h.st, resolver(h.t), pnow.Add(-100*24*time.Hour), pnow, store.AggScope{})
+	r, err := Changesets(h.t.Context(), h.st, h.resolver(), pnow.Add(-100*24*time.Hour), pnow, store.AggScope{}, model.DefaultPreviews)
 	if err != nil {
 		h.t.Fatal(err)
 	}
@@ -98,7 +133,7 @@ func TestChangeOfADeploy(t *testing.T) {
 			o.bump("aaa1111", "api", "prod", 9, prodFile+"=1.0>1.1")
 			o.promoteAll("bbb2222", "web", "prod", 8, "web/prod=sha-0000000>sha-ccc3333")
 			o.applyTo("bbb2222", 7, "api/prod")
-		}, ""},
+		}, "aaa1111"},
 		"it names its image, and the commit is about another": {func(o overlays) {
 			o.promoteAll("bbb2222", "web", "prod", 8, "web/prod=sha-0000000>sha-ccc3333")
 			o.deploy("api", "prod", "bbb2222", 7, manifests("bbb2222"), image("ghcr.io/acme/api:1.1"))

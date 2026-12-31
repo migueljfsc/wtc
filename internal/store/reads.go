@@ -504,6 +504,11 @@ func (s *Store) EventsInWindow(ctx context.Context, since, until time.Time, kind
 	return s.eventsInWindow(ctx, aggColumns, `ts >= ?`, []any{model.FormatTS(since)}, until, kinds)
 }
 
+// HistoryInWindow is EventsInWindow with the facts of merges and pushes.
+func (s *Store) HistoryInWindow(ctx context.Context, since, until time.Time, kinds []model.Kind) ([]model.Event, error) {
+	return s.eventsInWindow(ctx, commitColumns, `ts >= ?`, []any{model.FormatTS(since)}, until, kinds)
+}
+
 // WholeEventsInWindow is EventsInWindow with everything that is known of the events.
 func (s *Store) WholeEventsInWindow(ctx context.Context, since, until time.Time, kinds []model.Kind) ([]model.Event, error) {
 	return s.eventsInWindow(ctx, eventColumns, `ts >= ?`, []any{model.FormatTS(since)}, until, kinds)
