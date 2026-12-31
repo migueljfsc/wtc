@@ -17,6 +17,12 @@ type Reconciler struct {
 	Expected time.Time
 }
 
+// Silent reports whether more than one of its messages is missing. A few minutes aren't always
+// written down.
+func (r Reconciler) Silent(now time.Time) bool {
+	return !r.Heard.IsZero() && now.Sub(r.Heard) > 2*r.Every+5*time.Minute
+}
+
 // BlockedSilence is how long something can be silent and still be blocked. Flux says so every
 // 5 minutes, and one message can get lost. It can't be much longer, since a HelmRelease that
 // goes on and has nothing to change says nothing at all.

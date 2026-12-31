@@ -23,15 +23,16 @@ type say struct {
 }
 
 type fluxStory struct {
-	t     *testing.T
-	url   string
-	st    *store.Store
-	start time.Time
+	t      *testing.T
+	url    string
+	st     *store.Store
+	start  time.Time
+	window time.Duration // of the suppression
 }
 
 func newFluxStory(t *testing.T, window time.Duration) *fluxStory {
 	ts, st := newFluxTestServer(t, window)
-	return &fluxStory{t, ts.URL, st, time.Now().Add(-2 * time.Hour).Truncate(time.Second)}
+	return &fluxStory{t, ts.URL, st, time.Now().Add(-2 * time.Hour).Truncate(time.Second), window}
 }
 
 func (s *fluxStory) post(says ...say) {
@@ -43,7 +44,7 @@ func (s *fluxStory) post(says ...say) {
 			severity = "error"
 		}
 		revision := y.sha
-		if p[0] == "Kustomization" {
+		if p[0] == "Kustomization" && y.sha != "" {
 			revision = "main@sha1:" + strings.Repeat(y.sha, 40/len(y.sha))
 		}
 		body, err := json.Marshal(map[string]any{
@@ -373,6 +374,14 @@ func TestPutBackWithoutAWord(t *testing.T) {
 		}
 	}
 
+	s := deployed(0)
+	s.uneventful(2 * minute)
+	byHand(s, 10*minute, managed)
+	s.post(say{11 * minute, kust, "a", fine, took("5.1s")})
+	if got := s.ledger("deploy", "rollback"); !slices.Equal(got, []string{deploy, undo, back}) {
+		t.Errorf("after many commits: %q", got)
+	}
+
 	for name, details := range map[string]map[string]any{
 		"nobody knows what Flux applies": nil,
 		"another object applies it":      {"managed_by": "Kustomization/shop/other"},
@@ -384,7 +393,7 @@ func TestPutBackWithoutAWord(t *testing.T) {
 		s.want(name, deploy, undo)
 	}
 
-	s := deployed(0)
+	s = deployed(0)
 	byHand(s, 90*time.Second, managed)
 	s.post(say{2 * minute, kust, "a", fine, "Applied in no time"})
 	s.want("when it began isn't known", deploy, undo)

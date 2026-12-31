@@ -31,6 +31,16 @@ func newFluxTestServer(t *testing.T, suppression time.Duration) (*httptest.Serve
 	if err != nil {
 		t.Fatal(err)
 	}
+	t.Cleanup(func() {
+		if err := st.Close(); err != nil {
+			t.Errorf("close store: %v", err)
+		}
+	})
+	return startFluxTestServer(t, st, suppression), st
+}
+
+func startFluxTestServer(t *testing.T, st *store.Store, suppression time.Duration) *httptest.Server {
+	t.Helper()
 	engine, err := normalize.NewEngine([]normalize.Rule{
 		{Match: normalize.RuleMatch{Source: "flux", Cluster: "dev"}, Set: normalize.RuleSet{Env: "dev"}},
 		{Match: normalize.RuleMatch{Source: "flux", ObjectKind: "Kustomization"}, Set: normalize.RuleSet{Service: "{{ .ObjectName }}"}},
@@ -46,13 +56,8 @@ func newFluxTestServer(t *testing.T, suppression time.Duration) (*httptest.Serve
 		Engine:          normalize.NewEngineHolder(engine),
 	}, slog.New(slog.DiscardHandler))
 	ts := httptest.NewServer(srv.Handler())
-	t.Cleanup(func() {
-		ts.Close()
-		if err := st.Close(); err != nil {
-			t.Errorf("close store: %v", err)
-		}
-	})
-	return ts, st
+	t.Cleanup(ts.Close)
+	return ts
 }
 
 func fluxSign(body []byte) string {

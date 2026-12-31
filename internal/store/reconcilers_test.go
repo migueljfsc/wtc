@@ -13,7 +13,7 @@ func TestReconcilers(t *testing.T) {
 	const api, web = "Kustomization/shop/api", "Kustomization/shop/web"
 	note := func(after time.Duration, cluster, object string, every time.Duration) {
 		t.Helper()
-		if err := s.NoteReconciler(t.Context(), cluster, object, every, t0.Add(after)); err != nil {
+		if _, err := s.NoteReconciler(t.Context(), cluster, object, every, t0.Add(after)); err != nil {
 			t.Fatal(err)
 		}
 	}

@@ -50,7 +50,7 @@ func TestDoctorNamesFluxObjectsThatNeverReport(t *testing.T) {
 // What the scope leaves out can't be heard of.
 func TestDoctorKnowsTheScope(t *testing.T) {
 	ts, st := newScopedFluxServer(t, "Kustomization")
-	s := &fluxStory{t, ts.URL, st, time.Now().Add(-2 * time.Hour).Truncate(time.Second)}
+	s := &fluxStory{t, ts.URL, st, time.Now().Add(-2 * time.Hour).Truncate(time.Second), 0}
 	s.post(
 		say{0, "Kustomization/flux-system/apps", "a", "Progressing", "HelmRelease/shop/api created\nKustomization/billing/invoices created"},
 		say{time.Minute, "Kustomization/flux-system/apps", "a", fine, finished},

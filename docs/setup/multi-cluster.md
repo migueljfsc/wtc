@@ -48,9 +48,9 @@ each spoke (webhook POSTs), authenticated per source:
 
 - With a certificate from your own CA, each spoke's `Provider` needs the CA
   ([flux.md](flux.md#a-certificate-from-your-own-ca)).
-- While the hub is down, the spokes retry only for a short time. Kustomizations report
-  their current state again with the next reconcile. HelmRelease actions in that time
-  are lost.
+- While the hub is down, the spokes retry only for half a minute. wtc
+  [finds out afterwards](flux.md#behavior-notes-from-captured-payloads) what was deployed in
+  that time.
 
 ## 2. Wire each spoke's Flux
 

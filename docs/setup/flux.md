@@ -413,10 +413,21 @@ a bad pattern or an all-empty entry fails `wtc serve` at startup.
   when the revision or the status differs from the last one it has for that object, so a
   recovery or a rollback to an earlier commit is an entry of its own. The suppression
   window sheds most repeats before the ledger is asked.
-- Flux retries a delivery for a short time only. After a longer outage of wtc, the
-  next reconcile brings the current state of each Kustomization, but the states in
-  between are lost, and so is every HelmRelease action. A deploy that Flux made
-  meanwhile looks like a commit that changed nothing.
+- Flux retries a delivery for about half a minute, so it can deploy without wtc hearing of
+  it, for example during a restart. wtc finds out afterwards. When a Kustomization has worked
+  at a commit twice, it runs what the commit says, and git tells what came in since the last
+  commit that wtc knew. What that is about gets a deploy named `deployed while wtc wasn't
+  listening`, usually one interval of the Kustomization after wtc is back. This has limits:
+  - The commits have to come from [GitHub](github-poller.md) or [GitLab](gitlab.md), and your
+    rules have to give them an environment and a service. The pollers don't read the files of
+    a commit that was pushed without a pull request; webhooks name them.
+  - If a Kustomization applies several HelmReleases, the rules have to name the one that a
+    commit is about.
+  - A Kustomization only knows that a HelmRelease works if it has `wait: true` or a health
+    check for it. Without that, an upgrade that failed and isn't tried again counts as
+    deployed.
+  - The version of the Helm chart isn't known, nor is a deploy that another one replaced
+    before wtc was back, or a failure that was over by then.
 - If the end of a deploy gets lost, the next success of the Kustomization ends it.
 - A HelmRelease reports each install, upgrade, rollback and test once, and each is an
   entry, also when only values changed and the chart version is the same. What Flux tries

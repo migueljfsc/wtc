@@ -266,6 +266,7 @@ func (e *Event) Link() string {
 const (
 	AlreadyRunning = "already running" // it WasThere
 	PutBack        = "put its own version back"
+	Missed         = "deployed while wtc wasn't listening"
 	Undone         = "outside of git, undone"
 )
 

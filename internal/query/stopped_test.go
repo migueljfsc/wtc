@@ -14,7 +14,7 @@ func (h history) runs(cluster, object string, every time.Duration, from, until f
 	h.t.Helper()
 	hours := func(n float64) time.Time { return pnow.Add(-time.Duration(n * float64(time.Hour))) }
 	for at := hours(from); !at.After(hours(until)); at = at.Add(every) {
-		if err := h.st.NoteReconciler(h.t.Context(), cluster, object, every, at); err != nil {
+		if _, err := h.st.NoteReconciler(h.t.Context(), cluster, object, every, at); err != nil {
 			h.t.Fatal(err)
 		}
 	}

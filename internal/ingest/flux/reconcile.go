@@ -124,6 +124,13 @@ func Carried(changes []Change) []Change {
 	return out
 }
 
+// DeploysItself reports whether a deploy of a Kustomization is known to have changed something
+// beside what other objects of Flux deploy.
+func DeploysItself(e model.Event) bool {
+	changes := ChangesOf(e)
+	return len(changes) > 0 && len(Carried(changes)) == 0
+}
+
 // OnlySetup reports whether nothing was changed that runs.
 func OnlySetup(changes []Change) bool {
 	return !slices.ContainsFunc(changes, func(c Change) bool { return !isSetup(c) })
@@ -145,15 +152,24 @@ type Report struct {
 	Began time.Time
 	// Blocked is set if the object waits for another. That is no entry of the ledger.
 	Blocked *model.Blocked
+	// Away is since when wtc may have missed something about the Kustomization, zero if it
+	// didn't.
+	Away time.Time
+	// Heard is when the message before this one arrived, whatever it said.
+	Heard time.Time
 	// Frees is the reason of the HelmReleases that waited for this one, which works now.
 	Frees string
 
 	kustomization bool
+	name          string   // namespace/name
 	idle          bool     // it is about a source, or an image automation that pushed nothing
 	drift         []Change // what somebody changed
 	undone        bool     // and Flux changed back
 	prefix        string   // of titles
 }
+
+// Name is the namespace and the name of the object, as in "shop/api".
+func (r Report) Name() string { return r.name }
 
 // finishedIn is what kustomize-controller says about how long it took.
 var finishedIn = regexp.MustCompile(`^Reconciliation finished in ([0-9a-zµ.]+),`)
@@ -372,6 +388,8 @@ type payload struct {
 	SameCommit bool       `json:"same_commit"` // as the one before it
 	Undone     bool       `json:"undone"`      // what somebody else had changed
 	Repeats    model.Kind `json:"repeats"`     // of the failure that an earlier commit began
+
+	MissedSince time.Time `json:"missed_since"` // when wtc wasn't listening, until somebody has looked into it
 }
 
 func said(e model.Event) (p payload) {

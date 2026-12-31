@@ -164,8 +164,10 @@ type Server struct {
 	heard         heard
 	metrics       http.Handler
 	reconciling   sync.Mutex // held from asking the ledger about a Flux object to storing the answer
-	retrying      sync.Mutex // the same for a migration
-	turns         turns      // of the heavy queries
+	started       time.Time
+	followed      map[string]bool // the Kustomizations that were heard of since then, by the beginning of their keys
+	retrying      sync.Mutex      // the same for a migration
+	turns         turns           // of the heavy queries
 }
 
 // New builds the HTTP surface.
@@ -185,6 +187,8 @@ func New(st *store.Store, opts Options, log *slog.Logger) *Server {
 	}
 	s := &Server{
 		store:              st,
+		started:            time.Now(),
+		followed:           map[string]bool{},
 		tokens:             opts.Tokens,
 		readTokens:         opts.ReadTokens,
 		webhookSecret:      opts.GitHubWebhookSecret,

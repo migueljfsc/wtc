@@ -54,7 +54,8 @@ func (s *Server) handleIngestFlux(w http.ResponseWriter, r *http.Request) {
 		s.fluxFailed(w, err)
 		return
 	}
-	if err := s.noteSchedule(r.Context(), flux.ScheduleOf(fe), time.Now()); err != nil {
+	before, err := s.noteSchedule(r.Context(), flux.ScheduleOf(fe), time.Now())
+	if err != nil {
 		s.fluxFailed(w, err)
 		return
 	}
@@ -87,6 +88,12 @@ func (s *Server) handleIngestFlux(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	report.Heard = before.Heard
+	if !s.followed[report.Object] {
+		report.Away = s.started
+	} else if before.Silent(time.Now()) {
+		report.Away = before.Heard
+	}
 	settle := s.settle
 	if report.Action != "" {
 		settle = s.settleAction
@@ -97,14 +104,17 @@ func (s *Server) handleIngestFlux(w http.ResponseWriter, r *http.Request) {
 	}
 	switch {
 	case errors.Is(err, errNoNews):
+		s.followed[report.Object] = true
 		s.writeStatus(w, "ignored")
 		return
 	case err != nil:
 		s.fluxFailed(w, err)
 	case known != "":
+		s.followed[report.Object] = true
 		s.writeStored(w, known, true)
 		return
 	case s.storeReconcile(w, r, "flux", ef):
+		s.followed[report.Object] = true
 		return
 	}
 	s.fluxSuppressor.Forget(key) // not stored: let the sender's retry through
@@ -124,6 +134,16 @@ func (s *Server) settle(ctx context.Context, ev *model.Event, facts normalize.Fa
 	last, err := s.store.LatestByKey(ctx, report.Object, ev.TS)
 	if err != nil {
 		return "", err
+	}
+	if !report.Began.IsZero() && last != nil {
+		if report.NoteLost(last) {
+			if err := s.store.Amend(ctx, last); err != nil {
+				return "", err
+			}
+		}
+		if last, err = s.catchUp(ctx, report, last, ev.TS); err != nil {
+			return "", err
+		}
 	}
 	if len(report.Changes) > 0 {
 		entry, err := s.store.FirstByKey(ctx, report.Same, ev.TS) // its outcome was faster, or this is sent again
@@ -162,6 +182,9 @@ func (s *Server) settle(ctx context.Context, ev *model.Event, facts normalize.Fa
 		}
 		return last.ID, nil
 	}
+	if report.NoteMissed(ev, last) {
+		s.fluxSuppressor.Forget(report.Object) // the next one shows what it was
+	}
 	if ev.Kind, err = s.reconcileKind(ctx, *ev); err != nil {
 		return "", err
 	}
@@ -175,15 +198,10 @@ func (s *Server) settle(ctx context.Context, ev *model.Event, facts normalize.Fa
 // replaced finds what an object deployed last, if somebody deployed something else in its
 // place since then and the report says that Flux undid that.
 func (s *Server) replaced(ctx context.Context, report flux.Report, at time.Time) (*model.Event, error) {
-	entries, err := s.store.RecentByKey(ctx, report.Object, at, recentEntries)
-	if err != nil {
+	own, err := s.store.LatestDeployByKey(ctx, report.Object, at)
+	if err != nil || own == nil || own.Env == "" || own.Service == "" {
 		return nil, err
 	}
-	i := slices.IndexFunc(entries, func(e model.Event) bool { return e.Kind.Deploys() && e.Status == model.StatusSucceeded })
-	if i < 0 || entries[i].Env == "" || entries[i].Service == "" {
-		return nil, nil
-	}
-	own := entries[i]
 	others, _, err := s.store.ListEvents(ctx, store.Filter{
 		Kinds: []string{string(model.KindDeploy), string(model.KindRollback)}, Statuses: []string{string(model.StatusSucceeded)},
 		Envs: []string{own.Env}, Services: []string{own.Service}, Since: own.TS, Until: at, Limit: recentEntries,
@@ -191,14 +209,14 @@ func (s *Server) replaced(ctx context.Context, report flux.Report, at time.Time)
 	if err != nil {
 		return nil, err
 	}
-	did, wait := report.Undid(slices.DeleteFunc(others, func(e model.Event) bool { return e.Source == own.Source || !store.Follows(e, own) }))
+	did, wait := report.Undid(slices.DeleteFunc(others, func(e model.Event) bool { return e.Source == own.Source || !store.Follows(e, *own) }))
 	if wait {
 		s.fluxSuppressor.Forget(report.Object)
 	}
 	if !did {
 		return nil, nil
 	}
-	return &own, nil
+	return own, nil
 }
 
 // recentEntries are more than there can be about a release between two attempts.
@@ -265,10 +283,10 @@ func (s *Server) fluxFailed(w http.ResponseWriter, err error) {
 }
 
 // noteSchedule remembers that a Kustomization reported, and when it will again. Every message
-// counts, also those that are no news.
-func (s *Server) noteSchedule(ctx context.Context, k *flux.Schedule, now time.Time) error {
+// counts, also those that are no news. It returns what was known before.
+func (s *Server) noteSchedule(ctx context.Context, k *flux.Schedule, now time.Time) (before model.Reconciler, err error) {
 	if k == nil {
-		return nil
+		return before, nil
 	}
 	gone := k.Deleted
 	if k.Ended {
@@ -276,15 +294,15 @@ func (s *Server) noteSchedule(ctx context.Context, k *flux.Schedule, now time.Ti
 	}
 	for _, object := range gone {
 		if err := s.store.ForgetReconciler(ctx, k.Cluster, object); err != nil {
-			return err
+			return before, err
 		}
 	}
 	if k.Ended {
-		return nil
+		return before, nil
 	}
 	if k.Gone != "" {
 		if e, err := s.store.LatestByKey(ctx, k.Gone, now); err != nil || e != nil {
-			return err // it is deleted, and this is its last word
+			return before, err // it is deleted, and this is its last word
 		}
 	}
 	return s.store.NoteReconciler(ctx, k.Cluster, k.Object, k.Every, now)

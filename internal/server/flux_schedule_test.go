@@ -84,7 +84,7 @@ func TestFluxStopsReconciling(t *testing.T) {
 		object string
 	}{{3 * time.Hour, "Kustomization/shop/api"}, {time.Minute, "Kustomization/shop/web"}} {
 		for at := now.Add(-3 * time.Hour); !at.After(now.Add(-n.ago)); at = at.Add(10 * time.Minute) {
-			if err := srv.store.NoteReconciler(t.Context(), "prod", n.object, 10*time.Minute, at); err != nil {
+			if _, err := srv.store.NoteReconciler(t.Context(), "prod", n.object, 10*time.Minute, at); err != nil {
 				t.Fatal(err)
 			}
 		}

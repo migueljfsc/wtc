@@ -142,6 +142,12 @@ Notable changes to wtc. Format loosely follows [Keep a Changelog](https://keepac
   follows the parents of the commits, which leaves out what was merged to another branch.
   The board, `wtc changes`, `wtc where`, lead time, `wtc pending` and `wtc overdue` go by
   the same rules. See `docs/setup/changesets.md`.
+- **What Flux deploys while wtc is down isn't lost any more.** Flux gives up on a message after
+  half a minute, and `wtc diff` stayed wrong until the next deploy. Now wtc learns from the
+  next runs of a Kustomization and from git which services were deployed, and records it as
+  `deployed while wtc wasn't listening`. See `docs/setup/flux.md`.
+- **Flux putting its own version back went unnoticed** if there had been 20 commits since the
+  service's last deploy.
 - **The board lists only changes.** Version bumps, promotions and commits that skip CI made
   up half of it. Changes to manifests that are in the repo of the service no longer get
   lost, and a commit that Flux applied without any effect doesn't count as arrived.

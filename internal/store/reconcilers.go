@@ -53,19 +53,19 @@ func (s *Store) reconcilers(ctx context.Context, db *dbConn, where string, args 
 	return out, rows.Err()
 }
 
-// NoteReconciler remembers that an object reported. every is 0 if it didn't say when it runs
-// next, and one that never did isn't remembered.
-func (s *Store) NoteReconciler(ctx context.Context, cluster, object string, every time.Duration, now time.Time) error {
+// NoteReconciler remembers that an object reported, and returns what was known of it before.
+// every is 0 if it didn't say when it runs next, and one that never did isn't remembered.
+func (s *Store) NoteReconciler(ctx context.Context, cluster, object string, every time.Duration, now time.Time) (before model.Reconciler, err error) {
 	known, err := s.reconcilers(ctx, s.writeDB, ` WHERE cluster = ?`, cluster)
 	if err != nil {
-		return err
+		return before, err
 	}
-	r := model.Reconciler{Cluster: cluster, Object: object}
+	before = model.Reconciler{Cluster: cluster, Object: object}
 	var last time.Time
 	often := every
 	for _, k := range known {
 		if k.Object == object {
-			r = k
+			before = k
 		}
 		if k.Heard.After(last) {
 			last = k.Heard
@@ -74,12 +74,13 @@ func (s *Store) NoteReconciler(ctx context.Context, cluster, object string, ever
 			often = k.Every
 		}
 	}
+	r := before
 	if r.Every == 0 && every == 0 {
-		return nil
+		return before, nil
 	}
 	outage := len(known) > 0 && now.Sub(last) > reconcilerOutage+often
 	if (every == 0 || every == r.Every) && now.Sub(r.Heard) < reconcilerWrites {
-		return nil
+		return before, nil
 	}
 	if every != 0 {
 		r.Every = every
@@ -87,16 +88,16 @@ func (s *Store) NoteReconciler(ctx context.Context, cluster, object string, ever
 	at := model.FormatTS(now)
 	if outage {
 		if _, err := s.writeDB.ExecContext(ctx, `UPDATE flux_reconcilers SET expected = ? WHERE cluster = ?`, at, cluster); err != nil {
-			return fmt.Errorf("note the end of an outage in %s: %w", cluster, err)
+			return before, fmt.Errorf("note the end of an outage in %s: %w", cluster, err)
 		}
 	}
 	if _, err := s.writeDB.ExecContext(ctx, `
 INSERT INTO flux_reconcilers (`+reconcilerColumns+`)
 VALUES (?, ?, ?, ?, ?)`+s.dialect.orUpdate("cluster, object", "", replace("every_ms", "heard", "expected")),
 		cluster, object, r.Every.Milliseconds(), at, at); err != nil {
-		return fmt.Errorf("note %s: %w", object, err)
+		return before, fmt.Errorf("note %s: %w", object, err)
 	}
-	return nil
+	return before, nil
 }
 
 // ForgetReconciler is for one that was deleted.

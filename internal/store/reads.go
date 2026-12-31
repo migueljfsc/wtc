@@ -185,6 +185,12 @@ func (s *Store) RecentByKey(ctx context.Context, prefix string, until time.Time,
 	return s.byKey(ctx, prefix, `ts <= ? ORDER BY ts DESC, id DESC`, until, limit)
 }
 
+// LatestDeployByKey is LatestByKey for deploys that worked. A Kustomization can have many entries
+// since that say that nothing changed.
+func (s *Store) LatestDeployByKey(ctx context.Context, prefix string, until time.Time) (*model.Event, error) {
+	return first(s.byKey(ctx, prefix, deploying+` AND status = 'succeeded' AND ts <= ? ORDER BY ts DESC, id DESC`, until, 1))
+}
+
 // FirstByKey returns the first event since a moment whose dedup key begins with
 // prefix, nil when there is none.
 func (s *Store) FirstByKey(ctx context.Context, prefix string, since time.Time) (*model.Event, error) {

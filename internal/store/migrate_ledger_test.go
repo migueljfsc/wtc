@@ -49,7 +49,7 @@ func TestMigrateLedger(t *testing.T) {
 	if err := src.SaveRelease(ctx, model.Release{Cluster: "prod", Namespace: "apps", Name: "api", Running: "abc", Chart: "c1", Prior: "p1", Waiting: 1}); err != nil {
 		t.Fatal(err)
 	}
-	if err := src.NoteReconciler(ctx, "prod", "Kustomization/shop/api", time.Minute, now); err != nil {
+	if _, err := src.NoteReconciler(ctx, "prod", "Kustomization/shop/api", time.Minute, now); err != nil {
 		t.Fatal(err)
 	}
 	if err := src.NoteBlocked(ctx, model.Blocked{Cluster: "prod", Object: "Kustomization/shop/web", Heard: now}); err != nil {

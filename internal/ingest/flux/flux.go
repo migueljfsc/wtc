@@ -248,7 +248,7 @@ func Normalize(fe *Event, now time.Time) (*model.Event, normalize.Facts, Report)
 	ev.Payload = mustPayload(payload)
 
 	object := Key(cluster, obj.Kind, obj.Namespace, obj.Name)
-	report := Report{Object: object, Same: object + state + ":", Changes: changes, kustomization: obj.Kind == "Kustomization", idle: ev.Kind == model.KindReconcile, prefix: prefix}
+	report := Report{Object: object, Same: object + state + ":", Changes: changes, kustomization: obj.Kind == "Kustomization", name: obj.Namespace + "/" + obj.Name, idle: ev.Kind == model.KindReconcile, prefix: prefix}
 	if took, ok := finished(fe.Message); ok && report.kustomization && status == model.StatusSucceeded {
 		report.Began = ev.TS.Add(-took)
 	}

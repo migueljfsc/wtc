@@ -56,6 +56,41 @@ func TestRecentByKey(t *testing.T) {
 	}
 }
 
+func TestLatestDeployByKey(t *testing.T) {
+	s := openTestStore(t)
+	at := time.Date(2026, 12, 26, 13, 0, 0, 0, time.UTC)
+	for i, e := range []struct {
+		key    string
+		kind   model.Kind
+		status model.Status
+	}{
+		{"flux:shop/api:a", model.KindDeploy, model.StatusSucceeded},
+		{"flux:shop/api:b", model.KindRollback, model.StatusSucceeded},
+		{"flux:shop/api:c", model.KindDeploy, model.StatusFailed},
+		{"flux:shop/api:d", model.KindReconcile, model.StatusSucceeded},
+		{"flux:shop/api-cache:a", model.KindDeploy, model.StatusSucceeded},
+		{"flux:shop/api:late", model.KindDeploy, model.StatusSucceeded},
+	} {
+		ev := testEvent(e.key, at.Add(time.Duration(i)*time.Minute))
+		ev.Kind, ev.Status = e.kind, e.status
+		if _, _, err := s.Ingest(t.Context(), ev); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for until, want := range map[time.Duration]string{4 * time.Minute: "flux:shop/api:b", 0: "flux:shop/api:a", time.Hour: "flux:shop/api:late", -time.Minute: ""} {
+		e, err := s.LatestDeployByKey(t.Context(), "flux:shop/api:", at.Add(until))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if e == nil {
+			e = &model.Event{}
+		}
+		if e.DedupKey != want {
+			t.Errorf("after %s: %q, want %q", until, e.DedupKey, want)
+		}
+	}
+}
+
 func TestRetriedSince(t *testing.T) {
 	s := openTestStore(t)
 	since := time.Date(2026, 12, 26, 13, 0, 0, 0, time.UTC)
