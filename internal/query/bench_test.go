@@ -88,6 +88,13 @@ func BenchmarkWindowQueries(b *testing.B) {
 			_, err := Changesets(ctx, st, tags, start, now, store.AggScope{}, model.DefaultPreviews)
 			return err
 		},
+		"waiting": func() error {
+			r, err := Changesets(ctx, st, tags, now.Add(-24*time.Hour), now, store.AggScope{}, model.DefaultPreviews)
+			if err != nil {
+				return err
+			}
+			return r.AddWaiting(ctx, st, tags, store.AggScope{}, model.DefaultPreviews, nil)
+		},
 	} {
 		b.Run(name, func(b *testing.B) {
 			b.ReportAllocs()

@@ -35,7 +35,7 @@ export interface Change {
   replaced?: string[]; // envs that run a newer version, which may have it
 }
 
-export type Group = "waiting" | "reached" | "stopped" | "elsewhere" | "undeployed" | "replaced" | "all";
+export type Group = "waiting" | "absent" | "reached" | "stopped" | "elsewhere" | "undeployed" | "replaced" | "all";
 
 export interface Row<C extends Change = Change> {
   change: C;
@@ -57,8 +57,11 @@ function isNewer(a: Change, b: Change): boolean {
   return Date.parse(a.first_ts) > Date.parse(b.first_ts);
 }
 
-/** Sorts every change into its group. `columns` are lasting envs in promotion order. */
-export function classify<C extends Change>(changes: C[], columns: string[], target?: string): Row<C>[] {
+/**
+ * Sorts every change into its group. `columns` are lasting envs in promotion order, `absent`
+ * the services that the target doesn’t have.
+ */
+export function classify<C extends Change>(changes: C[], columns: string[], target?: string, absent: string[] = []): Row<C>[] {
   if (!target) return changes.map((change) => ({ change, group: "all", running: false }));
 
   const byService = new Map<string, C[]>();
@@ -101,7 +104,8 @@ export function classify<C extends Change>(changes: C[], columns: string[], targ
     if (c.envs.length > 0 && c.unchanged?.includes(target)) return "reached";
     if (replacedIn(c, target)) return "replaced";
     const undone = c.stages.some((s) => s.env === target && s.rolled_back);
-    return undone || earlier.some((env) => c.envs.includes(env)) ? "waiting" : "undeployed";
+    if (!undone && !earlier.some((env) => c.envs.includes(env))) return "undeployed";
+    return c.services.length > 0 && c.services.every((s) => absent.includes(s)) ? "absent" : "waiting";
   };
 
   return changes.map((change) => ({ change, group: groupOf(change), running: runs(change) }));
@@ -144,7 +148,9 @@ export function cells(row: Row, columns: string[]): Cell[] {
  */
 export function boardTitle(rows: Pick<Row, "group">[], target?: string, hidden = 0): string {
   if (!target || rows.length === 0) return "Changes";
-  const n = rows.filter((r) => r.group === "waiting").length;
+  const count = (group: Group) => rows.filter((r) => r.group === group).length;
+  const [n, fresh] = [count("waiting"), count("absent")];
+  if (n === 0 && fresh > 0) return `${fresh} ${fresh === 1 ? "change" : "changes"} to services that ${target} doesn’t have`;
   if (n === 0) return `${hidden > 0 ? "No matching change" : "Nothing"} is waiting for ${target}`;
   return `${n} ${n === 1 ? "change is" : "changes are"} waiting for ${target}`;
 }

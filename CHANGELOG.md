@@ -142,6 +142,14 @@ Notable changes to wtc. Format loosely follows [Keep a Changelog](https://keepac
 
 ### Fixed
 
+- **The board shows everything that waits for prod, whatever the time range.** It only knew the
+  changes of the range, so "9 changes are waiting for prod" could become 197 over 30 days,
+  and a service could be "behind" with nothing waiting. It now has the same changes as
+  `wtc pending`. Changes to services that prod doesn't have are a group of their own and
+  aren't counted. In the API, it is `waiting=true` for `/api/v1/changesets`.
+- **A change isn't taken for replaced because newer manifests were applied.** If a version is
+  older than the ledger, the board said that prod runs something newer, although only the
+  manifests were.
 - **Commits that were pushed without a pull request have an environment.** The pollers for
   GitHub and GitLab only read the changed files of pull requests, so `wtc log --env prod`
   left out every change that somebody pushed to the default branch. It takes one more request

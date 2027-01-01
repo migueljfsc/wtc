@@ -41,12 +41,13 @@ export function Board() {
   const facets = useFacets();
   // Unfiltered on purpose: whether a change was replaced depends on changes the
   // filters may hide. They apply after sorting into groups.
-  const changes = useChangesets(scope.since, end);
+  const changes = useChangesets(scope.since, end, true);
 
   const all = changes.data?.changesets;
   const columns = useMemo(() => lastingEnvs(facets.data, end), [facets.data, end]);
   const target = targetEnv(columns);
-  const sorted = useMemo(() => classify(all ?? [], columns, target), [all, columns, target]);
+  const absent = changes.data?.absent;
+  const sorted = useMemo(() => classify(all ?? [], columns, target, absent), [all, columns, target, absent]);
   const rows = useMemo(
     () => sorted.filter((r) => matchesScope(r.change, scope, r.group === "waiting" ? target : undefined)),
     [sorted, scope, target],

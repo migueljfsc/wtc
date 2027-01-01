@@ -515,6 +515,28 @@ func (s *Store) HistoryInWindow(ctx context.Context, since, until time.Time, kin
 	return s.eventsInWindow(ctx, commitColumns, `ts >= ?`, []any{model.FormatTS(since)}, until, kinds)
 }
 
+// HistoryOf is HistoryInWindow for what is about one of the services or comes from one of the
+// repos.
+func (s *Store) HistoryOf(ctx context.Context, services, repos []string, since, until time.Time, kinds []model.Kind) ([]model.Event, error) {
+	var about []string
+	args := []any{model.FormatTS(since)}
+	in := func(column string, values []string) {
+		if len(values) == 0 {
+			return
+		}
+		about = append(about, column+` IN (`+placeholders(len(values))+`)`)
+		for _, v := range values {
+			args = append(args, v)
+		}
+	}
+	in("service", services)
+	in("repo", repos)
+	if len(about) == 0 {
+		return nil, nil
+	}
+	return s.eventsInWindow(ctx, commitColumns, `ts >= ? AND (`+strings.Join(about, " OR ")+`)`, args, until, kinds)
+}
+
 // WholeEventsInWindow is EventsInWindow with everything that is known of the events.
 func (s *Store) WholeEventsInWindow(ctx context.Context, since, until time.Time, kinds []model.Kind) ([]model.Event, error) {
 	return s.eventsInWindow(ctx, eventColumns, `ts >= ?`, []any{model.FormatTS(since)}, until, kinds)

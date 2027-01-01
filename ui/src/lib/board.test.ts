@@ -57,6 +57,16 @@ test("a change that isn't in the newer version in prod still waits, unless nobod
   assert.equal(groups([newer, older(["dev"])]).older, "waiting");
 });
 
+test("a change to a service that prod never had waits by itself", () => {
+  const list = [change("first", 10, { dev: "succeeded" }, { services: ["web"] }), change("next", 11, { dev: "succeeded" })];
+  const rows = classify(list, COLS, "prod", ["web"]);
+  assert.deepEqual(rows.map((r) => r.group), ["absent", "waiting"]);
+  assert.equal(boardTitle(rows, "prod"), "1 change is waiting for prod");
+  assert.equal(boardTitle(rows.slice(0, 1), "prod"), "1 change to services that prod doesn’t have");
+  const both = change("both", 12, { dev: "succeeded" }, { services: ["api", "web"] });
+  assert.equal(classify([both], COLS, "prod", ["web"])[0].group, "waiting");
+});
+
 test("a failed build or deploy is stopped until a newer change gets past it", () => {
   const failed = change("bad", 1, { dev: "succeeded", staging: "failed" });
   const build = change("nobuild", 2, {}, { build: { status: "failed", ts: at(2) } });

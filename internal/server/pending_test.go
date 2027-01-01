@@ -109,3 +109,33 @@ func TestMigrationFilesSetting(t *testing.T) {
 		}
 	}
 }
+
+// What waits for prod is older than the period that somebody looks at.
+func TestChangesThatWait(t *testing.T) {
+	_, h := newAccessServer(t)
+	post := func(body string) {
+		t.Helper()
+		if rec := ask(h, http.MethodPost, "/ingest/generic", testToken, body); rec.Code != http.StatusCreated {
+			t.Fatalf("%d: %s", rec.Code, rec.Body)
+		}
+	}
+	for i, sha := range []string{"aaaa111", "bbbb222"} {
+		post(fmt.Sprintf(`{"kind":"merge","status":"succeeded","repo":"acme/api","title":"change %d","ref":"%s","ts":"2026-07-0%dT10:00:00Z"}`, i, sha, i+1))
+		for _, env := range []string{"staging", "prod"}[:2-i] {
+			post(fmt.Sprintf(`{"kind":"deploy","status":"succeeded","service":"api","repo":"acme/api","title":"d","env":"%s","artifact":"api:sha-%s","ts":"2026-07-0%dT12:00:00Z"}`, env, sha, i+1))
+		}
+	}
+	for query, want := range map[string]string{"": "", "&waiting=false": "", "&waiting=true": "change 1"} {
+		rec := ask(h, http.MethodGet, "/api/v1/changesets?since=2026-08-01T00:00:00Z"+query, readToken, "")
+		var body struct{ Changesets []struct{ Title string } }
+		if err := json.Unmarshal(rec.Body.Bytes(), &body); err != nil {
+			t.Fatal(err)
+		}
+		if want == "" && len(body.Changesets) != 0 || want != "" && (len(body.Changesets) != 1 || body.Changesets[0].Title != want) {
+			t.Errorf("%q: %s", query, rec.Body)
+		}
+	}
+	if rec := ask(h, http.MethodGet, "/api/v1/changesets?waiting=maybe", readToken, ""); rec.Code != http.StatusBadRequest {
+		t.Errorf("waiting=maybe: %d", rec.Code)
+	}
+}

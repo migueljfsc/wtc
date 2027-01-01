@@ -1307,6 +1307,8 @@ export interface components {
             until: string;
             /** @description Newest-first by most recent event. */
             changesets: components["schemas"]["Changeset"][];
+            /** @description With waiting=true: the services that don't run in the last environment of the promotion order. Their changes are only listed from the window. */
+            absent?: string[];
         };
         Facets: {
             sources: string[];
@@ -2285,6 +2287,8 @@ export interface operations {
                 since?: string;
                 /** @description Window end. Default now. */
                 until?: string;
+                /** @description true adds the changes that got to an environment and not to the last one of the promotion order, however long before the window. */
+                waiting?: boolean;
             };
             header?: never;
             path?: never;

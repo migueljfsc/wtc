@@ -74,6 +74,20 @@ func (s *Server) windowParam(w http.ResponseWriter, r *http.Request, def time.Du
 	return d, true
 }
 
+// flagParam reads a boolean, false when absent.
+func (s *Server) flagParam(w http.ResponseWriter, r *http.Request, key string) (on, ok bool) {
+	v := r.URL.Query().Get(key)
+	if v == "" {
+		return false, true
+	}
+	on, err := strconv.ParseBool(v)
+	if err != nil {
+		s.writeError(w, http.StatusBadRequest, key+" must be true or false")
+		return false, false
+	}
+	return on, true
+}
+
 // limitParam reads ?limit=, def when absent.
 func (s *Server) limitParam(w http.ResponseWriter, r *http.Request, def int) (int, bool) {
 	v := r.URL.Query().Get("limit")

@@ -68,6 +68,10 @@ Expand the full journey for one change with `wtc where <sha>`.
 
 - **CLI:** `wtc changes [--since 7d] [--until …] [--env …] [--cluster …]
   [--service …] [--owner …] [--json]`.
-- **API:** `GET /api/v1/changesets?since=…&until=…`.
+- **API:** `GET /api/v1/changesets?since=…&until=…`. With `waiting=true`, it adds what
+  hasn't got to the last environment yet, however long before `since` it was merged, and
+  `absent` lists the services that don't run there.
 - **Portal:** the **Board** (home), one row per change against every
-  environment; selecting a row opens its full journey.
+  environment. What waits for the last environment is there in every time range, and it is
+  the same that `wtc pending` lists. Changes to services that don't run there have a group
+  of their own; selecting a row opens its full journey.

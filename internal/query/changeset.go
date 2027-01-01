@@ -120,6 +120,9 @@ type ChangesetsReport struct {
 	Since      time.Time   `json:"since"`
 	Until      time.Time   `json:"until"`
 	Changesets []Changeset `json:"changesets"`
+	// Names of services that don't run in the last environment of the promotion order. Only
+	// AddWaiting fills it in.
+	Absent []string `json:"absent,omitempty"`
 }
 
 // SortEnvs puts each change's envs in promotion order; empty = well-known names.
@@ -336,10 +339,17 @@ func (a *csAccum) stages(stays stays) []ChangeStage {
 // Changesets lists the changes of a window, and how far each of them got: a deploy brings
 // the commit that its image was built from, or its manifests, and what was merged before.
 func Changesets(ctx context.Context, st *store.Store, tags *normalize.TagResolver, since, until time.Time, scope store.AggScope, previews model.Previews) (*ChangesetsReport, error) {
-	evs, err := st.HistoryInWindow(ctx, since, until, slices.Concat(commitKinds, model.DeployKinds))
+	evs, err := st.HistoryInWindow(ctx, since, until, changeKinds)
 	if err != nil {
 		return nil, err
 	}
+	return changesetsOf(ctx, st, tags, evs, since, until, scope, previews)
+}
+
+var changeKinds = slices.Concat(commitKinds, model.DeployKinds)
+
+// changesetsOf takes the events of a window, oldest first.
+func changesetsOf(ctx context.Context, st *store.Store, tags *normalize.TagResolver, evs []model.Event, since, until time.Time, scope store.AggScope, previews model.Previews) (*ChangesetsReport, error) {
 	before, err := ranBefore(ctx, st, since)
 	if err != nil {
 		return nil, err
@@ -430,7 +440,9 @@ func Changesets(ctx context.Context, st *store.Store, tags *normalize.TagResolve
 		}
 		out = kept
 	}
-	sort.Slice(out, func(i, j int) bool { return out[i].LastTS.After(out[j].LastTS) })
+	slices.SortFunc(out, func(a, b Changeset) int {
+		return cmp.Or(b.LastTS.Compare(a.LastTS), b.FirstTS.Compare(a.FirstTS), cmp.Compare(a.Sha, b.Sha))
+	})
 
 	return &ChangesetsReport{Since: since.UTC(), Until: until.UTC(), Changesets: out}, nil
 }
@@ -449,7 +461,14 @@ func ranBefore(ctx context.Context, st *store.Store, since time.Time) ([]model.E
 // can tell whether that has it.
 func replacedIn(j *journey, groups map[string]*csAccum, key string, previews model.Previews) []string {
 	c := groups[key]
-	newer := func(key string) bool { return groups[key] != nil && groups[key].newer(c) }
+	// A change that only its promotions or deploys tell of was made before the period.
+	told := func(key string) bool { n := j.from.line.commits[key]; return n != nil && len(n.told) > 0 }
+	newer := func(other string) bool {
+		if groups[other] == nil || told(other) != told(key) {
+			return groups[other] != nil && told(other)
+		}
+		return groups[other].firstTS.After(c.firstTS)
+	}
 	out := set{}
 	for env := range j.inEnv {
 		if env == "" || c.envs[env] || previews.Match(env) || len(c.services) == 0 {
@@ -469,18 +488,6 @@ func replacedIn(j *journey, groups map[string]*csAccum, key string, previews mod
 		}
 	}
 	return out.sorted()
-}
-
-// newer reports whether a change was made after another. One that is only known from its
-// deploys was made before the period.
-func (a *csAccum) newer(than *csAccum) bool {
-	made := func(c *csAccum) bool {
-		return slices.ContainsFunc(commitKinds, func(k model.Kind) bool { return c.kinds[string(k)] })
-	}
-	if made(a) != made(than) {
-		return made(a)
-	}
-	return a.firstTS.After(than.firstTS)
 }
 
 // stays say by environment when a change arrived, and since when an earlier version runs

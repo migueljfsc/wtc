@@ -229,6 +229,9 @@ func (t tools) changes(ctx context.Context, in changesInput) (any, error) {
 		return nil, err
 	}
 	setAll(params, map[string]string{"service": in.Service, "owner": in.Owner})
+	if in.NotYetIn != "" {
+		params.Set("waiting", "true") // what waits doesn't stop when the period is over
+	}
 	r, err := t.wtc.Changesets(ctx, params)
 	if err != nil {
 		return nil, err

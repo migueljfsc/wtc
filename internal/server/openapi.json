@@ -375,7 +375,8 @@
           { "name": "service", "in": "query", "description": "Scope facet OR-set (comma-separated).", "schema": { "type": "string" } },
           { "name": "owner", "in": "query", "description": "Scope facet OR-set (comma-separated).", "schema": { "type": "string" } },
           { "name": "since", "in": "query", "description": "Window start. Default 30 days ago.", "schema": { "type": "string", "format": "date-time" } },
-          { "name": "until", "in": "query", "description": "Window end. Default now.", "schema": { "type": "string", "format": "date-time" } }
+          { "name": "until", "in": "query", "description": "Window end. Default now.", "schema": { "type": "string", "format": "date-time" } },
+          { "name": "waiting", "in": "query", "description": "true adds the changes that got to an environment and not to the last one of the promotion order, however long before the window.", "schema": { "type": "boolean" } }
         ],
         "responses": {
           "200": { "description": "Changesets, newest-first.", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ChangesetsReport" } } } },
@@ -1271,7 +1272,8 @@
         "properties": {
           "since": { "type": "string", "format": "date-time" },
           "until": { "type": "string", "format": "date-time" },
-          "changesets": { "type": "array", "items": { "$ref": "#/components/schemas/Changeset" }, "description": "Newest-first by most recent event." }
+          "changesets": { "type": "array", "items": { "$ref": "#/components/schemas/Changeset" }, "description": "Newest-first by most recent event." },
+          "absent": { "type": "array", "items": { "type": "string" }, "description": "With waiting=true: the services that don't run in the last environment of the promotion order. Their changes are only listed from the window." }
         }
       },
       "Facets": {

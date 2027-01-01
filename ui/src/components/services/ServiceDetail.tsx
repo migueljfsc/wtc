@@ -51,7 +51,7 @@ export function ServiceDetail({ service, scope }: { service: string; scope: Serv
   const matrix = useMatrix(envs, scope.at, { owner: scope.owner });
   const deploys = useServiceDeploys(service, { env: scope.env, since: scope.since, until: scope.until });
   const alerts = useServiceAlerts(service, { env: scope.env, since: scope.since, until: scope.until });
-  const changes = useChangesets(scope.since, scope.until);
+  const changes = useChangesets(scope.since, scope.until, true);
 
   const row = matrix.data?.services.find((s) => s.service === service);
   const events = useMemo(() => deploys.data ?? [], [deploys.data]);
@@ -64,7 +64,7 @@ export function ServiceDetail({ service, scope }: { service: string; scope: Serv
 
   // Sorted into groups before picking this service's, like on the board.
   const rows = useMemo(
-    () => classify(changes.data?.changesets ?? [], lasting, target).filter((r) => r.change.services.includes(service)),
+    () => classify(changes.data?.changesets ?? [], lasting, target, changes.data?.absent).filter((r) => r.change.services.includes(service)),
     [changes.data, lasting, target, service],
   );
   const mine = rows.map((r) => r.change);
@@ -184,7 +184,9 @@ export function ServiceDetail({ service, scope }: { service: string; scope: Serv
               {changes.error ? (
                 <p className="text-failed">Changes didn’t load. Reload the page to try again.</p>
               ) : waiting.length === 0 ? (
-                <p className="text-muted-foreground">{changes.isLoading ? "Loading changes…" : "Nothing."}</p>
+                <p className="text-muted-foreground">
+                  {changes.isLoading ? "Loading changes…" : changes.data?.absent?.includes(service) ? `${target} doesn’t have it.` : "Nothing."}
+                </p>
               ) : (
                 <ul className="space-y-2.5">
                   {waiting.slice(0, 5).map((c) => (

@@ -175,7 +175,15 @@ func (s *Server) handleChangesets(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	report, err := query.Changesets(r.Context(), s.store, s.commits(r.Context()), since, until, scopeFrom(r), s.previews)
+	waiting, ok := s.flagParam(w, r, "waiting")
+	if !ok {
+		return
+	}
+	tags, scope := s.commits(r.Context()), scopeFrom(r)
+	report, err := query.Changesets(r.Context(), s.store, tags, since, until, scope, s.previews)
+	if err == nil && waiting {
+		err = report.AddWaiting(r.Context(), s.store, tags, scope, s.previews, s.configView.EnvOrder)
+	}
 	if err != nil {
 		s.queryFailed(w, "changesets", err)
 		return

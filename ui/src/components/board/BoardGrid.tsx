@@ -117,6 +117,7 @@ function BoardRow({ row, columns, now, selected }: {
 // Trouble comes before history. Long groups open on demand.
 const GROUPS: { group: Group; title: (target?: string) => string; first: number }[] = [
   { group: "waiting", title: (t) => `Waiting for ${t}`, first: 20 },
+  { group: "absent", title: (t) => `In services that ${t} doesn’t have`, first: 4 },
   { group: "stopped", title: () => "Stopped", first: 20 },
   { group: "reached", title: (t) => `Reached ${t}`, first: 12 },
   { group: "elsewhere", title: () => "Only for other environments", first: 4 },

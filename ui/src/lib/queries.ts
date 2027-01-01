@@ -101,13 +101,16 @@ export function useDORA(sinceISO: string, untilISO?: string, scope?: AggScope) {
   });
 }
 
-/** Logical changes (build → merge → per-env deploys, grouped by app sha). */
-export function useChangesets(sinceISO: string, untilISO?: string) {
+/**
+ * Logical changes (build → merge → per-env deploys, grouped by app sha). `waiting` adds those
+ * that haven't got to the last environment, however old they are.
+ */
+export function useChangesets(sinceISO: string, untilISO?: string, waiting = false) {
   return useQuery({
-    queryKey: ["changesets", sinceISO, untilISO],
+    queryKey: ["changesets", sinceISO, untilISO, waiting],
     queryFn: async () => {
       const { data, error } = await api.GET("/api/v1/changesets", {
-        params: { query: windowQuery(sinceISO, untilISO) },
+        params: { query: { ...windowQuery(sinceISO, untilISO), ...(waiting ? { waiting } : {}) } },
       });
       if (error) throw new Error("changesets request failed");
       return data;
