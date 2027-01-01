@@ -142,6 +142,10 @@ Notable changes to wtc. Format loosely follows [Keep a Changelog](https://keepac
 
 ### Fixed
 
+- **A Kustomization that was repaired isn't broken any more.** If the commit that repaired it
+  only changed a HelmRelease, or where charts come from, wtc never counted that as its next
+  deploy. So the handoff, `wtc show` and the metrics had it as failed until something else was
+  deployed, and nobody who waited for the end was told.
 - **The lead time is that of releases.** Changes to manifests, which Flux applies minutes after
   the merge, counted as well, so a team whose features take weeks to get to prod could read
   "3m". They are left out now wherever images are deployed, and `wtc dora` and Insights say

@@ -157,7 +157,7 @@ func (s *Server) settle(ctx context.Context, ev *model.Event, facts normalize.Fa
 			if !report.Amend(entry) {
 				return entry.ID, nil
 			}
-			if entry.Kind, err = s.reconcileKind(ctx, *entry); err != nil {
+			if entry.Kind, err = s.reconcileKind(ctx, report, *entry); err != nil {
 				return "", err
 			}
 			return entry.ID, s.store.Amend(ctx, entry)
@@ -185,7 +185,7 @@ func (s *Server) settle(ctx context.Context, ev *model.Event, facts normalize.Fa
 	if report.NoteMissed(ev, last) {
 		s.fluxSuppressor.Forget(report.Object) // the next one shows what it was
 	}
-	if ev.Kind, err = s.reconcileKind(ctx, *ev); err != nil {
+	if ev.Kind, err = s.reconcileKind(ctx, report, *ev); err != nil {
 		return "", err
 	}
 	if last != nil && last.DedupKey == ev.DedupKey && last.Kind != ev.Kind {
@@ -247,11 +247,20 @@ func (s *Server) settleAction(ctx context.Context, ev *model.Event, facts normal
 
 // reconcileKind tells a Kustomization that changed something itself from one that only
 // passed a commit on to HelmReleases or other Kustomizations. These report what comes
-// of it, so that isn't another deploy.
-func (s *Server) reconcileKind(ctx context.Context, e model.Event) (model.Kind, error) {
+// of it, so that isn't another deploy, unless it repairs the Kustomization.
+func (s *Server) reconcileKind(ctx context.Context, report flux.Report, e model.Event) (model.Kind, error) {
 	changes := flux.ChangesOf(e)
 	if len(changes) == 0 || e.Kind == model.KindManual {
 		return e.Kind, nil
+	}
+	if e.Status != model.StatusFailed {
+		entries, err := s.store.RecentByKey(ctx, report.Object, e.TS, recentEntries)
+		if err != nil {
+			return "", err
+		}
+		if kind := flux.Repairs(e, entries); kind.Deploys() {
+			return kind, nil
+		}
 	}
 	if flux.OnlySetup(changes) {
 		return model.KindConfigChange, nil

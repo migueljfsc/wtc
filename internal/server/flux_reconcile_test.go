@@ -146,6 +146,34 @@ func TestAFailedRollout(t *testing.T) {
 	}
 }
 
+// What repairs a Kustomization can be something that is no deploy by itself. The failure is
+// over all the same, and somebody waits to hear that.
+func TestWhatRepairsIsADeploy(t *testing.T) {
+	for what, changed := range map[string]string{
+		"where charts come from":     "HelmRepository/shop/charts created",
+		"what a release reports too": "HelmRelease/shop/api configured",
+	} {
+		s := newFluxStory(t, 10*time.Minute)
+		title := strings.Replace(strings.Replace(changed, "/shop/", " ", 1), "/", " ", 1)
+		s.post(
+			say{0, "HelmRelease/shop/api", "1.0.0", "InstallSucceeded", "Helm install succeeded"},
+			say{time.Minute, kust, "a", fine, finished},
+			say{2 * time.Minute, kust, "b", "BuildFailed", "kustomize build failed: no such file"},
+			say{3 * time.Minute, kust, "c", "BuildFailed", "kustomize build failed: no such file"},
+			say{4 * time.Minute, kust, "d", "Progressing", changed},
+			say{5 * time.Minute, kust, "d", fine, finished},
+			say{6 * time.Minute, kust, "e", "Progressing", changed},
+			say{7 * time.Minute, kust, "e", fine, finished},
+		)
+		if got := s.ledger("deploy"); !slices.Equal(got, []string{
+			"succeeded  HelmRelease shop/api: InstallSucceeded", "succeeded a Kustomization shop/api: already running",
+			"failed b Kustomization shop/api: BuildFailed", "succeeded d Kustomization shop/api: " + title,
+		}) {
+			t.Errorf("%s: %q", what, got)
+		}
+	}
+}
+
 // Every commit to a shared repo is tried again where an earlier one broke something.
 func TestStillFailing(t *testing.T) {
 	const broken = "kustomize build failed: accumulating resources: '/tmp/kustomization-%d/app' doesn't exist"
@@ -438,6 +466,17 @@ func TestKustomizationOfAHelmRelease(t *testing.T) {
 	if got := s.ledger(); len(got) != 4 || got[3] != "failed c HelmRelease shop/api: UpgradeFailed" {
 		t.Errorf("one failure: %q", got)
 	}
+
+	// What it changes itself is a deploy, also after a failure that wasn't its own.
+	after := newFluxStory(t, 10*time.Minute)
+	after.post(
+		say{0, release, "1.0.0", "UpgradeFailed", "Helm upgrade failed: context deadline exceeded"},
+		say{time.Minute, kust, "a", "Progressing", applied},
+		say{2 * time.Minute, kust, "a", "HealthCheckFailed", "health check failed after 1m0s: failed early due to stalled resources"},
+		say{3 * time.Minute, kust, "b", "Progressing", changedApi},
+		say{4 * time.Minute, kust, "b", fine, finished},
+	)
+	after.want("blamed on the release", "failed  HelmRelease shop/api: UpgradeFailed", "succeeded b Kustomization shop/api: Deployment api configured")
 
 	// Nobody but the Kustomization knows that it hangs.
 	s.post(

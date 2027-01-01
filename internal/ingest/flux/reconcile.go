@@ -366,6 +366,21 @@ func (r Report) Amend(e *model.Event) bool {
 // brokeAs is the kind of the entry that a failure was first recorded with.
 func brokeAs(e *model.Event) model.Kind { return cmp.Or(said(*e).Repeats, e.Kind) }
 
+// Repairs returns the kind of the failure that an entry ends or tries to, given the latest ones
+// about its object, newest first. It is "" if the one before it worked.
+func Repairs(e model.Event, entries []model.Event) model.Kind {
+	for _, before := range entries {
+		switch {
+		case before.DedupKey == e.DedupKey || before.Status == model.StatusStarted:
+		case before.Status == model.StatusFailed:
+			return brokeAs(&before)
+		default:
+			return ""
+		}
+	}
+	return ""
+}
+
 // beside the reason of a failure, there are the action and the log of Helm, whether Flux still
 // waited for something unhealthy or Kubernetes had given up on it, the time it took, and the
 // name of a temporary folder.
