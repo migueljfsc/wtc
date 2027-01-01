@@ -31,7 +31,8 @@ wtc wrap --env prod --title "manual db failover" -- ./scripts/failover.sh
 ```
 
 Client config comes from `WTC_SERVER` and `WTC_API_TOKEN` — in CI, set both
-as secrets/vars on the job.
+as secrets/vars on the job. If the runners can't reach wtc, it can still
+[read the deployments from GitHub](github-deployments.md).
 
 ## What the sniffers infer
 

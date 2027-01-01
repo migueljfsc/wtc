@@ -25,7 +25,8 @@ string; install the **same value** on both sides. wtc verifies GitHub's
 - Payload URL: `https://wtc.example.com/ingest/github`
 - Content type: `application/json`
 - Secret: same value as `WTC_GH_WEBHOOK_SECRET`
-- Events: **Workflow runs**, **Pushes**, **Pull requests**
+- Events: **Workflow runs**, **Pushes**, **Pull requests**, and **Deployment statuses** for
+  [deploys by GitHub Actions](github-deployments.md)
 
 ## 3. Verify
 
@@ -37,7 +38,7 @@ build/merge/push. Response codes:
 - `201` — at least one new row landed.
 - `200` — every event deduped (a redelivery, or the poller already had it).
 - `202` — nothing to ingest (a `ping`, a non-merge PR action, a
-  closed-without-merge PR).
+  closed-without-merge PR, a deployment that no rule names).
 - `401` — bad/missing signature. `503` — `webhook_secret` unset.
 
 ## What lands
@@ -46,12 +47,13 @@ build/merge/push. Response codes:
 |---|---|---|
 | `workflow_run` | one build per run | status upserts across `requested`→`in_progress`→`completed`; one row per run id + attempt |
 | `push` | one push per commit, none for a git tag | a git tag tells which commit [a version](changesets.md#how-grouping-works) such as `1.4.2` was built from; commit file lists drive path env inference; a very large push is capped by GitHub, and the poller sweeps the remainder |
+| `deployment_status` | one deploy per deployment | only to environments that [a rule names](github-deployments.md), from the moment it begins |
 | `pull_request` | one merge per **merged** PR | `opened`/`synchronize`/closed-without-merge are acknowledged and dropped |
 
 A merged revert is a merge like any other: it says what should run, and the deploy that
 follows says when it does. [DORA](dora.md) counts it against the last deploy of its service.
 Dedup keys: `gh:run:<repo>:<id>:<attempt>`,
-`gh:push:<repo>:<sha>`, `gh:pr:<repo>:<number>:merged`.
+`gh:push:<repo>:<sha>`, `gh:pr:<repo>:<number>:merged`, `gh:deployment:<repo>:<id>`.
 
 ## Webhook + poller together
 

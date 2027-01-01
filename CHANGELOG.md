@@ -6,6 +6,12 @@ Notable changes to wtc. Format loosely follows [Keep a Changelog](https://keepac
 
 ### Added
 
+- **Deploys by GitHub Actions**, for what no GitOps tool deploys. GitHub keeps a deployment for
+  every job with an `environment`, and wtc now reads those that a rule names
+  (`match: { environment: production }`), with a poller or a webhook. The workflow stays as it
+  is, and the runner doesn't have to reach wtc. Without such a rule nothing changes: no
+  request, and no permission that the token would need. See
+  `docs/setup/github-deployments.md`.
 - **A version such as `0.6.0` leads to its commit**, through the git tag of that name. The
   pollers for GitHub and GitLab read the tags with the permissions they already have, and
   webhooks bring new ones (GitLab needs "Tag push events" for that). Without a commit,

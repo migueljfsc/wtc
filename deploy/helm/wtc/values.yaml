@@ -79,7 +79,8 @@ ca:
 #                                  ENABLES the poller (WTC_* env override):
 #                                  60s interval, repos auto-discovered; no
 #                                  config edit needed. Scope the PAT read-only
-#                                  (Actions, Contents, Pull requests, Metadata)
+#                                  (Actions, Contents, Pull requests, Metadata;
+#                                  Deployments for deploys by GitHub Actions)
 #      WTC_GH_WEBHOOK_SECRET       /ingest/github HMAC secret
 #      WTC_GITLAB_API_TOKEN        gitlab poller token
 #      WTC_GITLAB_WEBHOOK_SECRET   /ingest/gitlab X-Gitlab-Token

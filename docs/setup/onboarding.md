@@ -59,7 +59,8 @@ in-cluster/outbound from the engine regardless of wtc's exposure.
   bundled in modern versions).
 - A **GitHub fine-grained PAT**, read-only, scoped to the repos to watch:
   Actions + Contents + Pull requests + Metadata. (Classic PAT alternative:
-  `repo`.)
+  `repo`.) If workflows deploy by themselves, add Deployments and a rule for it:
+  [github-deployments.md](github-deployments.md).
 - An **API token** you invent — the portal/CLI credential (any strong string).
 - *(Flux)* an **HMAC key** you invent — a shared *webhook-signing* secret (any
   strong random string). It is **not** issued by Flux or anyone; you generate
@@ -428,7 +429,8 @@ prod` and the portal's env matrix then compare what's actually running per env.
 ## Related
 
 - [github-poller.md](github-poller.md) · [github-webhook.md](github-webhook.md)
-  (public-endpoint webhook mode)
+  (public-endpoint webhook mode) · [github-deployments.md](github-deployments.md)
+  (deploys by GitHub Actions)
 - [flux.md](flux.md) · [flux-provider.yaml](flux-provider.yaml)
 - [argocd.md](argocd.md) · [argocd-notifications.yaml](argocd-notifications.yaml)
 - [multi-cluster.md](multi-cluster.md) (one central hub for N clusters)

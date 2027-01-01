@@ -30,6 +30,8 @@ type Facts struct {
 	Reason     string `json:"reason,omitempty"`
 	// ChangeRequest is the number of the pull request that a preview is made of.
 	ChangeRequest string `json:"change_request,omitempty"`
+	// Environment is what GitHub calls the place that a workflow deploys to.
+	Environment string `json:"environment,omitempty"`
 	// ArgoCD facts. Argo can't emit its own destination cluster identity (its
 	// "cluster" is a server URL, never an env), so cluster above is "" unless an
 	// Argo-per-env install sets a static label in its notification template.
@@ -77,8 +79,10 @@ type RuleMatch struct {
 	ObjectName string `yaml:"object_name" json:"object_name,omitempty"`
 	Namespace  string `yaml:"namespace" json:"namespace,omitempty"`
 	// ChangeRequest makes it a rule for previews, which goes before the others.
-	ChangeRequest string   `yaml:"change_request" json:"change_request,omitempty"`
-	Paths         []string `yaml:"paths" json:"paths,omitempty"`
+	ChangeRequest string `yaml:"change_request" json:"change_request,omitempty"`
+	// Environment makes it a rule for the deployments of GitHub, which count only with one.
+	Environment string   `yaml:"environment" json:"environment,omitempty"`
+	Paths       []string `yaml:"paths" json:"paths,omitempty"`
 }
 
 // RuleSet holds the fields a rule may set. Values are Go templates over the
@@ -97,6 +101,7 @@ type compiledRule struct {
 	globs struct {
 		source, repo, branch, event, workflow, cluster *regexp.Regexp
 		objectKind, objectName, namespace, preview     *regexp.Regexp
+		environment                                    *regexp.Regexp
 		paths                                          []*regexp.Regexp
 	}
 	set map[string]*template.Template // field name → value template
@@ -174,6 +179,10 @@ func NewEngine(rules []Rule, opts ...EngineOption) (*Engine, error) {
 		compile(&c.globs.objectName, r.Match.ObjectName)
 		compile(&c.globs.namespace, r.Match.Namespace)
 		compile(&c.globs.preview, r.Match.ChangeRequest)
+		compile(&c.globs.environment, r.Match.Environment)
+		if c.globs.environment != nil {
+			c.globs.environment, err = regexp.Compile("(?i)" + c.globs.environment.String()) // GitHub ignores the case
+		}
 		for _, p := range r.Match.Paths {
 			if err != nil {
 				break
@@ -379,6 +388,9 @@ func (r *compiledRule) matches(f Facts) bool {
 	if r.globs.preview != nil && (f.ChangeRequest == "" || !r.globs.preview.MatchString(f.ChangeRequest)) {
 		return false // "*" is any preview, not anything
 	}
+	if r.globs.environment != nil && (f.Environment == "" || !r.globs.environment.MatchString(f.Environment)) {
+		return false
+	}
 	if len(r.globs.paths) > 0 {
 		if f.PathsTruncated {
 			return false // unknown file list: skip, don't misroute
@@ -388,6 +400,35 @@ func (r *compiledRule) matches(f Facts) bool {
 		})
 	}
 	return true
+}
+
+// Environments lists what the rules name of the GitHub environments of a repo, sorted.
+func (e *Engine) Environments(repo string) []string {
+	var out []string
+	for _, r := range e.rules {
+		if name := r.match.Environment; name != "" && (r.globs.repo == nil || r.globs.repo.MatchString(repo)) {
+			out = append(out, name)
+		}
+	}
+	slices.Sort(out)
+	return slices.Compact(out)
+}
+
+// Deploys reports whether a deployment of GitHub is a deploy. Workflows create one for
+// every job with an environment, even if that only holds the token to publish a package,
+// so a rule has to name it.
+func (e *Engine) Deploys(f Facts) bool {
+	return slices.ContainsFunc(e.rules, func(r compiledRule) bool { return r.globs.environment != nil && r.matches(f) })
+}
+
+// CouldDeploy is Deploys while the workflow may not be known yet.
+func (e *Engine) CouldDeploy(f Facts) bool {
+	return slices.ContainsFunc(e.rules, func(r compiledRule) bool {
+		if f.Workflow == "" {
+			r.globs.workflow = nil
+		}
+		return r.globs.environment != nil && r.matches(f)
+	})
 }
 
 func fieldEmpty(ev *model.Event, field string) bool {

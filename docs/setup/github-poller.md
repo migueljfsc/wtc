@@ -1,7 +1,7 @@
 # Wiring GitHub via the API poller (primary path)
 
-The poller pulls workflow runs, merged PRs, default-branch commits, and git tags for
-each configured repo. It needs only **outbound** HTTPS to api.github.com — no
+The poller pulls workflow runs, merged PRs, default-branch commits, git tags and, if you
+want, [deployments](github-deployments.md) for each configured repo. It needs only **outbound** HTTPS to api.github.com — no
 public endpoint, no webhooks. It is idempotent (stable dedup keys), so it also
 backfills anything a webhook deployment missed.
 
@@ -12,6 +12,7 @@ Fine-grained PAT scoped to the repos you want watched, **read-only**:
 - Actions (workflow runs)
 - Contents (commits, git tags, and files that an [image pattern](flux.md#one-file-for-several-environments) has a path for)
 - Pull requests
+- Deployments, only for [deploys by GitHub Actions](github-deployments.md)
 - Metadata (implicit)
 
 Classic PAT alternative: `repo` scope.
@@ -26,6 +27,8 @@ counts:
   tags), and one for every 100 git tags of a repo the first time
 - one for every merged pull request and for every commit that was pushed without one, and one
   for every file that an image pattern with a `path` needs from them
+- three or four for every [deployment](github-deployments.md) that a rule names, each time
+  that it begins or ends
 - one per 100 repos and poll to find them, if `repos` is empty or has globs
 
 A new installation reads the last 24 hours first and costs the most then. All tokens of one

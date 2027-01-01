@@ -182,3 +182,16 @@ func TestNameDeploysOfARelease(t *testing.T) {
 		t.Errorf("commits: %v, want %v", refs, want)
 	}
 }
+
+// The title of a GitHub deployment only says where it went.
+func TestNameDeploysOfGitHub(t *testing.T) {
+	h := newHistory(t)
+	h.pr("1", "List orders", "alice", "aaa1111", 20)
+	h.deploy("api", "prod", "aaa1111", 18, func(e *model.Event) {
+		e.DedupKey, e.Title, e.Source, e.Artifact = "first", "deploy to production", model.SourceGitHub, ""
+		e.Ref, e.Repo = sha40("aaa1111"), "acme/api"
+	})
+	if got, want := h.named(store.Filter{})["first"], "aaa1111 | List orders (#1 by alice)"; got != want {
+		t.Errorf("%q, want %q", got, want)
+	}
+}

@@ -77,6 +77,27 @@ func (c *Client) GetWorkflowRunAttempt(ctx context.Context, repo string, id int6
 	return c.api.Get(ctx, fmt.Sprintf("/repos/%s/actions/runs/%d/attempts/%d", repo, id, attempt), nil, poll.IfChanged(etag))
 }
 
+// GetWorkflowRun returns raw JSON of a workflow run.
+func (c *Client) GetWorkflowRun(ctx context.Context, repo, id string) (poll.Answer, error) {
+	return c.api.Get(ctx, "/repos/"+repo+"/actions/runs/"+id, nil, nil)
+}
+
+// ListDeployments returns raw JSON of one page of the deployments, last created first.
+// GitHub can't filter them by date.
+func (c *Client) ListDeployments(ctx context.Context, repo string, page int, etag string) (poll.Answer, error) {
+	return c.api.Get(ctx, "/repos/"+repo+"/deployments", pageParams(page), poll.IfChanged(etag))
+}
+
+// GetDeployment returns raw JSON of a deployment.
+func (c *Client) GetDeployment(ctx context.Context, repo string, id int64) (poll.Answer, error) {
+	return c.api.Get(ctx, fmt.Sprintf("/repos/%s/deployments/%d", repo, id), nil, nil)
+}
+
+// ListDeploymentStatuses returns raw JSON of what happened to a deployment, newest first.
+func (c *Client) ListDeploymentStatuses(ctx context.Context, repo string, id int64, etag string) (poll.Answer, error) {
+	return c.api.Get(ctx, fmt.Sprintf("/repos/%s/deployments/%d/statuses", repo, id), pageParams(1), poll.IfChanged(etag))
+}
+
 // ListClosedPRs returns raw JSON of one page of the closed PRs, last updated
 // first. GitHub can filter neither by date nor by merged.
 func (c *Client) ListClosedPRs(ctx context.Context, repo string, page int, etag string) (poll.Answer, error) {

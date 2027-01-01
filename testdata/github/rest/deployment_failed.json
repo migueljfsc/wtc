@@ -1,0 +1,30 @@
+{
+  "url": "https://api.github.com/repos/migueljfsc/coutada/deployments/7354711345",
+  "id": 7354711345,
+  "node_id": "DE_kwDOVYCTD88AAAABtl_9MQ",
+  "task": "deploy",
+  "original_environment": "cloudflare-production",
+  "environment": "cloudflare-production",
+  "description": null,
+  "created_at": "2026-10-27T09:21:42Z",
+  "updated_at": "2026-10-27T09:22:52Z",
+  "statuses_url": "https://api.github.com/repos/migueljfsc/coutada/deployments/7354711345/statuses",
+  "repository_url": "https://api.github.com/repos/migueljfsc/coutada",
+  "creator": {
+    "login": "migueljfsc",
+    "id": 25540481,
+    "node_id": "MDQ6VXNlcjI1NTQwNDgx",
+    "type": "User",
+    "site_admin": false
+  },
+  "sha": "ed3ed6486ee34470574278245a813862b3408755",
+  "ref": "main",
+  "payload": {},
+  "transient_environment": false,
+  "production_environment": false,
+  "performed_via_github_app": {
+    "id": 15368,
+    "slug": "github-actions",
+    "name": "GitHub Actions"
+  }
+}

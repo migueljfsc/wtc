@@ -42,6 +42,9 @@ type Page struct {
 	Answer
 	Events []normalize.EventFacts
 	More   bool // ask for the next page
+	// Stored are the times of events that fetch stored itself, since each takes requests of
+	// its own: a sweep that fails halfway doesn't have to read them again.
+	Stored []time.Time
 }
 
 // listing is what a poller knows about one resource of one repo, besides its watermark.
@@ -149,6 +152,12 @@ func (p *Poller) Resource(ctx context.Context, repo, resource, watermarkKey stri
 				newest = ef.Event.TS
 			}
 		}
+		stored += len(pg.Stored)
+		for _, ts := range pg.Stored {
+			if ts.After(newest) {
+				newest = ts
+			}
+		}
 		if q.ETag = ""; !pg.More {
 			if q.Page > 1 {
 				pg.ETag = "" // it would only tell about the last page
@@ -173,6 +182,10 @@ func (p *Poller) Resource(ctx context.Context, repo, resource, watermarkKey stri
 	}
 	return nil
 }
+
+// Forget makes the next Resource read all of it again that its watermark leaves, for another
+// question than before.
+func (p *Poller) Forget(repo, resource string) { delete(p.listings, repo+" "+resource) }
 
 // Ingest applies the rules to one event and stores it.
 func (p *Poller) Ingest(ctx context.Context, ef normalize.EventFacts) error {

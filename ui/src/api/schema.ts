@@ -705,6 +705,8 @@ export interface components {
             dest_server?: string;
             source_path?: string;
             env_label?: string;
+            /** @description What GitHub calls the place that a deployment goes to. */
+            environment?: string;
             paths?: string[];
             paths_truncated?: boolean;
             /** @description Image versions that the changed files set, as the files say it. */
@@ -1403,6 +1405,8 @@ export interface components {
             namespace?: string;
             /** @description Number of a preview's pull request; * is any. Rules with it go before the others. */
             change_request?: string;
+            /** @description GitHub only. Name of the environment that a deployment goes to, in any case; * is any. A deployment that no rule with it matches isn't stored. */
+            environment?: string;
             paths?: string[];
         };
         /** @description Fields a rule sets. Values are Go templates over the fact map. */

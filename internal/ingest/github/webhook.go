@@ -32,6 +32,13 @@ type pullRequestHook struct {
 	Repository  restRepo        `json:"repository"`
 }
 
+type deploymentStatusHook struct {
+	DeploymentStatus restDeploymentStatus `json:"deployment_status"`
+	Deployment       restDeployment       `json:"deployment"`
+	WorkflowRun      *restWorkflowRun     `json:"workflow_run"` // null for one that another tool made
+	Repository       restRepo             `json:"repository"`
+}
+
 type pushHook struct {
 	Ref        string   `json:"ref"`
 	Before     string   `json:"before"`
@@ -98,6 +105,21 @@ func ParseWebhook(event string, raw []byte, now time.Time) ([]normalize.EventFac
 			return nil, nil
 		}
 		return []normalize.EventFacts{{Event: ev, Facts: facts}}, nil
+
+	case "deployment_status":
+		var h deploymentStatusHook
+		if err := json.Unmarshal(raw, &h); err != nil {
+			return nil, fmt.Errorf("decode deployment_status hook: %w", err)
+		}
+		var workflow string
+		if h.WorkflowRun != nil {
+			workflow = h.WorkflowRun.Name
+		}
+		ef, _ := normalizeDeployment(h.Repository.FullName, h.Deployment, []restDeploymentStatus{h.DeploymentStatus}, workflow, now)
+		if ef == nil {
+			return nil, nil
+		}
+		return []normalize.EventFacts{*ef}, nil
 
 	case "push":
 		var h pushHook

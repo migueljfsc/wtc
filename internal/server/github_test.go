@@ -13,6 +13,8 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/migueljfsc/wtc/internal/model"
+	"github.com/migueljfsc/wtc/internal/normalize"
 	"github.com/migueljfsc/wtc/internal/store"
 	"github.com/migueljfsc/wtc/internal/store/testdb"
 )
@@ -195,5 +197,64 @@ func TestGitHubWebhookReplayDedups(t *testing.T) {
 	}
 	if len(events) != 1 {
 		t.Fatalf("got %d rows after replay, want 1", len(events))
+	}
+}
+
+// A deployment is a deploy if a rule names its environment, and once it has begun: all that
+// is heard of one whose approval was refused is its error.
+func TestGitHubDeployments(t *testing.T) {
+	engine, err := normalize.NewEngine([]normalize.Rule{{Match: normalize.RuleMatch{Environment: "live-*"}, Set: normalize.RuleSet{Env: "prod", Service: "wtc"}}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	began := string(githubWebhookFixture(t, "deployment_status_in_progress.json"))
+	worked := string(githubWebhookFixture(t, "deployment_status_success.json"))
+	failed := strings.Replace(worked, `"state": "success"`, `"state": "error"`, 1)
+	elsewhere := strings.ReplaceAll(worked, `"environment": "live-demo"`, `"environment": "npm-publish"`)
+	byTool := strings.Replace(failed, `"workflow_run": {`, `"workflow_run": null, "other": {`, 1)
+
+	for name, tt := range map[string]struct {
+		bodies []string
+		codes  []int
+		want   string
+	}{
+		"worked":                  {[]string{began, worked}, []int{201, 200}, "succeeded prod wtc"},
+		"no rule names it":        {[]string{elsewhere}, []int{202}, ""},
+		"cancelled":               {[]string{began, failed}, []int{201, 200}, "failed prod wtc"},
+		"refused":                 {[]string{failed}, []int{202}, ""},
+		"another tool's failure":  {[]string{byTool}, []int{201}, "failed prod wtc"},
+		"delivered twice":         {[]string{worked, worked}, []int{201, 200}, "succeeded prod wtc"},
+		"the end overtakes begin": {[]string{worked, began}, []int{201, 200}, "succeeded prod wtc"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			st, err := store.Connect(testdb.New(t))
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer func() { _ = st.Close() }()
+			ts := httptest.NewServer(New(st, Options{
+				Tokens: []string{testToken}, GitHubWebhookSecret: testWebhookSecret, Engine: normalize.NewEngineHolder(engine),
+			}, slog.New(slog.DiscardHandler)).Handler())
+			defer ts.Close()
+			for i, body := range tt.bodies {
+				resp := githubPost(t, ts.URL+"/ingest/github", []byte(body), map[string]string{
+					"X-Hub-Signature-256": sign(testWebhookSecret, []byte(body)), "X-GitHub-Event": "deployment_status",
+				})
+				if resp.StatusCode != tt.codes[i] {
+					t.Errorf("delivery %d: %d, want %d", i, resp.StatusCode, tt.codes[i])
+				}
+			}
+			found, _, err := st.ListEvents(t.Context(), store.Filter{Kinds: []string{string(model.KindDeploy)}})
+			if err != nil {
+				t.Fatal(err)
+			}
+			got := ""
+			for _, e := range found {
+				got += string(e.Status) + " " + e.Env + " " + e.Service
+			}
+			if got != tt.want {
+				t.Errorf("deploys: %q, want %q", got, tt.want)
+			}
+		})
 	}
 }

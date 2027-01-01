@@ -1,6 +1,7 @@
 package normalize
 
 import (
+	"strings"
 	"testing"
 
 	"github.com/migueljfsc/wtc/internal/model"
@@ -279,6 +280,56 @@ func TestPreviewsHaveAnEnvironmentOfTheirOwn(t *testing.T) {
 			if f.Field == "service" && f.Value != tt.service {
 				t.Errorf("%s: %+v", name, f)
 			}
+		}
+	}
+}
+
+// A GitHub environment is often no place where anything runs, such as "npm-publish". So a
+// deployment to one is a deploy only if a rule says which environment it is.
+func TestRulesNameTheEnvironmentsOfGitHub(t *testing.T) {
+	e, err := NewEngine([]Rule{
+		{Match: RuleMatch{Repo: "acme/shop", Environment: "production", Branch: "main"}, Set: RuleSet{Env: "prod"}},
+		{Match: RuleMatch{Repo: "acme/shop", Environment: "admin-*", Workflow: "Deploy admin"}, Set: RuleSet{Env: "prod", Service: "admin"}},
+		{Match: RuleMatch{Repo: "acme/web", Environment: "*"}, Set: RuleSet{Env: "{{ .Environment }}"}},
+		{Match: RuleMatch{Source: "github"}, Set: RuleSet{Service: "shop"}},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	tests := map[string]struct {
+		facts       Facts
+		could, does bool
+		env         string
+	}{
+		"the one it names":         {Facts{Repo: "acme/shop", Environment: "production", Branch: "main"}, true, true, "prod"},
+		"a pull request":           {Facts{Repo: "acme/shop", Environment: "production", Branch: "fix"}, false, false, ""},
+		"no rule for it":           {Facts{Repo: "acme/shop", Environment: "npm-publish", Branch: "main"}, false, false, ""},
+		"the workflow isn't known": {Facts{Repo: "acme/shop", Environment: "admin-eu"}, true, false, ""},
+		"another workflow":         {Facts{Repo: "acme/shop", Environment: "admin-eu", Workflow: "Plan"}, false, false, ""},
+		"its workflow":             {Facts{Repo: "acme/shop", Environment: "admin-eu", Workflow: "Deploy admin"}, true, true, "prod"},
+		"GitHub ignores the case":  {Facts{Repo: "acme/shop", Environment: "Production", Branch: "main"}, true, true, "prod"},
+		"any":                      {Facts{Repo: "acme/web", Environment: "staging"}, true, true, "staging"},
+		"no deployment":            {Facts{Repo: "acme/web"}, false, false, ""},
+		"another repo":             {Facts{Repo: "acme/docs", Environment: "production", Branch: "main"}, false, false, ""},
+	}
+	for name, tt := range tests {
+		t.Run(name, func(t *testing.T) {
+			tt.facts.Source = "github"
+			if could := e.CouldDeploy(tt.facts); could != tt.could {
+				t.Errorf("CouldDeploy = %v", could)
+			}
+			if does := e.Deploys(tt.facts); does != tt.does {
+				t.Errorf("Deploys = %v", does)
+			}
+			ev := &model.Event{}
+			if err := e.Infer(ev, tt.facts); err != nil || ev.Env != tt.env {
+				t.Errorf("env = %q, %v, want %q", ev.Env, err, tt.env)
+			}
+		})
+	}
+	for repo, want := range map[string]string{"acme/shop": "admin-* production", "acme/web": "*", "acme/docs": ""} {
+		if got := strings.Join(e.Environments(repo), " "); got != want {
+			t.Errorf("environments of %s: %q, want %q", repo, got, want)
 		}
 	}
 }

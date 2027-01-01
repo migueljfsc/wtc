@@ -150,7 +150,7 @@ func titledByTool(e model.Event) bool {
 	switch e.Source {
 	case model.SourceFlux:
 		return !slices.ContainsFunc([]string{model.AlreadyRunning, model.PutBack, model.Undone}, func(end string) bool { return strings.HasSuffix(e.Title, end) })
-	case model.SourceArgoCD:
+	case model.SourceArgoCD, model.SourceGitHub:
 		return true
 	case model.SourceHelm, model.SourceKubectl:
 		return strings.HasPrefix(e.Title, string(e.Source)+" ") // the command

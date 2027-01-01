@@ -7,6 +7,7 @@ import (
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
+	"slices"
 	"strconv"
 	"strings"
 	"testing"
@@ -29,8 +30,12 @@ type pagedGitHub struct {
 	commits []map[string]any
 	tags    []map[string]any
 	files   map[string][]map[string]any // of the commits, by sha
-	calls   map[string]int
-	count   *counted
+
+	deployments []map[string]any
+	statuses    map[string][]map[string]any // of the deployments, by id
+
+	calls map[string]int
+	count *counted
 
 	filesFail int  // status that files are refused with
 	empty     bool // nobody has pushed to the repo yet
@@ -102,6 +107,26 @@ func (g *pagedGitHub) start(t *testing.T) *httptest.Server {
 		reply(w, map[string]any{"sha": r.PathValue("sha"), "files": g.files[r.PathValue("sha")]})
 	})
 	mux.HandleFunc("GET /repos/"+pagedRepo+"/tags", func(w http.ResponseWriter, r *http.Request) { reply(w, page(r, g.tags)) })
+	mux.HandleFunc("GET /repos/"+pagedRepo+"/deployments", func(w http.ResponseWriter, r *http.Request) { reply(w, page(r, g.deployments)) })
+	mux.HandleFunc("GET /repos/"+pagedRepo+"/deployments/{id}", func(w http.ResponseWriter, r *http.Request) {
+		for _, d := range g.deployments {
+			if fmt.Sprint(d["id"]) == r.PathValue("id") {
+				reply(w, d)
+				return
+			}
+		}
+		http.NotFound(w, r)
+	})
+	mux.HandleFunc("GET /repos/"+pagedRepo+"/deployments/{id}/statuses", func(w http.ResponseWriter, r *http.Request) {
+		if !slices.ContainsFunc(g.deployments, func(d map[string]any) bool { return fmt.Sprint(d["id"]) == r.PathValue("id") }) {
+			http.NotFound(w, r)
+			return
+		}
+		reply(w, append([]map[string]any{}, g.statuses[r.PathValue("id")]...))
+	})
+	mux.HandleFunc("GET /repos/"+pagedRepo+"/actions/runs/{id}", func(w http.ResponseWriter, r *http.Request) {
+		reply(w, map[string]any{"id": 7, "name": "deploy-" + r.PathValue("id")})
+	})
 	g.count = &counted{next: mux}
 	srv := httptest.NewServer(g.count)
 	t.Cleanup(srv.Close)

@@ -142,7 +142,7 @@ To try other rules, use wtc config check.`,
 					var facts []string
 					for _, kv := range [][2]string{
 						{"source", f.Source}, {"repo", f.Repo}, {"branch", f.Branch},
-						{"workflow", f.Workflow}, {"cluster", f.Cluster},
+						{"workflow", f.Workflow}, {"environment", f.Environment}, {"cluster", f.Cluster},
 						{"namespace", f.Namespace}, {"object", f.ObjectName},
 					} {
 						if kv[1] != "" {

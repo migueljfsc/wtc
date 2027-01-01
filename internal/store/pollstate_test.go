@@ -95,3 +95,21 @@ func TestConfigOverride(t *testing.T) {
 		t.Errorf("deleted override = %q %v (%v)", got, ok, err)
 	}
 }
+
+// Whatever a resource was last read for, doctor names it once.
+func TestDoctorNamesEachResourceOnce(t *testing.T) {
+	s := openTestStore(t)
+	now := time.Now().UTC().Truncate(time.Second)
+	for resource, at := range map[string]time.Time{"runs": now, "deployments:0000000a": now.Add(-time.Hour), "deployments:0000000b": now.Add(-time.Minute)} {
+		if err := s.SetPollWatermark(t.Context(), "acme/api", resource, at); err != nil {
+			t.Fatal(err)
+		}
+	}
+	r, err := s.Doctor(t.Context(), now)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(r.Poll) != 2 || r.Poll[0].Resource != "deployments" || !r.Poll[0].Watermark.Equal(now.Add(-time.Minute)) || r.Poll[1].Resource != "runs" {
+		t.Errorf("poll state: %+v", r.Poll)
+	}
+}

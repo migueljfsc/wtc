@@ -746,6 +746,7 @@
           "dest_server": { "type": "string" },
           "source_path": { "type": "string" },
           "env_label": { "type": "string" },
+          "environment": { "type": "string", "description": "What GitHub calls the place that a deployment goes to." },
           "paths": { "type": "array", "items": { "type": "string" } },
           "paths_truncated": { "type": "boolean" },
           "image_bumps": { "type": "array", "items": { "$ref": "#/components/schemas/ImageBump" }, "description": "Image versions that the changed files set, as the files say it." }
@@ -1378,6 +1379,7 @@
           "object_name": { "type": "string" },
           "namespace": { "type": "string" },
           "change_request": { "type": "string", "description": "Number of a preview's pull request; * is any. Rules with it go before the others." },
+          "environment": { "type": "string", "description": "GitHub only. Name of the environment that a deployment goes to, in any case; * is any. A deployment that no rule with it matches isn't stored." },
           "paths": { "type": "array", "items": { "type": "string" } }
         }
       },

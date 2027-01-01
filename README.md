@@ -151,6 +151,7 @@ work. It can only look, never change anything ([set it up](docs/setup/mcp.md)).
 | Source | How it arrives | Guide |
 |---|---|---|
 | **GitHub** | API poller (outbound only) or webhooks | [poller](docs/setup/github-poller.md), [webhooks](docs/setup/github-webhook.md) |
+| **Deploys by GitHub Actions** | the same, for the environments you name | [github-deployments.md](docs/setup/github-deployments.md) |
 | **GitLab** | API poller or webhooks | [gitlab.md](docs/setup/gitlab.md) |
 | **Flux** | notification-controller | [flux.md](docs/setup/flux.md) |
 | **Argo CD** | notifications-controller | [argocd.md](docs/setup/argocd.md) |

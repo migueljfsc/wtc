@@ -318,6 +318,14 @@ ORDER BY service LIMIT 50`)
 		if ps.UpdatedAt, err = model.ParseTS(up); err != nil {
 			return nil, err
 		}
+		// What follows a colon is what the resource was read for, which can change.
+		ps.Resource, _, _ = strings.Cut(ps.Resource, ":")
+		if last := len(r.Poll) - 1; last >= 0 && r.Poll[last].Repo == ps.Repo && r.Poll[last].Resource == ps.Resource {
+			if ps.Watermark.After(r.Poll[last].Watermark) {
+				r.Poll[last] = ps
+			}
+			continue
+		}
 		r.Poll = append(r.Poll, ps)
 	}
 	if err := poll.Err(); err != nil {

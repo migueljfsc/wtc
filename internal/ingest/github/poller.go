@@ -26,8 +26,8 @@ const (
 	maxOpenRuns = 50
 )
 
-// Poller periodically pulls workflow runs, merged PRs, default-branch commits
-// and git tags for the configured repos and feeds them through the normalization
+// Poller periodically pulls workflow runs, merged PRs, default-branch commits, git tags
+// and deployments for the configured repos and feeds them through the normalization
 // pipeline. Idempotent by dedup_key, so it doubles as the webhook-loss
 // sweeper and can run alongside webhooks.
 type Poller struct {
@@ -37,7 +37,8 @@ type Poller struct {
 	exact  []string         // scope entries without globs
 	globs  []*regexp.Regexp // compiled glob entries, rules dialect
 
-	open map[string]map[string]string // ETags of the unfinished runs, by repo and dedup key
+	open        map[string]map[string]string // ETags of the unfinished runs, by repo and dedup key
+	deployments map[string]*deployments      // by repo
 }
 
 // NewPoller wires a poller; captureDir "" disables capture. The engine is a
@@ -83,7 +84,8 @@ func (p *Poller) Sweep(ctx context.Context) {
 		poll.Step{Name: "open runs", Read: p.refreshOpenRuns},
 		poll.Step{Name: "prs", Read: p.pollPRs},
 		poll.Step{Name: "commits", Read: p.pollCommits},
-		poll.Step{Name: "tags", Read: p.pollTags})
+		poll.Step{Name: "tags", Read: p.pollTags},
+		poll.Step{Name: "deployments", Read: p.pollDeployments})
 }
 
 // resolveScope returns the repos of this sweep, and what failed in finding them.

@@ -119,3 +119,14 @@ func TestExplain(t *testing.T) {
 		}
 	}
 }
+
+func TestExplainNamesTheEnvironmentOfGitHub(t *testing.T) {
+	e, err := NewEngine([]Rule{{Match: RuleMatch{Environment: "production"}, Set: RuleSet{Env: "prod"}}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	traces, err := e.Explain(Facts{Source: "github", Environment: "production"}, map[string]string{"kind": "deploy"})
+	if err != nil || traces[0].Value != "prod" || traces[0].RuleMatch != "environment=production" {
+		t.Errorf("%+v, %v", traces, err)
+	}
+}

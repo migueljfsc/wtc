@@ -193,6 +193,7 @@ func renderMatch(m RuleMatch) string {
 	add("object_name", m.ObjectName)
 	add("namespace", m.Namespace)
 	add("change_request", m.ChangeRequest)
+	add("environment", m.Environment)
 	if len(m.Paths) > 0 {
 		parts = append(parts, "paths=["+strings.Join(m.Paths, ", ")+"]")
 	}

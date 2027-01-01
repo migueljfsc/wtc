@@ -1,12 +1,36 @@
 package server
 
 import (
+	"context"
 	"net/http"
 	"strings"
 	"time"
 
 	"github.com/migueljfsc/wtc/internal/ingest/github"
+	"github.com/migueljfsc/wtc/internal/normalize"
 )
+
+// deployed leaves out the deployments that are no deploys: those to an environment that no
+// rule names, and those that ended before they began.
+func (s *Server) deployed(ctx context.Context, efs []normalize.EventFacts) ([]normalize.EventFacts, error) {
+	var out []normalize.EventFacts
+	for _, ef := range efs {
+		if !s.engine.Load().Deploys(ef.Facts) {
+			continue
+		}
+		if github.MayNotHaveBegun(ef.Facts) {
+			began, err := s.store.HasKey(ctx, ef.Event.DedupKey)
+			if err != nil {
+				return nil, err
+			}
+			if !began {
+				continue
+			}
+		}
+		out = append(out, ef)
+	}
+	return out, nil
+}
 
 // handleIngestGitHub verifies X-Hub-Signature-256, captures the raw delivery,
 // then parses the event envelope and runs the full pipeline: normalize → rules
@@ -41,6 +65,13 @@ func (s *Server) handleIngestGitHub(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	if event == "deployment_status" {
+		if efs, err = s.deployed(r.Context(), efs); err != nil {
+			s.log.Error("ingest", "source", "github", "error", err)
+			s.writeError(w, http.StatusInternalServerError, "storage error")
+			return
+		}
+	}
 	tag, tagged := github.PushedTag(event, body)
 	s.saveTag(r.Context(), tag, tagged)
 	n, ok := s.ingestAll(w, r, "github", efs)

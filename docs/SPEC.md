@@ -51,7 +51,7 @@ Upsert rule: `INSERT ... ON CONFLICT(dedup_key) DO UPDATE` — only when the inc
 | build | CI produced/attempted an artifact | GH `workflow_run` on app repos |
 | merge | change intent approved; a merged revert is one, too, recognized by its title | GH `pull_request` closed+merged |
 | push | a commit (incl. flux image-automation bot). One that is there as a `merge`, too, or that Flux says it made, is left out where that is listed, unless only the commit names an env | GH `push` on manifests repo |
-| deploy | change applied to a runtime env | Flux reconcile that changed something; `wtc wrap -- helm ...` or `kubectl set image ...` |
+| deploy | change applied to a runtime env | Flux reconcile that changed something; `wtc wrap -- helm ...` or `kubectl set image ...`; a GitHub deployment to an environment that a rule names |
 | config_change | non-image config edit reaching an env | manifests-repo changes not matching a tag bump |
 | infra_change | cloud/infra mutation | `wtc wrap -- terraform apply`; Crossplane-related manifests |
 | schema_change | migrations of a database | `wtc wrap -- flyway migrate` and the other tools in docs/setup/schema-changes.md |
@@ -66,6 +66,7 @@ Upsert rule: `INSERT ... ON CONFLICT(dedup_key) DO UPDATE` — only when the inc
 - github workflow_run → `gh:run:<repo>:<run_id>:<run_attempt>`
 - github pull_request merged → `gh:pr:<repo>:<number>:merged`
 - github push → `gh:push:<repo>:<after_sha>`
+- github deployment → `gh:deployment:<repo>:<deployment_id>`, one row from `in_progress` to its end. What only waited (`waiting`, `queued`, `pending`) has none yet, and never gets one if it ends as `error` then. A webhook doesn't say what was before the `error`, so the row that `in_progress` opened decides. `inactive` only says that another one replaced it.
 - gitlab pipeline → `gl:pipeline:<project>:<pipeline_id>` — the pipeline id is stable across queued→running→completed, so one row is upserted through the lifecycle. A *retried* pipeline gets a new id from GitLab and is a truthful second row (a job-retry keeps the id and upserts the one row). `<project>` is the `path_with_namespace`.
 - gitlab merge_request merged → `gl:mr:<project>:<iid>:merged`
 - gitlab push → `gl:push:<project>:<commit_sha>` — one event per commit, so a push webhook and the poller's commit list coalesce on the same key.
@@ -185,11 +186,12 @@ Env expansion `${VAR}` at load. `WTC_SERVER_LISTEN`-style overrides win over fil
 
 ## 3. Normalization rules engine
 
-Runs after each source-specific parser produces a partially-filled Event plus a **fact map** (repo, branch, event, paths[], cluster, object_kind, object_name, namespace, actor, reason…; argocd adds project, dest_server, source_path, env_label — templates render them as `.Project`/`.DestServer`/`.SourcePath`/`.EnvLabel`). `match` keys: source, repo, branch, event, workflow, cluster, object_kind, object_name, namespace, change_request, paths.
+Runs after each source-specific parser produces a partially-filled Event plus a **fact map** (repo, branch, event, paths[], cluster, object_kind, object_name, namespace, actor, reason…; argocd adds project, dest_server, source_path, env_label — templates render them as `.Project`/`.DestServer`/`.SourcePath`/`.EnvLabel`). `match` keys: source, repo, branch, event, workflow, cluster, object_kind, object_name, namespace, change_request, environment, paths.
 
 - Rules evaluate **in order**. A rule matches when every `match` key matches its fact (globs `*`/`**` allowed on strings and path lists; `paths` matches if ANY changed path matches ANY pattern).
 - A matching rule sets only fields **not yet set** (first-writer-wins per field). Evaluation continues through all rules (no short-circuit) so later rules can fill remaining fields.
 - A preview says which pull request it is made of (`change_request`; Flux: the annotation `event.toolkit.fluxcd.io/change_request`). The rules that match `change_request` go first for it, and without an env from them it gets `pr-<number>`: it runs in the cluster of an env that lasts, whose rule would take it for one of its deploys.
+- A GitHub deployment says which `environment` it goes to, which is compared without regard to case. It is stored only if a rule with `environment` matches it: jobs also create deployments when they only need the secrets of an environment.
 - `set` values support minimal Go templates over the fact map: `trimPrefix`, `trimSuffix`, `lower`, `regexReplace`.
 - Truncated path lists (GitHub cap) ⇒ path-based matches are skipped for that event, not treated as non-matching; event lands with `env=""` and is counted by `doctor`.
 - After rules: redaction pass over `title` and `payload`, also if a rule failed. In titles from Flux and Argo CD, the name of the object is no key (`HelmRelease shop/api-token: UpgradeFailed`). A word that a commit message begins with isn't redacted after a colon either (`auth-token: fix login`): `commitVerbs` in `internal/normalize/redact.go`.
@@ -363,13 +365,13 @@ Per source: last event age and 24h counts, including sources that are set up and
 
 ## 7. GitHub API integration (requires `api_token`)
 
-**Poller — primary ingest when wtc has no public endpoint.** Every `poll_interval`, for each configured repo: list workflow runs, merged PRs, and default-branch commits since the per-repo high-water mark (persisted in the DB); normalize through the same parsers and rules pipeline as webhooks. Idempotent via dedup_key, so poller and webhooks can run simultaneously — the poller doubles as the webhook-loss sweeper. First run backfills a bounded window (default 24h).
+**Poller — primary ingest when wtc has no public endpoint.** Every `poll_interval`, for each configured repo: list workflow runs, merged PRs, and default-branch commits since the per-repo high-water mark (persisted in the DB), and deployments if a rule names an environment of the repo; normalize through the same parsers and rules pipeline as webhooks. Idempotent via dedup_key, so poller and webhooks can run simultaneously — the poller doubles as the webhook-loss sweeper. First run backfills a bounded window (default 24h).
 
 **Requests.** A listing that fit on one page is asked for with its ETag once its events are stored; GitHub answers 304 while nothing changed and doesn't count that. New `image_patterns`, a different start time and unread files make it a full request again. New rules don't, as they work on the stored events (§3). On 429, a rate-limit 403 or 401 the sweep ends, nothing is asked until the time that the reply gives (`Retry-After`, or the reset of the limit; else 1 minute, doubling, 1 hour at most), and the next sweep begins with the repo that it stopped at. Other 403s, 404, 410 and 451 are asked again after 10 minutes. The same goes for GitLab, except for the ETags.
 
 **Changed files.** For merged PRs, and for commits of the default branch that came without one (a commit that is the first parent of the next, and no merge): fetch the changed files, extract image versions from YAML (`newTag`, `tag`, `digest`, and `image` if its name fits the service) and from what `image_patterns` describes, store old→new tags in payload. For a `path`, the file is fetched at the head commit of the PR, or at the pushed commit, and compared with itself before the diff, so that every tag has the env and service that the file names; those go before the rules. If that fails, the bump is kept without a version, which reads as "unknown". The rules also run for each of those files alone, and their env and service are stored with the tag, since one PR can change several of both. This creates the tag↔manifest-revision link that `where` step 2/3 depends on. Diffs and files beyond the matched values are not stored. What a PR did is kept in memory while sweeps still return it, so its files are fetched once.
 
-**Webhook parity.** `/ingest/github` normalizes `workflow_run`/`push`/`pull_request` deliveries through the *same* normalizers as the poller — the nested resource objects are field-identical to the REST structs — so both modes converge on identical Events + dedup keys. Webhook and poller are peer modes: run the webhook for latency and the poller as the idempotent loss-recovery sweeper, or either alone (posture is per-installation; see docs/setup/onboarding.md). Auth is `X-Hub-Signature-256` (HMAC-SHA256 over the raw body), constant-time.
+**Webhook parity.** `/ingest/github` normalizes `workflow_run`/`push`/`pull_request`/`deployment_status` deliveries through the *same* normalizers as the poller — the nested resource objects are field-identical to the REST structs — so both modes converge on identical Events + dedup keys. Webhook and poller are peer modes: run the webhook for latency and the poller as the idempotent loss-recovery sweeper, or either alone (posture is per-installation; see docs/setup/onboarding.md). Auth is `X-Hub-Signature-256` (HMAC-SHA256 over the raw body), constant-time.
 
 ### 7a. GitLab API integration (requires `sources.gitlab.api_token`)
 
@@ -383,7 +385,7 @@ What says how things are now stays, however old it is (`query.Needed`): the late
 
 ## 9. Wiring artifacts to ship in docs/setup/
 
-- `github-webhook.md` — org/repo webhook: URL `/ingest/github`, content-type json, secret, events: `workflow_run, push, pull_request` (+ `release` optional).
+- `github-webhook.md` — org/repo webhook: URL `/ingest/github`, content-type json, secret, events: `workflow_run, push, pull_request` (+ `deployment_status` for deploys by GitHub Actions, see `github-deployments.md`).
 - `flux-provider.yaml` — per cluster: `Provider` (type generic-hmac → `/ingest/flux`, secretRef) + `Alert` (eventSeverity: info, sources: Kustomization/*, HelmRelease/*, ImageUpdateAutomation/*) + note to set a cluster identifier (Alert `eventMetadata` or summary) so the fact map carries `cluster`. Validate exact field names against captured fixtures before finalizing.
 - `argocd-notifications.yaml` — per Argo instance: notifications-controller webhook service (`X-WTC-Token` from `argocd-notifications-secret`) + the canonical body template `/ingest/argocd` parses (Argo's webhook body is operator-templated — this file IS the contract) + triggers (sync succeeded/failed/running, deployed, health-degraded), merged into the existing ConfigMap with `kubectl patch`; `argocd-subscriptions.yaml` — the global default subscription. Verified against Argo CD v3.4.5 and v3.6.7 captures.
 - `gha-report-step.md` — optional composite-action/curl step POSTing `/ingest/generic` with `{kind: build, ref: $GITHUB_SHA, artifacts: [...]}` for pipelines whose tags don't embed the sha (not needed by the operator; kept for generality).
