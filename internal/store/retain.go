@@ -189,6 +189,18 @@ func (s *Store) deleteEvents(ctx context.Context, before any, old []any) (delete
 	return deleted, nil
 }
 
+// Began returns when the first event arrived that the ledger has, and now if it has none.
+func (s *Store) Began(ctx context.Context) (time.Time, error) {
+	var first sql.NullString
+	if err := s.readDB.QueryRowContext(ctx, `SELECT MIN(ingested_at) FROM events`).Scan(&first); err != nil {
+		return time.Time{}, fmt.Errorf("when the ledger began: %w", err)
+	}
+	if !first.Valid {
+		return time.Now(), nil
+	}
+	return model.ParseTS(first.String)
+}
+
 // CompleteSince returns the moment before which retention has deleted events, but for what
 // is still the case. It is zero when nothing was deleted.
 func (s *Store) CompleteSince(ctx context.Context) (time.Time, error) {

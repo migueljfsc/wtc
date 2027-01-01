@@ -887,6 +887,8 @@ export interface components {
             cause?: components["schemas"]["Cause"];
             /** @description The last deploy that worked there before this one. */
             previous?: components["schemas"]["Event"];
+            /** @description After a deploy that worked: the first of the failures that it ended. */
+            repaired?: components["schemas"]["Event"];
             /** @description After a failed deploy: the first that worked there again. */
             later?: components["schemas"]["Event"];
             /** @description From the previous version (current) to this one (next). Its alerts are always empty. */

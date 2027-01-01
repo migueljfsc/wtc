@@ -11,6 +11,10 @@ A deploy or build is announced once, when it has ended. To hear when it begins, 
 subscribe to `status: started` or to `status: "*"`. Alerts are announced when they start
 firing and when they resolve.
 
+What a poller looks up at the first start is history, and isn't sent. Neither is anything older
+than a day, but for an alert that still fires. If wtc was down for a while, messages about that
+time say how long ago it was.
+
 ## Subscriptions
 
 ```yaml
@@ -24,7 +28,7 @@ notifications:
       type: slack
       url: ${WTC_NOTIFY_SLACK}   # incoming-webhook URL — a secret, use ${VAR}
 
-  # Page-worthy: anything failing anywhere
+  # Page-worthy: anything failing anywhere. In Slack, also when it works again
   - name: failures
     match:
       status: failed
@@ -129,6 +133,16 @@ The reason is what the source sent, put on one line and cut to 300 characters.
 `wtc show <event-id>` and the portal have all of it. Flux and `wtc wrap` send one
 without any setup, Argo CD with the current [template](argocd.md), and
 `wtc record --reason` or `details.message` on `/ingest/generic` add your own.
+
+When a later deploy works, the message about it says so, also to a subscription with
+`status: failed`, which gets no others about deploys that worked:
+
+```
+• [prod] deploy worker 103-d129238 succeeded — Smaller batches (#13 by carol)
+> Works again, it was broken for 25 min
+```
+
+Webhooks and Grafana with `status: failed` only hear of failures.
 
 Secrets that wtc recognizes are removed before anything is stored, but an error
 message can still name internal hosts and settings. To keep reasons out of a channel:

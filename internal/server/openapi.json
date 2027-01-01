@@ -895,6 +895,7 @@
           "changed": { "type": "array", "items": { "type": "string" }, "description": "The objects that a GitOps engine changed, such as \"Deployment/shop/api configured\"." },
           "cause": { "description": "What probably set an alert off. Only for an alert with an environment or a service.", "allOf": [{ "$ref": "#/components/schemas/Cause" }] },
           "previous": { "description": "The last deploy that worked there before this one.", "allOf": [{ "$ref": "#/components/schemas/Event" }] },
+          "repaired": { "description": "After a deploy that worked: the first of the failures that it ended.", "allOf": [{ "$ref": "#/components/schemas/Event" }] },
           "later": { "description": "After a failed deploy: the first that worked there again.", "allOf": [{ "$ref": "#/components/schemas/Event" }] },
           "brought": { "description": "From the previous version (current) to this one (next). Its alerts are always empty.", "allOf": [{ "$ref": "#/components/schemas/PendingService" }] }
         }

@@ -129,6 +129,11 @@ func serve(cfg *config.Config, st *store.Store, log *slog.Logger) error {
 	if d := notify.NewDispatcher(subs, log); d != nil {
 		d.Explain(api.AboutEvent, cfg.Server.PortalURL)
 		d.WaitForNames(2 * cfg.Sources.LongestPoll())
+		began, err := st.Began(ctx)
+		if err != nil {
+			return err
+		}
+		d.OnlyNews(began)
 		st.OnChange(d.Enqueue)
 		go d.Run(ctx)
 		if subs.WantOverdue() {

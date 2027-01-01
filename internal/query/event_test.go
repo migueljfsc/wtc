@@ -233,3 +233,33 @@ func TestAttempts(t *testing.T) {
 		t.Errorf("%+v", r)
 	}
 }
+
+func TestWhatADeployRepaired(t *testing.T) {
+	h := newHistory(t)
+	titled := func(name string, muts ...func(*model.Event)) func(*model.Event) {
+		return func(e *model.Event) {
+			for _, m := range muts {
+				m(e)
+			}
+			e.Title = name
+		}
+	}
+	h.deploy("api", "prod", "aaa1111", 60, failed)
+	h.deploy("api", "prod", "aaa1111", 50, titled("first"))
+	h.deploy("api", "prod", "bbb2222", 40, titled("broke", failed))
+	h.deploy("api", "prod", "bbb2222", 39, failed)
+	h.deploy("api", "prod", "ccc3333", 38, titled("elsewhere", in("eu-2")))
+	h.deploy("web", "prod", "ccc3333", 37, titled("another"))
+	h.deploy("api", "prod", "ccc3333", 36, titled("repair", in("eu-1")))
+	h.deploy("api", "prod", "ddd4444", 35, titled("next", in("eu-1")))
+	h.deploy("api", "prod", "ddd4444", 20, titled("still broken", failed))
+	for name, want := range map[string]string{"first": "broken", "repair": "broke", "next": "", "another": "", "still broken": ""} {
+		got := ""
+		if r := h.about(name).Repaired; r != nil {
+			got = r.Title
+		}
+		if got != want {
+			t.Errorf("%s: repaired %q, want %q", name, got, want)
+		}
+	}
+}

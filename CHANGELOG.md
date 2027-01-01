@@ -142,6 +142,12 @@ Notable changes to wtc. Format loosely follows [Keep a Changelog](https://keepac
 
 ### Fixed
 
+- **Who hears that a deploy failed also hears that it works again**, and how long it was
+  broken. A Slack subscription with `status: failed` only brought bad news, and nobody knew when
+  it was over. The API has it as `repaired` of an event.
+- **The first start doesn't announce old news.** With a `backfill` of some weeks, Slack got a
+  message for every merge and failure of that time. Now nothing is sent that is from before the
+  ledger began, or older than a day. What happened while wtc was down says how long ago.
 - **A Kustomization that was repaired isn't broken any more.** If the commit that repaired it
   only changed a HelmRelease, or where charts come from, wtc never counted that as its next
   deploy. So the handoff, `wtc show` and the metrics had it as failed until something else was

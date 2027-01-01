@@ -32,6 +32,7 @@ type delivery struct {
 	ev           model.Event
 	transitioned bool
 	overdue      *query.OverdueItem // set instead of ev
+	repair       bool               // only worth a message if ev ended a failure
 
 	since time.Time // when it was queued first
 
@@ -53,6 +54,7 @@ type Dispatcher struct {
 
 	find      func(ctx context.Context, eventID string) (*query.EventReport, error)
 	portalURL string
+	began     time.Time     // see OnlyNews
 	patience  time.Duration // see WaitForNames
 	lookAgain time.Duration
 }
@@ -89,11 +91,31 @@ func NewDispatcher(c *Compiled, log *slog.Logger) *Dispatcher {
 // Safe for concurrent use; the caller is the single-writer ingest funnel via
 // store.OnChange.
 func (d *Dispatcher) Enqueue(ev model.Event, transitioned bool) {
+	now := time.Now()
+	if d.old(ev, now) {
+		return
+	}
 	for i := range d.subs.subs {
-		if sub := &d.subs.subs[i]; !sub.overdue && sub.matches(ev) {
-			d.queueUp(delivery{sub: sub, ev: ev, transitioned: transitioned, since: time.Now()})
+		sub := &d.subs.subs[i]
+		if sub.overdue {
+			continue
+		}
+		if matches := sub.matches(ev); matches || sub.awaits(ev) {
+			d.queueUp(delivery{sub: sub, ev: ev, transitioned: transitioned, repair: !matches, since: now})
 		}
 	}
+}
+
+// newsFor is for how long something is worth a message, for example if wtc was down.
+const newsFor = 24 * time.Hour
+
+// OnlyNews leaves out what happened before the ledger began, which pollers look up at the
+// first start, and what is older than a day. An alert that still fires is news however long it
+// does. Call it before Run.
+func (d *Dispatcher) OnlyNews(ledgerBegan time.Time) { d.began = ledgerBegan }
+
+func (d *Dispatcher) old(ev model.Event, now time.Time) bool {
+	return !d.began.IsZero() && !firing(ev) && (ev.TS.Before(d.began) || now.Sub(ev.TS) > newsFor)
 }
 
 func (d *Dispatcher) queueUp(dl delivery) {
@@ -126,6 +148,9 @@ func (d *Dispatcher) Run(ctx context.Context) {
 		case dl := <-d.queue:
 			metrics.NotifyWaiting.Set(float64(len(d.queue)))
 			d.explain(ctx, &dl)
+			if dl.repair && dl.repaired() == nil {
+				continue
+			}
 			if d.tooEarly(dl) {
 				time.AfterFunc(d.lookAgain, func() { d.queueUp(dl) })
 				continue

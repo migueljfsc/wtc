@@ -14,7 +14,7 @@ import (
 
 func failedDeploy() model.Event {
 	return model.Event{
-		ID: "01FAILED", TS: time.Date(2026, 7, 18, 12, 0, 0, 0, time.UTC), Source: model.SourceFlux,
+		ID: "01FAILED", TS: time.Now(), Source: model.SourceFlux,
 		Kind: model.KindDeploy, Status: model.StatusFailed, Env: "prod", Service: "api", Title: "deploy api to prod",
 	}
 }
@@ -73,6 +73,100 @@ func TestSlackSaysWhyADeployFailed(t *testing.T) {
 	worked.Status = model.StatusSucceeded
 	if got := slackSays(t, Sink{}, worked, knownFailure("boom"), nil); strings.Contains(got, "Why") || strings.Contains(got, "Last") {
 		t.Errorf("a deploy that worked: %s", got)
+	}
+}
+
+// Who hears of a failure wants to know when it is over, whatever else the subscription asks for.
+func TestSlackSaysThatItWorksAgain(t *testing.T) {
+	worked := failedDeploy()
+	worked.Status = model.StatusSucceeded
+	before := worked
+	before.TS, before.Status = worked.TS.Add(-25*time.Minute), model.StatusFailed
+	repaired, nothing := &query.EventReport{Event: worked, Repaired: &before}, &query.EventReport{Event: worked}
+	const want = "• *[prod]* deploy api *succeeded* — deploy api to prod\n> *Works again*, it was broken for 25 min"
+	if got := slackSays(t, Sink{}, worked, repaired, nil); got != want {
+		t.Errorf("got\n%s", got)
+	}
+
+	for name, c := range map[string]struct {
+		match  Match
+		sink   string
+		report *query.EventReport
+		change func(*model.Event)
+		hears  bool
+	}{
+		"failures":                 {Match{Status: "failed"}, SinkSlack, repaired, nil, true},
+		"failures of deploys only": {Match{Status: "failed", Kind: "deploy"}, SinkSlack, repaired, func(e *model.Event) { e.Kind = model.KindRollback }, true},
+		"nothing had failed":       {Match{Status: "failed"}, SinkSlack, nothing, nil, false},
+		"nobody can tell":          {Match{Status: "failed"}, SinkSlack, nil, nil, false},
+		"elsewhere":                {Match{Status: "failed", Env: "staging"}, SinkSlack, repaired, nil, false},
+		"a build":                  {Match{Status: "failed"}, SinkSlack, repaired, func(e *model.Event) { e.Kind = model.KindBuild }, false},
+		"a webhook":                {Match{Status: "failed"}, SinkWebhook, repaired, nil, false},
+		"what starts":              {Match{Status: "started"}, SinkSlack, repaired, nil, false},
+	} {
+		url, bodies := received(t)
+		subs, err := Compile([]Subscription{
+			{Name: "test", Match: c.match, Sink: Sink{Type: c.sink, URL: url}},
+			{Name: "last", Match: Match{Service: "last"}, Sink: Sink{Type: SinkSlack, URL: url}},
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+		d := NewDispatcher(subs, nil)
+		d.Explain(func(context.Context, string) (*query.EventReport, error) {
+			if c.report == nil {
+				return nil, errors.New("database is gone")
+			}
+			return c.report, nil
+		}, "")
+		ev := worked
+		if c.change != nil {
+			c.change(&ev)
+		}
+		last := worked
+		last.Service, last.Title, last.Kind = "last", "the last one", model.KindBuild
+		ctx, cancel := context.WithCancel(t.Context())
+		go d.Run(ctx)
+		d.Enqueue(ev, false)
+		d.Enqueue(last, false)
+		body := string(<-bodies)
+		cancel()
+		if hears := strings.Contains(body, "Works again"); hears != c.hears || !hears && !strings.Contains(body, "the last one") {
+			t.Errorf("%s: %s", name, body)
+		}
+	}
+}
+
+func TestOnlyNewsIsSent(t *testing.T) {
+	now := time.Now()
+	for name, c := range map[string]struct {
+		began time.Duration // ago
+		age   time.Duration
+		ev    model.Event
+		want  string // "" for nothing
+	}{
+		"now":                          {48 * time.Hour, 0, failedDeploy(), "*failed* —"},
+		"while wtc was down":           {48 * time.Hour, 5*time.Hour + time.Minute, failedDeploy(), "*failed*, 5 h ago —"},
+		"a week ago":                   {480 * time.Hour, 168 * time.Hour, failedDeploy(), ""},
+		"before wtc was there":         {time.Minute, 2 * time.Hour, failedDeploy(), ""},
+		"an alert that fires for days": {time.Minute, 72 * time.Hour, model.Event{Kind: model.KindAlert, Status: model.StatusStarted, Title: "HighErrorRate"}, "*firing* —"},
+		"one that is over":             {time.Minute, 72 * time.Hour, model.Event{Kind: model.KindAlert, Status: model.StatusSucceeded}, ""},
+	} {
+		url, bodies := received(t)
+		d := testDispatcher(t, SinkSlack, url)
+		d.OnlyNews(now.Add(-c.began))
+		c.ev.TS = now.Add(-c.age)
+		ctx, cancel := context.WithCancel(t.Context())
+		d.Enqueue(c.ev, false)
+		if queued := len(d.queue) > 0; queued != (c.want != "") {
+			t.Errorf("%s: sent = %v", name, queued)
+		} else if queued {
+			go d.Run(ctx)
+			if got := string(<-bodies); !strings.Contains(got, c.want) {
+				t.Errorf("%s: %s", name, got)
+			}
+		}
+		cancel()
 	}
 }
 

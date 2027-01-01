@@ -154,6 +154,17 @@ func validateSink(s Sink) error {
 	return nil
 }
 
+// awaits reports whether a deploy that worked may be the end of a failure that the
+// subscription was told about, although it asks for failures only. That is for people: what a
+// webhook starts would take it for another failure.
+func (cs *compiledSub) awaits(ev model.Event) bool {
+	if cs.status == nil || cs.sink.Type != SinkSlack || ev.Status != model.StatusSucceeded || !ev.Kind.Deploys() {
+		return false
+	}
+	ev.Status = model.StatusFailed
+	return cs.matches(ev)
+}
+
 func (cs *compiledSub) matches(ev model.Event) bool {
 	check := func(re *regexp.Regexp, val string) bool { return re == nil || re.MatchString(val) }
 	if ev.Status == model.StatusStarted && ev.Kind != model.KindAlert && cs.status == nil {

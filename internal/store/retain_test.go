@@ -206,3 +206,19 @@ func TestRetainOldestFirst(t *testing.T) {
 		t.Errorf("%d left, the oldest from %s, want %s", left, oldest, want)
 	}
 }
+
+func TestWhenTheLedgerBegan(t *testing.T) {
+	s := openTestStore(t)
+	if at, err := s.Began(t.Context()); err != nil || time.Since(at) > time.Minute {
+		t.Errorf("empty: %v, %v", at, err)
+	}
+	first := time.Date(2026, 7, 1, 12, 0, 0, 0, time.UTC)
+	for i, key := range []string{"b", "a", "c"} { // what happened first needn't arrive first
+		if _, _, err := s.Ingest(t.Context(), testEvent(key, first.AddDate(0, 0, -i), func(e *model.Event) { e.IngestedAt = first.Add(time.Duration(i) * time.Hour) })); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if at, err := s.Began(t.Context()); err != nil || !at.Equal(first) {
+		t.Errorf("%v, %v", at, err)
+	}
+}

@@ -32,6 +32,7 @@ type EventReport struct {
 	Previous *model.Event    `json:"previous,omitempty"` // the last one that worked there before
 	Later    *model.Event    `json:"later,omitempty"`    // after a failed one: the first that worked again
 	Brought  *PendingService `json:"brought,omitempty"`  // from the previous version to this one
+	Repaired *model.Event    `json:"repaired,omitempty"` // the first of the failures that it ended
 }
 
 // LaterVersion is the version that worked again, or "" when none has.
@@ -103,6 +104,10 @@ func AboutEvent(ctx context.Context, st *store.Store, tags *normalize.TagResolve
 		if later != nil {
 			r.Later = withoutBody(*later)
 		}
+	} else if e.Status == model.StatusSucceeded {
+		if r.Repaired, err = repairedBy(ctx, st, e); err != nil {
+			return nil, err
+		}
 	}
 	if r.Brought, err = broughtBy(ctx, st, tags, migrations, e, r.Previous); err != nil {
 		return nil, err
@@ -134,6 +139,30 @@ func (r *EventReport) nameDeploys(ctx context.Context, st *store.Store, tags *no
 	}
 	return nil
 }
+
+// repairedBy finds the first of the failures since it last worked. An object can fail while
+// others of its service are deployed.
+func repairedBy(ctx context.Context, st *store.Store, e model.Event) (found *model.Event, err error) {
+	before, _, err := st.ListEvents(ctx, store.Filter{
+		Kinds: deployKinds, Envs: []string{e.Env}, Services: []string{e.Service}, Clusters: maybeOn(e.Cluster), Until: e.TS, Limit: recentDeploys,
+	})
+	if err != nil {
+		return nil, fmt.Errorf("failures before: %w", err)
+	}
+	for _, d := range before {
+		switch {
+		case d.ID == e.ID || !store.Follows(e, d):
+		case d.Status.Broken():
+			found = withoutBody(d)
+		case d.Status == model.StatusSucceeded:
+			return found, nil
+		}
+	}
+	return found, nil
+}
+
+// recentDeploys are more than there are of one service between a failure and its repair.
+const recentDeploys = 200
 
 // previousSuccess finds the last deploy that worked where e went before it.
 func previousSuccess(ctx context.Context, st *store.Store, e model.Event) (*model.Event, error) {

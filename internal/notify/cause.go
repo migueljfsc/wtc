@@ -64,6 +64,14 @@ func (dl delivery) cause() *query.Cause {
 	return dl.report.Cause
 }
 
+// repaired is the failure that a deploy ended, nil if there was none.
+func (dl delivery) repaired() *model.Event {
+	if dl.report == nil {
+		return nil
+	}
+	return dl.report.Repaired
+}
+
 // brought is how many changes a deploy brought, 0 if that isn't known.
 func (dl delivery) brought() int {
 	if dl.report == nil || dl.report.Brought == nil || dl.report.Brought.Back {
@@ -94,8 +102,15 @@ func investigateURL(portal string, alert model.Event) string {
 // an alert came from.
 func slackText(dl delivery) string {
 	env := cmp.Or(model.Names(dl.ev.Envs()), "(unmapped)")
-	first := fmt.Sprintf("• *[%s]* %s *%s* — %s", query.Slack.Escape(env), query.Slack.Subject(dl.ev), verdict(dl.ev), query.Slack.Headline(dl.ev, dl.brought()))
+	when := ""
+	if late := dl.since.Sub(dl.ev.TS); late > time.Hour && !firing(dl.ev) {
+		when = ", " + model.Span(late) + " ago"
+	}
+	first := fmt.Sprintf("• *[%s]* %s *%s*%s — %s", query.Slack.Escape(env), query.Slack.Subject(dl.ev), verdict(dl.ev), when, query.Slack.Headline(dl.ev, dl.brought()))
 	lines := append([]string{first}, failureLines(dl)...)
+	if f := dl.repaired(); f != nil {
+		lines = append(lines, "*Works again*, it was broken for "+model.Span(dl.ev.TS.Sub(f.TS)))
+	}
 	if c := dl.cause(); c != nil && c.Event == nil {
 		lines = append(lines, query.Slack.Escape(c.NoneFor(dl.ev)))
 	} else if c != nil {
