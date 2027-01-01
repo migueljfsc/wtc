@@ -489,7 +489,7 @@ func newHandoffCmd(flags *clientFlags) *cobra.Command {
 			out := cmd.OutOrStdout()
 			switch {
 			case slackWebhook != "":
-				if err := notify.Slack(cmd.Context(), slackWebhook, r.SlackText(true)); err != nil {
+				if err := notify.Slack(cmd.Context(), slackWebhook, r.SlackText(true, time.Local)); err != nil {
 					return err
 				}
 				_, _ = fmt.Fprintln(out, "posted to Slack")

@@ -1,6 +1,7 @@
 package config
 
 import (
+	"cmp"
 	"fmt"
 	"time"
 
@@ -172,11 +173,11 @@ type WebhookAuthView struct {
 // DigestView mirrors config.Digest; the Slack webhook URL is a
 // capability-bearing secret and is masked.
 type DigestView struct {
-	Enabled      bool   `json:"enabled"`
-	Interval     string `json:"interval"`
-	Window       string `json:"window"`
-	SlackWebhook string `json:"slack_webhook"`
-	OmitReason   bool   `json:"omit_reason,omitempty"`
+	Enabled      bool     `json:"enabled"`
+	At           []string `json:"at"`
+	Timezone     string   `json:"timezone"`
+	SlackWebhook string   `json:"slack_webhook"`
+	OmitReason   bool     `json:"omit_reason,omitempty"`
 }
 
 // RetentionView mirrors config.Retention (opt-in: disabled unless keep set).
@@ -358,18 +359,12 @@ func NewView(cfg *Config) View {
 	return v
 }
 
-// digestView mirrors the digest scheduler's own defaulting (window falls back
-// to interval) so the view shows what the job actually runs with.
+// digestView shows what the job runs with, defaults included.
 func digestView(d Digest) DigestView {
-	enabled := d.Interval.Std() > 0 && d.SlackWebhook != ""
-	window := d.Window
-	if enabled && window.Std() <= 0 {
-		window = d.Interval
-	}
 	return DigestView{
-		Enabled:      enabled,
-		Interval:     durString(d.Interval),
-		Window:       durString(window),
+		Enabled:      d.SlackWebhook != "",
+		At:           d.times(),
+		Timezone:     cmp.Or(d.Timezone, "UTC"),
 		SlackWebhook: mask(d.SlackWebhook),
 		OmitReason:   d.OmitReason,
 	}

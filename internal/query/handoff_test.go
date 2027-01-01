@@ -127,7 +127,7 @@ Other changes
 	if got := r.Text(); got != want {
 		t.Errorf("got\n%s\nwant\n%s", got, want)
 	}
-	md, slack := r.Markdown(), r.SlackText(false)
+	md, slack := r.Markdown(), r.SlackText(false, time.Local)
 	for text, wants := range map[string][]string{
 		md:    {"# Handoff: ", "\n## Needs a look\n\n- ", "**firing for 30 h**", "[Fix the price cache (#4 by bob)](https://github.com/acme/api/pull/4)"},
 		slack: {"*Handoff: ", "\n*Needs a look*\n• [prod] ", "*firing for 30 h*", "<https://github.com/acme/api/pull/4|Fix the price cache (#4 by bob)>"},
@@ -140,7 +140,7 @@ Other changes
 	}
 	// An error message can name what a channel shouldn't see.
 	const why = "Why: no DATABASE"
-	if strings.Contains(slack, why) || !strings.Contains(r.SlackText(true), why) || !strings.Contains(md, why) {
+	if strings.Contains(slack, why) || !strings.Contains(r.SlackText(true, time.Local), why) || !strings.Contains(md, why) {
 		t.Errorf("the reason belongs in all but\n%s", slack)
 	}
 }
@@ -623,7 +623,7 @@ func TestHandoffOfABusyWindow(t *testing.T) {
 			t.Errorf("it is among the failures: %s", e.Title)
 		}
 	}
-	if text := r.SlackText(true); strings.Count(text, "restart") != 10 || !strings.Contains(text, "• and 590 more\n") {
+	if text := r.SlackText(true, time.Local); strings.Count(text, "restart") != 10 || !strings.Contains(text, "• and 590 more\n") {
 		t.Error(text)
 	}
 }

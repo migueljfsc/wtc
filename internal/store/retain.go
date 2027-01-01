@@ -201,16 +201,36 @@ func (s *Store) Began(ctx context.Context) (time.Time, error) {
 	return model.ParseTS(first.String)
 }
 
+// DigestSent returns when the last digest was made that was posted, zero if there was none.
+func (s *Store) DigestSent(ctx context.Context) (time.Time, error) {
+	return s.moment(ctx, "digest_sent")
+}
+
+// NoteDigest remembers it.
+func (s *Store) NoteDigest(ctx context.Context, at time.Time) error {
+	if _, err := s.writeDB.ExecContext(ctx, `
+INSERT INTO ledger_state (name, value) VALUES ('digest_sent', ?)`+s.dialect.orUpdate("name", "", replace("value")),
+		model.FormatTS(at)); err != nil {
+		return fmt.Errorf("note the digest: %w", err)
+	}
+	return nil
+}
+
 // CompleteSince returns the moment before which retention has deleted events, but for what
 // is still the case. It is zero when nothing was deleted.
 func (s *Store) CompleteSince(ctx context.Context) (time.Time, error) {
-	var since string
-	err := s.readDB.QueryRowContext(ctx, `SELECT value FROM ledger_state WHERE name = 'complete_since'`).Scan(&since)
+	return s.moment(ctx, "complete_since")
+}
+
+// moment reads one from ledger_state, zero if it isn't there.
+func (s *Store) moment(ctx context.Context, name string) (time.Time, error) {
+	var at string
+	err := s.readDB.QueryRowContext(ctx, `SELECT value FROM ledger_state WHERE name = ?`, name).Scan(&at)
 	switch {
 	case errors.Is(err, sql.ErrNoRows):
 		return time.Time{}, nil
 	case err != nil:
-		return time.Time{}, fmt.Errorf("how far back the ledger goes: %w", err)
+		return time.Time{}, fmt.Errorf("%s: %w", name, err)
 	}
-	return model.ParseTS(since)
+	return model.ParseTS(at)
 }

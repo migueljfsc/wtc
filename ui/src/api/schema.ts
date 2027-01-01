@@ -1538,8 +1538,9 @@ export interface components {
         };
         ConfigDigest: {
             enabled: boolean;
-            interval: string;
-            window: string;
+            /** @description Times of day, such as 09:00. */
+            at: string[];
+            timezone: string;
             slack_webhook: components["schemas"]["MaskedSecret"];
             /** @description The digest doesn't say why something failed. */
             omit_reason?: boolean;

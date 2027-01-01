@@ -75,18 +75,18 @@ Once, or from a scheduler of your own:
 wtc handoff --since 24h --slack-webhook https://hooks.slack.com/services/XXX/YYY/ZZZ
 ```
 
-Or let the server do it at a fixed interval:
+Or let the server do it at the same time every day:
 
 ```yaml
 digest:
-  interval: 24h                       # 0 or unset disables
-  window: 24h                         # how far back each digest looks (default = interval)
   slack_webhook: ${WTC_SLACK_WEBHOOK} # keep the URL in a secret, not the file
+  at: ["09:00", "21:00"]              # when shifts change; 09:00 by default
+  timezone: Europe/Lisbon             # UTC by default
   omit_reason: true                   # optional: leave out why something failed
 ```
 
-The first one comes one interval after the start, so that restarts don't fill the channel.
-Lists end after 10 entries.
+Each digest covers what happened since the one before. If wtc is down at that time, or Slack
+can't be reached, it is posted as soon as possible. Lists end after 10 entries.
 
 Get the URL from Slack: **Apps → Incoming Webhooks → Add to a channel**. Whoever has it can
 post there, so pass it as `WTC_SLACK_WEBHOOK` or, with the Helm chart, in `existingSecret`.

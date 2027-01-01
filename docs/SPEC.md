@@ -176,9 +176,9 @@ retention:
   preview_keep: 30d                      # shorter for previews (default = keep)
 
 digest:                                  # optional serve-side Slack digest
-  interval: 24h                          # 0/unset disables
-  window: 24h                            # lookback per digest (default = interval)
-  slack_webhook: ${WTC_SLACK_WEBHOOK}
+  slack_webhook: ${WTC_SLACK_WEBHOOK}    # unset disables
+  at: ["09:00"]                          # times of day (default); each covers what came since the one before
+  timezone: Europe/Lisbon                # default UTC
   omit_reason: false                     # true: leave out why something failed
 ```
 

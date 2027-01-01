@@ -86,8 +86,6 @@ func fullyPopulatedConfig() *Config {
 			},
 		},
 		Digest: Digest{
-			Interval:     Duration(24 * time.Hour),
-			Window:       Duration(24 * time.Hour),
 			SlackWebhook: "https://hooks.slack.com/services/" + sentinel + "-slack",
 		},
 		Retention: Retention{

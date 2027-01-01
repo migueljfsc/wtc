@@ -130,8 +130,14 @@ func TestDigest(t *testing.T) {
 	}))
 	t.Cleanup(slack.Close)
 	for _, omit := range []bool{false, true} {
-		d := NewDigestScheduler(s.Handoff, Digest{Webhook: slack.URL, Interval: time.Minute, Window: 24 * time.Hour, OmitReason: omit}, slog.New(slog.DiscardHandler))
-		d.post(t.Context())
+		now := time.Now()
+		if err := st.NoteDigest(t.Context(), now.Add(-25*time.Hour)); err != nil {
+			t.Fatal(err)
+		}
+		d := NewDigestScheduler(st, s.Handoff, Digest{Webhook: slack.URL, At: daily(t, "09:00"), Zone: time.UTC, OmitReason: omit}, slog.New(slog.DiscardHandler))
+		if err := d.post(t.Context(), now); err != nil {
+			t.Fatal(err)
+		}
 		select {
 		case text := <-said:
 			if !strings.Contains(text, "*Needs a look*\n• [prod] HighErrorRate: many, *firing for 60 min*") || strings.Contains(text, "db-1.internal") == omit || !strings.Contains(text, "staging 1") {
@@ -140,8 +146,5 @@ func TestDigest(t *testing.T) {
 		case <-time.After(5 * time.Second):
 			t.Fatal("nothing was posted")
 		}
-	}
-	if NewDigestScheduler(s.Handoff, Digest{Webhook: slack.URL}, nil) != nil || NewDigestScheduler(s.Handoff, Digest{Interval: time.Hour}, nil) != nil {
-		t.Error("it needs an interval and a webhook")
 	}
 }

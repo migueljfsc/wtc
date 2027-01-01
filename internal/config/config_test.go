@@ -502,3 +502,41 @@ func TestReadRules(t *testing.T) {
 		t.Error("no error for a missing file")
 	}
 }
+
+func TestDigestSchedule(t *testing.T) {
+	const hook = "digest:\n  slack_webhook: https://hooks.slack.com/x\n"
+	for file, want := range map[string]string{
+		"auth: {}\n": "",
+		hook:         "09:00 UTC",
+		hook + "  at: [21:30, \"9:00\"]\n  timezone: Europe/Lisbon\n": "21:30 09:00 Europe/Lisbon",
+		hook + "  at: [25:00]\n":      "error: digest.at",
+		hook + "  timezone: Lisbon\n": "error: digest.timezone",
+		"digest: {at: [\"09:00\"]}\n": "error: digest.slack_webhook",
+	} {
+		cfg, err := Load(writeFile(t, file), false)
+		if what, bad := strings.CutPrefix(want, "error: "); bad {
+			if err == nil || !strings.Contains(err.Error(), what) {
+				t.Errorf("%s: %v", file, err)
+			}
+			continue
+		}
+		if err != nil {
+			t.Errorf("%s: %v", file, err)
+			continue
+		}
+		at, zone, err := cfg.Digest.Schedule()
+		if err != nil {
+			t.Fatal(err)
+		}
+		got := ""
+		for _, a := range at {
+			got += a.Format("15:04 ")
+		}
+		if got != "" {
+			got += zone.String()
+		}
+		if v := NewView(cfg).Digest; got != want || v.Enabled != (want != "") {
+			t.Errorf("%s: %q, view %+v", file, got, v)
+		}
+	}
+}

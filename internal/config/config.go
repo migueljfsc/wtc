@@ -5,6 +5,7 @@ package config
 
 import (
 	"bytes"
+	"errors"
 	"fmt"
 	"net/url"
 	"os"
@@ -187,13 +188,40 @@ type Metrics struct {
 	Listen string `yaml:"listen"` // e.g. ":9091"; empty disables the extra listener
 }
 
-// Digest configures the optional serve-side scheduled Slack digest. Enabled
-// only when both interval and slack_webhook are set.
+// Digest configures the handoff that serve posts to Slack, if it has a webhook to post to.
 type Digest struct {
-	Interval     Duration `yaml:"interval"`      // e.g. 24h; 0 disables
-	Window       Duration `yaml:"window"`        // how far back each digest looks (default = interval)
 	SlackWebhook string   `yaml:"slack_webhook"` // incoming-webhook URL (secret; use ${VAR})
+	At           []string `yaml:"at"`            // times of day; 09:00 if there are none
+	Timezone     string   `yaml:"timezone"`      // such as Europe/Lisbon; UTC if empty
 	OmitReason   bool     `yaml:"omit_reason"`   // leaves out why something failed, as for notifications
+}
+
+// Schedule is when to post: times of day in a time zone. There are none without a webhook.
+func (d Digest) Schedule() (at []time.Time, zone *time.Location, err error) {
+	if d.SlackWebhook == "" {
+		if len(d.At) > 0 {
+			return nil, nil, errors.New("digest.at is set, but there is no digest.slack_webhook to post to")
+		}
+		return nil, time.UTC, nil
+	}
+	if zone, err = time.LoadLocation(d.Timezone); err != nil {
+		return nil, nil, fmt.Errorf("digest.timezone %q must be a name like Europe/Lisbon", d.Timezone)
+	}
+	for _, s := range d.times() {
+		t, err := time.Parse("15:04", s)
+		if err != nil {
+			return nil, nil, fmt.Errorf("digest.at %q must be a time of day like 09:00", s)
+		}
+		at = append(at, t)
+	}
+	return at, zone, nil
+}
+
+func (d Digest) times() []string {
+	if len(d.At) == 0 {
+		return []string{"09:00"}
+	}
+	return d.At
 }
 
 // Retention configures the prune job (SPEC §8). Opt-in: the whole job is
@@ -484,6 +512,10 @@ func Load(path string, optional bool) (*Config, error) {
 	// Notifications: compile up front — a bad sink shape or glob must
 	// fail startup, never a delivery.
 	if _, err := notify.Compile(cfg.Notifications); err != nil {
+		return nil, fmt.Errorf("config %s: %w", path, err)
+	}
+
+	if _, _, err := cfg.Digest.Schedule(); err != nil {
 		return nil, fmt.Errorf("config %s: %w", path, err)
 	}
 

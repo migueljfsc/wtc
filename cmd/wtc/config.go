@@ -83,8 +83,8 @@ func newConfigCmd(flags *clientFlags) *cobra.Command {
 				_, _ = fmt.Fprintf(out, "migrations     the usual files and %s\n", strings.Join(r.MigrationFiles, ", "))
 			}
 			if r.Digest.Enabled {
-				_, _ = fmt.Fprintf(out, "digest         every %s (window %s) → slack %s\n",
-					r.Digest.Interval, r.Digest.Window, r.Digest.SlackWebhook)
+				_, _ = fmt.Fprintf(out, "digest         at %s %s → slack %s\n",
+					strings.Join(r.Digest.At, ", "), r.Digest.Timezone, r.Digest.SlackWebhook)
 			} else {
 				_, _ = fmt.Fprintln(out, "digest         off")
 			}

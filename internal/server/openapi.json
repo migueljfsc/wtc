@@ -1550,11 +1550,11 @@
       },
       "ConfigDigest": {
         "type": "object",
-        "required": ["enabled", "interval", "window", "slack_webhook"],
+        "required": ["enabled", "at", "timezone", "slack_webhook"],
         "properties": {
           "enabled": { "type": "boolean" },
-          "interval": { "type": "string" },
-          "window": { "type": "string" },
+          "at": { "type": "array", "items": { "type": "string" }, "description": "Times of day, such as 09:00." },
+          "timezone": { "type": "string" },
           "slack_webhook": { "$ref": "#/components/schemas/MaskedSecret" },
           "omit_reason": { "type": "boolean", "description": "The digest doesn't say why something failed." }
         }

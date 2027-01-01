@@ -165,8 +165,8 @@ Needs a look
 		t.Errorf("got\n%s\nwant\n%s", text, want)
 	}
 	for text, want := range map[string]string{
-		r.Markdown():      "- \\[prod\\] **Merged, never deployed:** api, [sha-ddd1111 to prod](https://github.com/acme/api/pull/70), PR ",
-		r.SlackText(true): "• [prod] *Merged, never deployed:* api, <https://github.com/acme/api/pull/70|sha-ddd1111 to prod>, PR #70 by bob, merged 3 h ago\n",
+		r.Markdown():                  "- \\[prod\\] **Merged, never deployed:** api, [sha-ddd1111 to prod](https://github.com/acme/api/pull/70), PR ",
+		r.SlackText(true, time.Local): "• [prod] *Merged, never deployed:* api, <https://github.com/acme/api/pull/70|sha-ddd1111 to prod>, PR #70 by bob, merged 3 h ago\n",
 	} {
 		if !strings.Contains(text, want) {
 			t.Errorf("%q is missing in\n%s", want, text)

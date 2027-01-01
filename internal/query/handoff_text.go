@@ -18,14 +18,16 @@ const (
 )
 
 // Text renders the report for a terminal.
-func (r *HandoffReport) Text() string { return r.write(Plain, handoffMaxLines, true) }
+func (r *HandoffReport) Text() string { return r.write(Plain, handoffMaxLines, true, time.Local) }
 
 // Markdown renders it for a document.
-func (r *HandoffReport) Markdown() string { return r.write(Markdown, handoffMaxLines, true) }
+func (r *HandoffReport) Markdown() string {
+	return r.write(Markdown, handoffMaxLines, true, time.Local)
+}
 
 // SlackText renders it for a channel, with or without why something failed.
-func (r *HandoffReport) SlackText(reasons bool) string {
-	return r.write(Slack, handoffMaxSlack, reasons)
+func (r *HandoffReport) SlackText(reasons bool, zone *time.Location) string {
+	return r.write(Slack, handoffMaxSlack, reasons, zone)
 }
 
 // handoffWriter puts a report into words.
@@ -34,11 +36,12 @@ type handoffWriter struct {
 	m       Markup
 	limit   int
 	reasons bool
+	zone    *time.Location
 }
 
-func (r *HandoffReport) write(m Markup, limit int, reasons bool) string {
-	w := &handoffWriter{m: m, limit: limit, reasons: reasons}
-	w.WriteString(m.title(fmt.Sprintf("Handoff: %s to %s", handoffTime(r.Since), handoffTime(r.Until))) + "\n")
+func (r *HandoffReport) write(m Markup, limit int, reasons bool, zone *time.Location) string {
+	w := &handoffWriter{m: m, limit: limit, reasons: reasons, zone: zone}
+	w.WriteString(m.title(fmt.Sprintf("Handoff: %s to %s", w.at(r.Since), w.at(r.Until))) + "\n")
 
 	open, settled := r.entries(w)
 	if len(open) == 0 {
@@ -119,7 +122,7 @@ func (r *HandoffReport) entries(w *handoffWriter) (open, settled []string) {
 	return open, settled
 }
 
-func handoffTime(t time.Time) string { return t.Local().Format("Jan 2 15:04") }
+func (w *handoffWriter) at(t time.Time) string { return t.In(w.zone).Format("Jan 2 15:04") }
 
 // section writes a list. An entry can have more lines, which are indented already.
 func (w *handoffWriter) section(name string, entries []string) {
@@ -154,14 +157,14 @@ func (w *handoffWriter) alert(a HandoffAlert, now time.Time) string {
 			state += fmt.Sprintf(", %d times by now", a.Times)
 		}
 	case a.Unsure && a.LastedMS == 0:
-		state = fmt.Sprintf("began %s, nobody knows when it ended", handoffTime(began))
+		state = fmt.Sprintf("began %s, nobody knows when it ended", w.at(began))
 	case a.Times > 1:
 		if a.Unsure {
 			lasted += " or more"
 		}
-		state = fmt.Sprintf("%d times, %s in all, last at %s", a.Times, lasted, handoffTime(began))
+		state = fmt.Sprintf("%d times, %s in all, last at %s", a.Times, lasted, w.at(began))
 	default:
-		state = fmt.Sprintf("lasted %s, %s", lasted, handoffTime(began))
+		state = fmt.Sprintf("lasted %s, %s", lasted, w.at(began))
 	}
 	line := fmt.Sprintf("%s %s, %s", w.where(a.Event), w.m.Headline(a.Event, 0), state)
 	switch c := a.Cause; {
@@ -178,18 +181,18 @@ func (w *handoffWriter) failure(f HandoffFailure) string {
 	f.Event.Title = f.Event.TitleOnce()
 	line := fmt.Sprintf("%s %s %s ", w.where(f.Event), w.m.Subject(f.Event), w.m.bold(string(f.Event.Status)))
 	if f.Times > 1 {
-		line += fmt.Sprintf("%d times since %s, last at %s", f.Times, handoffTime(f.Since), handoffTime(f.Last))
+		line += fmt.Sprintf("%d times since %s, last at %s", f.Times, w.at(f.Since), w.at(f.Last))
 	} else {
-		line += handoffTime(f.Since)
+		line += w.at(f.Since)
 	}
 	switch {
 	case f.RolledBack != nil:
-		line += ", rolled back" + w.version(" to %s", f.RolledBack) + " " + handoffTime(f.RolledBack.TS)
+		line += ", rolled back" + w.version(" to %s", f.RolledBack) + " " + w.at(f.RolledBack.TS)
 	case f.Fixed == nil:
 	case f.Fixed.Kind == model.KindRemoval:
-		line += ", removed " + handoffTime(f.Fixed.TS)
+		line += ", removed " + w.at(f.Fixed.TS)
 	default:
-		line += "," + w.version(" %s", f.Fixed) + " works since " + handoffTime(f.Fixed.TS)
+		line += "," + w.version(" %s", f.Fixed) + " works since " + w.at(f.Fixed.TS)
 	}
 	line += ": " + w.m.Headline(f.Event, 0)
 	if reason := w.m.Reason(f.Reason, handoffMaxReason); f.Fixed == nil && reason != "" && w.reasons {
@@ -211,13 +214,13 @@ func (w *handoffWriter) detour(d HandoffDetour) string {
 	if d.From != "" && (d.Event.Deployed == nil || d.From != d.Event.Deployed.Version) {
 		line += ", from " + w.m.Escape(d.From)
 	}
-	line += ", " + handoffTime(d.Event.TS)
+	line += ", " + w.at(d.Event.TS)
 	switch u := d.Until; {
 	case u == nil:
 	case u.Kind == model.KindRemoval:
-		line += ", removed " + handoffTime(u.TS)
+		line += ", removed " + w.at(u.TS)
 	default:
-		line += ", replaced" + w.version(" by %s", u) + " " + handoffTime(u.TS)
+		line += ", replaced" + w.version(" by %s", u) + " " + w.at(u.TS)
 	}
 	return line
 }
@@ -245,7 +248,7 @@ func (w *handoffWriter) other(e model.Event) string {
 	if e.Status != model.StatusSucceeded {
 		line += string(e.Status) + " "
 	}
-	return line + handoffTime(e.TS)
+	return line + w.at(e.TS)
 }
 
 // brief counts deploys, as in "12 (1 failed)".

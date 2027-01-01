@@ -11,6 +11,7 @@ import (
 	"slices"
 	"syscall"
 	"time"
+	_ "time/tzdata" // the image has no time zones
 
 	"github.com/spf13/cobra"
 
@@ -318,10 +319,10 @@ func startPollers(ctx context.Context, cfg *config.Config, st *store.Store, engi
 // startJobs starts the scheduled jobs that are configured: the Slack digest and
 // the retention prune.
 func startJobs(ctx context.Context, cfg *config.Config, st *store.Store, api *server.Server, log *slog.Logger) {
-	if ds := server.NewDigestScheduler(api.Handoff, server.Digest{
-		Webhook: cfg.Digest.SlackWebhook, Interval: cfg.Digest.Interval.Std(), Window: cfg.Digest.Window.Std(), OmitReason: cfg.Digest.OmitReason,
-	}, log); ds != nil {
-		go ds.Run(ctx)
+	if at, zone, err := cfg.Digest.Schedule(); err == nil && len(at) > 0 { // config.Load has checked it
+		go server.NewDigestScheduler(st, api.Handoff, server.Digest{
+			Webhook: cfg.Digest.SlackWebhook, At: at, Zone: zone, OmitReason: cfg.Digest.OmitReason,
+		}, log).Run(ctx)
 	}
 	ret := cfg.Retention.Effective()
 	if rs := server.NewRetentionScheduler(st, ret.Keep.Std(), ret.PreviewKeep.Std(),

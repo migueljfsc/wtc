@@ -142,6 +142,10 @@ Notable changes to wtc. Format loosely follows [Keep a Changelog](https://keepac
 
 ### Fixed
 
+- **The Slack digest comes at the same time every day.** It was posted some hours after the
+  start of wtc, so that each restart moved it, and one a day was enough that none ever came. Now
+  `digest.at` lists times of day, `timezone` says where, and each digest covers what happened
+  since the one before. Both replace `interval` and `window`.
 - **Who hears that a deploy failed also hears that it works again**, and how long it was
   broken. A Slack subscription with `status: failed` only brought bad news, and nobody knew when
   it was over. The API has it as `repaired` of an event.

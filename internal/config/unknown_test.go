@@ -44,7 +44,7 @@ func TestLoadRefusesUnknownKeys(t *testing.T) {
 		},
 		"like something in several places": {
 			"digest:\n  webhook_secret: x\n",
-			[]string{"line 2: digest.webhook_secret; digest has interval, omit_reason, slack_webhook, window"},
+			[]string{"line 2: digest.webhook_secret; digest has at, omit_reason, slack_webhook, timezone"},
 		},
 		"in a block used twice": {
 			"sources:\n  flux: &keys\n    suppression_windw: 1m\n  argocd: *keys\n",

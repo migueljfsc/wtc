@@ -267,8 +267,7 @@ function Jobs({ cfg }: { cfg: ConfigResponse }) {
         <CardContent className="space-y-1.5">
           {cfg.digest.enabled ? (
             <>
-              <KV k="every" v={cfg.digest.interval} />
-              <KV k="window" v={cfg.digest.window} />
+              <KV k="at" v={`${cfg.digest.at.join(", ")} ${cfg.digest.timezone}`} />
               <KV k="slack webhook" v={cfg.digest.slack_webhook} />
             </>
           ) : (

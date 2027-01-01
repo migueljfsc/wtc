@@ -257,7 +257,7 @@ func TestHandoffNamesWhatCantBeFetched(t *testing.T) {
 	if len(r.Failures) != 0 {
 		t.Errorf("a failed deploy: %+v", r.Failures)
 	}
-	if text := r.SlackText(false); strings.Contains(text, "Why") || !strings.Contains(text, "failing for 3 h") {
+	if text := r.SlackText(false, time.Local); strings.Contains(text, "Why") || !strings.Contains(text, "failing for 3 h") {
 		t.Errorf("without reasons:\n%s", text)
 	}
 
