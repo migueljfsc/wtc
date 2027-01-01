@@ -195,14 +195,12 @@ func printDoctor(out io.Writer, r *store.DoctorReport, now time.Time) {
 			_, _ = fmt.Fprintf(out, "  · %s: %d, the latest dated %s — %q\n", c.Source, c.Count, localTime(c.LatestTS), c.LatestTitle)
 		}
 	}
-	if len(r.Poll) > 0 {
-		_, _ = fmt.Fprintln(out, "\npoller watermarks:")
-		pw := tabwriter.NewWriter(out, 2, 4, 2, ' ', 0)
-		for _, p := range r.Poll {
-			_, _ = fmt.Fprintf(pw, "  %s\t%s\t%s\n", p.Repo, p.Resource,
-				localTime(p.Watermark))
-		}
-		_ = pw.Flush()
+	polled := map[string]bool{}
+	for _, p := range r.Poll {
+		polled[p.Repo] = true
+	}
+	if len(polled) > 0 {
+		_, _ = fmt.Fprintf(out, "\nrepos polled: %d (--json lists them, and how far each was read)\n", len(polled))
 	}
 	if len(r.WebhookChurn) > 0 {
 		_, _ = fmt.Fprintln(out, "\nwebhook dedup_key churn (rows that should have collapsed — check the dedup_key template):")

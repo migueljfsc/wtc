@@ -81,7 +81,7 @@ residency. [Webhooks](github-webhook.md) need no address.
 wtc serve --config wtc.yaml &
 sleep 90                       # one poll interval + margin
 wtc log --since 24h            # builds/merges/pushes appear
-wtc doctor                     # per-source health + poller watermarks
+wtc doctor                     # per-source health, and how many repos are polled
 ```
 
 First run backfills **24h by default** — override with `backfill` to seed a
@@ -110,5 +110,5 @@ take longer, or wait for an approval, are looked up one by one until they end.
   files of all of them. That is normal, so `wtc doctor` doesn't count them. The env comes
   from the changed files of a merge or of a commit that was pushed without one, and from
   Flux events (cluster→env).
-- A repo with zero recent activity stores nothing; the watermark only
-  advances when events are stored.
+- A repo with zero recent activity stores nothing. `wtc doctor --json` says under `poll` how far
+  each was read, which only advances when events are stored.

@@ -28,6 +28,7 @@ func TestDoctorOutput(t *testing.T) {
 			{Kind: "Kustomization", Namespace: "2048", Objects: []string{"web"}, Since: now.Add(-3 * time.Hour)},
 		},
 		Conflicts: []store.Conflict{{Env: "dev", Cluster: "dev", Service: "web", Objects: []string{"HelmRelease feat-12-cart/web", "HelmRelease shop/web"}}},
+		Poll:      []store.PollState{{Repo: "acme/api", Resource: "runs"}, {Repo: "acme/api", Resource: "prs"}, {Repo: "acme/web", Resource: "runs"}},
 		Aliases:   []store.Alias{{Service: "2048", Called: "game-2048", Repo: "acme/game-2048", Source: "github"}},
 	}, now)
 	got := strings.Join(strings.Fields(out.String()), " ")
@@ -40,6 +41,7 @@ func TestDoctorOutput(t *testing.T) {
 		"argocd: 2, the last 1 min ago · old template",
 		"cluster prod: api, cart, web +1, changed 2 h ago - { kind: HelmRelease, name: '*', namespace: shop }",
 		"no cluster name: web, changed 3 h ago - { kind: Kustomization, name: '*', namespace: \"2048\" }",
+		"repos polled: 2 (",
 		"web in dev: HelmRelease feat-12-cart/web, HelmRelease shop/web",
 		`2048 is game-2048 in acme/game-2048 - { match: { source: "github", repo: "acme/game-2048" }, set: { service: "2048" } }`,
 	} {

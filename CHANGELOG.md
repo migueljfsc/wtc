@@ -142,6 +142,8 @@ Notable changes to wtc. Format loosely follows [Keep a Changelog](https://keepac
 
 ### Fixed
 
+- **`wtc doctor` fits on a screen again.** It listed three lines for each polled repo, below
+  which nobody saw what was wrong. Now it says how many repos are polled, and `--json` has the rest.
 - **The Slack digest comes at the same time every day.** It was posted some hours after the
   start of wtc, so that each restart moved it, and one a day was enough that none ever came. Now
   `digest.at` lists times of day, `timezone` says where, and each digest covers what happened

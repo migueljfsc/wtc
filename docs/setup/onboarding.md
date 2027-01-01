@@ -315,7 +315,7 @@ In the portal: **Configuration → Source health** shows the same counts; the
 **Board** and **Timeline** update live over SSE.
 
 Signs it's working:
-- `wtc doctor` shows non-zero `github` counts and advancing poll watermarks.
+- `wtc doctor` shows non-zero `github` counts, and as many polled repos as you expect.
 - After a reconcile/sync, a `flux`/`argocd` `deploy` event appears with the
   right `env`. Flux objects are listed once as `already running`, and after that only
   when a commit [changes something there](flux.md#what-counts-as-a-deploy).
