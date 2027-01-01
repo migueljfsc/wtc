@@ -208,6 +208,21 @@ func TestAVersionHoldsWhatWasMergedBefore(t *testing.T) {
 	}
 }
 
+// The version before can be older than the ledger. What a release brought doesn't depend on
+// how long the period is then, either.
+func TestAfterAVersionFromBeforeTheLedger(t *testing.T) {
+	h := newHistory(t)
+	h.tag("v0.5.0", "aaa0002")
+	h.tag("v0.6.0", "bbb0002")
+	h.pr("1", "list orders", "ana", "bbb0001", 50)
+	h.pr("2", "faster checkout", "bob", "bbb0002", 40)
+	h.deploy("api", "prod", "", 60, version("0.5.0"))
+	h.deploy("api", "prod", "", 10, version("0.6.0"))
+	for _, hours := range []float64{12, 45} {
+		h.expect(fmt.Sprint(hours, " hours"), hours, map[string]string{"list orders": "prod", "faster checkout": "prod"})
+	}
+}
+
 func TestAFailedVersionHoldsThem(t *testing.T) {
 	h := releases(t)
 	h.deploy("api", "prod", "", 10, version("0.6.0"), failed)

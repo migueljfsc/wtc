@@ -40,6 +40,8 @@ export function Insights() {
 
   const lead = useMemo(() => new Map((dora.data?.lead_time ?? []).map((g) => [g.env, g.median_seconds])), [dora.data]);
 
+  const applied = dora.data?.lead_time.find((g) => g.env === dora.data.env)?.applied ?? 0;
+
   // Promotion order, previews last: the same order as everywhere else.
   const doraEnvs = useMemo(() => {
     const byKey = new Map((dora.data?.by_env ?? []).map((g) => [g.key, g]));
@@ -103,6 +105,8 @@ export function Insights() {
               of an alert, within {duration(dora.data.window_seconds * 1000)}.
               {dora.data.overall.unchanged > 0 &&
                 ` Not counted here: ${dora.data.overall.unchanged.toLocaleString()} reports from Flux or Argo CD that brought no new version.`}
+              {applied > 0 &&
+                ` The lead time leaves out ${applied.toLocaleString()} ${applied === 1 ? "change" : "changes"} to manifests, which are there as soon as they are merged.`}
             </p>
             {doraEnvs.length > 0 && (
               <div className="mt-5 overflow-x-auto">

@@ -1204,10 +1204,11 @@
       },
       "LeadTimeGroup": {
         "type": "object",
-        "required": ["env", "samples"],
+        "required": ["env", "samples", "applied"],
         "properties": {
           "env": { "type": "string" },
-          "samples": { "type": "integer", "description": "Changes that reached this env in the window." },
+          "samples": { "type": "integer", "description": "Changes that reached this env in the window. Where images are deployed, only those that came in one." },
+          "applied": { "type": "integer", "description": "Changes to manifests that were left out of these, since Flux or Argo CD applies them as soon as they are merged." },
           "median_seconds": { "type": "number", "description": "Median build/merge→deploy lead time; absent when no samples." },
           "p90_seconds": { "type": "number", "description": "90th-percentile lead time; absent when no samples." }
         }

@@ -365,8 +365,10 @@ func (s *Server) doraMetrics(ctx context.Context, now time.Time) ([]prometheus.C
 		}
 	}
 	for _, l := range r.LeadTime {
-		add(median, *l.MedianSeconds, l.Env)
-		add(p90, *l.P90Seconds, l.Env)
+		if l.Samples > 0 {
+			add(median, *l.MedianSeconds, l.Env)
+			add(p90, *l.P90Seconds, l.Env)
+		}
 	}
 	return []prometheus.Collector{deploys, failures, restore, median, p90}, nil
 }

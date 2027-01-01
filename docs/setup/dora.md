@@ -56,12 +56,17 @@ first entered the pipeline (its earliest `build`/`merge`/`push`) to its first
 succeeded deploy there. A deploy counts for every change that
 [its version brought](changesets.md#how-grouping-works), so a release of ten pull requests
 gives ten lead times. wtc reports the **median** and **p90**
-per env. A change to manifests that sit next to the code takes only as long as Flux or
-Argo CD needs to apply it, and pulls the median down where there are many of them.
+per env.
+
+Only changes that came in an image count. One to manifests is there as soon as Flux or
+Argo CD applies it, minutes after the merge, and says nothing about how long a feature waits
+for its release. wtc says how many it left out (`applied` in the API). In an environment
+where it knows the commit of no image, such as that of a platform team, they are all there
+is, and count.
+
 This is pipeline lead time, not literal first-commit→deploy — the
-commit's authored time would need compare-API enrichment. It's windowed like
-the rest of DORA, so use a window at least as long as your promotion cycle: a
-build that falls outside the window can't anchor a change's start.
+commit's authored time would need compare-API enrichment. The deploys are those of the
+window, and the changes in them can be older.
 
 ## Prerequisites
 

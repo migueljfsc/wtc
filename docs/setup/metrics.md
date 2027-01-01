@@ -32,7 +32,7 @@ Prometheus asks, at most once a minute, and less often if that takes more than 3
 | `wtc_dora_deployments` | `env` | Deploys of the last 30 days that brought another version |
 | `wtc_dora_change_failure_ratio` | `env` | Share of them that failed or caused trouble, 0 to 1 |
 | `wtc_dora_time_to_restore_seconds` | `env` | Average time that an alert fired, last 30 days |
-| `wtc_dora_lead_time_median_seconds`, `wtc_dora_lead_time_p90_seconds` | `env` | From push or build to deploy, last 30 days |
+| `wtc_dora_lead_time_median_seconds`, `wtc_dora_lead_time_p90_seconds` | `env` | From push or build to deploy, last 30 days. Changes to manifests [don't count](dora.md#what-it-measures) |
 
 [DORA metrics](dora.md) says how these are counted. Which environment is next goes by
 `env_order`.

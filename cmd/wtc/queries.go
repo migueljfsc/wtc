@@ -232,12 +232,17 @@ Argo CD applies only counts as a deploy when it brings a version that wasn't the
 			if len(r.LeadTime) > 0 {
 				_, _ = fmt.Fprintf(out, "\nLEAD TIME (build/merge → deploy)\n")
 				w := tabwriter.NewWriter(out, 2, 4, 2, ' ', 0)
-				_, _ = fmt.Fprintln(w, "\tSAMPLES\tMEDIAN\tP90")
+				_, _ = fmt.Fprintln(w, "\tCHANGES\tMEDIAN\tP90")
+				applied := 0
 				for _, g := range r.LeadTime {
+					applied += g.Applied
 					_, _ = fmt.Fprintf(w, "%s\t%d\t%s\t%s\n",
 						g.Env, g.Samples, doraDur(g.MedianSeconds), doraDur(g.P90Seconds))
 				}
 				_ = w.Flush()
+				if applied > 0 {
+					_, _ = fmt.Fprintf(out, "not counted: %d to manifests, which are applied as soon as they are merged\n", applied)
+				}
 			}
 			return nil
 		},

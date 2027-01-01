@@ -142,6 +142,15 @@ Notable changes to wtc. Format loosely follows [Keep a Changelog](https://keepac
 
 ### Fixed
 
+- **The lead time is that of releases.** Changes to manifests, which Flux applies minutes after
+  the merge, counted as well, so a team whose features take weeks to get to prod could read
+  "3m". They are left out now wherever images are deployed, and `wtc dora` and Insights say
+  how many that were.
+- **A release brings the same changes whatever the period.** When the version before it was
+  older than the ledger, `wtc changes`, the board and the lead time only had those of its
+  changes that were merged within the period.
+- **A version that is applied again isn't a new arrival**, so the lead time no longer counts a
+  change twice when somebody only edits the settings next to it.
 - **Alerts know their service.** wtc only read the label `service`, which in the alerts of
   kube-prometheus-stack names the exporter: a crash loop of `checkout-api` was filed under
   `kube-state-metrics`, and its deploy got no points as the likely cause. Now the workload

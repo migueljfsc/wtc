@@ -2,9 +2,12 @@ package query
 
 import (
 	"context"
+	"fmt"
+	"slices"
 	"testing"
 	"time"
 
+	"github.com/migueljfsc/wtc/internal/model"
 	"github.com/migueljfsc/wtc/internal/store"
 )
 
@@ -92,5 +95,54 @@ func TestPercentile(t *testing.T) {
 	}
 	if got := percentile([]float64{7}, 0.9); got != 7 {
 		t.Errorf("single = %v, want 7", got)
+	}
+}
+
+// Flux applies a change of settings within minutes, which says nothing about how long the
+// others wait for a release.
+func TestLeadTimeIsThatOfImages(t *testing.T) {
+	const prod = "infrastructure/flux/prod/api/"
+	settings := func(o overlays, sha string, hours float64) {
+		o.pr("9", "settings "+sha, "bob", sha, hours, touching(prod+"values.yaml"))
+		o.apply(sha, hours-0.1, "prod")
+	}
+	lead := func(h history, scope store.AggScope) (out []string) {
+		t.Helper()
+		r, err := DORA(t.Context(), h.st, h.resolver(), DORAInput{Since: pnow.Add(-72 * time.Hour), Until: pnow, Scope: scope})
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, g := range r.LeadTime {
+			took := "-"
+			if g.MedianSeconds != nil {
+				took = (time.Duration(*g.MedianSeconds) * time.Second).String()
+			}
+			out = append(out, fmt.Sprintf("%s %d in %s, %d applied", g.Env, g.Samples, took, g.Applied))
+		}
+		return out
+	}
+
+	o := overlays{newHistory(t)}
+	o.pr("1", "list orders", "ana", "aaa0001", 200, touching("src/orders.go")) // long before the period
+	o.tag("v0.5.0", "aaa0001")
+	o.bump("bbb0001", "api", "prod", 45, prod+"helmrelease.yaml=0.4.0>0.5.0")
+	o.apply("bbb0001", 44, "prod")
+	settings(o, "ccc0001", 40)
+	settings(o, "ccc0002", 39)
+	o.pr("3", "the network", "carol", "ddd0001", 30, func(e *model.Event) { e.Repo, e.Service, e.Env = "acme/platform", "network", "ops" })
+	o.deploy("network", "ops", "ddd0001", 29, manifests("ddd0001"), func(e *model.Event) { e.Repo = "acme/platform" })
+	if got := lead(o.history, store.AggScope{}); !slices.Equal(got, []string{"ops 1 in 1h0m0s, 0 applied", "prod 1 in 156h0m0s, 2 applied"}) {
+		t.Errorf("%q", got)
+	}
+
+	// A week without a release isn't a fast one.
+	o = overlays{newHistory(t)}
+	o.pr("1", "list orders", "ana", "aaa0001", 200, touching("src/orders.go"))
+	o.tag("v0.5.0", "aaa0001")
+	o.bump("bbb0001", "api", "prod", 190, prod+"helmrelease.yaml=0.4.0>0.5.0")
+	o.apply("bbb0001", 189, "prod")
+	settings(o, "ccc0001", 40)
+	if got := lead(o.history, store.AggScope{}); !slices.Equal(got, []string{"prod 0 in -, 1 applied"}) {
+		t.Errorf("only settings: %q", got)
 	}
 }

@@ -47,6 +47,7 @@ type stop struct {
 	key, sha string // of the change: its short sha, and the longest that this event knows
 	event    model.Event
 	unsure   bool // a deploy that the change may have been there before
+	applied  bool // it came as manifests, not in an image
 }
 
 // journeyIn takes the events of a period, oldest first, and what ran when it began.
@@ -161,19 +162,25 @@ func (j *journey) itsOwn(d model.Event) []string {
 // deployed in it, and since when.
 func (j *journey) gaps(since time.Time) map[string]time.Time {
 	out := map[string]time.Time{}
-	running := map[target]*node{}
+	running := map[target]string{}
 	for _, d := range j.before {
-		if app := j.from.app(d); app != "" {
-			running[target{d.Env, d.Cluster, d.Service}] = j.from.line.commits[short(app)]
-		}
+		running[target{d.Env, d.Cluster, d.Service}] = short(j.from.app(d))
 	}
 	for _, d := range j.deploys {
-		n, app := running[target{d.Env, d.Cluster, d.Service}], j.from.app(d)
-		if n == nil || n.repo == "" || len(n.told) == 0 || app == "" || short(app) == n.sha || !n.at.Before(since) {
+		was, app := running[target{d.Env, d.Cluster, d.Service}], short(j.from.app(d))
+		to := j.from.line.commits[app]
+		if was == "" || was == app || to == nil || to.repo == "" {
 			continue
 		}
-		if from, ok := out[n.repo]; !ok || n.at.Before(from) {
-			out[n.repo] = n.at
+		repo, at := to.repo, time.Time{} // all that the ledger has came after a commit that it hasn't
+		if n := j.from.line.commits[was]; n != nil && n.repo != "" && len(n.told) > 0 {
+			repo, at = n.repo, n.at
+		}
+		if !at.Before(since) {
+			continue
+		}
+		if from, ok := out[repo]; !ok || at.Before(from) {
+			out[repo] = at
 		}
 	}
 	return out
@@ -351,12 +358,12 @@ func (j *journey) tell(visit func(stop)) {
 		j.next(p, d)
 		r := j.ran(d)
 		for _, change := range j.itsOwn(d) {
-			stopAt(stop{sha: change, event: d})
+			stopAt(stop{sha: change, event: d, applied: !refsMatch(change, j.from.app(d))})
 		}
 		for _, n := range p.config {
 			j.config[n.sha] = true
 			if !slices.Contains(r.changes, n.sha) {
-				stopAt(stop{sha: n.sha, event: d, unsure: first && !slices.Contains(p.made, n.sha)})
+				stopAt(stop{sha: n.sha, event: d, unsure: first && !slices.Contains(p.made, n.sha), applied: true})
 			}
 		}
 		for _, n := range p.news {

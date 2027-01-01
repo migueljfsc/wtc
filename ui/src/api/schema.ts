@@ -1215,8 +1215,10 @@ export interface components {
         };
         LeadTimeGroup: {
             env: string;
-            /** @description Changes that reached this env in the window. */
+            /** @description Changes that reached this env in the window. Where images are deployed, only those that came in one. */
             samples: number;
+            /** @description Changes to manifests that were left out of these, since Flux or Argo CD applies them as soon as they are merged. */
+            applied: number;
             /** @description Median build/merge→deploy lead time; absent when no samples. */
             median_seconds?: number;
             /** @description 90th-percentile lead time; absent when no samples. */
