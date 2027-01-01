@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { authorOf, boardTitle, broughtBy, cells, changeRef, classify, emptyBoard, findChange, matchesScope, type Change, type Stage } from "./board.ts";
+import { authorOf, boardTitle, broughtBy, byServices, cells, changeRef, classify, emptyBoard, findChange, matchesScope, type Change, type Stage } from "./board.ts";
 
 const COLS = ["dev", "staging", "prod"];
 const at = (h: number) => new Date(Date.UTC(2026, 11, 20, h)).toISOString();
@@ -129,6 +129,25 @@ test("cells name trouble, gaps and the next stop", () => {
   assert.deepEqual(states(change("a", 1, { dev: "succeeded", staging: "failed" })), ["Built", "Deployed", "Deploy failed", ""]);
   assert.deepEqual(states(change("a", 1, { dev: "succeeded", prod: "succeeded" })), ["Built", "Deployed", "Not seen", "Deployed"]);
   assert.deepEqual(states(change("a", 1, {}, { build: { status: "failed", ts: at(1) } })), ["Build failed", "", "", ""]);
+});
+
+test("a stop is as old as the change is there, however often it was deployed since", () => {
+  const stage = { env: "dev", ts: at(9), arrived: at(2) };
+  const ts = (status: string) => cells(classify([change("a", 1, {}, { stages: [{ ...stage, status }] })], COLS, "prod")[0], COLS)[1].ts;
+  assert.equal(ts("succeeded"), at(2));
+  assert.equal(ts("failed"), at(9));
+});
+
+test("changes to the same services are one entry, where the first of them was", () => {
+  const list = [
+    change("a3", 9, { dev: "succeeded" }), change("w1", 8, { dev: "succeeded" }, { services: ["web"] }),
+    change("a2", 7, { dev: "succeeded" }), change("both", 6, { dev: "succeeded" }, { services: ["web", "api"] }),
+    change("n1", 5, {}, { services: [] }), change("n2", 4, {}, { services: [] }), change("same", 3, {}, { services: ["api", "web"] }),
+  ];
+  assert.deepEqual(
+    byServices(classify(list, COLS)).map((e) => e.map((r) => r.change.sha)),
+    [["a3", "a2"], ["w1"], ["both", "same"], ["n1"], ["n2"]],
+  );
 });
 
 test("the title counts only what is waiting", () => {

@@ -111,6 +111,17 @@ export function classify<C extends Change>(changes: C[], columns: string[], targ
   return changes.map((change) => ({ change, group: groupOf(change), running: runs(change) }));
 }
 
+/** Puts changes to the same services together, where the first of them is. */
+export function byServices<R extends Row>(rows: R[]): R[][] {
+  const entries = new Map<string, R[]>();
+  for (const row of rows) {
+    const { services, sha } = row.change;
+    const key = services.length > 0 ? [...services].sort().join("\n") : sha;
+    entries.set(key, [...(entries.get(key) ?? []), row]);
+  }
+  return [...entries.values()];
+}
+
 export interface Cell {
   /** "" is an empty slot: not there, and nothing to say about it. */
   state: StepState | "waiting" | "unseen" | "unchanged" | "undone" | "";
@@ -134,7 +145,7 @@ export function cells(row: Row, columns: string[]): Cell[] {
   const inOrder = last?.status === "succeeded" && !last.rolled_back;
   return stops.map(({ kind, stage, unchanged }, i) => {
     if (stage?.rolled_back) return { state: "undone", label: "Rolled back" };
-    if (stage) return { ...step(kind, stage.status), ts: stage.ts };
+    if (stage) return { ...step(kind, stage.status), ts: (stage.status === "succeeded" && stage.arrived) || stage.ts };
     if (unchanged) return { state: "unchanged", label: "No change" };
     if (i < furthest) return { state: "unseen", label: "Not seen" };
     if (i === furthest + 1 && row.group === "waiting" && inOrder) return { state: "waiting", label: "Waiting" };

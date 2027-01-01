@@ -32,7 +32,7 @@ export function EventRow({ event, title, rank, active, onSelect, onHover }: {
       )}
     >
       <AgePill ts={event.ts} tone={trouble ? tone : undefined} className="shrink-0" />
-      <span className="w-28 shrink-0 truncate font-semibold max-sm:w-auto max-sm:max-w-36" title={services}>
+      <span className="w-28 shrink-0 truncate font-semibold max-sm:w-auto max-sm:max-w-36 lg:w-56" title={services}>
         {services}
       </span>
       <span

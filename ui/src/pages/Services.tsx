@@ -99,7 +99,7 @@ export function Services() {
       )}
 
       {services.length > 0 && (
-        <div className="grid gap-x-8 gap-y-6 md:grid-cols-[13rem_minmax(0,1fr)]">
+        <div className="grid gap-x-8 gap-y-6 md:grid-cols-[13rem_minmax(0,1fr)] xl:grid-cols-[19rem_minmax(0,1fr)]">
           {/* Searchable, scrollable list: scales past a wrapping pill wall. */}
           <aside className="space-y-2">
             <div className="relative">

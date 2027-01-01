@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { Link } from "react-router-dom";
 import { AgePill } from "@/components/AgePill";
-import { cells, type Cell, type Group, type Row } from "@/lib/board";
+import { byServices, cells, type Cell, type Group, type Row } from "@/lib/board";
 import { isPreview } from "@/lib/envOrder";
 import { shortSha } from "@/lib/format";
 import { useHeat } from "@/lib/useHeat";
@@ -11,7 +11,7 @@ import { cn } from "@/lib/utils";
 // One template for the header, the rows and the bands behind them. On phones
 // the change's name takes its own line above the stops.
 const GRID =
-  "grid gap-x-1.5 grid-cols-[repeat(var(--stops),minmax(4.75rem,1fr))] sm:grid-cols-[minmax(13rem,1.4fr)_repeat(var(--stops),minmax(5.5rem,1fr))]";
+  "grid gap-x-1.5 grid-cols-[repeat(var(--stops),minmax(4.75rem,1fr))] sm:grid-cols-[minmax(13rem,2.4fr)_repeat(var(--stops),minmax(5.5rem,1fr))]";
 
 function Stop({ cell, previous, env, current, now }: {
   cell: Cell;
@@ -65,11 +65,15 @@ function Stop({ cell, previous, env, current, now }: {
   );
 }
 
-function BoardRow({ row, columns, now, selected }: {
+function BoardRow({ row, columns, now, selected, more = 0, open, onMore }: {
   row: Row;
   columns: string[];
   now?: number;
   selected: boolean;
+  /** How many other changes to the same services there are, which onMore shows. */
+  more?: number;
+  open?: boolean;
+  onMore?: () => void;
 }) {
   const link = useScopedLink();
   const { change } = row;
@@ -85,17 +89,30 @@ function BoardRow({ row, columns, now, selected }: {
     <li className={cn(GRID, "relative rounded-xl transition-colors hover:bg-foreground/5", selected && "bg-foreground/5")}>
       <div className="col-span-full min-w-0 px-3 pt-2.5 leading-snug sm:col-span-1 sm:py-2">
         {/* Stretched over the row, so the whole row opens the change. */}
-        <Link
-          to={link("/", { change: change.sha })}
-          aria-current={selected || undefined}
-          className="block truncate text-[15px] font-semibold after:absolute after:inset-0 after:z-2 after:rounded-xl focus-visible:outline-none focus-visible:after:outline-2 focus-visible:after:-outline-offset-2 focus-visible:after:outline-ring"
-        >
-          {name}
-          {/* Tells rows of the same service apart in a list of links. */}
-          <span className="sr-only">, {shortSha(change.sha)}</span>
-        </Link>
+        <div className="flex items-baseline gap-2">
+          <Link
+            to={link("/", { change: change.sha })}
+            aria-current={selected || undefined}
+            className="min-w-0 truncate text-[15px] font-semibold after:absolute after:inset-0 after:z-2 after:rounded-xl focus-visible:outline-none focus-visible:after:outline-2 focus-visible:after:-outline-offset-2 focus-visible:after:outline-ring"
+          >
+            {name}
+            {/* Tells rows of the same service apart in a list of links. */}
+            <span className="sr-only">, {shortSha(change.sha)}</span>
+          </Link>
+          {more > 0 && (
+            <button
+              type="button"
+              aria-expanded={open}
+              aria-label={open ? `Show fewer changes to ${name}` : `Show ${more} more ${more === 1 ? "change" : "changes"} to ${name}`}
+              onClick={onMore}
+              className="relative z-3 shrink-0 text-[13px] font-medium text-primary underline-offset-4 hover:underline"
+            >
+              {open ? "Show fewer" : `${more} more`}
+            </button>
+          )}
+        </div>
         <p className="truncate text-[13px] text-muted-foreground" title={change.title}>
-          {[shortSha(change.sha), change.title !== name && change.title, change.author && `by ${change.author}`, previews.join(", ")]
+          {[change.title !== name && change.title, change.author && `by ${change.author}`, previews.join(", "), shortSha(change.sha)]
             .filter(Boolean)
             .join(", ")}
         </p>
@@ -115,49 +132,74 @@ function BoardRow({ row, columns, now, selected }: {
 }
 
 // Trouble comes before history. Long groups open on demand.
-const GROUPS: { group: Group; title: (target?: string) => string; first: number }[] = [
-  { group: "waiting", title: (t) => `Waiting for ${t}`, first: 20 },
-  { group: "absent", title: (t) => `In services that ${t} doesn’t have`, first: 4 },
+const GROUPS: { group: Group; title: (target?: string) => string; first: number; fold?: boolean }[] = [
+  { group: "waiting", title: (t) => `Waiting for ${t}`, first: 20, fold: true },
+  { group: "absent", title: (t) => `In services that ${t} doesn’t have`, first: 4, fold: true },
   { group: "stopped", title: () => "Stopped", first: 20 },
   { group: "reached", title: (t) => `Reached ${t}`, first: 12 },
   { group: "elsewhere", title: () => "Only for other environments", first: 4 },
-  { group: "undeployed", title: () => "Not deployed yet", first: 4 },
+  { group: "undeployed", title: () => "Not deployed yet", first: 4, fold: true },
   { group: "replaced", title: () => "Replaced by a newer change", first: 0 },
   { group: "all", title: () => "Newest first", first: 20 },
 ];
 
-function BoardGroup({ title, rows, first, selected, ...rest }: {
+function BoardGroup({ title, rows, first, fold, selected, ...rest }: {
   title: string;
   rows: Row[];
   first: number;
+  /** One entry for all changes to the same services. */
+  fold: boolean;
   columns: string[];
   now?: number;
   selected?: string;
 }) {
   const [open, setOpen] = useState(false);
-  const shown = open ? rows : rows.slice(0, first);
+  const entries = fold ? byServices(rows) : rows.map((r) => [r]);
+  const shown = open ? entries : entries.slice(0, first);
   return (
     <section className="relative">
       <div className="flex flex-wrap items-baseline gap-x-3 px-3 pt-5 pb-1">
         <h2 className="font-semibold">{title}</h2>
-        {rows.length > first && (
+        {entries.length > first && (
           <button
             type="button"
             aria-expanded={open}
             onClick={() => setOpen((v) => !v)}
             className="text-[13px] font-medium text-primary underline-offset-4 hover:underline"
           >
-            {open ? "Show fewer" : `Show all ${rows.length}`}
+            {open ? "Show fewer" : `Show all ${entries.length}${fold ? " services" : ""}`}
           </button>
         )}
       </div>
       <ul>
-        {shown.map((row) => (
-          <BoardRow key={row.change.sha} row={row} selected={row.change.sha === selected} {...rest} />
+        {shown.map((entry) => (
+          <BoardEntry key={entry[0].change.sha} rows={entry} selected={selected} {...rest} />
         ))}
       </ul>
     </section>
   );
+}
+
+/** The newest of some changes, and the others on demand or when one of them is selected. */
+function BoardEntry({ rows, selected, ...rest }: {
+  rows: Row[];
+  columns: string[];
+  now?: number;
+  selected?: string;
+}) {
+  const [asked, setAsked] = useState<boolean>();
+  const open = asked ?? rows.slice(1).some((r) => r.change.sha === selected);
+  return (open ? rows : rows.slice(0, 1)).map((row, i) => (
+    <BoardRow
+      key={row.change.sha}
+      row={row}
+      selected={row.change.sha === selected}
+      more={i === 0 ? rows.length - 1 : 0}
+      open={open}
+      onMore={() => setAsked(!open)}
+      {...rest}
+    />
+  ));
 }
 
 /** Changes against stages. Scrolls inside itself when there are many envs. */
@@ -188,7 +230,7 @@ export function BoardGrid({ rows, columns, target, now, selected }: {
               </span>
             ))}
           </div>
-          {GROUPS.map(({ group, title, first }) => {
+          {GROUPS.map(({ group, title, first, fold = false }) => {
             const members = rows.filter((r) => r.group === group);
             return (
               members.length > 0 && (
@@ -197,6 +239,7 @@ export function BoardGrid({ rows, columns, target, now, selected }: {
                   title={title(target)}
                   rows={members}
                   first={first}
+                  fold={fold}
                   columns={columns}
                   now={now}
                   selected={selected}
