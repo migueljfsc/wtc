@@ -253,7 +253,20 @@ func TestWhatADeployRepaired(t *testing.T) {
 	h.deploy("api", "prod", "ccc3333", 36, titled("repair", in("eu-1")))
 	h.deploy("api", "prod", "ddd4444", 35, titled("next", in("eu-1")))
 	h.deploy("api", "prod", "ddd4444", 20, titled("still broken", failed))
-	for name, want := range map[string]string{"first": "broken", "repair": "broke", "next": "", "another": "", "still broken": ""} {
+
+	// A Kustomization and the release that it applies fail and work on their own.
+	by := func(kind string) func(*model.Event) {
+		return func(e *model.Event) {
+			e.Source, e.Facts = model.SourceFlux, `{"facts":{"object_kind":"`+kind+`","object_name":"cart"}}`
+		}
+	}
+	h.deploy("cart", "prod", "eee5555", 15, titled("not built", failed, by("Kustomization")))
+	h.deploy("cart", "prod", "eee5555", 14, titled("the release", by("HelmRelease")))
+	h.deploy("cart", "prod", "fff6666", 13, titled("built again", by("Kustomization")))
+	for name, want := range map[string]string{
+		"the release": "", "built again": "not built",
+		"first": "broken", "repair": "broke", "next": "", "another": "", "still broken": "",
+	} {
 		got := ""
 		if r := h.about(name).Repaired; r != nil {
 			got = r.Title
