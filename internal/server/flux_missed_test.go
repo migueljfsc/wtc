@@ -16,6 +16,7 @@ import (
 // restart is an outage of wtc that ends now.
 func (s *fluxStory) restart() {
 	s.t.Helper()
+	time.Sleep(2 * time.Millisecond) // the ledger tells no less apart
 	s.url = startFluxTestServer(s.t, s.st, s.window).URL
 }
 

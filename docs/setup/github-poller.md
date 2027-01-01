@@ -24,8 +24,8 @@ counts:
 
 - one or two requests for each listing that changed (runs, pull requests, commits, git
   tags), and one for every 100 git tags of a repo the first time
-- one for every merged pull request, and one for every file that an image pattern with a
-  `path` needs from it
+- one for every merged pull request and for every commit that was pushed without one, and one
+  for every file that an image pattern with a `path` needs from them
 - one per 100 repos and poll to find them, if `repos` is empty or has globs
 
 A new installation reads the last 24 hours first and costs the most then. All tokens of one
@@ -92,8 +92,8 @@ sources:
 
 GitHub retains workflow runs ~90 days, so up to `90d` is meaningful. A deep
 window only affects the **first** sweep of each repo (the watermark takes over
-after that), but it costs proportional pagination and PR-diff enrichment calls
-up front — on a large org start modest and widen if needed. Each poll then
+after that), but it costs proportional pagination and one request per merge or
+push up front — on a large org start modest and widen if needed. Each poll then
 re-reads a 1h overlap window so runs that were in progress get their terminal
 status — duplicates are impossible by design (`dedup_key` upsert). Runs that
 take longer, or wait for an approval, are looked up one by one until they end.
@@ -103,9 +103,9 @@ take longer, or wait for an approval, are looked up one by one until they end.
 - A repo that doesn't exist, or that the token may not read, is asked about again after
   10 minutes. A restart does it at once.
 
-- Build/push events land with `env=""` — REST payloads carry no changed-file
-  lists, and wtc never guesses. That is normal, so `wtc doctor` doesn't count
-  them. Env inference comes from
-  Flux events (cluster→env) and PR-diff enrichment.
+- Builds land with `env=""`, and so do the commits of a pull request: its merge has the
+  files of all of them. That is normal, so `wtc doctor` doesn't count them. The env comes
+  from the changed files of a merge or of a commit that was pushed without one, and from
+  Flux events (cluster→env).
 - A repo with zero recent activity stores nothing; the watermark only
   advances when events are stored.

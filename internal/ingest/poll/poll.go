@@ -69,6 +69,7 @@ type Poller struct {
 	Log        *slog.Logger
 
 	// One sweep runs at a time.
+	onBranch string              // the commit of the default branch that its next page goes on with
 	known    map[string]*change  // by id
 	listings map[string]*listing // by repo and resource
 	tagPages map[string][]string // the ETags of the pages of git tags, by repo

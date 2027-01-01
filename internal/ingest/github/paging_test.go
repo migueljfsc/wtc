@@ -28,10 +28,11 @@ type pagedGitHub struct {
 	prs     []map[string]any
 	commits []map[string]any
 	tags    []map[string]any
+	files   map[string][]map[string]any // of the commits, by sha
 	calls   map[string]int
 	count   *counted
 
-	filesFail int  // status that a PR's files are refused with
+	filesFail int  // status that files are refused with
 	empty     bool // nobody has pushed to the repo yet
 }
 
@@ -92,6 +93,13 @@ func (g *pagedGitHub) start(t *testing.T) *httptest.Server {
 			return
 		}
 		reply(w, page(r, g.commits))
+	})
+	mux.HandleFunc("GET /repos/"+pagedRepo+"/commits/{sha}", func(w http.ResponseWriter, r *http.Request) {
+		if g.filesFail != 0 {
+			w.WriteHeader(g.filesFail)
+			return
+		}
+		reply(w, map[string]any{"sha": r.PathValue("sha"), "files": g.files[r.PathValue("sha")]})
 	})
 	mux.HandleFunc("GET /repos/"+pagedRepo+"/tags", func(w http.ResponseWriter, r *http.Request) { reply(w, page(r, g.tags)) })
 	g.count = &counted{next: mux}

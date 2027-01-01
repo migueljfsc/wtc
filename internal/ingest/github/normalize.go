@@ -218,8 +218,7 @@ func NormalizeCommit(c restCommit, repo string, now time.Time) (*model.Event, no
 	if ts.IsZero() {
 		ts = c.Commit.Author.Date
 	}
-	// Commit-list payloads carry no files[]; per-commit detail fetch is a
-	// separate enrichment step. Unknown ≠ no match.
+	// The list names no files, see poll.EnrichPushed. Unknown ≠ no match.
 	ev, facts := pushEvent(repo, c.SHA, title, c.HTMLURL, actor, nil, true, ts, now)
 	for _, p := range c.Parents {
 		facts.Parents = append(facts.Parents, p.SHA)
@@ -230,8 +229,7 @@ func NormalizeCommit(c restCommit, repo string, now time.Time) (*model.Event, no
 // pushEvent builds the Event + facts for one commit, shared by the poller
 // (NormalizeCommit) and the webhook push parser so both converge on the same
 // gh:push:<repo>:<sha> row. paths (known from a webhook push's
-// added/modified/removed) drive path-based env inference; the poller's
-// commit-list carries none, so it passes truncated=true.
+// added/modified/removed) drive path-based env inference.
 func pushEvent(repo, sha, title, url, actor string, paths []string, truncated bool, ts, now time.Time) (*model.Event, normalize.Facts) {
 	if ts.IsZero() {
 		ts = now

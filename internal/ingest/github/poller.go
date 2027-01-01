@@ -251,7 +251,13 @@ func (p *Poller) pollCommits(ctx context.Context, repo string) error {
 			ev, facts := NormalizeCommit(c, repo, time.Now())
 			out.Events = append(out.Events, normalize.EventFacts{Event: ev, Facts: facts})
 		}
-		return out, nil
+		whole, err := p.EnrichPushed(ctx, q, out.Events, func(sha string) (enrich.Change, error) {
+			return p.client.CommitChange(ctx, repo, sha)
+		})
+		if !whole {
+			out.ETag = ""
+		}
+		return out, err
 	})
 }
 

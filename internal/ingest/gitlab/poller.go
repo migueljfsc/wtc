@@ -232,5 +232,8 @@ func (p *Poller) commits(ctx context.Context, project string, q poll.Query) (pol
 		ev, facts := NormalizeCommit(c, project, time.Now())
 		out.Events = append(out.Events, normalize.EventFacts{Event: ev, Facts: facts})
 	}
-	return out, nil
+	_, err = p.EnrichPushed(ctx, q, out.Events, func(sha string) (enrich.Change, error) {
+		return p.client.CommitChange(ctx, project, sha)
+	})
+	return out, err
 }

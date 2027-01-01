@@ -43,6 +43,7 @@ func (p *Poller) Enrich(ef *normalize.EventFacts, id string, read func() (enrich
 		return err
 	}
 	c.used = now
-	ef.Facts.Paths, ef.Facts.PathsTruncated, ef.Facts.ImageBumps = c.facts.Paths, c.facts.PathsTruncated, c.facts.ImageBumps
+	f := &ef.Facts
+	f.Paths, f.PathsTruncated, f.FilesRead, f.ImageBumps = c.facts.Paths, c.facts.PathsTruncated, c.facts.FilesRead, c.facts.ImageBumps
 	return nil
 }

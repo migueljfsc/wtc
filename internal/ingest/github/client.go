@@ -109,8 +109,20 @@ func (c *Client) ListTags(ctx context.Context, repo string, page int, etag strin
 // against testdata/github/rest/pull_request_files.json.
 type prFile struct {
 	Filename string `json:"filename"`
+	Previous string `json:"previous_filename"` // of one that was renamed
 	Status   string `json:"status"`
 	Patch    string `json:"patch"` // absent for binary/huge files
+}
+
+func changed(list []prFile) []enrich.File {
+	var files []enrich.File
+	for _, f := range list {
+		files = append(files, enrich.File{Name: f.Filename, Diff: f.Patch})
+		if f.Previous != "" {
+			files = append(files, enrich.File{Name: f.Previous}) // it's gone from there
+		}
+	}
+	return files
 }
 
 // ListPRFiles fetches one page of a merged PR's changed files. truncated
@@ -125,10 +137,32 @@ func (c *Client) ListPRFiles(ctx context.Context, repo string, number int) (file
 	if err := json.Unmarshal(a.Body, &list); err != nil {
 		return nil, false, fmt.Errorf("decode pr files: %w", err)
 	}
-	for _, f := range list {
-		files = append(files, enrich.File{Name: f.Filename, Diff: f.Patch})
+	return changed(list), len(list) >= poll.PerPage, nil
+}
+
+// maxCommitFiles is how many files GitHub lists with a commit.
+const maxCommitFiles = 300
+
+// CommitChange returns what a commit did to files. That of a merge is compared with its
+// first parent.
+func (c *Client) CommitChange(ctx context.Context, repo, sha string) (enrich.Change, error) {
+	a, err := c.api.Get(ctx, "/repos/"+repo+"/commits/"+sha, nil, nil)
+	if err != nil {
+		return enrich.Change{}, err
 	}
-	return files, len(list) >= poll.PerPage, nil
+	change, err := commitChange(a.Body)
+	change.Read = func(file string) ([]byte, error) { return c.File(ctx, repo, sha, file) }
+	return change, err
+}
+
+func commitChange(raw []byte) (enrich.Change, error) {
+	var commit struct {
+		Files []prFile `json:"files"`
+	}
+	if err := json.Unmarshal(raw, &commit); err != nil {
+		return enrich.Change{}, fmt.Errorf("decode commit files: %w", err)
+	}
+	return enrich.Change{Files: changed(commit.Files), Truncated: len(commit.Files) >= maxCommitFiles}, nil
 }
 
 // File returns a file as it is in a commit.

@@ -22,7 +22,7 @@ func TestGoldenExtractBumps(t *testing.T) {
 	}
 	var bumps []model.ImageBump
 	var paths []string
-	for _, f := range mc.files() {
+	for _, f := range changed(mc.Changes) {
 		paths = append(paths, f.Name)
 		bumps = append(bumps, enrich.Bumps(f, nil)...)
 	}

@@ -173,7 +173,7 @@ const otherBranch = `,"other_branch":true`
 const movedOnSQL = `UPDATE events SET facts = replace(facts, '` + otherBranch + `', '') WHERE dedup_key = ? AND facts LIKE '%` + otherBranch + `%'`
 
 // fileFacts are the facts that only the changed files tell, as they are stored.
-var fileFacts = []string{`"paths":[`, `"image_bumps":[`}
+var fileFacts = []string{`"paths":[`, `"image_bumps":[`, `"files_read":true`}
 
 // knowsMore is the condition for a stored event that lacks some of what facts say about
 // the changed files; "" if they say nothing.

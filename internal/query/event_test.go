@@ -129,7 +129,10 @@ func TestAboutEventNamesItsNeighbours(t *testing.T) {
 // Until the files of a commit were read, nobody knows which tag it set. A message about
 // the deploy would name the version from before.
 func TestAboutADeployBeforeItsFilesAreRead(t *testing.T) {
-	const paths = `{"facts":{"paths":["infrastructure/overlays/prod/kustomization.yaml"]}}`
+	const (
+		paths = `{"facts":{"paths":["infrastructure/overlays/prod/kustomization.yaml"]}}`
+		read  = `{"facts":{"paths":["infrastructure/overlays/prod/kustomization.yaml"],"files_read":true}}`
+	)
 	merge := func(facts, payload string) func(overlays) {
 		return func(o overlays) {
 			o.put("Release api", 3, model.KindMerge, func(e *model.Event) {
@@ -144,8 +147,8 @@ func TestAboutADeployBeforeItsFilesAreRead(t *testing.T) {
 		"never heard of":         {func(overlays) {}, true},
 		"pushed":                 {func(o overlays) { o.commit("ddd2222", 3) }, true},
 		"told by a webhook":      {merge(`{"facts":{"repo":"acme/api"}}`, ""), true},
-		"read, and it set a tag": {merge(paths, `{"image_bumps":[{"file":"`+prodFile+`","old":"1-aaa1111","new":"2-bbb2222"}]}`), false},
-		"read, and it set none":  {merge(paths, ""), false},
+		"read, and it set a tag": {merge(read, `{"image_bumps":[{"file":"`+prodFile+`","old":"1-aaa1111","new":"2-bbb2222"}]}`), false},
+		"read, and it set none":  {merge(read, ""), false},
 		"by Flux's automation": {func(o overlays) {
 			o.put("push", 3, model.KindPush, func(e *model.Event) {
 				e.Source, e.Ref, e.Payload = model.SourceFlux, sha40("ddd2222"), `{"image_bumps":[{"old":"1-aaa1111","new":"2-bbb2222"}]}`
@@ -154,6 +157,9 @@ func TestAboutADeployBeforeItsFilesAreRead(t *testing.T) {
 		"a push that lists files": {func(o overlays) {
 			o.put("push", 3, model.KindPush, func(e *model.Event) { e.Ref, e.Facts = sha40("ddd2222"), paths })
 		}, true},
+		"a push that was read": {func(o overlays) {
+			o.put("push", 3, model.KindPush, func(e *model.Event) { e.Ref, e.Facts = sha40("ddd2222"), read })
+		}, false},
 	} {
 		t.Run(name, func(t *testing.T) {
 			o := overlays{newHistory(t)}

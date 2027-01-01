@@ -136,6 +136,10 @@ Notable changes to wtc. Format loosely follows [Keep a Changelog](https://keepac
 
 ### Fixed
 
+- **Commits that were pushed without a pull request have an environment.** The pollers for
+  GitHub and GitLab only read the changed files of pull requests, so `wtc log --env prod`
+  left out every change that somebody pushed to the default branch. It takes one more request
+  for each of these commits. See `docs/setup/github-poller.md`.
 - **A deploy brings everything that was merged before it.** Only the very commit that an
   image was built from counted as deployed. If staging and prod get releases, that was the
   last commit before each one, and all other pull requests seemed to wait for ever. wtc now

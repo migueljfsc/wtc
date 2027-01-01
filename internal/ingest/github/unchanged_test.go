@@ -66,7 +66,7 @@ func TestPollerPaysOnlyForWhatChanged(t *testing.T) {
 	}
 
 	g.commits = append([]map[string]any{commit(2, now.Add(-5*time.Minute))}, g.commits...)
-	if paid := g.sweeps(p); paid != "/commits" {
+	if paid := g.sweeps(p); paid != "/commits /commits/"+sha(2) {
 		t.Errorf("one commit: paid for %q", paid)
 	}
 	if n := countKind(t, st, model.KindPush); n != 2 {

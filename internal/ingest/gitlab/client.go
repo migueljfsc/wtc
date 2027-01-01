@@ -154,18 +154,25 @@ func (c *Client) ListTags(ctx context.Context, project string, page int) ([]byte
 // mrChanges is GET /projects/:id/merge_requests/:iid/changes — shape verified
 // against testdata/gitlab/api/merge_request_changes.json.
 type mrChanges struct {
-	Changes []struct {
-		NewPath string `json:"new_path"`
-		OldPath string `json:"old_path"`
-		Diff    string `json:"diff"` // unified diff for this file, no +++/--- headers
-	} `json:"changes"`
-	Overflow bool `json:"overflow"` // GitLab truncated the change set
+	Changes  []diff `json:"changes"`
+	Overflow bool   `json:"overflow"` // GitLab truncated the change set
 }
 
-func (m mrChanges) files() []enrich.File {
-	files := make([]enrich.File, 0, len(m.Changes))
-	for _, ch := range m.Changes {
-		files = append(files, enrich.File{Name: ch.NewPath, Diff: ch.Diff})
+// diff is what a merge request or commit did to a file, see also
+// testdata/gitlab/api/commit_diff.json.
+type diff struct {
+	NewPath string `json:"new_path"`
+	OldPath string `json:"old_path"`
+	Diff    string `json:"diff"` // unified diff for this file, no +++/--- headers
+}
+
+func changed(diffs []diff) []enrich.File {
+	files := make([]enrich.File, 0, len(diffs))
+	for _, d := range diffs {
+		files = append(files, enrich.File{Name: d.NewPath, Diff: d.Diff})
+		if d.OldPath != "" && d.OldPath != d.NewPath {
+			files = append(files, enrich.File{Name: d.OldPath}) // it's gone from there
+		}
 	}
 	return files
 }
@@ -181,7 +188,23 @@ func (c *Client) ListMRFiles(ctx context.Context, project string, iid int) (file
 	if err := json.Unmarshal(raw, &mc); err != nil {
 		return nil, false, fmt.Errorf("decode mr changes: %w", err)
 	}
-	return mc.files(), mc.Overflow, nil
+	return changed(mc.Changes), mc.Overflow, nil
+}
+
+// CommitChange returns what a commit did to files. That of a merge is compared with its
+// first parent.
+func (c *Client) CommitChange(ctx context.Context, project, sha string) (enrich.Change, error) {
+	raw, err := c.get(ctx, "/projects/"+encodeProject(project)+"/repository/commits/"+sha+"/diff", pageParams(1))
+	if err != nil {
+		return enrich.Change{}, err
+	}
+	var diffs []diff
+	if err := json.Unmarshal(raw, &diffs); err != nil {
+		return enrich.Change{}, fmt.Errorf("decode commit diff: %w", err)
+	}
+	return enrich.Change{Files: changed(diffs), Truncated: len(diffs) >= poll.PerPage, Read: func(file string) ([]byte, error) {
+		return c.File(ctx, project, sha, file)
+	}}, nil
 }
 
 // File returns a file as it is in a commit.

@@ -47,6 +47,9 @@ type Facts struct {
 	// caps push payloads; list APIs omit files). Path-based rules are then
 	// SKIPPED — never treated as "no match".
 	PathsTruncated bool `json:"paths_truncated,omitempty"`
+	// FilesRead is set once what was done to the files is known as well, so that no other
+	// image version was set than those in ImageBumps. A webhook only names the files.
+	FilesRead bool `json:"files_read,omitempty"`
 	// ImageBumps are the image versions that the changed files set, as they say it: env
 	// and service only where a file names them itself, because it holds several. That goes
 	// before what rules say.

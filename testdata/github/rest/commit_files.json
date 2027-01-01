@@ -1,0 +1,113 @@
+{
+  "sha": "a27bf19b9db290b0b7ded67d2ebc8985a55eb122",
+  "node_id": "C_kwDOTWgC5toAKGEyN2JmMTliOWRiMjkwYjBiN2RlZDY3ZDJlYmM4OTg1YTU1ZWIxMjI",
+  "commit": {
+    "author": {
+      "name": "github-actions[bot]",
+      "email": "dev@example.com",
+      "date": "2026-12-31T21:08:09Z"
+    },
+    "committer": {
+      "name": "github-actions[bot]",
+      "email": "dev@example.com",
+      "date": "2026-12-31T21:08:09Z"
+    },
+    "message": "bump: version 0.90.0 \u2192 0.90.1",
+    "tree": {
+      "sha": "38a7b4dc3601ae43879ce137b7c504f9d7d762b2",
+      "url": "https://api.github.com/repos/migueljfsc/wtc/git/trees/38a7b4dc3601ae43879ce137b7c504f9d7d762b2"
+    },
+    "url": "https://api.github.com/repos/migueljfsc/wtc/git/commits/a27bf19b9db290b0b7ded67d2ebc8985a55eb122",
+    "comment_count": 0,
+    "verification": {
+      "verified": false,
+      "reason": "unsigned",
+      "signature": null,
+      "payload": null,
+      "verified_at": null
+    }
+  },
+  "url": "https://api.github.com/repos/migueljfsc/wtc/commits/a27bf19b9db290b0b7ded67d2ebc8985a55eb122",
+  "html_url": "https://github.com/migueljfsc/wtc/commit/a27bf19b9db290b0b7ded67d2ebc8985a55eb122",
+  "comments_url": "https://api.github.com/repos/migueljfsc/wtc/commits/a27bf19b9db290b0b7ded67d2ebc8985a55eb122/comments",
+  "author": {
+    "login": "github-actions[bot]",
+    "id": 41898282,
+    "node_id": "MDM6Qm90NDE4OTgyODI=",
+    "avatar_url": "https://avatars.githubusercontent.com/in/15368?v=4",
+    "gravatar_id": "",
+    "url": "https://api.github.com/users/github-actions%5Bbot%5D",
+    "html_url": "https://github.com/apps/github-actions",
+    "followers_url": "https://api.github.com/users/github-actions%5Bbot%5D/followers",
+    "following_url": "https://api.github.com/users/github-actions%5Bbot%5D/following{/other_user}",
+    "gists_url": "https://api.github.com/users/github-actions%5Bbot%5D/gists{/gist_id}",
+    "starred_url": "https://api.github.com/users/github-actions%5Bbot%5D/starred{/owner}{/repo}",
+    "subscriptions_url": "https://api.github.com/users/github-actions%5Bbot%5D/subscriptions",
+    "organizations_url": "https://api.github.com/users/github-actions%5Bbot%5D/orgs",
+    "repos_url": "https://api.github.com/users/github-actions%5Bbot%5D/repos",
+    "events_url": "https://api.github.com/users/github-actions%5Bbot%5D/events{/privacy}",
+    "received_events_url": "https://api.github.com/users/github-actions%5Bbot%5D/received_events",
+    "type": "Bot",
+    "user_view_type": "public",
+    "site_admin": false
+  },
+  "committer": {
+    "login": "github-actions[bot]",
+    "id": 41898282,
+    "node_id": "MDM6Qm90NDE4OTgyODI=",
+    "avatar_url": "https://avatars.githubusercontent.com/in/15368?v=4",
+    "gravatar_id": "",
+    "url": "https://api.github.com/users/github-actions%5Bbot%5D",
+    "html_url": "https://github.com/apps/github-actions",
+    "followers_url": "https://api.github.com/users/github-actions%5Bbot%5D/followers",
+    "following_url": "https://api.github.com/users/github-actions%5Bbot%5D/following{/other_user}",
+    "gists_url": "https://api.github.com/users/github-actions%5Bbot%5D/gists{/gist_id}",
+    "starred_url": "https://api.github.com/users/github-actions%5Bbot%5D/starred{/owner}{/repo}",
+    "subscriptions_url": "https://api.github.com/users/github-actions%5Bbot%5D/subscriptions",
+    "organizations_url": "https://api.github.com/users/github-actions%5Bbot%5D/orgs",
+    "repos_url": "https://api.github.com/users/github-actions%5Bbot%5D/repos",
+    "events_url": "https://api.github.com/users/github-actions%5Bbot%5D/events{/privacy}",
+    "received_events_url": "https://api.github.com/users/github-actions%5Bbot%5D/received_events",
+    "type": "Bot",
+    "user_view_type": "public",
+    "site_admin": false
+  },
+  "parents": [
+    {
+      "sha": "2488e5eed3c406a5aa3bad3bc537ffb0c4fe348c",
+      "url": "https://api.github.com/repos/migueljfsc/wtc/commits/2488e5eed3c406a5aa3bad3bc537ffb0c4fe348c",
+      "html_url": "https://github.com/migueljfsc/wtc/commit/2488e5eed3c406a5aa3bad3bc537ffb0c4fe348c"
+    }
+  ],
+  "stats": {
+    "total": 6,
+    "additions": 3,
+    "deletions": 3
+  },
+  "files": [
+    {
+      "sha": "18cb75ec4d70512fb795cd331864839485df96e8",
+      "filename": ".cz.yaml",
+      "status": "modified",
+      "additions": 1,
+      "deletions": 1,
+      "changes": 2,
+      "blob_url": "https://github.com/migueljfsc/wtc/blob/a27bf19b9db290b0b7ded67d2ebc8985a55eb122/.cz.yaml",
+      "raw_url": "https://github.com/migueljfsc/wtc/raw/a27bf19b9db290b0b7ded67d2ebc8985a55eb122/.cz.yaml",
+      "contents_url": "https://api.github.com/repos/migueljfsc/wtc/contents/.cz.yaml?ref=a27bf19b9db290b0b7ded67d2ebc8985a55eb122",
+      "patch": "@@ -3,7 +3,7 @@ commitizen:\n   name: cz_conventional_commits\n   tag_format: v$version\n   update_changelog_on_bump: false\n-  version: 0.90.0\n+  version: 0.90.1\n   version_files:\n   - .cz.yaml:version\n   - deploy/helm/wtc/Chart.yaml:appVersion"
+    },
+    {
+      "sha": "f295f4f913428630fb36ed5b70e51c683fbeebf7",
+      "filename": "deploy/helm/wtc/Chart.yaml",
+      "status": "modified",
+      "additions": 2,
+      "deletions": 2,
+      "changes": 4,
+      "blob_url": "https://github.com/migueljfsc/wtc/blob/a27bf19b9db290b0b7ded67d2ebc8985a55eb122/deploy%2Fhelm%2Fwtc%2FChart.yaml",
+      "raw_url": "https://github.com/migueljfsc/wtc/raw/a27bf19b9db290b0b7ded67d2ebc8985a55eb122/deploy%2Fhelm%2Fwtc%2FChart.yaml",
+      "contents_url": "https://api.github.com/repos/migueljfsc/wtc/contents/deploy%2Fhelm%2Fwtc%2FChart.yaml?ref=a27bf19b9db290b0b7ded67d2ebc8985a55eb122",
+      "patch": "@@ -2,8 +2,8 @@ apiVersion: v2\n name: wtc\n description: Vendor-neutral change ledger \u2014 \"git log for production\"\n type: application\n-version: 0.90.0 # always that of wtc\n-appVersion: \"0.90.0\"\n+version: 0.90.1 # always that of wtc\n+appVersion: \"0.90.1\"\n home: https://github.com/migueljfsc/wtc\n sources:\n   - https://github.com/migueljfsc/wtc"
+    }
+  ]
+}

@@ -54,6 +54,6 @@ func Apply(ef *normalize.EventFacts, c Change, own *Patterns) error {
 		}
 		bumps = append(bumps, found...)
 	}
-	ef.Facts.Paths, ef.Facts.PathsTruncated, ef.Facts.ImageBumps = paths, c.Truncated, bumps
+	ef.Facts.Paths, ef.Facts.PathsTruncated, ef.Facts.FilesRead, ef.Facts.ImageBumps = paths, c.Truncated, !c.Truncated, bumps
 	return failed
 }

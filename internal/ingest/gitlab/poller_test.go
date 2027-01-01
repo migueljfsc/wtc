@@ -6,6 +6,7 @@ import (
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -159,6 +160,51 @@ func TestPollerReadsFilesWithAPath(t *testing.T) {
 	}
 	if want := `{"image_bumps":[{"file":"infrastructure/overlays/dev/kustomization.yaml","old":"sha-0000000","new":"sha-190b65d7","env":"","service":"demo"}]}`; found[0].Payload != want {
 		t.Errorf("got  %s\nwant %s", found[0].Payload, want)
+	}
+}
+
+// The list of commits names no files. Where nobody opened a merge request, nothing else
+// tells them.
+func TestPollerReadsTheFilesOfAPush(t *testing.T) {
+	gl := fakeGitLab(t)
+	var read []string
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		commit, isDiff := strings.CutSuffix(strings.TrimPrefix(r.URL.EscapedPath(), "/api/v4/projects/migueljfsc%2Fwtc-demo-gitlab/repository/commits/"), "/diff")
+		if !isDiff {
+			gl.Config.Handler.ServeHTTP(w, r)
+			return
+		}
+		read = append(read, commit[:7])
+		_, _ = w.Write(readFixture(t, apiDir, "commit_diff.json"))
+	}))
+	t.Cleanup(srv.Close)
+	st, err := store.Connect(testdb.New(t))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = st.Close() })
+	engine, err := normalize.NewEngine([]normalize.Rule{{Match: normalize.RuleMatch{Paths: []string{".gitmodules"}}, Set: normalize.RuleSet{Env: "dev"}}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	p := NewPoller(NewClient("t", srv.URL), st, normalize.NewEngineHolder(engine), []string{testProject}, time.Minute, 0, "", slog.New(slog.DiscardHandler))
+	p.Sweep(t.Context())
+	p.Sweep(t.Context())
+	// Not the merge of the merge request, nor the commit in it.
+	if want := []string{"fc4f6eb", "c21a94b", "190b65d"}; !slices.Equal(read, want) {
+		t.Errorf("read the files of %q, want %q", read, want)
+	}
+	found, _, err := st.ListEvents(t.Context(), store.Filter{Kinds: []string{string(model.KindPush)}, Envs: []string{"dev"}})
+	if err != nil || len(found) != 3 {
+		t.Errorf("%d commits in dev, %v", len(found), err)
+	}
+}
+
+// A file that moved is gone from where it was.
+func TestChangedNamesBothPlacesOfAMovedFile(t *testing.T) {
+	files := changed([]diff{{NewPath: "prod/k.yaml", OldPath: "staging/k.yaml"}, {NewPath: "a", OldPath: "a"}})
+	if len(files) != 3 || files[1].Name != "staging/k.yaml" {
+		t.Errorf("%+v", files)
 	}
 }
 

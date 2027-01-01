@@ -23,7 +23,8 @@ A **project**, **group**, or **personal** access token with:
 
 Read-only is enough. A project access token scoped to each watched project is
 the least-privilege choice. Rate budget is generous; one project costs ~5
-requests per poll (four lists + one detail per new pipeline).
+requests per poll (four lists + one detail per new pipeline), and one more for every merge
+request and every commit that was pushed without one, to read their files.
 
 ## 2. Poller config
 

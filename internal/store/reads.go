@@ -91,12 +91,12 @@ func (s *Store) EventsByShortRefs(ctx context.Context, short []string, kinds []m
 }
 
 // FilesRead reports whether the files that a commit changed were read, and with them the
-// image tags that it set. A webhook doesn't tell those, and neither does a list of commits.
+// image tags that it set. A webhook doesn't tell those.
 func (s *Store) FilesRead(ctx context.Context, commit string) (bool, error) {
 	var n int
 	err := s.readDB.QueryRowContext(ctx,
-		`SELECT count(*) FROM `+s.dialect.byRef("events")+` WHERE ref >= ? AND ref < ? AND (payload LIKE '%"image_bumps"%' OR kind = ? AND facts LIKE '%"paths":[%')`,
-		commit, commit+"g", model.KindMerge).Scan(&n)
+		`SELECT count(*) FROM `+s.dialect.byRef("events")+` WHERE ref >= ? AND ref < ? AND (payload LIKE '%"image_bumps"%' OR facts LIKE '%"files_read":true%')`,
+		commit, commit+"g").Scan(&n)
 	if err != nil {
 		return false, fmt.Errorf("files of %s: %w", commit, err)
 	}
