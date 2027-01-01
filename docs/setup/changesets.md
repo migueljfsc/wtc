@@ -58,9 +58,9 @@ lists the other envs where Flux applied the commit and nothing changed. The boar
 "No change" there and doesn't count the change as waiting for them. `only_for` lists the envs
 that all of its files belong to, by your [rules for paths](onboarding.md): a change to
 `clusters/staging/` waits for no other env, and once it is deployed, the board has it under
-"Only for other environments". A stage with
-`rolled_back` is one where an earlier version took its place, and `envs` leaves that one
-out. `replaced` lists the envs that run something newer when nobody can tell whether that
+"Only in other environments". So are changes that only an env beside the promotion order got.
+A stage with `rolled_back` is one where an earlier version took its place, and `envs` leaves
+that one out. `replaced` lists the envs that run something newer when nobody can tell whether that
 has the change, for example because wtc only knows the builds of the repo.
 Expand the full journey for one change with `wtc where <sha>`.
 
@@ -73,5 +73,6 @@ Expand the full journey for one change with `wtc where <sha>`.
   `absent` lists the services that don't run there.
 - **Portal:** the **Board** (home), one row per change against every
   environment. What waits for the last environment is there in every time range, and it is
-  the same that `wtc pending` lists. Changes to services that don't run there have a group
+  the same that `wtc pending` lists: one row for each service with its newest change, and the
+  others on demand. Changes to services that don't run there have a group
   of their own; selecting a row opens its full journey.

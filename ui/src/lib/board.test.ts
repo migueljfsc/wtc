@@ -87,7 +87,7 @@ test("only built, or only in a preview env, isn't waiting for prod", () => {
 });
 
 test("an env that sorts after prod doesn't make a change wait", () => {
-  assert.equal(groups([change("s", 1, { sandbox: "succeeded" })], [...COLS, "sandbox"]).s, "undeployed");
+  assert.equal(groups([change("s", 1, { sandbox: "succeeded" })], [...COLS, "sandbox"]).s, "elsewhere");
 });
 
 test("the change deployed to prod last is the one running, even after a rollback", () => {

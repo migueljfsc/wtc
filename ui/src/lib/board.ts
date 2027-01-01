@@ -104,7 +104,7 @@ export function classify<C extends Change>(changes: C[], columns: string[], targ
     if (c.envs.length > 0 && c.unchanged?.includes(target)) return "reached";
     if (replacedIn(c, target)) return "replaced";
     const undone = c.stages.some((s) => s.env === target && s.rolled_back);
-    if (!undone && !earlier.some((env) => c.envs.includes(env))) return "undeployed";
+    if (!undone && !earlier.some((env) => c.envs.includes(env))) return c.envs.some((env) => !isPreview(env)) ? "elsewhere" : "undeployed";
     return c.services.length > 0 && c.services.every((s) => absent.includes(s)) ? "absent" : "waiting";
   };
 

@@ -146,6 +146,9 @@ Notable changes to wtc. Format loosely follows [Keep a Changelog](https://keepac
   its newest change, and "15 more" shows the others. Before, the first screen could be full of
   changes to a single service. Long service names aren't cut off any more on the board, the
   timeline and the list of services, and a row begins with what changed instead of a sha.
+- **A change that runs somewhere isn't "Not deployed yet".** The board said so if it was only
+  deployed to an environment beside the way to production. It is under "Only in other
+  environments" now.
 - **What waits on the board has its whole journey**, also the steps from before the time range,
   and says since when the change is there instead of when it was deployed last. A hotfix that
   was in prod before it came to staging doesn't wait for prod any more.
