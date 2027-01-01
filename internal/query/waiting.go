@@ -25,15 +25,29 @@ func (r *ChangesetsReport) AddWaiting(ctx context.Context, st *store.Store, tags
 		return nil
 	}
 
-	listed, missing, absent := set{}, set{}, set{}
-	for _, c := range r.Changesets {
-		listed.add(short(c.Sha))
+	listed, missing, absent := map[string]int{}, set{}, set{}
+	var oldest time.Time
+	services, repos := set{}, set{}
+	for i, c := range r.Changesets {
+		listed[short(c.Sha)] = i
 		for _, s := range c.Services {
 			absent.add(s)
 		}
+		if !c.FirstTS.Before(r.Since) || slices.Contains(c.Envs, target) {
+			continue
+		}
+		// It went only a part of its way in the period, and may have been in the target before.
+		missing.add(short(c.Sha))
+		for _, s := range c.Services {
+			services.add(s)
+		}
+		for _, repo := range c.Repos {
+			repos.add(repo)
+		}
+		if oldest.IsZero() || c.FirstTS.Before(oldest) {
+			oldest = c.FirstTS
+		}
 	}
-	var oldest time.Time
-	services, repos := set{}, set{}
 	for _, from := range stages {
 		p, err := Pending(ctx, st, tags, PendingInput{From: from, To: target, At: r.Until, Now: r.Until, Scope: scope, ChangesOnly: true})
 		if err != nil {
@@ -45,7 +59,7 @@ func (r *ChangesetsReport) AddWaiting(ctx context.Context, st *store.Store, tags
 				continue
 			}
 			for _, c := range s.Changes {
-				if listed[short(c.Ref)] {
+				if _, ok := listed[short(c.Ref)]; ok {
 					continue
 				}
 				missing.add(short(c.Ref))
@@ -78,7 +92,12 @@ func (r *ChangesetsReport) AddWaiting(ctx context.Context, st *store.Store, tags
 		return err
 	}
 	for _, c := range older.Changesets { // newest first, and before all others
-		if missing[short(c.Sha)] {
+		if !missing[short(c.Sha)] {
+			continue
+		}
+		if i, ok := listed[short(c.Sha)]; ok {
+			r.Changesets[i] = c
+		} else {
 			r.Changesets = append(r.Changesets, c)
 		}
 	}

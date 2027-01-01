@@ -1,6 +1,8 @@
 package query
 
 import (
+	"fmt"
+	"reflect"
 	"slices"
 	"testing"
 	"time"
@@ -62,6 +64,40 @@ func TestWaitingIsOlderThanThePeriod(t *testing.T) {
 	h.deploy("api", "prod", "ddd4444", 1)
 	if changes, _ := h.waiting(0.5, store.AggScope{}); len(changes) > 0 {
 		t.Errorf("after the promotion: %v", changes)
+	}
+}
+
+// What is in the period because it got one step further has come all the way, too.
+func TestWaitingHasTheWholeJourney(t *testing.T) {
+	h := newHistory(t)
+	h.pr("1", "List orders", "alice", "aaa1111", 800)
+	h.deploy("api", "prod", "aaa1111", 780)
+	h.pr("2", "Sort orders", "bob", "bbb2222", 700)
+	h.deploy("api", "dev", "bbb2222", 690)
+	h.pr("3", "Cache prices", "carol", "ccc3333", 30)
+	h.deploy("api", "dev", "ccc3333", 20)
+	h.deploy("api", "staging", "bbb2222", 10)
+	r, err := Changesets(t.Context(), h.st, h.resolver(), pnow.Add(-24*time.Hour), pnow, store.AggScope{}, model.DefaultPreviews)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := r.AddWaiting(t.Context(), h.st, h.resolver(), store.AggScope{}, model.DefaultPreviews, nil); err != nil {
+		t.Fatal(err)
+	}
+	got := map[string][]string{}
+	for _, c := range r.Changesets {
+		for _, s := range c.Stages {
+			when := "unknown"
+			if s.Arrived != nil {
+				when = fmt.Sprint(pnow.Sub(*s.Arrived).Hours())
+			}
+			got[short(c.Sha)] = append(got[short(c.Sha)], s.Env+" "+when)
+		}
+	}
+	// What staging got last has been in the others since before the period.
+	want := map[string][]string{"aaa1111": {"dev unknown", "prod 780", "staging unknown"}, "bbb2222": {"dev 690", "staging 10"}, "ccc3333": {"dev 20"}}
+	if !reflect.DeepEqual(got, want) {
+		t.Errorf("%v", got)
 	}
 }
 

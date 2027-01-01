@@ -142,6 +142,13 @@ Notable changes to wtc. Format loosely follows [Keep a Changelog](https://keepac
 
 ### Fixed
 
+- **The board shows at a glance which services have changes that wait.** Each has one row with
+  its newest change, and "15 more" shows the others. Before, the first screen could be full of
+  changes to a single service. Long service names aren't cut off any more on the board, the
+  timeline and the list of services, and a row begins with what changed instead of a sha.
+- **What waits on the board has its whole journey**, also the steps from before the time range,
+  and says since when the change is there instead of when it was deployed last. A hotfix that
+  was in prod before it came to staging doesn't wait for prod any more.
 - **`wtc doctor` fits on a screen again.** It listed three lines for each polled repo, below
   which nobody saw what was wrong. Now it says how many repos are polled, and `--json` has the rest.
 - **The Slack digest comes at the same time every day.** It was posted some hours after the
