@@ -142,6 +142,12 @@ Notable changes to wtc. Format loosely follows [Keep a Changelog](https://keepac
 
 ### Fixed
 
+- **Alerts know their service.** wtc only read the label `service`, which in the alerts of
+  kube-prometheus-stack names the exporter: a crash loop of `checkout-api` was filed under
+  `kube-state-metrics`, and its deploy got no points as the likely cause. Now the workload
+  counts that the alert names, in `deployment`, `pod` and the like. Rules see it as
+  `object_kind` and `object_name`, the name of the alert as `event`, and any label in
+  templates, as in `env: "{{ .Labels.env }}"`. See `docs/setup/alertmanager.md`.
 - **The board shows everything that waits for prod, whatever the time range.** It only knew the
   changes of the range, so "9 changes are waiting for prod" could become 197 over 30 days,
   and a service could be "behind" with nothing waiting. It now has the same changes as

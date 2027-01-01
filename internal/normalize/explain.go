@@ -126,7 +126,7 @@ func FieldValue(ev *model.Event, field string) string {
 type FieldTrace struct {
 	Field     string `json:"field"`
 	Value     string `json:"value,omitempty"`
-	Origin    string `json:"origin"` // "rule" | "file" | "change_request" | "normalizer" | "unmatched"
+	Origin    string `json:"origin"` // "rule" | "file" | "change_request" | "label" | "normalizer" | "unmatched"
 	RuleIndex *int   `json:"rule_index,omitempty"`
 	RuleMatch string `json:"rule_match,omitempty"` // compact match spec of the winning rule
 }
@@ -134,7 +134,8 @@ type FieldTrace struct {
 // Explain replays the rules over a recorded facts+preset pair and reports,
 // per field, which rule set it (index + match spec), that the normalizer had
 // pre-filled it (rules never ran for it), that a changed file names it (see
-// image_patterns), that the env is the one of a preview, or that nothing matched. It runs
+// image_patterns), that the env is the one of a preview, that the labels of an alert name the
+// service, or that nothing matched. It runs
 // the engine's CURRENT rules — "what would happen now" — which may differ
 // from the ingest-time outcome after a rules edit; callers compare against
 // the stored row to surface that.
@@ -149,8 +150,13 @@ func (e *Engine) Explain(f Facts, preset map[string]string) ([]FieldTrace, error
 		byField[field] = FieldTrace{Field: field, Value: FieldValue(shadow, field), Origin: "file"}
 	}
 	err := e.infer(shadow, f, func(field string, rule int) {
-		t := FieldTrace{Field: field, Value: FieldValue(shadow, field), Origin: "change_request"}
-		if rule != byChangeRequest {
+		t := FieldTrace{Field: field, Value: FieldValue(shadow, field)}
+		switch rule {
+		case byChangeRequest:
+			t.Origin = "change_request"
+		case byLabel:
+			t.Origin = "label"
+		default:
 			t.Origin, t.RuleIndex, t.RuleMatch = "rule", &rule, renderMatch(e.rules[rule].match)
 		}
 		byField[field] = t

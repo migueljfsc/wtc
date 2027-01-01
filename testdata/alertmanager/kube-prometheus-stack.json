@@ -1,0 +1,293 @@
+{
+  "receiver": "wtc",
+  "status": "firing",
+  "alerts": [
+    {
+      "status": "firing",
+      "labels": {
+        "alertname": "KubeContainerWaiting",
+        "cluster": "prod",
+        "container": "app",
+        "endpoint": "http",
+        "instance": "10.244.0.7:8080",
+        "job": "kube-state-metrics",
+        "namespace": "shop",
+        "pod": "checkout-api-55df46b8f7-6mcs8",
+        "prometheus": "monitoring/kps-kube-prometheus-stack-prometheus",
+        "reason": "ImagePullBackOff",
+        "service": "kps-kube-state-metrics",
+        "severity": "warning",
+        "uid": "04997faf-5b49-430d-b8c1-47c40341c67a"
+      },
+      "annotations": {
+        "description": "pod/checkout-api-55df46b8f7-6mcs8 in namespace shop on container app has been in waiting state for longer than 1 hour. (reason: \"ImagePullBackOff\") on cluster .",
+        "runbook_url": "https://runbooks.prometheus-operator.dev/runbooks/kubernetes/kubecontainerwaiting",
+        "summary": "Pod container waiting longer than 1 hour"
+      },
+      "startsAt": "2027-01-01T16:17:27.073Z",
+      "endsAt": "0001-01-01T00:00:00Z",
+      "generatorURL": "http://prometheus.example.com/graph?g0.expr=kube_pod_container_status_waiting_reason%7Bjob%3D%22kube-state-metrics%22%2Cnamespace%3D~%22.%2A%22%2Creason%21%3D%22CrashLoopBackOff%22%7D+%3E+0&g0.tab=1",
+      "fingerprint": "da260e0427554757"
+    },
+    {
+      "status": "firing",
+      "labels": {
+        "alertname": "KubeDaemonSetRolloutStuck",
+        "cluster": "prod",
+        "container": "kube-state-metrics",
+        "daemonset": "log-agent",
+        "endpoint": "http",
+        "instance": "10.244.0.7:8080",
+        "job": "kube-state-metrics",
+        "namespace": "shop",
+        "pod": "kps-kube-state-metrics-5cd88566fb-fplm5",
+        "prometheus": "monitoring/kps-kube-prometheus-stack-prometheus",
+        "service": "kps-kube-state-metrics",
+        "severity": "warning"
+      },
+      "annotations": {
+        "description": "DaemonSet shop/log-agent has not finished or progressed for at least 15m on cluster .",
+        "runbook_url": "https://runbooks.prometheus-operator.dev/runbooks/kubernetes/kubedaemonsetrolloutstuck",
+        "summary": "DaemonSet rollout is stuck."
+      },
+      "startsAt": "2027-01-01T16:15:57.073Z",
+      "endsAt": "0001-01-01T00:00:00Z",
+      "generatorURL": "http://prometheus.example.com/graph?g0.expr=%28%28kube_daemonset_status_current_number_scheduled%7Bjob%3D%22kube-state-metrics%22%2Cnamespace%3D~%22.%2A%22%7D+%21%3D+kube_daemonset_status_desired_number_scheduled%7Bjob%3D%22kube-state-metrics%22%2Cnamespace%3D~%22.%2A%22%7D%29+or+%28kube_daemonset_status_number_misscheduled%7Bjob%3D%22kube-state-metrics%22%2Cnamespace%3D~%22.%2A%22%7D+%21%3D+0%29+or+%28kube_daemonset_status_updated_number_scheduled%7Bjob%3D%22kube-state-metrics%22%2Cnamespace%3D~%22.%2A%22%7D+%21%3D+kube_daemonset_status_desired_number_scheduled%7Bjob%3D%22kube-state-metrics%22%2Cnamespace%3D~%22.%2A%22%7D%29+or+%28kube_daemonset_status_number_available%7Bjob%3D%22kube-state-metrics%22%2Cnamespace%3D~%22.%2A%22%7D+%21%3D+kube_daemonset_status_desired_number_scheduled%7Bjob%3D%22kube-state-metrics%22%2Cnamespace%3D~%22.%2A%22%7D%29%29+and+%28changes%28kube_daemonset_status_updated_number_scheduled%7Bjob%3D%22kube-state-metrics%22%2Cnamespace%3D~%22.%2A%22%7D%5B5m%5D%29+%3D%3D+0%29&g0.tab=1",
+      "fingerprint": "d74df3026e431c1c"
+    },
+    {
+      "status": "firing",
+      "labels": {
+        "alertname": "KubeDeploymentReplicasMismatch",
+        "cluster": "prod",
+        "container": "kube-state-metrics",
+        "deployment": "checkout-api",
+        "endpoint": "http",
+        "instance": "10.244.0.7:8080",
+        "job": "kube-state-metrics",
+        "namespace": "shop",
+        "pod": "kps-kube-state-metrics-5cd88566fb-fplm5",
+        "prometheus": "monitoring/kps-kube-prometheus-stack-prometheus",
+        "service": "kps-kube-state-metrics",
+        "severity": "warning"
+      },
+      "annotations": {
+        "description": "Deployment shop/checkout-api has not matched the expected number of replicas for longer than 15 minutes on cluster .",
+        "runbook_url": "https://runbooks.prometheus-operator.dev/runbooks/kubernetes/kubedeploymentreplicasmismatch",
+        "summary": "Deployment has not matched the expected number of replicas."
+      },
+      "startsAt": "2027-01-01T16:15:27.073Z",
+      "endsAt": "0001-01-01T00:00:00Z",
+      "generatorURL": "http://prometheus.example.com/graph?g0.expr=%28kube_deployment_spec_replicas%7Bjob%3D%22kube-state-metrics%22%2Cnamespace%3D~%22.%2A%22%7D+%3E+kube_deployment_status_replicas_available%7Bjob%3D%22kube-state-metrics%22%2Cnamespace%3D~%22.%2A%22%7D%29+and+%28changes%28kube_deployment_status_replicas_updated%7Bjob%3D%22kube-state-metrics%22%2Cnamespace%3D~%22.%2A%22%7D%5B10m%5D%29+%3D%3D+0%29&g0.tab=1",
+      "fingerprint": "18cb80f6c7f3a16b"
+    },
+    {
+      "status": "firing",
+      "labels": {
+        "alertname": "KubeJobFailed",
+        "cluster": "prod",
+        "condition": "true",
+        "container": "kube-state-metrics",
+        "endpoint": "http",
+        "instance": "10.244.0.7:8080",
+        "job": "kube-state-metrics",
+        "job_name": "nightly-report-29980335",
+        "namespace": "shop",
+        "pod": "kps-kube-state-metrics-5cd88566fb-fplm5",
+        "prometheus": "monitoring/kps-kube-prometheus-stack-prometheus",
+        "service": "kps-kube-state-metrics",
+        "severity": "warning"
+      },
+      "annotations": {
+        "description": "Job shop/nightly-report-29980335 failed to complete. Removing failed job after investigation should clear this alert on cluster .",
+        "runbook_url": "https://runbooks.prometheus-operator.dev/runbooks/kubernetes/kubejobfailed",
+        "summary": "Job failed to complete."
+      },
+      "startsAt": "2027-01-01T16:15:42.073Z",
+      "endsAt": "0001-01-01T00:00:00Z",
+      "generatorURL": "http://prometheus.example.com/graph?g0.expr=kube_job_failed%7Bjob%3D%22kube-state-metrics%22%2Cnamespace%3D~%22.%2A%22%7D+%3E+0&g0.tab=1",
+      "fingerprint": "9179636ae45604d3"
+    },
+    {
+      "status": "firing",
+      "labels": {
+        "alertname": "KubePodCrashLooping",
+        "cluster": "prod",
+        "container": "redis",
+        "endpoint": "http",
+        "instance": "10.244.0.7:8080",
+        "job": "kube-state-metrics",
+        "namespace": "shop",
+        "pod": "cache-0",
+        "prometheus": "monitoring/kps-kube-prometheus-stack-prometheus",
+        "reason": "CrashLoopBackOff",
+        "service": "kps-kube-state-metrics",
+        "severity": "warning",
+        "uid": "13ecdf0f-1c7e-4e7c-a43b-f4ca8bc04203"
+      },
+      "annotations": {
+        "description": "Pod shop/cache-0 (redis) is in waiting state (reason: \"CrashLoopBackOff\") on cluster .",
+        "runbook_url": "https://runbooks.prometheus-operator.dev/runbooks/kubernetes/kubepodcrashlooping",
+        "summary": "Pod is crash looping."
+      },
+      "startsAt": "2027-01-01T16:18:27.073Z",
+      "endsAt": "0001-01-01T00:00:00Z",
+      "generatorURL": "http://prometheus.example.com/graph?g0.expr=max_over_time%28kube_pod_container_status_waiting_reason%7Bjob%3D%22kube-state-metrics%22%2Cnamespace%3D~%22.%2A%22%2Creason%3D%22CrashLoopBackOff%22%7D%5B5m%5D%29+%3E%3D+1&g0.tab=1",
+      "fingerprint": "c063562e4259c8e9"
+    },
+    {
+      "status": "firing",
+      "labels": {
+        "alertname": "KubePodCrashLooping",
+        "cluster": "prod",
+        "container": "agent",
+        "endpoint": "http",
+        "instance": "10.244.0.7:8080",
+        "job": "kube-state-metrics",
+        "namespace": "shop",
+        "pod": "log-agent-zvkww",
+        "prometheus": "monitoring/kps-kube-prometheus-stack-prometheus",
+        "reason": "CrashLoopBackOff",
+        "service": "kps-kube-state-metrics",
+        "severity": "warning",
+        "uid": "f6c25550-022b-4aa6-a62a-ee7deda1fef4"
+      },
+      "annotations": {
+        "description": "Pod shop/log-agent-zvkww (agent) is in waiting state (reason: \"CrashLoopBackOff\") on cluster .",
+        "runbook_url": "https://runbooks.prometheus-operator.dev/runbooks/kubernetes/kubepodcrashlooping",
+        "summary": "Pod is crash looping."
+      },
+      "startsAt": "2027-01-01T16:18:12.073Z",
+      "endsAt": "0001-01-01T00:00:00Z",
+      "generatorURL": "http://prometheus.example.com/graph?g0.expr=max_over_time%28kube_pod_container_status_waiting_reason%7Bjob%3D%22kube-state-metrics%22%2Cnamespace%3D~%22.%2A%22%2Creason%3D%22CrashLoopBackOff%22%7D%5B5m%5D%29+%3E%3D+1&g0.tab=1",
+      "fingerprint": "1b23fd99e5f278f4"
+    },
+    {
+      "status": "firing",
+      "labels": {
+        "alertname": "KubePodCrashLooping",
+        "cluster": "prod",
+        "container": "worker",
+        "endpoint": "http",
+        "instance": "10.244.0.7:8080",
+        "job": "kube-state-metrics",
+        "namespace": "shop",
+        "pod": "worker-858845d595-qqdxz",
+        "prometheus": "monitoring/kps-kube-prometheus-stack-prometheus",
+        "reason": "CrashLoopBackOff",
+        "service": "kps-kube-state-metrics",
+        "severity": "warning",
+        "uid": "783df073-06ce-4fb3-9781-088dc0289473"
+      },
+      "annotations": {
+        "description": "Pod shop/worker-858845d595-qqdxz (worker) is in waiting state (reason: \"CrashLoopBackOff\") on cluster .",
+        "runbook_url": "https://runbooks.prometheus-operator.dev/runbooks/kubernetes/kubepodcrashlooping",
+        "summary": "Pod is crash looping."
+      },
+      "startsAt": "2027-01-01T16:19:42.073Z",
+      "endsAt": "0001-01-01T00:00:00Z",
+      "generatorURL": "http://prometheus.example.com/graph?g0.expr=max_over_time%28kube_pod_container_status_waiting_reason%7Bjob%3D%22kube-state-metrics%22%2Cnamespace%3D~%22.%2A%22%2Creason%3D%22CrashLoopBackOff%22%7D%5B5m%5D%29+%3E%3D+1&g0.tab=1",
+      "fingerprint": "7f0a7547e8cb9a19"
+    },
+    {
+      "status": "firing",
+      "labels": {
+        "alertname": "KubePodNotReady",
+        "cluster": "prod",
+        "job": "kube-state-metrics",
+        "namespace": "shop",
+        "pod": "cache-0",
+        "prometheus": "monitoring/kps-kube-prometheus-stack-prometheus",
+        "severity": "warning"
+      },
+      "annotations": {
+        "description": "Pod shop/cache-0 has been in a non-ready state for longer than 15 minutes on cluster .",
+        "runbook_url": "https://runbooks.prometheus-operator.dev/runbooks/kubernetes/kubepodnotready",
+        "summary": "Pod has been in a non-ready state for more than 15 minutes."
+      },
+      "startsAt": "2027-01-01T16:16:27.073Z",
+      "endsAt": "0001-01-01T00:00:00Z",
+      "generatorURL": "http://prometheus.example.com/graph?g0.expr=sum+by+%28namespace%2C+pod%2C+job%2C+cluster%29+%28max+by+%28namespace%2C+pod%2C+job%2C+cluster%29+%28kube_pod_status_phase%7Bjob%3D%22kube-state-metrics%22%2Cnamespace%3D~%22.%2A%22%2Cphase%3D~%22Pending%7CUnknown%22%7D+or+%28kube_pod_status_phase%7Bjob%3D%22kube-state-metrics%22%2Cnamespace%3D~%22.%2A%22%2Cphase%3D%22Running%22%7D+%3D%3D+1+and+on+%28namespace%2C+pod%2C+cluster%29+kube_pod_status_ready%7Bcondition%3D%22true%22%2Cjob%3D%22kube-state-metrics%22%2Cnamespace%3D~%22.%2A%22%7D+%3D%3D+0%29%29+%2A+on+%28namespace%2C+pod%2C+cluster%29+group_left+%28%29+topk+by+%28namespace%2C+pod%2C+cluster%29+%281%2C+max+by+%28namespace%2C+pod%2C+owner_kind%2C+cluster%29+%28kube_pod_owner%7Bowner_kind%21%3D%22Job%22%7D%29%29%29+%3E+0+unless+on+%28namespace%2C+pod%2C+cluster%29+kube_pod_status_reason%7Bjob%3D%22kube-state-metrics%22%2Cnamespace%3D~%22.%2A%22%2Creason%3D%22SchedulingGated%22%7D+%3D%3D+1&g0.tab=1",
+      "fingerprint": "5e61ab121fbf3497"
+    },
+    {
+      "status": "firing",
+      "labels": {
+        "alertname": "KubePodNotReady",
+        "cluster": "prod",
+        "job": "kube-state-metrics",
+        "namespace": "shop",
+        "pod": "worker-858845d595-qqdxz",
+        "prometheus": "monitoring/kps-kube-prometheus-stack-prometheus",
+        "severity": "warning"
+      },
+      "annotations": {
+        "description": "Pod shop/worker-858845d595-qqdxz has been in a non-ready state for longer than 15 minutes on cluster .",
+        "runbook_url": "https://runbooks.prometheus-operator.dev/runbooks/kubernetes/kubepodnotready",
+        "summary": "Pod has been in a non-ready state for more than 15 minutes."
+      },
+      "startsAt": "2027-01-01T16:17:12.073Z",
+      "endsAt": "0001-01-01T00:00:00Z",
+      "generatorURL": "http://prometheus.example.com/graph?g0.expr=sum+by+%28namespace%2C+pod%2C+job%2C+cluster%29+%28max+by+%28namespace%2C+pod%2C+job%2C+cluster%29+%28kube_pod_status_phase%7Bjob%3D%22kube-state-metrics%22%2Cnamespace%3D~%22.%2A%22%2Cphase%3D~%22Pending%7CUnknown%22%7D+or+%28kube_pod_status_phase%7Bjob%3D%22kube-state-metrics%22%2Cnamespace%3D~%22.%2A%22%2Cphase%3D%22Running%22%7D+%3D%3D+1+and+on+%28namespace%2C+pod%2C+cluster%29+kube_pod_status_ready%7Bcondition%3D%22true%22%2Cjob%3D%22kube-state-metrics%22%2Cnamespace%3D~%22.%2A%22%7D+%3D%3D+0%29%29+%2A+on+%28namespace%2C+pod%2C+cluster%29+group_left+%28%29+topk+by+%28namespace%2C+pod%2C+cluster%29+%281%2C+max+by+%28namespace%2C+pod%2C+owner_kind%2C+cluster%29+%28kube_pod_owner%7Bowner_kind%21%3D%22Job%22%7D%29%29%29+%3E+0+unless+on+%28namespace%2C+pod%2C+cluster%29+kube_pod_status_reason%7Bjob%3D%22kube-state-metrics%22%2Cnamespace%3D~%22.%2A%22%2Creason%3D%22SchedulingGated%22%7D+%3D%3D+1&g0.tab=1",
+      "fingerprint": "7f70a94a640bdde5"
+    },
+    {
+      "status": "firing",
+      "labels": {
+        "alertname": "KubeStatefulSetReplicasMismatch",
+        "cluster": "prod",
+        "container": "kube-state-metrics",
+        "endpoint": "http",
+        "instance": "10.244.0.7:8080",
+        "job": "kube-state-metrics",
+        "namespace": "shop",
+        "pod": "kps-kube-state-metrics-5cd88566fb-fplm5",
+        "prometheus": "monitoring/kps-kube-prometheus-stack-prometheus",
+        "service": "kps-kube-state-metrics",
+        "severity": "warning",
+        "statefulset": "cache"
+      },
+      "annotations": {
+        "description": "StatefulSet shop/cache has not matched the expected number of replicas for longer than 15 minutes on cluster .",
+        "runbook_url": "https://runbooks.prometheus-operator.dev/runbooks/kubernetes/kubestatefulsetreplicasmismatch",
+        "summary": "StatefulSet has not matched the expected number of replicas."
+      },
+      "startsAt": "2027-01-01T16:16:27.073Z",
+      "endsAt": "0001-01-01T00:00:00Z",
+      "generatorURL": "http://prometheus.example.com/graph?g0.expr=%28kube_statefulset_status_replicas_ready%7Bjob%3D%22kube-state-metrics%22%2Cnamespace%3D~%22.%2A%22%7D+%21%3D+kube_statefulset_replicas%7Bjob%3D%22kube-state-metrics%22%2Cnamespace%3D~%22.%2A%22%7D%29+and+%28changes%28kube_statefulset_status_replicas_updated%7Bjob%3D%22kube-state-metrics%22%2Cnamespace%3D~%22.%2A%22%7D%5B10m%5D%29+%3D%3D+0%29&g0.tab=1",
+      "fingerprint": "0c97826200a550a6"
+    },
+    {
+      "status": "firing",
+      "labels": {
+        "alertname": "TargetDown",
+        "cluster": "prod",
+        "job": "kube-proxy",
+        "namespace": "kube-system",
+        "prometheus": "monitoring/kps-kube-prometheus-stack-prometheus",
+        "service": "kps-kube-prometheus-stack-kube-proxy",
+        "severity": "warning"
+      },
+      "annotations": {
+        "description": "100% of the kube-proxy/kps-kube-prometheus-stack-kube-proxy targets in kube-system namespace are down.",
+        "runbook_url": "https://runbooks.prometheus-operator.dev/runbooks/general/targetdown",
+        "summary": "One or more targets are unreachable."
+      },
+      "startsAt": "2027-01-01T16:15:19.606Z",
+      "endsAt": "0001-01-01T00:00:00Z",
+      "generatorURL": "http://prometheus.example.com/graph?g0.expr=100+%2A+%28count+by+%28cluster%2C+job%2C+namespace%2C+service%29+%28up+%3D%3D+0%29+%2F+count+by+%28cluster%2C+job%2C+namespace%2C+service%29+%28up%29%29+%3E+10&g0.tab=1",
+      "fingerprint": "16ed7c7de49f4f3a"
+    }
+  ],
+  "notification_reason": "first notification",
+  "groupLabels": {},
+  "commonLabels": {
+    "cluster": "prod"
+  },
+  "commonAnnotations": {},
+  "routeLabels": {},
+  "externalURL": "http://alertmanager.example.com",
+  "version": "4",
+  "groupKey": "{}:{}",
+  "truncatedAlerts": 0
+}

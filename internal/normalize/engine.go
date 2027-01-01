@@ -28,6 +28,8 @@ type Facts struct {
 	ObjectName string `json:"object_name,omitempty"`
 	Namespace  string `json:"namespace,omitempty"`
 	Reason     string `json:"reason,omitempty"`
+	// Labels are those of an alert, for the templates of rules: {{ .Labels.env }}.
+	Labels map[string]string `json:"labels,omitempty"`
 	// ChangeRequest is the number of the pull request that a preview is made of.
 	ChangeRequest string `json:"change_request,omitempty"`
 	// Environment is what GitHub calls the place that a workflow deploys to.
@@ -205,7 +207,7 @@ func NewEngine(rules []Rule, opts ...EngineOption) (*Engine, error) {
 			if value == "" {
 				continue
 			}
-			tmpl, err := template.New(field).Funcs(tmplFuncs).Parse(value)
+			tmpl, err := template.New(field).Option("missingkey=zero").Funcs(tmplFuncs).Parse(value)
 			if err != nil {
 				return nil, fmt.Errorf("rules[%d].set.%s: %w", i, field, err)
 			}
@@ -332,14 +334,19 @@ func (e *Engine) Infer(ev *model.Event, f Facts) error {
 	return e.infer(ev, f, func(string, int) {})
 }
 
-// byChangeRequest stands for the index of a rule when none set the field.
-const byChangeRequest = -1
+// These stand for the index of a rule when none set the field.
+const (
+	byChangeRequest = -1 - iota
+	byLabel
+)
 
 // infer reports which rule filled which field.
 //
 // A preview runs in the cluster of an environment that lasts, or even in one of its
 // namespaces, and the rule for that would take it for one of its deploys. So it gets an
 // environment of its own, unless a rule for previews names another.
+//
+// An alert is about the service that its workload is called after, unless a rule knows better.
 func (e *Engine) infer(ev *model.Event, f Facts, filled func(field string, rule int)) error {
 	if f.ChangeRequest != "" {
 		if err := e.run(ev, f, filled, true); err != nil {
@@ -350,7 +357,14 @@ func (e *Engine) infer(ev *model.Event, f Facts, filled func(field string, rule 
 			filled("env", byChangeRequest)
 		}
 	}
-	return e.run(ev, f, filled, false)
+	if err := e.run(ev, f, filled, false); err != nil {
+		return err
+	}
+	if ev.Service == "" && f.ObjectName != "" && f.Source == string(model.SourceAlertmanager) {
+		ev.Service = f.ObjectName
+		filled("service", byLabel)
+	}
+	return nil
 }
 
 func (e *Engine) run(ev *model.Event, f Facts, filled func(field string, rule int), previewsOnly bool) error {

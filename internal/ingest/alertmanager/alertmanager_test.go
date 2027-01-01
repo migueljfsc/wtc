@@ -2,6 +2,7 @@ package alertmanager
 
 import (
 	"os"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -178,5 +179,66 @@ func TestCorrelation_AlertFindsPrecedingDeploy(t *testing.T) {
 	}
 	if events[1].Kind != model.KindDeploy || events[1].Service != "demo-api" {
 		t.Errorf("preceding change = %v, want the demo-api deploy", kinds)
+	}
+}
+
+// Captured from kube-prometheus-stack 97.3. What kube-state-metrics tells about others has
+// its own name in service, and often in pod, too.
+func TestTheWorkloadOfAnAlert(t *testing.T) {
+	raw, err := os.ReadFile("../../../testdata/alertmanager/kube-prometheus-stack.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	pairs, err := Normalize(raw, testNow)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var got []string
+	for _, p := range pairs {
+		if p.Event.Service != "" {
+			t.Errorf("%s: service = %q before the rules ran", p.Event.Title, p.Event.Service)
+		}
+		got = append(got, p.Facts.Event+" "+p.Facts.ObjectKind+" "+p.Facts.ObjectName)
+	}
+	want := []string{
+		"KubeContainerWaiting Pod checkout-api",
+		"KubeDaemonSetRolloutStuck DaemonSet log-agent",
+		"KubeDeploymentReplicasMismatch Deployment checkout-api",
+		"KubeJobFailed Job nightly-report",
+		"KubePodCrashLooping Pod cache",
+		"KubePodCrashLooping Pod log-agent",
+		"KubePodCrashLooping Pod worker",
+		"KubePodNotReady Pod cache",
+		"KubePodNotReady Pod worker",
+		"KubeStatefulSetReplicasMismatch StatefulSet cache",
+		"TargetDown Service kps-kube-prometheus-stack-kube-proxy",
+	}
+	if !slices.Equal(got, want) {
+		t.Errorf("got\n%s", strings.Join(got, "\n"))
+	}
+}
+
+func TestWhatLabelsSay(t *testing.T) {
+	for name, c := range map[string]struct {
+		labels       map[string]string
+		service      string // somebody's own word
+		kind, object string
+	}{
+		"a service of its own":     {map[string]string{"service": "checkout", "deployment": "checkout-api", "job": "kube-state-metrics"}, "checkout", "Deployment", "checkout-api"},
+		"what was scraped":         {map[string]string{"service": "checkout", "job": "checkout", "pod": "checkout-api-55df46b8f7-6mcs8"}, "", "Service", "checkout"},
+		"a kubelet about a volume": {map[string]string{"service": "kps-kubelet", "job": "kubelet", "namespace": "shop"}, "", "", ""},
+		"another scrape job":       {map[string]string{"service": "prometheus-kube-state-metrics", "job": "kubernetes-service-endpoints", "statefulset": "cache"}, "", "StatefulSet", "cache"},
+		"a recording rule":         {map[string]string{"workload": "checkout-api", "workload_type": "deployment"}, "", "Deployment", "checkout-api"},
+		"a workload of some kind":  {map[string]string{"workload": "checkout-api"}, "", "", "checkout-api"},
+		"a cron job":               {map[string]string{"cronjob": "nightly-report", "job_name": "nightly-report-29980335"}, "", "CronJob", "nightly-report"},
+		"an autoscaler":            {map[string]string{"horizontalpodautoscaler": "worker"}, "", "HorizontalPodAutoscaler", "worker"},
+		"a pod of a cron job":      {map[string]string{"pod": "nightly-report-29980335-x7k2p"}, "", "Pod", "nightly-report"},
+		"a pod without an owner":   {map[string]string{"pod": "debug-proxy"}, "", "Pod", "debug-proxy"},
+		"nothing about a workload": {map[string]string{"node": "worker-1"}, "", "", ""},
+	} {
+		service, kind, object := subject(c.labels)
+		if service != c.service || kind != c.kind || object != c.object {
+			t.Errorf("%s: %q, %s %q", name, service, kind, object)
+		}
 	}
 }

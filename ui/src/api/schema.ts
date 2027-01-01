@@ -668,10 +668,10 @@ export interface components {
             field: string;
             value?: string;
             /**
-             * @description rule: a rules-engine entry set it. file: a changed file names it, found by an image pattern. change_request: it is the env of a preview, by the number of its pull request. normalizer: the source parser pre-filled it. unmatched: nothing set it.
+             * @description rule: a rules-engine entry set it. file: a changed file names it, found by an image pattern. change_request: it is the env of a preview, by the number of its pull request. label: it is the workload that the labels of an alert name. normalizer: the source parser pre-filled it. unmatched: nothing set it.
              * @enum {string}
              */
-            origin: "rule" | "file" | "change_request" | "normalizer" | "unmatched";
+            origin: "rule" | "file" | "change_request" | "label" | "normalizer" | "unmatched";
             /** @description Zero-based index into the effective rules list; present when origin=rule. */
             rule_index?: number;
             /** @description Compact match spec of the winning rule, e.g. 'source=flux namespace=prod-*'. */

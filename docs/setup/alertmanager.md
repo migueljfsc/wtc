@@ -53,8 +53,9 @@ High signal (the kube-prometheus-stack names; map to your own rules):
 - `KubeDeploymentReplicasMismatch`, `KubeStatefulSetReplicasMismatch`,
   rollout-stuck style alerts — a rollout that never converged
 - `KubePodNotReady` — failing readiness after a change
-- app-level SLO alerts (error rate, latency burn) **with a `service` label**
-  — the classic "regression shipped" signal, and the service booster works
+- app-level SLO alerts (error rate, latency burn) that
+  [name their service](#which-service-and-env-an-alert-is-about) — the classic "regression
+  shipped" signal
 
 Low signal — capacity/hardware trends that a fresh change rarely explains:
 node CPU/memory pressure, `NodeFilesystemSpaceFillingUp`, cert expiry,
@@ -62,7 +63,7 @@ backup-job failures, `Watchdog`/`InfoInhibitor` (never send these two — the
 Watchdog fires forever by design and becomes a permanent timeline row).
 
 A per-service `HighCpu`/`HighMemory` is the middle ground: as a *node* alert
-it's noise, but with a `service` label it catches "the new version eats CPU"
+it's noise, but about one service it catches "the new version eats CPU"
 — send it if it pages you anyway.
 
 Filtering is Alertmanager's job (wtc has no alert-side scope config). Either
@@ -92,9 +93,41 @@ second, less precise row for the same fact. Skip them.
 - One event per alert **episode**, keyed `am:<fingerprint>:<startsAt>`:
   a `firing` delivery lands `started`, the later `resolved` delivery upserts
   the same row to `succeeded` with `duration = endsAt − startsAt`.
-- `service`/`cluster`/`namespace` come from the alert's labels; `severity`
-  becomes the rule fact `reason`. `env` is only set if a rule maps it
-  (e.g. `match: {source: alertmanager, cluster: prod} → set: {env: prod}`).
+- `cluster` and `namespace` come from the alert's labels, and the service, too: see below.
+  `env` is only set by a rule.
+
+## Which service and env an alert is about
+
+Without either, `wtc blast` can only go by the time. The service is the first of these that
+there is:
+
+1. **The label `service` that your rule sets.** Prometheus puts a `service` on alerts as
+   well, the one that it scraped, and wtc tells them apart: it ends with what is in `job`, or
+   is an exporter such as kube-state-metrics.
+2. **What one of wtc's `rules` says.** They see the workload as `object_kind` and
+   `object_name`, the name of the alert as `event`, and all labels in templates.
+3. **The workload that the alert names**, in `deployment`, `statefulset`, `daemonset`,
+   `cronjob`, `job_name`, `horizontalpodautoscaler`, `workload` or `pod`. So
+   `KubePodCrashLooping` for `checkout-api-55df46b8f7-6mcs8` is about `checkout-api`.
+4. **What Prometheus scraped**, if that isn't an exporter.
+
+An env needs a rule, like that of a deploy. And a workload that isn't called like its service
+needs one, too:
+
+```yaml
+rules:
+  - match: { source: alertmanager, cluster: prod }      # one cluster per env
+    set:   { env: prod }
+  - match: { source: alertmanager, namespace: "shop-*" } # one namespace per env
+    set:   { env: '{{ trimPrefix .Namespace "shop-" }}' }
+  - match: { source: alertmanager }                     # your alerts have a label env
+    set:   { env: "{{ .Labels.env }}" }
+  - match: { source: alertmanager, object_kind: Deployment, object_name: "*-web" }
+    set:   { service: '{{ trimSuffix .ObjectName "-web" }}' }
+```
+
+The names of envs have to be those that your deploys have. `wtc explain <alert-event-id>`
+says where each value came from.
 
 ## An alert that never ends
 

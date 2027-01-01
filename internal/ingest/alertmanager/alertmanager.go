@@ -66,6 +66,7 @@ func Normalize(raw []byte, now time.Time) ([]normalize.EventFacts, error) {
 			title = fmt.Sprintf("%s: %s", name, s)
 		}
 
+		service, kind, object := subject(a.Labels)
 		ev := &model.Event{
 			ID:         model.NewID(),
 			TS:         ts.UTC(),
@@ -75,7 +76,7 @@ func Normalize(raw []byte, now time.Time) ([]normalize.EventFacts, error) {
 			Status:     status,
 			Cluster:    a.Labels["cluster"],
 			Namespace:  a.Labels["namespace"],
-			Service:    a.Labels["service"],
+			Service:    service,
 			Actor:      "alertmanager",
 			Title:      title,
 			URL:        a.GeneratorURL,
@@ -87,8 +88,11 @@ func Normalize(raw []byte, now time.Time) ([]normalize.EventFacts, error) {
 			Source:     "alertmanager",
 			Cluster:    a.Labels["cluster"],
 			Namespace:  a.Labels["namespace"],
-			ObjectName: name,
+			Event:      name,
+			ObjectKind: kind,
+			ObjectName: object,
 			Reason:     a.Labels["severity"],
+			Labels:     a.Labels,
 		}
 		out = append(out, normalize.EventFacts{Event: ev, Facts: facts})
 	}
