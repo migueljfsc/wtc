@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"regexp"
 	"slices"
+	"sort"
 	"strings"
 	"time"
 
@@ -34,8 +35,8 @@ type PendingReport struct {
 	AsOf     time.Time        `json:"as_of"`
 	Services []PendingService `json:"services"` // those whose version differs
 	Same     []string         `json:"same"`     // run the same version in both
-	// Run from the same manifests commit in both, but with images that wtc doesn't know.
-	SameCommit []string `json:"same_commit"`
+	// Differ in nothing that is known of their manifests, but have images that wtc doesn't know.
+	SameManifests []string `json:"same_manifests"`
 	// Run the same version of a chart in both, with images in its values that wtc
 	// doesn't know.
 	SameChart []string `json:"same_chart"`
@@ -66,6 +67,8 @@ type PendingService struct {
 	FailedBuilds []model.Event `json:"failed_builds"`           // of Next, not followed by a good run
 	FailedDeploy *model.Event  `json:"failed_deploy,omitempty"` // the last failed try to bring Next to To
 	Notes        []string      `json:"notes,omitempty"`
+
+	cut bool // retention deleted some of what was merged in between
 }
 
 // PendingChange is a merged pull request or, without those, a commit or build.
@@ -99,8 +102,8 @@ func (c PendingChange) Aside(service string) string {
 
 const pendingMaxChanges = 100
 
-// SameCommitText introduces PendingReport.SameCommit.
-const SameCommitText = "On the same manifests commit in both, with images that aren't known"
+// SameManifestsText introduces PendingReport.SameManifests.
+const SameManifestsText = "Nothing waits in the manifests of these, but their images aren't known"
 
 // SameChartText introduces PendingReport.SameChart.
 const SameChartText = "On the same chart version in both, with images that aren't known"
@@ -139,7 +142,7 @@ func Pending(ctx context.Context, st *store.Store, tags *normalize.TagResolver, 
 // those that run in the other, or did before, by service.
 func (p *pending) compare(r *PendingReport, next, current map[string]model.Event) error {
 	in := p.in
-	r.Services, r.Same, r.SameCommit, r.SameChart, r.OnlyInTo = []PendingService{}, []string{}, []string{}, []string{}, []string{}
+	r.Services, r.Same, r.SameManifests, r.SameChart, r.OnlyInTo = []PendingService{}, []string{}, []string{}, []string{}, []string{}
 	var services []string
 	var running []model.Event
 	for _, svc := range p.deployed.sorted() {
@@ -176,8 +179,8 @@ func (p *pending) compare(r *PendingReport, next, current map[string]model.Event
 			case p.img.unsure(n, c):
 				r.SameChart = append(r.SameChart, svc)
 				continue
-			case same && basis == BasisManifests:
-				r.SameCommit = append(r.SameCommit, svc)
+			case basis == BasisManifests && same:
+				r.SameManifests = append(r.SameManifests, svc)
 				continue
 			case same || refsMatch(from.sha, to.sha) && !otherChart(n, c) && sameImages(n, c):
 				r.Same = append(r.Same, svc)
@@ -187,6 +190,10 @@ func (p *pending) compare(r *PendingReport, next, current map[string]model.Event
 		s, err := p.step(n, to, c, from, there)
 		if err != nil {
 			return err
+		}
+		if there && p.alike(n, c, &s) {
+			r.SameManifests = append(r.SameManifests, svc)
+			continue
 		}
 		if !in.ChangesOnly {
 			if err := p.signals(&s, n); err != nil {
@@ -210,6 +217,15 @@ type pending struct {
 	byShort map[string][]model.Event
 	kept    time.Time // there were more events before this, zero when there weren't
 	few     bool      // only the deploys themselves matter
+
+	repos map[string]*stretch // see window
+
+	// What was applied where, see quiet.
+	oldest     time.Time // the first commit that matters for that
+	said       map[cluster]said
+	quietAt    map[string]map[*node]bool // by the id of a deploy
+	quietSince int                       // how many events were known then
+	envs       set                       // that something was ever deployed to, nil until asked for
 }
 
 // commit is the app commit a version was built from.
@@ -248,12 +264,37 @@ func (p *pending) loadCommits(deploys []model.Event) error {
 	if err := p.load(manifests); err != nil {
 		return err
 	}
+	p.said = map[cluster]said{}
+	for _, d := range deploys {
+		if d.Source != model.SourceFlux || !manifestsOnly(d) {
+			continue
+		}
+		at := d.TS
+		if n := p.from.line.commits[short(madeOf(d)[0])]; n != nil && len(n.told) > 0 {
+			at = n.at
+		}
+		if p.oldest.IsZero() || at.Before(p.oldest) {
+			p.oldest = at
+		}
+	}
 	apps := make([]string, 0, len(deploys))
 	for _, d := range deploys {
 		apps = append(apps, p.from.version(d))
 	}
 	if err := p.load(apps); err != nil {
 		return err
+	}
+	p.repos = map[string]*stretch{}
+	for _, sha := range slices.Concat(manifests, apps) {
+		n := p.from.line.commits[short(sha)]
+		if n == nil || n.repo == "" || n.at.IsZero() {
+			continue
+		}
+		if c := p.repos[n.repo]; c != nil {
+			c.include(n.at)
+		} else {
+			p.repos[n.repo] = &stretch{since: n.at, until: n.at}
+		}
 	}
 	return p.loadReleased(apps)
 }
@@ -408,16 +449,34 @@ func (p *pending) step(next model.Event, to commit, current model.Event, from co
 	case s.Repo == "" || to.at.IsZero():
 		note("the commit of %s isn't in the ledger, so the changes are unknown", s.Next)
 	default:
-		// Manifests get there by themselves, not with an image.
-		image := p.img.tag(next) != "" && !p.onlyChart(next, current) && !p.onlyChartCommit(next, current)
-		if err := p.changes(&s, from, to, image); err != nil {
+		// A promotion is no content, unless nothing but the manifests is known.
+		skip := func(n *node) bool { return n.setsTags() && !n.bringsMore() }
+		switch {
+		case p.onlyChartCommit(next, current):
+		case manifestsOnly(next) && refsMatch(to.sha, madeOf(next)[0]):
+			_, err := p.window(s.Repo, from.at, to.at) // all commits have to be known for that
+			if err != nil {
+				return s, err
+			}
+			older := current
+			if to.at.Before(from.at) {
+				older = next
+			}
+			if skip, err = p.elsewhere(next, current, older.Env); err != nil {
+				return s, err
+			}
+		case p.img.tag(next) != "": // manifests get there by themselves, not with an image
+			promotes := skip
+			skip = func(n *node) bool { return promotes(n) || p.from.onlyManifests(n) }
+		}
+		if err := p.changes(&s, from, to, skip); err != nil {
 			return s, err
 		}
 		s.Complete = !from.at.IsZero()
 		if from.at.IsZero() {
 			note("the commit running in %s isn't in the ledger, so this lists everything recorded up to %s", p.in.To, s.Next)
 		} else if from.at.Before(p.kept) || to.at.Before(p.kept) {
-			s.Complete = false
+			s.Complete, s.cut = false, true
 			note("changes from before %s are deleted, so there may be more", p.kept.Local().Format("2006-01-02"))
 		}
 		if to.repo != "" && !to.merged && hasMerges(s.Changes) {
@@ -446,20 +505,16 @@ func (p *pending) step(next model.Event, to commit, current model.Event, from co
 	return s, nil
 }
 
-// changes fills in what was merged between two commits, whichever is older. image is true
-// for those of an application, which its manifests are no part of.
-func (p *pending) changes(s *PendingService, from, to commit, image bool) error {
+// changes fills in what was merged between two commits, whichever is older, but for those to
+// skip.
+func (p *pending) changes(s *PendingService, from, to commit, skip func(*node) bool) error {
 	older, newer := from, to
 	if s.Back = to.at.Before(from.at); s.Back {
 		older, newer = to, from
 	}
-	window, err := p.st.RepoEventsInWindow(p.ctx, s.Repo, older.at, newer.at, commitKinds)
+	window, err := p.window(s.Repo, older.at, newer.at)
 	if err != nil {
 		return err
-	}
-
-	for _, e := range window {
-		p.from.learn(e)
 	}
 	line := p.from.line
 	until, before := line.holds(newer.sha), line.holds(older.sha)
@@ -476,13 +531,8 @@ func (p *pending) changes(s *PendingService, from, to commit, image bool) error 
 		if refsMatch(e.Ref, older.sha) || e.Ref == "" {
 			continue
 		}
-		if n := line.commits[short(e.Ref)]; n != nil && len(n.told) > 0 {
-			switch {
-			case !between(n), p.from.noChange(n.sha), image && p.from.onlyManifests(n):
-				continue
-			case n.setsTags() && !n.bringsMore(): // a promotion, not content
-				continue
-			}
+		if n := line.commits[short(e.Ref)]; n != nil && len(n.told) > 0 && (!between(n) || p.from.noChange(n.sha) || skip(n)) {
+			continue
 		}
 		if e.Service != "" && e.Service != s.Service && p.deployed[e.Service] {
 			shared = true
@@ -527,6 +577,8 @@ func (p *pending) changes(s *PendingService, from, to commit, image bool) error 
 		for _, e := range pushes {
 			switch key := short(e.Ref); {
 			case seen[key]:
+			case refsMatch(e.Ref, newer.sha): // nobody merged it
+				add([]model.Event{e})
 			case slices.ContainsFunc(p.in.Migrations.In(files[key].paths), func(m string) bool { return !brought[m] }):
 				add([]model.Event{e}) // no pull request has it
 			default:
@@ -544,6 +596,48 @@ func (p *pending) changes(s *PendingService, from, to commit, image bool) error 
 	}
 	s.Changes = s.Changes[:min(s.Total, pendingMaxChanges)]
 	return nil
+}
+
+// stretch is what was built, merged and pushed in a repo in a while, oldest first.
+type stretch struct {
+	since, until time.Time
+	events       []model.Event
+}
+
+func (c *stretch) include(at time.Time) {
+	if at.Before(c.since) {
+		c.since = at
+	}
+	if at.After(c.until) {
+		c.until = at
+	}
+}
+
+// window returns the commits of a repo from one moment to another. Services that share a repo
+// mostly need the same ones, so those of all deploys are read together.
+func (p *pending) window(repo string, since, until time.Time) ([]model.Event, error) {
+	if until.Before(since) {
+		since, until = until, since
+	}
+	c := p.repos[repo]
+	if c == nil {
+		c = &stretch{since: since, until: until}
+		p.repos[repo] = c
+	}
+	if c.events == nil || since.Before(c.since) || until.After(c.until) {
+		c.include(since)
+		c.include(until)
+		var err error
+		if c.events, err = p.st.RepoEventsInWindow(p.ctx, repo, c.since, c.until, commitKinds); err != nil {
+			return nil, err
+		}
+		for _, e := range c.events {
+			p.from.learn(e)
+		}
+	}
+	from := sort.Search(len(c.events), func(i int) bool { return !c.events[i].TS.Before(since) })
+	to := sort.Search(len(c.events), func(i int) bool { return c.events[i].TS.After(until) })
+	return c.events[from:max(from, to)], nil
 }
 
 // touched are the files that a commit is known to have changed.
@@ -718,7 +812,7 @@ func (r *PendingReport) Headline() string {
 	n, atLeast := r.Total()
 	if len(r.Services) == 0 {
 		known := ""
-		if len(r.SameCommit)+len(r.SameChart) > 0 {
+		if len(r.SameManifests)+len(r.SameChart) > 0 {
 			known = " that wtc knows of"
 		}
 		return fmt.Sprintf("%s to %s: nothing to promote%s", r.From, r.To, known)
@@ -854,8 +948,8 @@ func (r *PendingReport) Markdown() string {
 	if len(r.Same) > 0 {
 		fmt.Fprintf(&b, "\nThe same in both: %s.\n", markdownText.Replace(strings.Join(r.Same, ", ")))
 	}
-	if len(r.SameCommit) > 0 {
-		fmt.Fprintf(&b, "\n%s: %s.\n", SameCommitText, markdownText.Replace(strings.Join(r.SameCommit, ", ")))
+	if len(r.SameManifests) > 0 {
+		fmt.Fprintf(&b, "\n%s: %s.\n", SameManifestsText, markdownText.Replace(strings.Join(r.SameManifests, ", ")))
 	}
 	if len(r.SameChart) > 0 {
 		fmt.Fprintf(&b, "\n%s: %s.\n", SameChartText, markdownText.Replace(strings.Join(r.SameChart, ", ")))

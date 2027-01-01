@@ -115,7 +115,7 @@ func (s *Server) handleDiff(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	report, err := query.Diff(r.Context(), s.store, a, b, at, scopeSvcOwner(r))
+	report, err := query.Diff(r.Context(), s.store, s.commits(r.Context()), a, b, at, scopeSvcOwner(r))
 	if err != nil {
 		s.queryFailed(w, "diff", err)
 		return

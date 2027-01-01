@@ -19,7 +19,8 @@ type RetentionResult struct {
 }
 
 // reconcileKeep is how long a reconcile stays, unless the rest is kept for less. There
-// can be one for every commit, service and environment, and it changed nothing.
+// can be one for every commit, service and environment, and it changed nothing. Only those
+// that tell which commits a deploy brought stay as long as the rest, see telling.
 const reconcileKeep = 30 * 24 * time.Hour
 
 // retainPage is how many events are deleted at once.
@@ -72,12 +73,19 @@ func (s *Store) Retain(ctx context.Context, now time.Time, keep, previewKeep tim
 		return res, fmt.Errorf("retain: %w", err)
 	}
 
-	r, err := s.writeDB.ExecContext(ctx, `DELETE FROM events WHERE kind = ? AND ts < ?`,
-		string(model.KindReconcile), model.FormatTS(now.Add(-reconcileKeep)))
+	telling, err := s.telling(ctx)
 	if err != nil {
 		return res, fmt.Errorf("retain: reconciles: %w", err)
 	}
-	reconciles, _ := r.RowsAffected()
+	idle, before := ` AND kind = 'reconcile'`, model.FormatTS(now.Add(-reconcileKeep))
+	old, err := s.oldEvents(ctx, idle, []any{before}, telling)
+	if err != nil {
+		return res, fmt.Errorf("retain: reconciles: %w", err)
+	}
+	reconciles, err := s.deleteEvents(ctx, before, old)
+	if err != nil {
+		return res, fmt.Errorf("retain: reconciles: %w", err)
+	}
 	res.DeletedNormal += reconciles
 
 	// Reclaim pages freed by the deletes above (sqlite only — servers do so by
@@ -90,41 +98,88 @@ func (s *Store) Retain(ctx context.Context, now time.Time, keep, previewKeep tim
 	return res, nil
 }
 
-// deleteOld deletes the events before a moment, the first of args, but for those that are
-// needed. It goes from the oldest on, because what it leaves after an error has to make
-// sense: without its removal, a deploy would count as running. Events that arrive
-// meanwhile get their turn in between.
-func (s *Store) deleteOld(ctx context.Context, and string, args []any, needed map[string]bool) (deleted int64, err error) {
-	rows, err := s.readDB.QueryContext(ctx, `SELECT id FROM events WHERE ts < ?`+and+` ORDER BY ts, id`, args...)
+// telling finds the reconciles that say what a deploy brought, by their ids. They are the
+// latest of an object before each of its deploys and now, and the first in a cluster that is
+// about a commit.
+func (s *Store) telling(ctx context.Context) (map[string]bool, error) {
+	rows, err := s.readDB.QueryContext(ctx, `
+SELECT id, dedup_key, env, cluster, kind, ref FROM events
+WHERE source = 'flux' AND (`+deploying+` OR kind = 'reconcile') AND status = 'succeeded' AND ref <> ''
+ORDER BY ts, id`)
 	if err != nil {
-		return 0, fmt.Errorf("find old events: %w", err)
+		return nil, err
 	}
 	defer func() { _ = rows.Close() }()
-	var old []any
+	type got struct{ env, cluster, ref string }
+	first, last, out := map[got]bool{}, map[string]string{}, map[string]bool{}
 	for rows.Next() {
-		var id string
-		if err := rows.Scan(&id); err != nil {
-			return 0, fmt.Errorf("find old events: %w", err)
+		var id, key string
+		var g got
+		var kind model.Kind
+		if err := rows.Scan(&id, &key, &g.env, &g.cluster, &kind, &g.ref); err != nil {
+			return nil, err
 		}
-		if !needed[id] {
-			old = append(old, id)
+		object := fluxObject(key, g.cluster)
+		if kind == model.KindReconcile {
+			out[id] = !first[g]
+			last[object] = id
+		} else if before := last[object]; before != "" {
+			out[before] = true
 		}
+		first[g] = true
 	}
-	if err := rows.Err(); err != nil {
-		return 0, fmt.Errorf("find old events: %w", err)
+	for _, id := range last {
+		out[id] = true
 	}
-	if len(old) == 0 {
-		return 0, nil
+	return out, rows.Err()
+}
+
+// deleteOld deletes the events before a moment, the first of args, but for those that are
+// needed.
+func (s *Store) deleteOld(ctx context.Context, and string, args []any, needed map[string]bool) (deleted int64, err error) {
+	old, err := s.oldEvents(ctx, and, args, needed)
+	if err != nil || len(old) == 0 {
+		return 0, err
 	}
 	if _, err := s.writeDB.ExecContext(ctx, `
 INSERT INTO ledger_state (name, value) VALUES ('complete_since', ?)`+s.dialect.orUpdate("name", "excluded.value > ledger_state.value", replace("value")),
 		args[0]); err != nil {
 		return 0, fmt.Errorf("note what gets deleted: %w", err)
 	}
+	return s.deleteEvents(ctx, args[0], old)
+}
+
+// oldEvents lists those before a moment, the first of args, that aren't needed, oldest first.
+func (s *Store) oldEvents(ctx context.Context, and string, args []any, needed map[string]bool) ([]any, error) {
+	rows, err := s.readDB.QueryContext(ctx, `SELECT id FROM events WHERE ts < ?`+and+` ORDER BY ts, id`, args...)
+	if err != nil {
+		return nil, fmt.Errorf("find old events: %w", err)
+	}
+	defer func() { _ = rows.Close() }()
+	var old []any
+	for rows.Next() {
+		var id string
+		if err := rows.Scan(&id); err != nil {
+			return nil, fmt.Errorf("find old events: %w", err)
+		}
+		if !needed[id] {
+			old = append(old, id)
+		}
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("find old events: %w", err)
+	}
+	return old, nil
+}
+
+// deleteEvents deletes the events with these ids. It goes from the oldest on, because what it
+// leaves after an error has to make sense: without its removal, a deploy would count as
+// running. Events that arrive meanwhile get their turn in between.
+func (s *Store) deleteEvents(ctx context.Context, before any, old []any) (deleted int64, err error) {
 	for ids := range slices.Chunk(old, retainPage) {
 		// One of them may have got news just now.
 		r, err := s.writeDB.ExecContext(ctx, `DELETE FROM events WHERE ts < ? AND id IN (?`+strings.Repeat(",?", len(ids)-1)+`)`,
-			append([]any{args[0]}, ids...)...)
+			append([]any{before}, ids...)...)
 		if err != nil {
 			return deleted, fmt.Errorf("delete: %w", err)
 		}

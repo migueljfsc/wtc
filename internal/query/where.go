@@ -44,6 +44,8 @@ type WhereReport struct {
 	Envs    []WhereEnv    `json:"envs"`
 	// Environments that have applied the commit, where it changed nothing.
 	Unchanged []string `json:"unchanged,omitempty"`
+	// Environments that all of its files belong to. Empty if others can be meant as well.
+	OnlyFor []string `json:"only_for,omitempty"`
 	// Objects that an earlier commit broke, and that this one doesn't repair.
 	StillFailing []StillFailing `json:"still_failing,omitempty"`
 	Notes        []string       `json:"notes,omitempty"`
@@ -274,10 +276,15 @@ func Where(ctx context.Context, st *store.Store, tags *normalize.TagResolver, in
 	if known && len(r.Builds) == 0 {
 		r.Notes = append(r.Notes, "no build events for this sha (unknown, not fatal)")
 	}
+	if j != nil {
+		if r.OnlyFor = j.from.line.commits[short(r.Sha)].envs().sorted(); len(r.OnlyFor) > 0 {
+			r.Notes = append(r.Notes, "all of its files are for "+model.Names(r.OnlyFor))
+		}
+	}
 	switch {
 	case len(r.Envs)+len(notes) > 0:
 	case known:
-		notes = []string{"not applied to any environment yet"}
+		notes = []string{"no deploy of it is known"}
 	default:
 		notes = []string{"nothing is recorded about " + r.Sha}
 	}
@@ -725,6 +732,7 @@ func (r *WhereReport) SortEnvs(order []string) {
 	compare := byStage(order)
 	slices.SortStableFunc(r.Envs, func(a, b WhereEnv) int { return compare(a.Env, b.Env) })
 	slices.SortStableFunc(r.Unchanged, compare)
+	slices.SortStableFunc(r.OnlyFor, compare)
 }
 
 // bumpsResolveTo reports whether a merge or push sets a tag that leads to the sha.

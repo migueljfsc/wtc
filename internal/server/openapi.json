@@ -788,6 +788,7 @@
           "intents": { "type": "array", "items": { "$ref": "#/components/schemas/Event" } },
           "envs": { "type": "array", "items": { "$ref": "#/components/schemas/WhereEnv" } },
           "unchanged": { "type": "array", "items": { "type": "string" }, "description": "Envs that have applied the commit, where it changed nothing." },
+          "only_for": { "type": "array", "items": { "type": "string" }, "description": "The envs that all files of the commit belong to. Absent if it can be about others as well." },
           "still_failing": { "type": "array", "items": { "$ref": "#/components/schemas/StillFailing" }, "description": "Objects that an earlier commit broke, and that this one doesn't repair." },
           "notes": { "type": "array", "items": { "type": "string" } }
         }
@@ -811,7 +812,7 @@
           "b_ts": { "type": "string", "format": "date-time", "nullable": true },
           "drift_seconds": { "type": "integer", "format": "int64", "nullable": true, "description": "|aTS - bTS| when both exist and differ." },
           "last_actor": { "type": "string" },
-          "in_sync": { "type": "boolean", "description": "Also false when both have the same chart version and pull requests set the service's image, but which one runs isn't known." },
+          "in_sync": { "type": "boolean", "description": "With basis manifests, a and b can be two commits with nothing in between that changes either environment. Also false when both have the same chart version and pull requests set the service's image, but which one runs isn't known." },
           "only_in": { "type": "string", "description": "Env name when deployed to exactly one side." },
           "revision_only": { "type": "boolean", "description": "Compared refs because artifact data was missing." },
           "basis": { "type": "string", "enum": ["image", "commit", "manifests", "chart"], "description": "What identifies the version. manifests: only the commit of the manifests is known, whose overlays can differ in the image. chart: only the chart's version is known, the values can differ." },
@@ -867,14 +868,14 @@
       },
       "PendingReport": {
         "type": "object",
-        "required": ["from", "to", "as_of", "services", "same", "same_commit", "same_chart", "only_in_to", "markdown"],
+        "required": ["from", "to", "as_of", "services", "same", "same_manifests", "same_chart", "only_in_to", "markdown"],
         "properties": {
           "from": { "type": "string" },
           "to": { "type": "string" },
           "as_of": { "type": "string", "format": "date-time" },
           "services": { "type": "array", "items": { "$ref": "#/components/schemas/PendingService" }, "description": "Services whose version differs, by name." },
           "same": { "type": "array", "items": { "type": "string" }, "description": "Services running the same version in both." },
-          "same_commit": { "type": "array", "items": { "type": "string" }, "description": "Services on the same manifests commit in both, with images that aren't known." },
+          "same_manifests": { "type": "array", "items": { "type": "string" }, "description": "Services with the same manifests in both, as far as anyone knows, and with images that aren't known." },
           "same_chart": { "type": "array", "items": { "type": "string" }, "description": "Services on the same version of a Helm chart in both, with images in its values that aren't known." },
           "only_in_to": { "type": "array", "items": { "type": "string" }, "description": "Services with nothing to promote." },
           "markdown": { "type": "string", "description": "The report as text for a pull request." }
@@ -1004,7 +1005,16 @@
           "total": { "type": "integer", "description": "Deploys." },
           "failed": { "type": "integer" },
           "rollbacks": { "type": "integer", "description": "They aren't among the deploys." },
-          "changed": { "type": "array", "items": { "$ref": "#/components/schemas/HandoffService" }, "description": "The services that run another version than at the beginning. Left out for the environments that changes only pass through, unless env names them." }
+          "changed": { "type": "array", "items": { "$ref": "#/components/schemas/HandoffService" }, "description": "The services that run another version than at the beginning. Left out for the environments that changes only pass through, unless env names them." },
+          "same_version": { "type": "array", "items": { "$ref": "#/components/schemas/HandoffChange" }, "description": "What else was deployed: changes that left the version as it was, newest first. Left out like changed." }
+        }
+      },
+      "HandoffChange": {
+        "type": "object",
+        "required": ["services", "deploy"],
+        "properties": {
+          "services": { "type": "array", "items": { "type": "string" } },
+          "deploy": { "description": "The last one that brought it.", "allOf": [{ "$ref": "#/components/schemas/Event" }] }
         }
       },
       "HandoffService": {
@@ -1237,6 +1247,7 @@
           "build": { "$ref": "#/components/schemas/ChangeStage", "description": "State of this sha's builds: the latest run per workflow, a failing one first. Absent when none was ingested." },
           "stages": { "type": "array", "items": { "$ref": "#/components/schemas/ChangeStage" }, "description": "Where the change stands per env: its latest deploy, or the one still failing or running when an env has several clusters or services. In promotion order." },
           "unchanged": { "type": "array", "items": { "type": "string" }, "description": "Other envs that have applied the commit itself, where it changed nothing." },
+          "only_for": { "type": "array", "items": { "type": "string" }, "description": "The envs that all of its files belong to, so that it waits for no other. Absent if it can be about others as well." },
           "replaced": { "type": "array", "items": { "type": "string" }, "description": "Other envs that run a newer version of all its services, when nobody can tell whether that has the change." }
         }
       },
@@ -1329,6 +1340,7 @@
           "tag": { "type": "string", "description": "The image tag, when the deploy doesn't name one but the pull request or push that set it is known." },
           "chart": { "type": "string", "description": "Version of the Helm chart, for a Flux HelmRelease. The artifact also has the commit, if the chart comes from git with reconcileStrategy: Revision." },
           "basis": { "type": "string", "enum": ["image", "commit", "manifests", "chart"], "description": "What identifies the version. manifests: only the commit of the manifests is known, whose overlays can differ in the image. chart: only the chart's version is known, the values can differ." },
+          "manifests": { "type": "string", "description": "With basis manifests: the commit that stands for all cells of the row with the same manifests. Nothing between it and ref is known to have changed anything there." },
           "clusters": { "type": "array", "items": { "$ref": "#/components/schemas/ClusterVersion" }, "description": "What each cluster runs, when those of the environment don't all run the same." }
         }
       },

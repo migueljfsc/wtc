@@ -38,6 +38,7 @@ type node struct {
 	builds   []model.Event
 	services set // that these are about
 	touched  *touched
+	places   *set // see envs
 }
 
 func (n *node) isMerge() bool {
@@ -102,7 +103,7 @@ func (l *lineage) learn(e model.Event) {
 		n.builds = append(n.builds, e)
 		return
 	}
-	n.told, n.touched = append(n.told, e), nil
+	n.told, n.touched, n.places = append(n.told, e), nil, nil
 	if len(n.told) == 1 || e.TS.Before(n.at) {
 		n.at = e.TS
 	}

@@ -129,7 +129,7 @@ func TestAfterItIsGone(t *testing.T) {
 	}
 	o.age()
 
-	m, err := VersionMatrix(t.Context(), o.st, nil, time.Time{}, store.AggScope{}, model.DefaultPreviews)
+	m, err := VersionMatrix(t.Context(), o.st, o.resolver(), nil, time.Time{}, store.AggScope{}, model.DefaultPreviews)
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -25,6 +25,9 @@ have to know what they run. So these stay, however old they are:
 - deploys and database migrations that failed, as long as nothing followed them there
 - the pull requests and pushes that tell which image these deploys brought
 
+- of the commits that Flux applied without changing anything, the ones that tell what
+  a deploy brought. The others are deleted after 30 days, whatever `keep` is
+
 That is a handful of events per service and environment. They go with the first cleanup
 after something else took their place. Previews aren't kept longer, and neither is anything
 that has no environment or service.

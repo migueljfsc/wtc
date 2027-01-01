@@ -30,14 +30,14 @@ func TestRollbackIsWhatRuns(t *testing.T) {
 	h := rolledBack(t)
 	const a, b = "ghcr.io/acme/api:sha-aaa1111", "ghcr.io/acme/api:sha-bbb2222"
 
-	diff, err := Diff(t.Context(), h.st, "staging", "prod", time.Time{}, store.AggScope{})
+	diff, err := Diff(t.Context(), h.st, h.resolver(), "staging", "prod", time.Time{}, store.AggScope{})
 	if err != nil || len(diff.Rows) != 1 || diff.Rows[0].InSync || diff.Rows[0].A != "sha-bbb2222" || diff.Rows[0].B != "sha-aaa1111" {
 		t.Errorf("diff: %+v, %v", diff, err)
 	}
-	if diff, err = Diff(t.Context(), h.st, "staging", "prod", pnow.Add(-6*time.Hour), store.AggScope{}); err != nil || !diff.Rows[0].InSync {
+	if diff, err = Diff(t.Context(), h.st, h.resolver(), "staging", "prod", pnow.Add(-6*time.Hour), store.AggScope{}); err != nil || !diff.Rows[0].InSync {
 		t.Errorf("diff before it: %+v, %v", diff, err)
 	}
-	grid, err := VersionMatrix(t.Context(), h.st, []string{"staging", "prod"}, time.Time{}, store.AggScope{}, nil)
+	grid, err := VersionMatrix(t.Context(), h.st, h.resolver(), []string{"staging", "prod"}, time.Time{}, store.AggScope{}, nil)
 	if err != nil || len(grid.Services) != 1 || grid.Services[0].Cells["prod"].Artifact != a {
 		t.Errorf("matrix: %+v, %v", grid, err)
 	}
@@ -52,7 +52,7 @@ func TestFailedRollbackChangesNothing(t *testing.T) {
 	h.deploy("api", "prod", "bbb2222", 10)
 	h.deploy("api", "prod", "aaa1111", 5, rollback, failed)
 	h.deploy("api", "staging", "bbb2222", 20)
-	diff, err := Diff(t.Context(), h.st, "staging", "prod", time.Time{}, store.AggScope{})
+	diff, err := Diff(t.Context(), h.st, h.resolver(), "staging", "prod", time.Time{}, store.AggScope{})
 	if err != nil || len(diff.Rows) != 1 || !diff.Rows[0].InSync {
 		t.Errorf("diff: %+v, %v", diff, err)
 	}

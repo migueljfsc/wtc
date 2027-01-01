@@ -36,7 +36,7 @@ func TestDiffLooksAtAllImages(t *testing.T) {
 			h := newHistory(t)
 			h.deploy("api", "staging", "", 5, c.staging)
 			h.deploy("api", "prod", "", 4, c.prod)
-			r, err := Diff(t.Context(), h.st, "staging", "prod", time.Time{}, store.AggScope{})
+			r, err := Diff(t.Context(), h.st, h.resolver(), "staging", "prod", time.Time{}, store.AggScope{})
 			if err != nil || len(r.Rows) != 1 {
 				t.Fatal(r, err)
 			}

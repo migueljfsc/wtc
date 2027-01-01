@@ -109,7 +109,7 @@ func TestImageNextToAChartFromGit(t *testing.T) {
 	version := func(o overlays) string {
 		t.Helper()
 		o.age()
-		m, err := VersionMatrix(t.Context(), o.st, []string{"prod"}, time.Time{}, store.AggScope{}, nil)
+		m, err := VersionMatrix(t.Context(), o.st, o.resolver(), []string{"prod"}, time.Time{}, store.AggScope{}, nil)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -175,7 +175,7 @@ func TestCompareChartsFromGit(t *testing.T) {
 	row := func(o overlays) DiffRow {
 		t.Helper()
 		o.age()
-		r, err := Diff(t.Context(), o.st, "staging", "prod", time.Time{}, store.AggScope{})
+		r, err := Diff(t.Context(), o.st, o.resolver(), "staging", "prod", time.Time{}, store.AggScope{})
 		if err != nil || len(r.Rows) != 1 {
 			t.Fatalf("%+v, %v", r, err)
 		}
@@ -221,7 +221,7 @@ func TestCompareChartsFromGit(t *testing.T) {
 	if d := row(o); !d.InSync || d.Basis != BasisImage || d.A != "sha-ccccccc" || d.AChart != "1.0.0" || d.BChart != "1.0.0" {
 		t.Errorf("the same image: %+v", d)
 	}
-	m, err := VersionMatrix(t.Context(), o.st, []string{"staging", "prod"}, time.Time{}, store.AggScope{}, nil)
+	m, err := VersionMatrix(t.Context(), o.st, o.resolver(), []string{"staging", "prod"}, time.Time{}, store.AggScope{}, nil)
 	if err != nil {
 		t.Fatal(err)
 	}

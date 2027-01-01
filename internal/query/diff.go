@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/migueljfsc/wtc/internal/model"
+	"github.com/migueljfsc/wtc/internal/normalize"
 	"github.com/migueljfsc/wtc/internal/store"
 )
 
@@ -32,7 +33,7 @@ type DiffRow struct {
 	BClusters []ClusterVersion `json:"b_clusters,omitempty"`
 }
 
-// Unsure reports whether both sides are on the same commit or chart version, and that
+// Unsure reports whether both sides are on the same manifests or chart version, and that
 // is all that is known: the images can still differ.
 func (r DiffRow) Unsure() bool {
 	if r.Basis == BasisChart && r.AClusters == nil && r.BClusters == nil && r.AChart != "" && r.AChart == r.BChart {
@@ -60,62 +61,80 @@ type DiffReport struct {
 	Rows []DiffRow `json:"rows"`
 }
 
+// compareAll prepares for comparing any of these deploys with each other.
+func compareAll(ctx context.Context, st *store.Store, tags *normalize.TagResolver, deploys []model.Event, asOf time.Time) (*pending, error) {
+	p := &pending{ctx: ctx, st: st, tags: tags, in: PendingInput{At: asOf, Now: time.Now()}, deployed: set{}}
+	for _, d := range deploys {
+		p.deployed.add(d.Service)
+	}
+	return p, p.loadCommits(deploys)
+}
+
 // Diff compares the latest successful deploy of every service present in
 // either env (SPEC §6), by image where it is known. When a side lacks that, the refs
 // are compared and the row is flagged revision-only.
 // A non-zero asOf reconstructs the comparison as of that instant (point-in-time
 // state); the zero value compares current state.
-func Diff(ctx context.Context, st *store.Store, envA, envB string, asOf time.Time, scope store.AggScope) (*DiffReport, error) {
+func Diff(ctx context.Context, st *store.Store, tags *normalize.TagResolver, envA, envB string, asOf time.Time, scope store.AggScope) (*DiffReport, error) {
 	latest, err := st.LatestSucceededPerCluster(ctx, []string{envA, envB}, asOf, scope)
 	if err != nil {
 		return nil, err
 	}
-	img, err := imagesFor(ctx, st, latest, asOf)
+	p, err := compareAll(ctx, st, tags, latest, asOf)
 	if err != nil {
 		return nil, err
 	}
+	img := p.img
 
 	type pair struct{ a, b []model.Event } // per cluster, newest first
 	services := map[string]*pair{}
 	for _, d := range latest {
-		p := services[d.Service]
-		if p == nil {
-			p = &pair{}
-			services[d.Service] = p
+		run := services[d.Service]
+		if run == nil {
+			run = &pair{}
+			services[d.Service] = run
 		}
 		if d.Env == envA {
-			p.a = append(p.a, d)
+			run.a = append(run.a, d)
 		} else {
-			p.b = append(p.b, d)
+			run.b = append(run.b, d)
 		}
 	}
 
 	r := &DiffReport{EnvA: envA, EnvB: envB, Rows: []DiffRow{}} // rows: [] on empty, never null
-	for svc, p := range services {
-		row := DiffRow{Service: svc, AClusters: img.clusters(p.a), BClusters: img.clusters(p.b)}
-		if len(p.a) > 0 {
-			row.A, row.Basis = img.version(p.a[0])
-			row.AChart = chart(p.a[0])
-			row.ATS = &p.a[0].TS
+	for svc, run := range services {
+		row := DiffRow{Service: svc}
+		if row.AClusters, err = p.clusters(run.a); err != nil {
+			return nil, err
 		}
-		if len(p.b) > 0 {
-			row.B, row.Basis = img.version(p.b[0])
-			row.BChart = chart(p.b[0])
-			row.BTS = &p.b[0].TS
+		if row.BClusters, err = p.clusters(run.b); err != nil {
+			return nil, err
+		}
+		if len(run.a) > 0 {
+			row.A, row.Basis = img.version(run.a[0])
+			row.AChart = chart(run.a[0])
+			row.ATS = &run.a[0].TS
+		}
+		if len(run.b) > 0 {
+			row.B, row.Basis = img.version(run.b[0])
+			row.BChart = chart(run.b[0])
+			row.BTS = &run.b[0].TS
 		}
 
 		switch {
-		case len(p.a) == 0:
+		case len(run.a) == 0:
 			row.OnlyIn = envB
 			row.B, _ = shortNames(row.B, "", false)
-			row.LastActor = p.b[0].Actor
-		case len(p.b) == 0:
+			row.LastActor = run.b[0].Actor
+		case len(run.b) == 0:
 			row.OnlyIn = envA
 			row.A, _ = shortNames(row.A, "", false)
-			row.LastActor = p.a[0].Actor
+			row.LastActor = run.a[0].Actor
 		default:
-			a, b := p.a[0], p.b[0]
-			row.InSync, row.Basis = img.same(a, b)
+			a, b := run.a[0], run.b[0]
+			if row.InSync, row.Basis, err = p.same(a, b); err != nil {
+				return nil, err
+			}
 			row.InSync = row.InSync && row.AClusters == nil && row.BClusters == nil
 			switch { // one of the tags is unknown
 			case row.Basis == BasisManifests && manifestsOnly(a) && manifestsOnly(b):

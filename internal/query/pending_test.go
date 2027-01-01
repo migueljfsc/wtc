@@ -2,6 +2,7 @@ package query
 
 import (
 	"context"
+	"fmt"
 	"slices"
 	"strings"
 	"testing"
@@ -20,6 +21,9 @@ type history struct {
 }
 
 var pnow = time.Date(2026, 7, 20, 12, 0, 0, 0, time.UTC)
+
+// What people read has local times.
+func init() { time.Local = time.UTC }
 
 func newHistory(t *testing.T) history {
 	t.Helper()
@@ -60,6 +64,40 @@ func (h history) pr(number, title, actor, sha string, hours float64, muts ...fun
 			m(e)
 		}
 	})
+}
+
+// A change to the version of something else is none of an application.
+func TestPendingLeavesOutOtherVersions(t *testing.T) {
+	h := newHistory(t)
+	h.pr("1", "List orders", "alice", "aaa1111", 50)
+	h.pr("2", "Bump postgres", "bob", "ccc3333", 40, func(e *model.Event) {
+		e.Payload = `{"image_bumps":[{"file":"db/values.yaml","old":"16.1","new":"16.2"}]}`
+	})
+	h.pr("3", "Sort orders", "alice", "bbb2222", 30)
+	h.deploy("api", "prod", "aaa1111", 45)
+	h.deploy("api", "staging", "bbb2222", 25)
+	r := h.pending(store.AggScope{})
+	if len(r.Services) != 1 || !slices.Equal(numbers(r.Services[0]), []string{"#3"}) {
+		t.Errorf("%+v", r.Services)
+	}
+}
+
+// Whatever part of a repo's commits was read already, the rest is read when it is asked for.
+func TestPendingReadsMoreCommits(t *testing.T) {
+	h := newHistory(t)
+	for i := range 6 {
+		h.pr(fmt.Sprint(i+1), "change", "alice", fmt.Sprintf("aaa000%d", i+1), 60-10*float64(i), func(e *model.Event) { e.Repo = "acme/api" })
+	}
+	p := &pending{ctx: t.Context(), st: h.st, repos: map[string]*stretch{}, from: newOrigins(h.resolver(), nil)}
+	for _, c := range []struct {
+		since, until float64
+		want         int
+	}{{40, 30, 2}, {35, 25, 1}, {60, 30, 4}, {40, 10, 4}, {10, 60, 6}} {
+		got, err := p.window("acme/api", pnow.Add(-time.Duration(c.since)*time.Hour), pnow.Add(-time.Duration(c.until)*time.Hour))
+		if err != nil || len(got) != c.want {
+			t.Errorf("%v to %v: %d events, want %d, %v", c.since, c.until, len(got), c.want, err)
+		}
+	}
 }
 
 func (h history) deploy(svc, env, sha string, hours float64, muts ...func(*model.Event)) {

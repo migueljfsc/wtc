@@ -55,7 +55,10 @@ request, and `actors` has everybody.
 Each changeset reports the services touched, the envs a succeeded deploy
 reached, the owning team(s), whether anything failed, and the event count. `unchanged`
 lists the other envs where Flux applied the commit and nothing changed. The board shows
-"No change" there and doesn't count the change as waiting for them. A stage with
+"No change" there and doesn't count the change as waiting for them. `only_for` lists the envs
+that all of its files belong to, by your [rules for paths](onboarding.md): a change to
+`clusters/staging/` waits for no other env, and once it is deployed, the board has it under
+"Only for other environments". A stage with
 `rolled_back` is one where an earlier version took its place, and `envs` leaves that one
 out. `replaced` lists the envs that run something newer when nobody can tell whether that
 has the change, for example because wtc only knows the builds of the repo.

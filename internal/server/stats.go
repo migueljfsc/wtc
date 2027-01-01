@@ -58,7 +58,7 @@ func (s *Server) handleMatrix(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	matrix, err := query.VersionMatrix(r.Context(), s.store, csv(r.URL.Query().Get("envs")), at, scopeSvcOwner(r), s.previews)
+	matrix, err := query.VersionMatrix(r.Context(), s.store, s.commits(r.Context()), csv(r.URL.Query().Get("envs")), at, scopeSvcOwner(r), s.previews)
 	if err != nil {
 		s.queryFailed(w, "matrix", err)
 		return

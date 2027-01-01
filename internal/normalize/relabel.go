@@ -23,8 +23,8 @@ func (e *Engine) Relabel(ev model.Event) (now model.Event, changed bool, err err
 		setField(&now, field, "")
 	}
 	now.Places = nil
-	said := now
-	if err := e.label(&now, r.Facts); err != nil {
+	said, placed := now, r.Placed
+	if err := e.label(&now, &r); err != nil {
 		return ev, false, err
 	}
 	now.Kind = cmp.Or(now.Kind, ev.Kind)
@@ -38,7 +38,7 @@ func (e *Engine) Relabel(ev model.Event) (now model.Event, changed bool, err err
 		now.Places[i].Owner = owner(p.Service, p.Owner)
 	}
 
-	same := now.Payload == ev.Payload && slices.Equal(now.Places, ev.Places)
+	same := r.Placed == placed && now.Payload == ev.Payload && slices.Equal(now.Places, ev.Places)
 	for _, field := range recorded {
 		same = same && FieldValue(&now, field) == FieldValue(&ev, field)
 	}

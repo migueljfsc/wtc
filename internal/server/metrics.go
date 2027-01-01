@@ -252,7 +252,7 @@ func (s *Server) reports() []report {
 
 // deploymentMetrics tells what runs where, and what doesn't work.
 func (s *Server) deploymentMetrics(ctx context.Context, _ time.Time) ([]prometheus.Collector, error) {
-	matrix, err := query.VersionMatrix(ctx, s.store, nil, time.Time{}, store.AggScope{}, s.previews)
+	matrix, err := query.VersionMatrix(ctx, s.store, s.commits(ctx), nil, time.Time{}, store.AggScope{}, s.previews)
 	if err != nil {
 		return nil, err
 	}

@@ -140,6 +140,23 @@ Notable changes to wtc. Format loosely follows [Keep a Changelog](https://keepac
   GitHub and GitLab only read the changed files of pull requests, so `wtc log --env prod`
   left out every change that somebody pushed to the default branch. It takes one more request
   for each of these commits. See `docs/setup/github-poller.md`.
+- **A deploy of infrastructure no longer gets credit for everything in the repo.** `wtc show`,
+  `wtc pending`, `wtc diff` and the handoff listed all commits since the Kustomization last
+  changed something, often more than a hundred. Now they leave out those that are only for
+  other environments and those that Flux applied without a change, and `wtc diff` says
+  `same manifests` if nothing is left. `same_commit` in the API is called `same_manifests`.
+  See `docs/setup/pending.md`.
+- **Changes that are only for staging don't wait for prod any more.** The board has them under
+  "Only for other environments", and `wtc where` says whom a commit is for. See
+  `docs/setup/changesets.md`.
+- **Merges to infrastructure are one entry with their deploys**, also if the Kustomization
+  has another name than the folder. `wtc log` and the timeline listed them as if they had
+  never been deployed.
+- **The handoff names deploys that keep the version**, such as another memory limit or the
+  values of a chart. It only counted them. See `docs/setup/handoff.md`.
+- **The diff page shows the whole name of a service**, which it cut off after 160 pixels.
+- **`wtc where` says "no deploy of it is known"** instead of "not applied to any environment
+  yet", which was wrong for what CI applies.
 - **A deploy brings everything that was merged before it.** Only the very commit that an
   image was built from counted as deployed. If staging and prod get releases, that was the
   last commit before each one, and all other pull requests seemed to wait for ever. wtc now

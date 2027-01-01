@@ -133,3 +133,54 @@ func TestPlacesThatFilesName(t *testing.T) {
 		})
 	}
 }
+
+// Whether a change is about its environments only can't be told from its places, because a
+// base is dropped next to the overlays.
+func TestPlacedFiles(t *testing.T) {
+	e, err := NewEngine([]Rule{
+		{Match: RuleMatch{Paths: []string{"infra/prod/**"}}, Set: RuleSet{Env: "prod"}},
+		{Match: RuleMatch{Paths: []string{"infra/staging/**"}}, Set: RuleSet{Env: "staging"}},
+		{Match: RuleMatch{Paths: []string{"infra/base/**"}}, Set: RuleSet{Service: "dns"}},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	prod := "prod"
+	for name, c := range map[string]struct {
+		f    Facts
+		want bool
+	}{
+		"one environment":         {Facts{Paths: []string{"infra/prod/dns.yaml"}}, true},
+		"two":                     {Facts{Paths: []string{"infra/prod/dns.yaml", "infra/staging/dns.yaml"}}, true},
+		"next to what is for all": {Facts{Paths: []string{"infra/prod/dns.yaml", "infra/base/dns.yaml"}}, false},
+		"next to who knows what":  {Facts{Paths: []string{"infra/prod/dns.yaml", "Makefile"}}, false},
+		"next to a text":          {Facts{Paths: []string{"infra/prod/dns.yaml", "README.md"}}, true},
+		"only a text":             {Facts{Paths: []string{"README.md"}}, false},
+		"there may be more":       {Facts{Paths: []string{"infra/prod/dns.yaml"}, PathsTruncated: true}, false},
+		"nobody named the files":  {Facts{}, false},
+		// It holds several, and other lines of it can be about any of them.
+		"a file that names its env": {Facts{Paths: []string{"versions.yaml"}, ImageBumps: []model.ImageBump{{File: "versions.yaml", New: "1.1.0", Env: &prod}}}, false},
+		"next to such a file":       {Facts{Paths: []string{"infra/prod/dns.yaml", "versions.yaml"}, ImageBumps: []model.ImageBump{{File: "versions.yaml", New: "1.1.0", Env: &prod}}}, false},
+	} {
+		ev := &model.Event{Kind: model.KindMerge}
+		if err := e.Apply(ev, c.f); err != nil {
+			t.Fatal(err)
+		}
+		if got := AllPlaced(ev.Facts); got != c.want {
+			t.Errorf("%s: %v", name, got)
+		}
+	}
+
+	// New rules can change that, even if the event stays as it is.
+	ev := model.Event{Kind: model.KindMerge}
+	if err := e.Apply(&ev, Facts{Paths: []string{"infra/prod/dns.yaml", "Makefile"}}); err != nil {
+		t.Fatal(err)
+	}
+	e, err = NewEngine([]Rule{{Match: RuleMatch{Paths: []string{"**"}}, Set: RuleSet{Env: "prod"}}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if now, changed, err := e.Relabel(ev); err != nil || !changed || !AllPlaced(now.Facts) {
+		t.Errorf("changed %v, %s, %v", changed, now.Facts, err)
+	}
+}

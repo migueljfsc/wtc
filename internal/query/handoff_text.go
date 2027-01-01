@@ -267,12 +267,20 @@ func (w *handoffWriter) env(env HandoffEnv) {
 	fmt.Fprintf(&w.Builder, "\n%s\n", w.m.section(w.m.Escape(cmp.Or(env.Env, "(unmapped)"))+": "+head))
 	if len(env.Changed) == 0 {
 		w.WriteString("The same versions run as before.\n")
-		return
 	}
 	lines := make([]string, len(env.Changed))
 	for i, s := range env.Changed {
 		lines[i] = w.step(s)
 	}
+	w.list(lines)
+	if len(env.SameVersion) == 0 {
+		return
+	}
+	lines = make([]string, len(env.SameVersion))
+	for i, c := range env.SameVersion {
+		lines[i] = w.m.bold(w.m.Escape(strings.Join(c.Services, ", "))) + ": " + w.m.Headline(c.Deploy, 0)
+	}
+	w.WriteString("\nWithout a new version:\n")
 	w.list(lines)
 }
 

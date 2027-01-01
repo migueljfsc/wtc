@@ -44,7 +44,7 @@ func (h history) titles() []string {
 // now is all that wtc says about the present.
 func (h history) now() string {
 	h.t.Helper()
-	m, err := VersionMatrix(h.t.Context(), h.st, nil, time.Time{}, store.AggScope{}, model.DefaultPreviews)
+	m, err := VersionMatrix(h.t.Context(), h.st, h.resolver(), nil, time.Time{}, store.AggScope{}, model.DefaultPreviews)
 	if err != nil {
 		h.t.Fatal(err)
 	}
@@ -55,7 +55,7 @@ func (h history) now() string {
 	out := []any{m}
 	for _, a := range m.Envs {
 		for _, b := range m.Envs {
-			d, err := Diff(h.t.Context(), h.st, a, b, time.Time{}, store.AggScope{})
+			d, err := Diff(h.t.Context(), h.st, h.resolver(), a, b, time.Time{}, store.AggScope{})
 			if err != nil {
 				h.t.Fatal(err)
 			}

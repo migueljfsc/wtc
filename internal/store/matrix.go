@@ -96,6 +96,15 @@ func (s *Store) Envs(ctx context.Context, asOf time.Time) ([]string, error) {
 		q += ` AND ts <= ?`
 		args = append(args, model.FormatTS(asOf))
 	}
+	return s.envs(ctx, q, args...)
+}
+
+// DeployedEnvs are those that something was ever deployed to.
+func (s *Store) DeployedEnvs(ctx context.Context) ([]string, error) {
+	return s.envs(ctx, `SELECT DISTINCT env FROM events WHERE env != '' AND `+deploying)
+}
+
+func (s *Store) envs(ctx context.Context, q string, args ...any) ([]string, error) {
 	rows, err := s.readDB.QueryContext(ctx, q+` ORDER BY env`, args...)
 	if err != nil {
 		return nil, fmt.Errorf("envs: %w", err)

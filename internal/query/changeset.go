@@ -40,6 +40,9 @@ type Changeset struct {
 
 	// Other envs that have applied the commit itself, where it changed nothing.
 	Unchanged []string `json:"unchanged,omitempty"`
+	// The envs that all of its files belong to, so that it waits for no other. Empty if it can
+	// be about others as well.
+	OnlyFor []string `json:"only_for,omitempty"`
 	// Other envs that run a newer version, when nobody can tell whether it has the change.
 	Replaced []string `json:"replaced,omitempty"`
 }
@@ -125,6 +128,7 @@ func (r *ChangesetsReport) SortEnvs(order []string) {
 	for _, c := range r.Changesets {
 		slices.SortStableFunc(c.Envs, compare)
 		slices.SortStableFunc(c.Unchanged, compare)
+		slices.SortStableFunc(c.OnlyFor, compare)
 		slices.SortStableFunc(c.Replaced, compare)
 		slices.SortStableFunc(c.Stages, func(a, b ChangeStage) int { return compare(a.Env, b.Env) })
 	}
@@ -370,6 +374,10 @@ func Changesets(ctx context.Context, st *store.Store, tags *normalize.TagResolve
 	if err != nil {
 		return nil, err
 	}
+	deployed, err := deployedEnvs(ctx, st)
+	if err != nil {
+		return nil, err
+	}
 	out := make([]Changeset, 0, len(groups))
 	gotTo := map[string][]string{} // the envs, whether it is still there or not
 	for key, g := range groups {
@@ -403,6 +411,7 @@ func Changesets(ctx context.Context, st *store.Store, tags *normalize.TagResolve
 			Stages:   stages,
 
 			Unchanged: unchanged[key].sorted(),
+			OnlyFor:   j.onlyFor(key, deployed).sorted(),
 			Replaced:  replacedIn(j, groups, key, previews),
 		})
 	}
@@ -515,15 +524,15 @@ func unchangedBy(ctx context.Context, st *store.Store, j *journey, groups map[st
 		byCommit[short(r.Ref)] = append(byCommit[short(r.Ref)], r)
 	}
 	out := map[string]set{}
-	for commit, reconciles := range byCommit {
+	for commit, g := range groups {
 		if !j.arrivesApplied(commit) {
 			continue
 		}
 		services := set{}
-		for t := range groups[commit].latest {
+		for t := range g.latest {
 			services.add(t.service)
 		}
-		out[commit] = sumUp(reconciles, services).unchanged
+		out[commit] = sumUp(byCommit[commit], services).unchanged
 	}
 	return out, nil
 }

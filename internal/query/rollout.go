@@ -15,7 +15,8 @@ const rolloutWithin = 24 * time.Hour
 
 // LinkDeploys fills in what the merges and pushes among the events led to: the first
 // deploy that brought them to each environment and service that they change, on each of
-// its clusters.
+// its clusters. What Flux or Argo CD applies can have another name than the service whose
+// files were changed, but it names the commit.
 func LinkDeploys(ctx context.Context, st *store.Store, tags *normalize.TagResolver, events []model.Event) error {
 	type step struct {
 		of   int // index of the merge
@@ -23,32 +24,51 @@ func LinkDeploys(ctx context.Context, st *store.Store, tags *normalize.TagResolv
 	}
 	var steps []step
 	var spans []store.Span
+	commits := set{}
 	for i, e := range events {
 		if e.Kind != model.KindMerge && e.Kind != model.KindPush {
 			continue
 		}
 		for _, part := range placesChanged(e) {
 			steps = append(steps, step{i, part})
-			spans = append(spans, store.Span{
-				Env: part.Env, Service: part.Service, From: e.TS.Add(-arrivalLeeway), To: e.TS.Add(rolloutWithin),
-			})
+			if part.Service != "" {
+				spans = append(spans, store.Span{
+					Env: part.Env, Service: part.Service, From: e.TS.Add(-arrivalLeeway), To: e.TS.Add(rolloutWithin),
+				})
+			}
+			if hexRef.MatchString(e.Ref) {
+				commits.add(short(e.Ref))
+			}
 		}
 	}
 	deploys, err := st.DeploysIn(ctx, spans)
 	if err != nil {
 		return err
 	}
+	applied, err := st.EventsByShortRefs(ctx, commits.sorted(), model.DeployKinds)
+	if err != nil {
+		return err
+	}
 	missing := map[int]bool{}
 	for _, s := range steps {
-		e, sets, clusters := &events[s.of], bumpedTags(s.part.Payload), set{}
-		for _, d := range deploys {
-			if d.Env == s.part.Env && d.Service == s.part.Service && !clusters[d.Cluster] &&
-				!d.TS.Before(e.TS.Add(-arrivalLeeway)) && carries(tags, d, e.Ref, sets) {
-				clusters[d.Cluster] = true
-				e.Deploys = append(e.Deploys, d.ID)
+		e, sets, found := &events[s.of], bumpedTags(s.part.Payload), map[target]bool{}
+		link := func(among []model.Event, is func(model.Event) bool) {
+			for _, d := range among {
+				at := target{d.Env, d.Cluster, d.Service}
+				if d.Env != s.part.Env || found[at] || d.TS.Before(e.TS.Add(-arrivalLeeway)) || d.TS.After(e.TS.Add(rolloutWithin)) || !is(d) {
+					continue
+				}
+				found[at] = true
+				if !slices.Contains(e.Deploys, d.ID) {
+					e.Deploys = append(e.Deploys, d.ID)
+				}
 			}
 		}
-		if len(clusters) == 0 {
+		link(deploys, func(d model.Event) bool { return d.Service == s.part.Service && carries(tags, d, e.Ref, sets) })
+		if len(found) == 0 && len(sets) == 0 { // the image has to get there, too
+			link(applied, func(d model.Event) bool { return manifestsOnly(d) && refsMatch(d.Ref, e.Ref) })
+		}
+		if len(found) == 0 {
 			missing[s.of] = true
 		}
 	}
@@ -59,7 +79,7 @@ func LinkDeploys(ctx context.Context, st *store.Store, tags *normalize.TagResolv
 }
 
 // placesChanged splits up a merge or push by the environment and service that it changes.
-// It returns none if one of them is unknown, as for a change to an application.
+// It returns none if an environment is unknown, as for a change to an application.
 func placesChanged(e model.Event) []model.Event {
 	parts := byPlace(e)
 	if len(e.Places) > 0 && len(bumpedTags(e.Payload)) == 0 {
@@ -74,7 +94,7 @@ func placesChanged(e model.Event) []model.Event {
 			}
 		}
 	}
-	if slices.ContainsFunc(parts, func(p model.Event) bool { return p.Env == "" || p.Service == "" }) {
+	if slices.ContainsFunc(parts, func(p model.Event) bool { return p.Env == "" }) {
 		return nil
 	}
 	return parts

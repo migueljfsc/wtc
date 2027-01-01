@@ -65,11 +65,11 @@ func BenchmarkWindowQueries(b *testing.B) {
 			return NameDeploys(ctx, st, tags, events)
 		},
 		"diff": func() error {
-			_, err := Diff(ctx, st, "staging", "prod", time.Time{}, store.AggScope{})
+			_, err := Diff(ctx, st, tags, "staging", "prod", time.Time{}, store.AggScope{})
 			return err
 		},
 		"matrix": func() error {
-			_, err := VersionMatrix(ctx, st, nil, time.Time{}, store.AggScope{}, model.Previews{"pr-*"})
+			_, err := VersionMatrix(ctx, st, tags, nil, time.Time{}, store.AggScope{}, model.Previews{"pr-*"})
 			return err
 		},
 		"dora": func() error {

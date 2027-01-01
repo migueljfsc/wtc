@@ -11,8 +11,8 @@ import (
 )
 
 // Needed returns the ids of the events that say how things are, for retention to keep
-// although they happened before a moment: what still runs, is broken or fires, and
-// the merges and pushes that tell which images the deploys since then brought.
+// although they happened before a moment: what still runs, is broken or fires, which commit
+// Flux has got to, and the merges and pushes that tell which images the deploys since then brought.
 func Needed(ctx context.Context, st *store.Store, before time.Time) (map[string]bool, error) {
 	standing, err := st.Standing(ctx, time.Time{})
 	if err != nil {
@@ -26,8 +26,12 @@ func Needed(ctx context.Context, st *store.Store, before time.Time) (map[string]
 	if err != nil {
 		return nil, err
 	}
+	applied, err := st.LatestApplied(ctx)
+	if err != nil {
+		return nil, err
+	}
 	needed := map[string]bool{}
-	for _, e := range firing {
+	for _, e := range slices.Concat(firing, applied) {
 		needed[e.ID] = true
 	}
 	for _, e := range standing {

@@ -51,7 +51,7 @@ func TestDiffOfManifestsByDigest(t *testing.T) {
 		}
 		o.deploy("api", "staging", "x", 8, named(tt.staging))
 		o.deploy("api", "prod", "y", 7, named(tt.prod))
-		r, err := Diff(t.Context(), o.st, "staging", "prod", time.Time{}, store.AggScope{})
+		r, err := Diff(t.Context(), o.st, o.resolver(), "staging", "prod", time.Time{}, store.AggScope{})
 		if err != nil || len(r.Rows) != 1 {
 			t.Fatalf("%+v, %v", r, err)
 		}

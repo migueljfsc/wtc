@@ -101,6 +101,18 @@ type HandoffEnv struct {
 	// The services that run another version than at the beginning. Left out for the
 	// environments that changes only pass through, unless they were asked for by name.
 	Changed []HandoffService `json:"changed,omitzero"`
+	// What else was deployed: changes that left the version as it was. Newest first, and
+	// left out like the above.
+	SameVersion []HandoffChange `json:"same_version,omitzero"`
+
+	deploys []model.Event          // those that worked, oldest first
+	before  map[string]model.Event // what ran at the beginning, by service
+}
+
+// HandoffChange is a change to one or several services.
+type HandoffChange struct {
+	Services []string    `json:"services"`
+	Deploy   model.Event `json:"deploy"` // the last that brought it
 }
 
 // HandoffService is a service's step from the version that ran at the beginning.
@@ -423,6 +435,7 @@ func (r *HandoffReport) addEnvs(ctx context.Context, st *store.Store, tags *norm
 		}
 		if e.Status == model.StatusSucceeded && e.Env != "" && e.Service != "" {
 			changed[e.Env].add(e.Service)
+			env.deploys = append(env.deploys, e)
 		}
 	}
 
@@ -434,7 +447,7 @@ func (r *HandoffReport) addEnvs(ctx context.Context, st *store.Store, tags *norm
 	for _, env := range found {
 		i := slices.Index(stages, env.Env)
 		if i < 0 || i == len(stages)-1 || slices.Contains(in.Scope.Envs, env.Env) {
-			if env.Changed, err = changedSince(ctx, st, tags, in, env.Env, changed[env.Env], all); err != nil {
+			if env.Changed, env.before, err = changedSince(ctx, st, tags, in, env.Env, changed[env.Env], all); err != nil {
 				return err
 			}
 		}
@@ -459,10 +472,11 @@ func headedTo(e HandoffEnv, stages []string) int {
 	}
 }
 
-// changedSince compares what runs in an env with what ran at the beginning.
-func changedSince(ctx context.Context, st *store.Store, tags *normalize.TagResolver, in HandoffInput, env string, services set, all []model.Event) ([]HandoffService, error) {
+// changedSince compares what runs in an env with what ran at the beginning, and returns
+// that, too.
+func changedSince(ctx context.Context, st *store.Store, tags *normalize.TagResolver, in HandoffInput, env string, services set, all []model.Event) ([]HandoffService, map[string]model.Event, error) {
 	if len(services) == 0 {
-		return []HandoffService{}, nil
+		return []HandoffService{}, nil, nil
 	}
 	p := pending{
 		ctx: ctx, st: st, tags: tags, deployed: set{}, few: true,
@@ -481,11 +495,11 @@ func changedSince(ctx context.Context, st *store.Store, tags *normalize.TagResol
 	}
 	before, err := run(in.Since)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	now, err := run(time.Time{})
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	for _, e := range all { // what wtc first heard of since then ran before
 		if _, there := before[e.Service]; !there && e.WasThere() && e.Env == env {
@@ -494,7 +508,7 @@ func changedSince(ctx context.Context, st *store.Store, tags *normalize.TagResol
 	}
 	var report PendingReport
 	if err := p.compare(&report, now, before); err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	out := make([]HandoffService, len(report.Services))
 	for i, s := range report.Services {
@@ -503,7 +517,52 @@ func changedSince(ctx context.Context, st *store.Store, tags *normalize.TagResol
 		}
 		out[i] = HandoffService{PendingService: s, Deploy: now[s.Service]}
 	}
-	return out, nil
+	return out, before, nil
+}
+
+// addSameVersion lists what was deployed without a new version, by change. The deploys have
+// to have their names. told are the events that the report is about already.
+func (env *HandoffEnv) addSameVersion(before map[string]*model.Event, told set) {
+	env.SameVersion = []HandoffChange{}
+	listed := map[string]set{} // changes by service, which a new version brought
+	for _, s := range env.Changed {
+		listed[s.Service] = set{}
+		for _, c := range s.Changes {
+			listed[s.Service].add(c.Number)
+		}
+	}
+	version := func(e *model.Event) string {
+		if e == nil || e.Deployed == nil {
+			return ""
+		}
+		return e.Deployed.Version
+	}
+	ran := map[target]string{}
+	at := map[string]int{} // by headline
+	for _, d := range env.deploys {
+		place := target{d.Env, d.Cluster, d.Service}
+		was := cmp.Or(ran[place], version(before[d.Service]))
+		ran[place] = version(&d)
+		changes, changed := listed[d.Service]
+		same := was != "" && ran[place] == was || !changed && manifestsOnly(d)
+		if !same || told[d.ID] || d.Deployed != nil && d.Deployed.Number != "" && changes[d.Deployed.Number] {
+			continue
+		}
+		what := d.Headline()
+		i, known := at[what]
+		if !known {
+			i = len(env.SameVersion)
+			at[what] = i
+			env.SameVersion = append(env.SameVersion, HandoffChange{})
+		}
+		c := &env.SameVersion[i]
+		c.Deploy = *withoutBody(d)
+		if !slices.Contains(c.Services, d.Service) {
+			c.Services = append(c.Services, d.Service)
+			slices.Sort(c.Services)
+		}
+	}
+	slices.SortStableFunc(env.SameVersion, func(a, b HandoffChange) int { return b.Deploy.TS.Compare(a.Deploy.TS) })
 }
 
 // nameDeploys says which versions the deploys brought, and which ran before. Nobody needs
@@ -513,9 +572,23 @@ func (r *HandoffReport) nameDeploys(ctx context.Context, st *store.Store, tags *
 	for i := range r.Failures {
 		named = append(named, &r.Failures[i].Event, r.Failures[i].Fixed, r.Failures[i].RolledBack)
 	}
+	var deploys []*model.Event
+	before := make([]map[string]*model.Event, len(r.Envs))
 	for i := range r.Envs {
-		for n := range r.Envs[i].Changed {
-			named = append(named, &r.Envs[i].Changed[n].Deploy)
+		env := &r.Envs[i]
+		if env.Changed == nil {
+			continue
+		}
+		for n := range env.Changed {
+			named = append(named, &env.Changed[n].Deploy)
+		}
+		for n := range env.deploys {
+			deploys = append(deploys, &env.deploys[n])
+		}
+		before[i] = map[string]*model.Event{}
+		for service, e := range env.before {
+			before[i][service] = &e
+			deploys = append(deploys, &e)
 		}
 	}
 	var away []model.Event
@@ -526,17 +599,17 @@ func (r *HandoffReport) nameDeploys(ctx context.Context, st *store.Store, tags *
 			named = append(named, &list[i].Event, list[i].Until)
 		}
 	}
-	before, err := st.DeploysBefore(ctx, away)
+	ranBefore, err := st.DeploysBefore(ctx, away)
 	if err != nil {
 		return err
 	}
 	earlier := make([]*model.Event, len(detours))
 	for i, d := range detours {
-		if e, ok := before[d.Event.ID]; ok {
+		if e, ok := ranBefore[d.Event.ID]; ok {
 			earlier[i] = &e
 		}
 	}
-	if err := nameEach(ctx, st, tags, slices.Concat(named, earlier)...); err != nil {
+	if err := nameEach(ctx, st, tags, slices.Concat(named, earlier, deploys)...); err != nil {
 		return err
 	}
 	for i, d := range detours {
@@ -544,9 +617,16 @@ func (r *HandoffReport) nameDeploys(ctx context.Context, st *store.Store, tags *
 			d.From = e.Deployed.Version
 		}
 	}
+	told := set{}
 	for _, e := range named {
 		if e != nil {
 			*e = *withoutBody(*e)
+			told.add(e.ID)
+		}
+	}
+	for i := range r.Envs {
+		if r.Envs[i].Changed != nil {
+			r.Envs[i].addSameVersion(before[i], told)
 		}
 	}
 	return nil

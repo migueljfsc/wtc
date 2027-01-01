@@ -4,6 +4,7 @@ import (
 	"cmp"
 	"errors"
 	"fmt"
+	"path"
 	"regexp"
 	"slices"
 	"strings"
@@ -215,7 +216,7 @@ func NewEngine(rules []Rule, opts ...EngineOption) (*Engine, error) {
 // After an error the event is as good as the rules could make it.
 func (e *Engine) Apply(ev *model.Event, f Facts) error {
 	r, before := factsRecord{Facts: f, Preset: presetFields(ev)}, *ev
-	err := e.label(ev, f)
+	err := e.label(ev, &r)
 	r.Filled = filled(before, *ev)
 	ev.Facts = r.String()
 	RedactEvent(ev)
@@ -223,8 +224,8 @@ func (e *Engine) Apply(ev *model.Event, f Facts) error {
 }
 
 // label fills everything about an event that follows from the rules.
-func (e *Engine) label(ev *model.Event, f Facts) error {
-	before := *ev
+func (e *Engine) label(ev *model.Event, r *factsRecord) error {
+	before, f := *ev, r.Facts
 	takeNamed(ev, f)
 	err := e.Infer(ev, f)
 	// repo is a raw source-side fact (owner/name), not an inference — persist it
@@ -240,7 +241,9 @@ func (e *Engine) label(ev *model.Event, f Facts) error {
 	if ev.Owner == "" && e.owner != nil {
 		ev.Owner = e.owner(ev.Service, ev.Repo)
 	}
-	return errors.Join(err, e.setPlaces(ev, before, f), e.placeImages(ev, before, f))
+	var placesErr error
+	r.Placed, placesErr = e.setPlaces(ev, before, f)
+	return errors.Join(err, placesErr, e.placeImages(ev, before, f))
 }
 
 // takeNamed gives an event the first place that one of its files names, and lists the
@@ -265,37 +268,45 @@ func takeNamed(ev *model.Event, f Facts) (fields []string) {
 
 // setPlaces asks the rules about every changed file by itself: a change can touch
 // several environments and services, of which the event's own fields name one each.
-// before is the event as it was when the rules started.
-func (e *Engine) setPlaces(ev *model.Event, before model.Event, f Facts) error {
+// before is the event as it was when the rules started. placed is true when there are no
+// files but those of these environments.
+func (e *Engine) setPlaces(ev *model.Event, before model.Event, f Facts) (placed bool, err error) {
 	named := f.named()
 	if !e.byPath && len(named) == 0 {
-		return nil
+		return false, nil
 	}
 	var found []model.Place
 	var failed error
 	facts := f
 	facts.PathsTruncated = false // this one file is known
-	infer := func(at model.Event) {
+	some, others := false, f.PathsTruncated
+	infer := func(at model.Event) (env string) {
 		if err := e.Infer(&at, facts); err != nil {
 			failed = err
-			return
+			return ""
 		}
 		p := at.Place()
 		if p.Env == "" && p.Cluster == "" && p.Service == "" || slices.ContainsFunc(found, p.Within) {
-			return
+			return p.Env
 		}
 		if p.Owner == "" && e.owner != nil {
 			p.Owner = e.owner(p.Service, ev.Repo)
 		}
 		// A base belongs to the overlays next to it.
 		found = append(slices.DeleteFunc(found, func(q model.Place) bool { return q.Within(p) }), p)
+		return p.Env
 	}
-	for _, path := range f.Paths {
-		facts.Paths = []string{path}
-		if len(named[path]) == 0 {
-			infer(before)
+	for _, file := range f.Paths {
+		facts.Paths = []string{file}
+		switch {
+		case len(named[file]) > 0:
+			others = true // it holds several, and can change more than it names
+		case infer(before) != "":
+			some = true
+		case path.Ext(file) != ".md":
+			others = true
 		}
-		for _, p := range named[path] {
+		for _, p := range named[file] {
 			at := before
 			at.Env, at.Service = cmp.Or(p.Env, at.Env), cmp.Or(p.Service, at.Service)
 			infer(at)
@@ -304,7 +315,7 @@ func (e *Engine) setPlaces(ev *model.Event, before model.Event, f Facts) error {
 	if len(found) > 1 || len(found) == 1 && !found[0].Within(ev.Place()) {
 		ev.Places = found
 	}
-	return failed
+	return some && !others && failed == nil, failed
 }
 
 // Infer only runs the rules over ev, filling unset fields.

@@ -32,6 +32,9 @@ type factsRecord struct {
 	// Filled are the fields that were empty until then. What is neither here nor in
 	// Preset comes from an earlier delivery about the same change.
 	Filled []string `json:"filled,omitempty"`
+	// Placed is set when every changed file belongs to an environment, so that the change is
+	// about no others.
+	Placed bool `json:"placed,omitempty"`
 }
 
 func (r factsRecord) String() string {
@@ -48,6 +51,13 @@ func decodeRecord(s string) (factsRecord, error) {
 		return r, fmt.Errorf("decode facts record: %w", err)
 	}
 	return r, nil
+}
+
+// AllPlaced reports whether an event's facts say that every file it changed belongs to one of
+// the environments that it is about.
+func AllPlaced(facts string) bool {
+	r, err := decodeRecord(facts)
+	return err == nil && r.Placed
 }
 
 // EncodeFactsRecord serializes facts + preset for the events.facts column.

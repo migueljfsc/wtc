@@ -68,8 +68,8 @@ type comparison struct {
 	B         string    `json:"b"`
 	Different []diffRow `json:"different"`
 	InSync    int       `json:"in_sync"` // services running the same version in both
-	// Applied from the same commit or chart in both, which can still hold another image for each.
-	Unsure []string `json:"same_commit_or_chart_but_images_unknown,omitempty"`
+	// Nothing in the manifests differs, or the chart is the same, but the images aren't known.
+	Unsure []string `json:"same_manifests_or_chart_but_images_unknown,omitempty"`
 }
 
 type diffRow struct {
@@ -207,6 +207,13 @@ type arrivals struct {
 	Failed    int    `json:"failed,omitempty"`
 	Rollbacks int    `json:"rollbacks,omitempty"`
 	Services  []step `json:"services"` // that run another version than at the beginning
+	// What else was deployed, by change.
+	SameVersion []redeploy `json:"deployed_without_a_new_version,omitempty"`
+}
+
+type redeploy struct {
+	Services []string `json:"services"`
+	Deploy   *event   `json:"deploy"`
 }
 
 type step struct {
@@ -404,12 +411,16 @@ func viewShift(r *query.HandoffReport) shift {
 			out.Elsewhere[e.Env] = e.Total
 			continue
 		}
-		v := arrivals{e.Env, e.Total, e.Failed, e.Rollbacks, []step{}}
+		v := arrivals{Env: e.Env, Deploys: e.Total, Failed: e.Failed, Rollbacks: e.Rollbacks, Services: []step{}}
 		for _, s := range e.Changed {
 			changes := viewShipped(s.Changes[:min(len(s.Changes), shiftChanges)])
 			v.Services = append(v.Services, step{s.Service, s.Current, s.Next, s.Back, changes, s.Total - len(changes)})
 		}
 		v.Services = keep(v.Services, "new_versions in "+e.Env, out.LeftOut)
+		for _, c := range e.SameVersion {
+			v.SameVersion = append(v.SameVersion, redeploy{c.Services, viewEventPtr(&c.Deploy)})
+		}
+		v.SameVersion = keep(v.SameVersion, "deployed_without_a_new_version in "+e.Env, out.LeftOut)
 		out.New = append(out.New, v)
 	}
 	out.NeedsALook = len(out.Firing) + len(out.Broken) + len(out.RolledBack) + len(out.ByHand) + len(out.Overdue)
@@ -444,7 +455,7 @@ func viewShipped(changes []query.PendingChange) []shipped {
 }
 
 func viewPromotion(r *query.PendingReport) promotion {
-	out := promotion{Summary: r.Headline(), Services: []shipment{}, Same: r.Same, Unknown: slices.Concat(r.SameCommit, r.SameChart), OnlyInTo: r.OnlyInTo, Note: r.Unchecked()}
+	out := promotion{Summary: r.Headline(), Services: []shipment{}, Same: r.Same, Unknown: slices.Concat(r.SameManifests, r.SameChart), OnlyInTo: r.OnlyInTo, Note: r.Unchecked()}
 	for _, s := range r.Services {
 		v := shipment{
 			Service: s.Service, Current: s.Current, Next: s.Next, Age: r.Age(s),
@@ -478,6 +489,9 @@ func waitingFor(env string, sets []query.Changeset, previews model.Previews) []q
 	lasting := func(e string) bool { return !previews.Match(e) }
 	var out []query.Changeset
 	for _, c := range sets {
+		if len(c.OnlyFor) > 0 && !slices.Contains(c.OnlyFor, env) {
+			continue
+		}
 		if slices.ContainsFunc(c.Envs, lasting) && !slices.Contains(slices.Concat(c.Envs, c.Unchanged, c.Replaced), env) {
 			out = append(out, c)
 		}

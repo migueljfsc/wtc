@@ -93,7 +93,7 @@ func TestDiffByTheApplicationsCommit(t *testing.T) {
 		h := newHistory(t)
 		h.deploy("shop", "staging", "aaaaaaa", 5, asFlux("aaaaaaa"))
 		h.deploy("shop", "prod", other, 4, asFlux(other))
-		r, err := Diff(t.Context(), h.st, "staging", "prod", time.Time{}, store.AggScope{})
+		r, err := Diff(t.Context(), h.st, h.resolver(), "staging", "prod", time.Time{}, store.AggScope{})
 		if err != nil || len(r.Rows) != 1 {
 			t.Fatalf("%+v, %v", r, err)
 		}
@@ -109,7 +109,7 @@ func TestMatrixNamesTheApplicationsCommit(t *testing.T) {
 	h.deploy("shop", "staging", "aaaaaaa", 5, asFlux(sha40("aaaaaaa")))
 	h.deploy("shop", "staging", "bbbbbbb", 4, asFlux(sha40("bbbbbbb")), func(e *model.Event) { e.Cluster = "eu" })
 	h.deploy("shop", "staging", "aaaaaaa", 3, asFlux(sha40("aaaaaaa")), func(e *model.Event) { e.Cluster = "us" })
-	m, err := VersionMatrix(t.Context(), h.st, []string{"staging"}, time.Time{}, store.AggScope{}, nil)
+	m, err := VersionMatrix(t.Context(), h.st, h.resolver(), []string{"staging"}, time.Time{}, store.AggScope{}, nil)
 	if err != nil || len(m.Services) != 1 {
 		t.Fatalf("%+v, %v", m, err)
 	}

@@ -630,7 +630,7 @@ type ClusterVersion struct {
 
 // clusters lists what each cluster runs when they don't all run the same. deploys
 // are the latest of one service in one environment, per cluster.
-func (i *images) clusters(deploys []model.Event) []ClusterVersion {
+func (p *pending) clusters(deploys []model.Event) ([]ClusterVersion, error) {
 	var named []model.Event
 	differ := false
 	for _, d := range deploys {
@@ -638,17 +638,20 @@ func (i *images) clusters(deploys []model.Event) []ClusterVersion {
 			continue
 		}
 		if len(named) > 0 {
-			same, _ := i.same(named[0], d)
+			same, _, err := p.same(named[0], d)
+			if err != nil {
+				return nil, err
+			}
 			differ = differ || !same
 		}
 		named = append(named, d)
 	}
 	if !differ {
-		return nil
+		return nil, nil
 	}
 	out := make([]ClusterVersion, len(named))
 	for n, d := range named {
-		name, _ := i.version(d)
+		name, _ := p.img.version(d)
 		out[n] = ClusterVersion{d.Cluster, d.ID, name, d.TS}
 	}
 	if !slices.ContainsFunc(out, func(c ClusterVersion) bool { return c.Version != out[0].Version }) {
@@ -656,5 +659,5 @@ func (i *images) clusters(deploys []model.Event) []ClusterVersion {
 			out[n].Version = versionOf(d) // one image, but not one chart
 		}
 	}
-	return out
+	return out, nil
 }

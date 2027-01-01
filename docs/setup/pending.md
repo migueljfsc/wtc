@@ -95,7 +95,24 @@ exactly what the code host knows. The output says so when:
 | "the versions don't lead to commits" | the image tag holds no commit and there is no git tag for it, or it holds one in a way that needs a [`tag_patterns`](../SPEC.md) entry |
 | "the commit running in prod isn't in the ledger" | that version was built before wtc was connected, so the list can have changes that are in prod already |
 
-Services that run from the same manifests commit in both, without wtc knowing their
-images, are listed on their own ([why](flux.md#which-image-an-environment-runs)).
+Services whose images wtc doesn't know are listed on their own if nothing waits in their
+manifests ([why](flux.md#which-image-an-environment-runs)).
+
+## Infrastructure and other manifests
+
+A Kustomization without an image of your own, such as one for cert-manager, runs the commit
+that Flux or Argo CD last applied there. Most commits in between are about something else, so
+wtc leaves out:
+
+- those whose files all belong to other environments, by your
+  [rules for paths](onboarding.md). A commit that also touches a file that no rule gives to
+  an environment, such as one in `base/`, stays. Markdown files don't count
+- those that the Kustomization applied without changing anything, in either environment. If
+  Flux gets the manifests as an [OCI artifact](flux.md), a Kustomization says nothing as long
+  as its own files stay the same. Then it is enough that another one in the cluster applied
+  the commit 10 minutes ago, unless the first one is failing
+
+The same goes for `wtc diff`, which says `same manifests` if nothing is left, for what
+`wtc show` lists as new in a deploy, and for the handoff.
 
 No alert in the list means that wtc recorded none, not that the version is safe.

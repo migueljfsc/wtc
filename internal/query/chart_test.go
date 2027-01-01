@@ -50,7 +50,7 @@ func TestDiffOfOneChart(t *testing.T) {
 	row := func(o overlays) DiffRow {
 		t.Helper()
 		o.age()
-		r, err := Diff(t.Context(), o.st, "staging", "prod", time.Time{}, store.AggScope{})
+		r, err := Diff(t.Context(), o.st, o.resolver(), "staging", "prod", time.Time{}, store.AggScope{})
 		if err != nil || len(r.Rows) != 1 {
 			t.Fatalf("%+v, %v", r, err)
 		}
@@ -247,7 +247,7 @@ func TestDORAOfOneChart(t *testing.T) {
 }
 
 func TestMatrixOfOneChart(t *testing.T) {
-	m, err := VersionMatrix(t.Context(), oneChart(t, true).st, []string{"staging", "prod"}, time.Time{}, store.AggScope{}, nil)
+	m, err := VersionMatrix(t.Context(), oneChart(t, true).st, resolver(t), []string{"staging", "prod"}, time.Time{}, store.AggScope{}, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -299,7 +299,7 @@ func TestClustersOfOneChart(t *testing.T) {
 	o := oneChart(t, true)
 	o.deploy("api", "prod", "2222bbb", 26, chartAt("2.1.0", "2222bbb"), onCluster("eu"))
 	o.deploy("api", "prod", "2222bbb", 25, chartAt("2.0.0", "2222bbb"), onCluster("us"))
-	r, err := Diff(t.Context(), o.st, "staging", "prod", time.Time{}, store.AggScope{})
+	r, err := Diff(t.Context(), o.st, o.resolver(), "staging", "prod", time.Time{}, store.AggScope{})
 	if err != nil {
 		t.Fatal(err)
 	}

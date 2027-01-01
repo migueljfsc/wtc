@@ -102,7 +102,6 @@ func TestHandoff(t *testing.T) {
 }
 
 func TestHandoffText(t *testing.T) {
-	time.Local = time.UTC
 	r := shift(t).handoff(8)
 	want := `Handoff: Jul 20 04:00 to Jul 20 12:00
 
@@ -644,5 +643,61 @@ func TestHandoffOfAYoungLedger(t *testing.T) {
 	}
 	if r := h.handoff(5.5); !slices.Equal(r.NewServices, []string{"web"}) {
 		t.Errorf("new: %q, want web", r.NewServices)
+	}
+}
+
+// A deploy that leaves the version as it is changed something, too.
+func TestHandoffNamesDeploysOfTheSameVersion(t *testing.T) {
+	h := overlays{newHistory(t)}
+	apply := func(svc, sha string, hours float64, muts ...func(*model.Event)) {
+		title := titled(fmt.Sprintf("Kustomization shop/%s: Deployment %s configured", svc, svc))
+		h.deploy(svc, "prod", sha, hours, append([]func(*model.Event){manifests(sha), title}, muts...)...)
+	}
+	h.pr("1", "List orders", "alice", "aaa1111", 60)
+	h.pr("2", "Sort orders", "alice", "bbb2222", 20)
+	h.bump("fff0001", "api", "prod", 52, "api/prod.yaml=sha-0000000>sha-aaa1111")
+	h.bump("fff0002", "web", "prod", 51, "web/prod.yaml=sha-0000000>sha-aaa1111")
+	apply("api", "fff0002", 50)
+	apply("web", "fff0002", 50)
+	h.pr("7", "Two replicas", "bob", "ccc3333", 7)
+	apply("api", "ccc3333", 6.9)
+	apply("web", "ccc3333", 6.8)
+	h.pr("8", "More memory", "bob", "ddd4444", 6)
+	apply("web", "ddd4444", 5.9)
+	apply("web", "bbb2222", 5.7) // its manifests come before its image, which is in another list
+	h.bump("fff0003", "web", "prod", 5.5, "web/prod.yaml=sha-aaa1111>sha-bbb2222")
+	apply("web", "fff0003", 5) // a new version
+	// These are in other lists.
+	apply("api", "fff0003", 4.5, func(e *model.Event) { e.Status = model.StatusFailed })
+	apply("api", "fff0003", 4.4)
+	h.deploy("api", "prod", "aaa1111", 3, rollback, titled("back to what runs"))
+	apply("api", "fff0003", 2.5)
+	// The title says more than the change.
+	apply("api", "fff0003", 2, titled("Kustomization shop/api: "+model.PutBack))
+	apply("api", "fff0003", 1, titled("Kustomization shop/api: "+model.PutBack))
+
+	env := h.handoff(8).Envs[0]
+	var got []string
+	for _, c := range env.SameVersion {
+		got = append(got, strings.Join(c.Services, "+")+": "+c.Deploy.Headline())
+	}
+	want := []string{"api: Kustomization shop/api: " + model.PutBack, "web: More memory (#8 by bob)", "api+web: Two replicas (#7 by bob)"}
+	if !slices.Equal(got, want) {
+		t.Errorf("got %q, want %q", got, want)
+	}
+	if len(env.Changed) != 1 || env.Changed[0].Service != "web" {
+		t.Errorf("changed: %+v", env.Changed)
+	}
+	text := h.handoff(8).Text()
+	for _, want := range []string{"\nWithout a new version:\n- api: ", "\n- web: More memory (#8 by bob)\n", "\n- api, web: Two replicas (#7 by bob)\n"} {
+		if !strings.Contains(text, want) {
+			t.Errorf("no %q in\n%s", want, text)
+		}
+	}
+	if env := h.handoff(3.5).Envs[0]; len(env.Changed) != 0 || len(env.SameVersion) != 1 {
+		t.Errorf("nothing new: %+v", env)
+	}
+	if text := h.handoff(3.5).Text(); !strings.Contains(text, "The same versions run as before.\n\nWithout") {
+		t.Errorf("in\n%s", text)
 	}
 }

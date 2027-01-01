@@ -22,7 +22,7 @@ func TestDiffOutput(t *testing.T) {
 		{Service: "shop", A: "1.2", B: "1.2", Basis: query.BasisImage, BClusters: []query.ClusterVersion{
 			{Cluster: "us", Version: "1.2"}, {Cluster: "eu", Version: "1.1"},
 		}},
-		{Service: "web", A: "abc1234", B: "abc1234", InSync: true, RevisionOnly: true, Basis: query.BasisManifests},
+		{Service: "web", A: "abc1234", B: "def5678", InSync: true, RevisionOnly: true, Basis: query.BasisManifests},
 		{Service: "worker", A: "1.2", OnlyIn: "staging", Basis: query.BasisImage},
 	}})
 	if err != nil {
@@ -38,10 +38,10 @@ func TestDiffOutput(t *testing.T) {
 		"pay 1.2 (chart 3.0) 1.2 (chart 3.1) DRIFT",
 		"quiz 1.2 1.1 DRIFT",
 		"shop 1.2 1.2 DIFFERS in prod",
-		"web* abc1234 abc1234 same commit",
+		"web* abc1234 def5678 same manifests",
 		"worker 1.2 - only in staging",
 		"shop in prod: 1.2 on us, 1.1 on eu",
-		"* compared by the commit of the manifests or the chart's version, since the images aren't known",
+		"* compared by the manifests or the chart's version, since the images aren't known",
 	} {
 		if !strings.Contains(got, want) {
 			t.Errorf("no %q in:\n%s", want, out.String())

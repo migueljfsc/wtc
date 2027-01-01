@@ -15,9 +15,12 @@ Needs a look
   By hand: Flux puts its own version back unless git has this one
 - [prod] Merged, never deployed: cart, 1.8.2 to prod, PR #431 by carol, merged 2 h ago; usually there within 4 min
 
-prod: 4 deploys, 1 failed, 2 rollbacks
+prod: 5 deploys, 1 failed, 2 rollbacks
 - api 101-08f50e5 → 103-d129238: Fix the price cache (#6 by bob), Cache prices (#4 by bob)
 - web 40-e043ea6 → 41-ce32846: Load product images lazily (#220 by carol)
+
+Without a new version:
+- worker: Raise the memory limit (#221 by alice)
 
 Also deployed: staging 6, dev 9, previews 2 (1 failed)
 
@@ -48,7 +51,8 @@ What is in it:
 - **The deploys** are listed where changes head to: the last environment of `env_order`, or
   `prod` and the like. A service is there if it runs another version now than at the
   beginning, with the pull requests in between and the
-  [database migrations](pending.md#database-migrations) that they bring. If nothing is on
+  [database migrations](pending.md#database-migrations) that they bring. Changes that left
+  the version as it was, such as another memory limit, come after that. If nothing is on
   record from before, as in the first days of wtc, it says so. For the
   environments before that, there is only a number, unless you ask for them with `--env`,
   and the same goes for previews.

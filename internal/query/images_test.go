@@ -143,7 +143,7 @@ func TestImageAfterAutomation(t *testing.T) {
 				e.Payload = `{"image_bumps":[{"old":"` + c.old + `","new":"9.9"}]}`
 			})
 			o.apply("ccc3333", 1, "prod")
-			r, err := VersionMatrix(t.Context(), o.st, []string{"prod"}, time.Time{}, store.AggScope{}, model.Previews{"pr-*"})
+			r, err := VersionMatrix(t.Context(), o.st, o.resolver(), []string{"prod"}, time.Time{}, store.AggScope{}, model.Previews{"pr-*"})
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -206,7 +206,7 @@ func TestDiffByImage(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			o := overlays{newHistory(t)}
 			c.history(o)
-			r, err := Diff(t.Context(), o.st, "dev", "prod", time.Time{}, store.AggScope{})
+			r, err := Diff(t.Context(), o.st, o.resolver(), "dev", "prod", time.Time{}, store.AggScope{})
 			if err != nil || len(r.Rows) != 1 {
 				t.Fatal(r, err)
 			}
@@ -227,7 +227,7 @@ func TestClustersThatDiffer(t *testing.T) {
 		o.deploy("web", "prod", "ccc3333", 6, onCluster(c))
 		o.deploy("web", "dev", "ccc3333", 6, onCluster(c))
 	}
-	r, err := Diff(t.Context(), o.st, "dev", "prod", time.Time{}, store.AggScope{})
+	r, err := Diff(t.Context(), o.st, o.resolver(), "dev", "prod", time.Time{}, store.AggScope{})
 	if err != nil || len(r.Rows) != 2 {
 		t.Fatal(r, err)
 	}
@@ -238,7 +238,7 @@ func TestClustersThatDiffer(t *testing.T) {
 	if !web.InSync || web.AClusters != nil || web.BClusters != nil {
 		t.Errorf("web: %+v", web)
 	}
-	m, err := VersionMatrix(t.Context(), o.st, nil, time.Time{}, store.AggScope{}, model.Previews{"pr-*"})
+	m, err := VersionMatrix(t.Context(), o.st, o.resolver(), nil, time.Time{}, store.AggScope{}, model.Previews{"pr-*"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -326,8 +326,8 @@ func TestPendingByImage(t *testing.T) {
 	if len(r.Services) != 1 || r.Services[0].Current != "sha-0000001" || r.Services[0].Next != "sha-abc1234" {
 		t.Errorf("services %+v", r.Services)
 	}
-	if !slices.Equal(r.SameCommit, []string{"web"}) || len(r.Same) != 0 {
-		t.Errorf("same commit %v, same %v", r.SameCommit, r.Same)
+	if !slices.Equal(r.SameManifests, []string{"web"}) || len(r.Same) != 0 {
+		t.Errorf("same commit %v, same %v", r.SameManifests, r.Same)
 	}
 }
 
@@ -368,7 +368,7 @@ func TestImageFromAMergeWithoutStatus(t *testing.T) {
 		})
 	}
 	o.apply("bbb2222", 7, "prod")
-	r, err := VersionMatrix(t.Context(), o.st, []string{"prod"}, time.Time{}, store.AggScope{}, model.Previews{"pr-*"})
+	r, err := VersionMatrix(t.Context(), o.st, o.resolver(), []string{"prod"}, time.Time{}, store.AggScope{}, model.Previews{"pr-*"})
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -20,11 +20,11 @@ func TestRemovedServiceRunsNowhere(t *testing.T) {
 	h.deploy("api", "prod", "aaaaaaa", 20)
 	h.remove("api", "prod", 10)
 
-	diff, err := Diff(t.Context(), h.st, "staging", "prod", time.Time{}, store.AggScope{})
+	diff, err := Diff(t.Context(), h.st, h.resolver(), "staging", "prod", time.Time{}, store.AggScope{})
 	if err != nil || len(diff.Rows) != 1 || diff.Rows[0].OnlyIn != "staging" {
 		t.Errorf("diff: %+v, %v", diff, err)
 	}
-	grid, err := VersionMatrix(t.Context(), h.st, []string{"staging", "prod"}, time.Time{}, store.AggScope{}, nil)
+	grid, err := VersionMatrix(t.Context(), h.st, h.resolver(), []string{"staging", "prod"}, time.Time{}, store.AggScope{}, nil)
 	if err != nil || len(grid.Services) != 1 || len(grid.Services[0].Cells) != 1 {
 		t.Errorf("matrix: %+v, %v", grid, err)
 	}
@@ -35,7 +35,7 @@ func TestRemovedServiceRunsNowhere(t *testing.T) {
 	if r := h.pending(store.AggScope{}); len(r.Services) != 0 {
 		t.Errorf("removed from both, but pending: %+v", r.Services)
 	}
-	if diff, err := Diff(t.Context(), h.st, "staging", "prod", time.Time{}, store.AggScope{}); err != nil || len(diff.Rows) != 0 {
+	if diff, err := Diff(t.Context(), h.st, h.resolver(), "staging", "prod", time.Time{}, store.AggScope{}); err != nil || len(diff.Rows) != 0 {
 		t.Errorf("removed from both, but in the diff: %+v, %v", diff, err)
 	}
 }

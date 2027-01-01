@@ -292,7 +292,9 @@ image_patterns:
   named.
 
 If the tag can't be told, for example because it is set in a `base` that all overlays
-share, wtc compares the commits and says `same commit` instead of `in sync`. A tag that
+share, wtc compares the manifests and says `same manifests` instead of `in sync`, also
+[for two commits with nothing in between](pending.md#infrastructure-and-other-manifests) that
+is about either environment. A tag that
 somebody pushes to the branch without a pull request stays unnoticed.
 
 ### HelmReleases

@@ -107,6 +107,33 @@ func TestLinkDeploys(t *testing.T) {
 			h.deploy("api", "staging", "", 4.9, titled("staging"), applied("ccc3333"))
 			h.deploy("api", "prod", "", 4.8, titled("prod"), applied("ccc3333"))
 		}, []string{"staging", "prod"}},
+		"by the commit, when Flux calls it something else": {func(h history) {
+			h.pr("7", "promote api", "bob", "ccc3333", 5, apiIn("prod"))
+			h.deploy("infra-api", "prod", "", 4.9, titled("first"), applied("ccc3333"))
+			h.deploy("infra-dns", "prod", "", 4.8, titled("second"), applied("ccc3333"))
+			h.deploy("infra-dns", "prod", "", 4.7, titled("second again"), applied("ccc3333"))
+			h.deploy("infra-api", "staging", "", 4.9, titled("elsewhere"), applied("ccc3333"))
+			h.deploy("infra-api", "prod", "", 4.6, titled("of another commit"), applied("ddd4444"))
+		}, []string{"first", "second"}},
+		"by the commit, of a service that nobody knows": {func(h history) {
+			h.pr("7", "promote api", "bob", "ccc3333", 5, apiIn("prod"), service(""))
+			h.deploy("infra-api", "prod", "", 4.9, titled("first"), applied("ccc3333"))
+		}, []string{"first"}},
+		"that of the service, if there is one": {func(h history) {
+			h.pr("7", "promote api", "bob", "ccc3333", 5, apiIn("prod"))
+			h.deploy("apps", "prod", "", 4.95, titled("apps"), applied("ccc3333"))
+			h.deploy("api", "prod", "", 4.9, titled("first"), applied("ccc3333"))
+		}, []string{"first"}},
+		"not that of the manifests alone, when it sets an image": {func(h history) {
+			h.pr("7", "promote api", "bob", "ccc3333", 5, apiIn("prod"), sets("sha-aaa1111"))
+			h.deploy("apps", "prod", "", 4.9, titled("first"), applied("ccc3333"))
+		}, nil},
+		"not if it is missing somewhere": {func(h history) {
+			h.pr("7", "promote api", "bob", "ccc3333", 5, apiIn("staging"), func(e *model.Event) {
+				e.Places = []model.Place{{Env: "staging", Service: "api"}, {Env: "prod", Service: "api"}}
+			})
+			h.deploy("infra-api", "staging", "", 4.9, titled("staging"), applied("ccc3333"))
+		}, nil},
 	} {
 		t.Run(name, func(t *testing.T) {
 			h := newHistory(t)

@@ -55,7 +55,11 @@ func number(sha string) string { return fmt.Sprint(int(sha[0] - '`')) }
 // images are what runs in dev, as `wtc diff` has it.
 func (s *fluxStory) images() string {
 	s.t.Helper()
-	m, err := query.VersionMatrix(s.t.Context(), s.st, []string{"dev"}, time.Time{}, store.AggScope{}, nil)
+	tags, err := normalize.NewTagResolver(nil)
+	if err != nil {
+		s.t.Fatal(err)
+	}
+	m, err := query.VersionMatrix(s.t.Context(), s.st, tags, []string{"dev"}, time.Time{}, store.AggScope{}, nil)
 	if err != nil {
 		s.t.Fatal(err)
 	}

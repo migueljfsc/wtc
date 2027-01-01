@@ -40,7 +40,7 @@ func (o overlays) applyTo(sha string, hours float64, places ...string) {
 
 func (o overlays) running(t *testing.T) map[string]string {
 	t.Helper()
-	r, err := VersionMatrix(t.Context(), o.st, []string{"staging", "prod"}, time.Time{}, store.AggScope{}, model.Previews{"pr-*"})
+	r, err := VersionMatrix(t.Context(), o.st, o.resolver(), []string{"staging", "prod"}, time.Time{}, store.AggScope{}, model.Previews{"pr-*"})
 	if err != nil {
 		t.Fatal(err)
 	}

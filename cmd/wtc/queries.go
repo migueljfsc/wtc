@@ -323,7 +323,7 @@ func printDiff(out io.Writer, r *query.DiffReport) error {
 		case row.Unsure() && row.Basis == query.BasisChart:
 			state = "same chart"
 		case row.Unsure():
-			state = "same commit"
+			state = "same manifests"
 		case !row.InSync:
 			state = "DRIFT"
 		}
@@ -355,7 +355,7 @@ func printDiff(out io.Writer, r *query.DiffReport) error {
 		}
 	}
 	if unsure {
-		_, _ = fmt.Fprintln(out, "* compared by the commit of the manifests or the chart's version, since the images aren't known")
+		_, _ = fmt.Fprintln(out, "* compared by the manifests or the chart's version, since the images aren't known")
 	}
 	return nil
 }
