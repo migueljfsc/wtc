@@ -753,6 +753,8 @@ export interface components {
             envs: components["schemas"]["WhereEnv"][];
             /** @description Envs that have applied the commit, where it changed nothing. */
             unchanged?: string[];
+            /** @description The envs that all files of the commit belong to. Absent if it can be about others as well. */
+            only_for?: string[];
             /** @description Objects that an earlier commit broke, and that this one doesn't repair. */
             still_failing?: components["schemas"]["StillFailing"][];
             notes?: string[];
@@ -778,7 +780,7 @@ export interface components {
              */
             drift_seconds?: number | null;
             last_actor?: string;
-            /** @description Also false when both have the same chart version and pull requests set the service's image, but which one runs isn't known. */
+            /** @description With basis manifests, a and b can be two commits with nothing in between that changes either environment. Also false when both have the same chart version and pull requests set the service's image, but which one runs isn't known. */
             in_sync: boolean;
             /** @description Env name when deployed to exactly one side. */
             only_in?: string;
@@ -858,8 +860,8 @@ export interface components {
             services: components["schemas"]["PendingService"][];
             /** @description Services running the same version in both. */
             same: string[];
-            /** @description Services on the same manifests commit in both, with images that aren't known. */
-            same_commit: string[];
+            /** @description Services with the same manifests in both, as far as anyone knows, and with images that aren't known. */
+            same_manifests: string[];
             /** @description Services on the same version of a Helm chart in both, with images in its values that aren't known. */
             same_chart: string[];
             /** @description Services with nothing to promote. */
@@ -1024,6 +1026,13 @@ export interface components {
             rollbacks: number;
             /** @description The services that run another version than at the beginning. Left out for the environments that changes only pass through, unless env names them. */
             changed?: components["schemas"]["HandoffService"][];
+            /** @description What else was deployed: changes that left the version as it was, newest first. Left out like changed. */
+            same_version?: components["schemas"]["HandoffChange"][];
+        };
+        HandoffChange: {
+            services: string[];
+            /** @description The last one that brought it. */
+            deploy: components["schemas"]["Event"];
         };
         /** @description A service's step from the version that ran at the beginning to the one that runs now. */
         HandoffService: components["schemas"]["PendingService"] & {
@@ -1261,6 +1270,8 @@ export interface components {
             stages: components["schemas"]["ChangeStage"][];
             /** @description Other envs that have applied the commit itself, where it changed nothing. */
             unchanged?: string[];
+            /** @description The envs that all of its files belong to, so that it waits for no other. Absent if it can be about others as well. */
+            only_for?: string[];
             /** @description Other envs that run a newer version of all its services, when nobody can tell whether that has the change. */
             replaced?: string[];
         };
@@ -1362,6 +1373,8 @@ export interface components {
              * @enum {string}
              */
             basis: "image" | "commit" | "manifests" | "chart";
+            /** @description With basis manifests: the commit that stands for all cells of the row with the same manifests. Nothing between it and ref is known to have changed anything there. */
+            manifests?: string;
             /** @description What each cluster runs, when those of the environment don't all run the same. */
             clusters?: components["schemas"]["ClusterVersion"][];
         };

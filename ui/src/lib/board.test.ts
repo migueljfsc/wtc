@@ -38,6 +38,17 @@ test("a change that does nothing in prod isn't waiting for it", () => {
   assert.deepEqual(cells(rows[1], COLS).map((c) => c.label), ["Built", "No change", "No change", "No change"]);
 });
 
+test("a change for other environments waits for nothing, and isn't said to have reached prod", () => {
+  const list = [
+    change("dev", 10, { dev: "succeeded" }, { only_for: ["dev"] }),
+    change("both", 11, { dev: "succeeded" }, { only_for: ["dev", "prod"], services: ["web"] }),
+    change("nowhere", 12, {}, { only_for: ["staging"], services: ["worker"] }),
+    change("broken", 13, { dev: "failed" }, { only_for: ["dev"], services: ["cart"] }),
+  ];
+  assert.deepEqual(groups(list), { dev: "elsewhere", both: "waiting", nowhere: "undeployed", broken: "stopped" });
+  assert.deepEqual(cells(classify(list, COLS, "prod")[0], COLS).map((c) => c.label), ["Built", "Deployed", "No change", "No change"]);
+});
+
 test("a change that isn't in the newer version in prod still waits, unless nobody can tell", () => {
   const newer = change("newer", 10, { dev: "succeeded", prod: "succeeded" });
   const older = (replaced?: string[]) => change("older", 1, { dev: "succeeded", staging: "succeeded" }, { replaced });

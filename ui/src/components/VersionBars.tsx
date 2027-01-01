@@ -106,11 +106,11 @@ export function VersionBars({ envs, rows, now }: { envs: string[]; rows: Version
   const target = targetEnv(envs);
   const named = rows.some((r) => r.name);
   return (
-    <div className="relative overflow-x-auto pb-2 [--env:8.25rem] [--name:7rem] max-[620px]:[--env:5.25rem] max-[620px]:[--name:4.5rem]">
+    <div className="relative overflow-x-auto pb-2 [--env:8.25rem] [--name:7rem] [--name-max:18rem] max-[620px]:[--env:5.25rem] max-[620px]:[--name:5.5rem] max-[620px]:[--name-max:7rem]">
       <div
         className="grid min-w-full gap-1.5"
         style={{
-          gridTemplateColumns: `${named ? "minmax(var(--name), 10rem) " : ""}repeat(${envs.length}, minmax(var(--env), 1fr))`,
+          gridTemplateColumns: `${named ? "fit-content(var(--name-max)) " : ""}repeat(${envs.length}, minmax(var(--env), 1fr))`,
         }}
       >
         {named && <span className="sticky left-0 z-10 bg-background" />}
@@ -128,9 +128,9 @@ export function VersionBars({ envs, rows, now }: { envs: string[]; rows: Version
               <Link
                 to={link("/services", { svc: row.name ?? "" })}
                 title={row.name}
-                className="sticky left-0 z-10 self-stretch truncate bg-background py-4 pr-3 text-[15px] font-semibold underline-offset-4 hover:underline"
+                className="sticky left-0 z-10 flex min-w-(--name) items-center self-stretch bg-background pr-3 text-[15px] leading-snug font-semibold max-[620px]:text-[13px] underline-offset-4 hover:underline"
               >
-                {row.name}
+                <span className="line-clamp-3 min-w-0 wrap-break-word">{row.name}</span>
               </Link>
             )}
             {versionSegments(envs, row.cells).map((segment) => (

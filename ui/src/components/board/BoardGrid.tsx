@@ -76,7 +76,7 @@ function BoardRow({ row, columns, now, selected }: {
   const stops = cells(row, columns);
   const furthest = stops.map((c) => c.state).lastIndexOf("done");
   // What prod ran before is history, so it stays quiet.
-  const quiet = row.group === "replaced" || (row.group === "reached" && !row.running);
+  const quiet = row.group === "replaced" || row.group === "elsewhere" || (row.group === "reached" && !row.running);
   const previews = change.stages
     .filter((s) => isPreview(s.env!))
     .map((s) => (s.status === "failed" || s.status === "degraded" ? `failed in ${s.env}` : s.env));
@@ -119,6 +119,7 @@ const GROUPS: { group: Group; title: (target?: string) => string; first: number 
   { group: "waiting", title: (t) => `Waiting for ${t}`, first: 20 },
   { group: "stopped", title: () => "Stopped", first: 20 },
   { group: "reached", title: (t) => `Reached ${t}`, first: 12 },
+  { group: "elsewhere", title: () => "Only for other environments", first: 4 },
   { group: "undeployed", title: () => "Not deployed yet", first: 4 },
   { group: "replaced", title: () => "Replaced by a newer change", first: 0 },
   { group: "all", title: () => "Newest first", first: 20 },

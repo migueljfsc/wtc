@@ -69,6 +69,7 @@ export function ChangePanel({ reference, change, waitingFor, asOf, onClose }: {
   const events = [...(report?.builds ?? []), ...(report?.intents ?? []), ...(report?.envs ?? []).flatMap((e) => e.applied ?? [])];
   const unchanged = report?.unchanged ?? [];
   const failing = report?.still_failing ?? [];
+  const onlyFor = report?.only_for ?? [];
   const known = events.length + unchanged.length + failing.length > 0;
   const sha = change?.sha ?? report?.sha ?? "";
   const services = change?.services ?? unique(events.map((e) => e.service));
@@ -136,8 +137,9 @@ export function ChangePanel({ reference, change, waitingFor, asOf, onClose }: {
               {unchanged.length > 0 ? (
                 <p className="mt-4 text-muted-foreground">It’s applied in {listed(unchanged)}{deploys.length > 0 && " as well"}, where it changed nothing.</p>
               ) : deploys.length + failing.length === 0 && (
-                <p className="mt-4 text-muted-foreground">It hasn’t been deployed to any environment yet.</p>
+                <p className="mt-4 text-muted-foreground">No deploy of it is known.</p>
               )}
+              {onlyFor.length > 0 && <p className="mt-4 text-muted-foreground">All of its files are for {listed(onlyFor)}.</p>}
               {gaps.length > 0 && (
                 <p className="mt-4 text-[13px] text-muted-foreground">Not on record: {gaps.join(", ")}</p>
               )}

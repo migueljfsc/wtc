@@ -9,6 +9,7 @@ import { Notice, PageHead, SectionTitle } from "@/components/Page";
 import { EventDrawer } from "@/components/timeline/EventDrawer";
 import { dateTime } from "@/lib/format";
 import { deployCount, elsewhere, handoffTitle, headline, splitOpen } from "@/lib/handoff";
+import { listed } from "@/lib/places";
 import { useHandoff } from "@/lib/queries";
 import { useScope } from "@/lib/scope";
 import { useAggScope } from "@/lib/useAggScope";
@@ -83,6 +84,7 @@ export function Handoff() {
 
 function NewIn({ env, onSelect }: { env: Env; onSelect: (e: Event) => void }) {
   const services = env.changed ?? [];
+  const again = env.same_version ?? [];
   return (
     <section aria-label={`New in ${env.env}`}>
       <div className="mb-2 flex flex-wrap items-baseline justify-between gap-x-6 [&>h2]:mb-0">
@@ -112,6 +114,21 @@ function NewIn({ env, onSelect }: { env: Env; onSelect: (e: Event) => void }) {
           </div>
         );
       })}
+      {again.length > 0 && (
+        <div className="border-t border-border py-4">
+          <h3 className="text-muted-foreground">Deployed without a new version</h3>
+          <ul className="mt-1">
+            {again.map((c) => (
+              <li key={c.deploy.id} className="flex items-baseline gap-x-3 py-1">
+                <button type="button" onClick={() => onSelect(c.deploy)} className="min-w-0 text-left wrap-anywhere underline-offset-4 hover:underline">
+                  <span className="font-semibold">{listed(c.services)}:</span> {headline(c.deploy)}
+                </button>
+                <AgePill ts={c.deploy.ts} className="ml-auto shrink-0" />
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
     </section>
   );
 }

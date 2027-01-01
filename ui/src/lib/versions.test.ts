@@ -118,11 +118,11 @@ test("says what a promotion ships", () => {
     pendingTitle({ from: "staging", to: "prod", services: services.map(([total, complete, back]) => ({ total, complete, back })) });
   assert.equal(title(), "Promoting staging to prod ships nothing new");
   assert.equal(
-    pendingTitle({ from: "staging", to: "prod", services: [], same_commit: ["api"] }),
+    pendingTitle({ from: "staging", to: "prod", services: [], same_manifests: ["api"] }),
     "Promoting staging to prod ships nothing that wtc knows of",
   );
   assert.equal(
-    pendingTitle({ from: "staging", to: "prod", services: [], same_commit: [], same_chart: ["api"] }),
+    pendingTitle({ from: "staging", to: "prod", services: [], same_manifests: [], same_chart: ["api"] }),
     "Promoting staging to prod ships nothing that wtc knows of",
   );
   assert.equal(title([1, true, false]), "Promoting staging to prod ships 1 change");
@@ -270,4 +270,15 @@ test("the chart is named when it is all that differs", () => {
   assert.deepEqual(charts(release("api@2.1.0", "1.5.0"), release("api@2.0.0", "1.5.0")), ["2.1.0", "2.0.0"]);
   assert.deepEqual(charts(release("api@2.1.0", "1.5.0"), release("api@2.1.0", "1.4.0")), [undefined, undefined]);
   assert.deepEqual(charts(release("api@2.1.0", "1.6.0"), release("api@2.1.0", "1.5.0"), release("api@2.0.0", "1.5.0")), [undefined, "2.1.0", "2.0.0"]);
+});
+
+test("other commits with nothing in between for either environment are the same manifests", () => {
+  const m = (ref: string, manifests: string) => ({ ref, manifests, basis: "manifests", ts: "2026-12-23T19:18:00Z" });
+  const [a, b] = ["a".repeat(40), "b".repeat(40)];
+  const s = versionSegments(envs, { dev: m(b, b), staging: m(b, a), prod: m(a, a) });
+  assert.deepEqual(s.map((x) => x.envs), [["dev"], ["staging", "prod"]]);
+  assert.equal(
+    fullVersion(s[1].cells),
+    `Commits ${b} and ${a}. Nothing in the manifests is known to differ. The images aren’t known, so they can.`,
+  );
 });

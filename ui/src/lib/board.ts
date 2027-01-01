@@ -31,10 +31,11 @@ export interface Change {
   build?: Stage;
   stages: Stage[];
   unchanged?: string[]; // envs that have it, where it changed nothing
+  only_for?: string[]; // the envs that all of its files belong to
   replaced?: string[]; // envs that run a newer version, which may have it
 }
 
-export type Group = "waiting" | "reached" | "stopped" | "undeployed" | "replaced" | "all";
+export type Group = "waiting" | "reached" | "stopped" | "elsewhere" | "undeployed" | "replaced" | "all";
 
 export interface Row<C extends Change = Change> {
   change: C;
@@ -42,6 +43,8 @@ export interface Row<C extends Change = Change> {
   /** Is this what runs in the target env now? */
   running: boolean;
 }
+
+const notFor = (c: Change, env: string) => !!c.only_for?.length && !c.only_for.includes(env);
 
 const broken = (stage?: Stage) => stage?.status === "failed" || stage?.status === "degraded";
 
@@ -93,6 +96,7 @@ export function classify<C extends Change>(changes: C[], columns: string[], targ
       return reached(c) ? "reached" : "replaced";
     }
     if (reached(c)) return "reached";
+    if (c.envs.length > 0 && notFor(c, target)) return "elsewhere";
     // It ships no image, or its image is there: there is nothing left to do.
     if (c.envs.length > 0 && c.unchanged?.includes(target)) return "reached";
     if (replacedIn(c, target)) return "replaced";
@@ -118,7 +122,7 @@ export function cells(row: Row, columns: string[]): Cell[] {
     ...columns.map((env) => ({
       kind: "deploy" as const,
       stage: stages.find((s) => s.env === env),
-      unchanged: row.change.unchanged?.includes(env),
+      unchanged: row.change.unchanged?.includes(env) || notFor(row.change, env),
     })),
   ];
   const furthest = stops.map((s) => !!s.stage).lastIndexOf(true);

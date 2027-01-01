@@ -2,6 +2,7 @@
 // imports: Node's test runner loads this file directly.
 import { changeRef } from "./board.ts";
 import { isStage, targetEnv } from "./envOrder.ts";
+import { listed } from "./places.ts";
 
 export interface Cell {
   id?: string;
@@ -15,6 +16,8 @@ export interface Cell {
   chart?: string;
   /** What identifies the version. Absent on events. */
   basis?: string;
+  /** The commit that stands for all cells with the same manifests. */
+  manifests?: string;
   /** What an event says about the version, which can be more than its commit or image do. */
   deployed?: { version: string; title?: string };
   /** What each cluster runs, when they don't all run the same. */
@@ -80,6 +83,7 @@ function sameImage(a: string, b: string): boolean {
 
 /** Whether two envs run the same, by the best that is known of both. */
 function same(a: Cell, b: Cell): boolean {
+  if (a.manifests && b.manifests) return a.manifests === b.manifests;
   const charts = !!chart(a) && !!chart(b);
   if (charts && chart(a) !== chart(b)) return false;
   if (!a.tag && !b.tag) return charts ? chartBuild(a) === chartBuild(b) : sameVersion(a, b);
@@ -135,6 +139,10 @@ export function fullVersion(cells: Cell[]): string {
     return parts.filter(Boolean).join("");
   }
   if (!vague(first)) return id;
+  const commits = [...new Set(cells.map((c) => c.ref ?? ""))];
+  if (first.basis === "manifests" && commits.length > 1) {
+    return `Commits ${listed(commits)}. Nothing in the manifests is known to differ. The images aren’t known, so they can.`;
+  }
   const name = first.basis === "manifests" ? `${first.artifact ? "Manifests" : "Commit"} ${id}` : `${id}${commit ? `, applied from commit ${commit}` : ""}`;
   return `${name}. Its images aren’t known${cells.length > 1 ? ", so they can differ" : ""}.`;
 }
@@ -240,9 +248,9 @@ export function diffTitle(envs: string[], rows: { cells: Cells }[]): string {
 }
 
 /** "Promoting staging to prod ships 4 changes". */
-export function pendingTitle(r: { from: string; to: string; services: { total: number; complete: boolean; back: boolean; with_migrations?: number }[]; same_commit?: string[]; same_chart?: string[] }): string {
+export function pendingTitle(r: { from: string; to: string; services: { total: number; complete: boolean; back: boolean; with_migrations?: number }[]; same_manifests?: string[]; same_chart?: string[] }): string {
   const step = `Promoting ${r.from} to ${r.to}`;
-  if (r.services.length === 0) return `${step} ships nothing ${r.same_commit?.length || r.same_chart?.length ? "that wtc knows of" : "new"}`;
+  if (r.services.length === 0) return `${step} ships nothing ${r.same_manifests?.length || r.same_chart?.length ? "that wtc knows of" : "new"}`;
   const n = r.services.reduce((sum, s) => sum + s.total, 0);
   if (n === 0 && r.services.some((s) => !s.complete)) return `${step} ships changes that aren’t known`;
   const least = r.services.some((s) => !s.complete) ? "at least " : "";

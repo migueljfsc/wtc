@@ -16,7 +16,7 @@ export function WhereJourney({ report }: { report: WhereReport }) {
   return (
     <div className="space-y-3">
       {envs.length === 0 ? (
-        <p className="text-muted-foreground">Not deployed to any environment yet.</p>
+        <p className="text-muted-foreground">No deploy of it is known.</p>
       ) : (
         <ul className="space-y-2">
           {envs.map((e) => (
