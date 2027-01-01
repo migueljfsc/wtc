@@ -355,3 +355,31 @@ func TestMistakesAreExplained(t *testing.T) {
 		t.Errorf("server down: %q", text)
 	}
 }
+
+func TestWaitingLeavesOutWhatIsForOthers(t *testing.T) {
+	set := func(title string, c query.Changeset) query.Changeset { c.Title = title; return c }
+	got := []string{}
+	for _, c := range waitingFor("prod", []query.Changeset{
+		set("waits", query.Changeset{Envs: []string{"staging"}}),
+		set("there", query.Changeset{Envs: []string{"staging", "prod"}}),
+		set("only for staging", query.Changeset{Envs: []string{"staging"}, OnlyFor: []string{"staging"}}),
+		set("for both", query.Changeset{Envs: []string{"staging"}, OnlyFor: []string{"prod", "staging"}}),
+		set("without effect", query.Changeset{Envs: []string{"staging"}, Unchanged: []string{"prod"}}),
+		set("only in a preview", query.Changeset{Envs: []string{"pr-7"}}),
+	}, model.DefaultPreviews) {
+		got = append(got, c.Title)
+	}
+	if want := []string{"waits", "for both"}; !slices.Equal(got, want) {
+		t.Errorf("waiting: %v, want %v", got, want)
+	}
+}
+
+func TestHandoffNamesDeploysThatKeepTheVersion(t *testing.T) {
+	deploy := model.Event{ID: "01X", Kind: model.KindDeploy, Env: "prod", Title: "more memory"}
+	got := viewShift(&query.HandoffReport{Envs: []query.HandoffEnv{{
+		Env: "prod", Changed: []query.HandoffService{}, SameVersion: []query.HandoffChange{{Services: []string{"api", "web"}, Deploy: deploy}},
+	}}})
+	if len(got.New) != 1 || len(got.New[0].SameVersion) != 1 || got.New[0].SameVersion[0].Deploy.ID != "01X" || len(got.New[0].SameVersion[0].Services) != 2 {
+		t.Errorf("%+v", got.New)
+	}
+}
